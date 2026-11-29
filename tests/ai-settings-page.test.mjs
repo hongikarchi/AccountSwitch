@@ -23,7 +23,7 @@ import {
   actionFor,
   cardGroups,
   checkSummary,
-  defaultChecked,
+  missingItems,
   hasPanel,
   hasPrograms,
   isListed,
@@ -126,9 +126,9 @@ test('the AI item is never checked for an auto-mode run, even with its group ope
     [panelItem.id]: { status: 'missing' },
   });
   const open = new Set(['claude', panelItem.group]);
-  assert.deepEqual([...defaultChecked(windows, state, open)], ['git']);
+  assert.deepEqual([...missingItems(windows, state, open)], ['git']);
   assert.deepEqual(
-    [...defaultChecked(mac, report(mac, { [panelItem.id]: { status: 'missing' } }), none)],
+    [...missingItems(mac, report(mac, { [panelItem.id]: { status: 'missing' } }), none)],
     [],
   );
   // Missing, its row offers 설치, which unfolds the panel.

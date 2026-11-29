@@ -15,19 +15,20 @@ import {
   canStart,
   cardDone,
   cardGroups,
-  checkedInOrder,
   checkSummary,
   confirmationsFor,
-  defaultChecked,
   failureMessage,
   groupItems,
   groupsOfRun,
   hasPanel,
   hasPrograms,
+  inCatalogOrder,
   initialPicks,
-  isListed,
+  installAllItems,
+  installPlan,
   isPanelGroup,
   isRunActive,
+  missingItems,
   parseLog,
   parseOverview,
   parseReport,
@@ -212,7 +213,6 @@ export function SetupTab({ active }: { active: boolean }) {
   const [run, setRun] = useState<RunProgress | null>(null);
   const [lastRun, setLastRun] = useState<RunProgress | null>(null);
   const [connectionLost, setConnectionLost] = useState(0);
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   // Auto mode's program screen, until 다음 is pressed.
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -262,8 +262,6 @@ export function SetupTab({ active }: { active: boolean }) {
       const next = parseReport(await api('/setup/check', 'POST', record ? { record } : undefined));
       if (seq !== checkSeq.current) return;
       setReport(next);
-      const catalog = overviewRef.current?.catalog;
-      if (catalog) setChecked(defaultChecked(catalog, next, groups.current));
     } catch (error) {
       if (seq === checkSeq.current) setCheckError(message(error));
     } finally {
@@ -401,7 +399,7 @@ export function SetupTab({ active }: { active: boolean }) {
   };
 
   /**
-   * The one way into a run: after a press, with the items the user left checked. `prepare` goes
+   * The one way into a run: after a press, with the items that button names. `prepare` goes
    * first and fails the same way (a panel saving its choices). True when the run was started.
    */
   const startRun = async (
@@ -464,11 +462,10 @@ export function SetupTab({ active }: { active: boolean }) {
   const startPicked = () => {
     const { catalog } = overview!;
     if (!picksCli(catalog, usingGroups(catalog, report, picked))) return setWarning(true);
-    const nextChecked = defaultChecked(catalog, report, picked);
+    const missing = missingItems(catalog, report, picked);
     chooseGroups(picked);
-    setChecked(nextChecked);
-    const items = checkedInOrder(catalog, nextChecked);
-    const starts = canStart(catalog, nextChecked);
+    const items = inCatalogOrder(catalog, missing);
+    const starts = canStart(catalog, missing);
     // A question to answer first has its panel on the checklist.
     if (!starts || confirmationsFor(catalog, report, items, 'auto').length) {
       focusTitle.current = true;
@@ -587,7 +584,7 @@ export function SetupTab({ active }: { active: boolean }) {
   };
 
   // A plain function, not a component: a component defined here would remount on every render and
-  // take the keyboard off the checkbox just pressed.
+  // take the keyboard off the button just pressed.
   function checklist() {
     const { catalog } = overview!;
     const results = resultsById(report);
@@ -597,8 +594,8 @@ export function SetupTab({ active }: { active: boolean }) {
     const auto = mode === 'auto' && picks;
     const listMode = auto ? 'auto' : 'check';
     const outcome = lastRun ? runOutcome(lastRun) : undefined;
-    const selected = checkedInOrder(catalog, checked);
-    const startable = canStart(catalog, checked);
+    const everything = installAllItems(catalog, report);
+    const startable = canStart(catalog, everything);
     // A run in progress shows on these rows (SPEC 3.2): its items take their run state in place.
     const inRun = new Map((run?.items ?? []).map((entry) => [entry.id, entry]));
     const waiting = run?.phase === 'waiting';
@@ -623,18 +620,9 @@ export function SetupTab({ active }: { active: boolean }) {
           {logButton}
         </>
       ) : undefined;
-    const anythingToInstall = catalog.items.some((item) => {
-      const action = actionFor(item, results.get(item.id), listMode);
-      return (
-        (action.kind === 'install' || action.kind === 'register-again') &&
-        !hasPanel(item) &&
-        isListed(catalog, item.group, openGroups)
-      );
-    });
-
     /**
      * A row with its own panel (SPEC 3.11). Its 설치 unfolds the panel, whose 설치 starts the run;
-     * once there, 설정 보기 unfolds it again. Never part of a checked set or an auto-mode run.
+     * once there, 설정 보기 unfolds it again. Never part of 전체 설치 or an auto-mode run.
      */
     const panelRow = (item: SetupItem) => {
       const result = results.get(item.id);
@@ -666,6 +654,7 @@ export function SetupTab({ active }: { active: boolean }) {
           key={item.id}
           view={view}
           active={open}
+          describe={open}
           control={
             !open && missing ? (
               <button
@@ -717,50 +706,46 @@ export function SetupTab({ active }: { active: boolean }) {
       );
     };
 
-    const row = (item: SetupItem) => {
+    /**
+     * One item's row. `nested`: it sits inside an unfolded row, so its description shows. Its 설치
+     * runs it at once with the dependencies it misses (SPEC 3.2).
+     */
+    const row = (item: SetupItem, nested = false) => {
       const progress = inRun.get(item.id);
       if (progress)
         return (
-          <StepRow key={item.id} view={stepFromRun(item, progress)} actions={runActions(item.id)} />
+          <StepRow
+            key={item.id}
+            view={stepFromRun(item, progress)}
+            describe={nested}
+            actions={runActions(item.id)}
+          />
         );
       if (hasPanel(item)) return panelRow(item);
       const result = results.get(item.id);
       const action = actionFor(item, result, listMode);
-      const isChecked = checked.has(item.id);
-      const view = stepFromCheck(catalog, item, result, {
-        ...(auto ? { checked } : {}),
-        ...(lastItems.get(item.id) ? { lastRun: lastItems.get(item.id) } : {}),
-      });
       const canInstall = action.kind === 'install' || action.kind === 'register-again';
+      const plan = canInstall ? installPlan(catalog, report, [item.id]) : undefined;
+      const last = lastItems.get(item.id);
+      const view = stepFromCheck(catalog, item, result, {
+        mode: listMode,
+        ...(plan ? { plan } : {}),
+        ...(last ? { lastRun: last } : {}),
+      });
       const verb = action.kind === 'register-again' ? '다시 등록' : '설치';
-      const control = !canInstall ? undefined : auto ? (
-        <label className="step-check">
-          <input
-            type="checkbox"
-            aria-label={`${item.label} ${verb}`}
-            disabled={!!run}
-            checked={isChecked}
-            onChange={(event) => {
-              const next = new Set(checked);
-              if (event.target.checked) next.add(item.id);
-              else next.delete(item.id);
-              setChecked(next);
-            }}
-          />
-          <span aria-hidden="true">{verb}</span>
-        </label>
-      ) : (
+      const control = plan ? (
         <button
           type="button"
           aria-label={`${item.label} ${verb}`}
-          disabled={busy || checking || !!run || !!result?.waitingFor?.length}
-          onClick={() => requestRun([item.id], 'check')}
+          disabled={busy || checking || !!run || plan.blockedBy.length > 0}
+          onClick={() => requestRun(plan.items, listMode)}
         >
           {verb}
         </button>
-      );
-      return <StepRow key={item.id} view={view} active={auto && isChecked} control={control} />;
+      ) : undefined;
+      return <StepRow key={item.id} view={view} describe={nested} control={control} />;
     };
+    const nestedRow = (item: SetupItem) => row(item, true);
 
     // A group set up in a panel lists its rows after the programs (SPEC 3.11).
     const panelled = catalog.items.filter((item) => isPanelGroup(catalog, item.group));
@@ -777,7 +762,7 @@ export function SetupTab({ active }: { active: boolean }) {
       !inRun.has(item.id) &&
       !lastItems.has(item.id) &&
       !hasPanel(item) &&
-      isSettled(stepFromCheck(catalog, item, results.get(item.id), auto ? { checked } : {}));
+      isSettled(stepFromCheck(catalog, item, results.get(item.id), { mode: listMode }));
     const groupStep = (group: (typeof programs)[number]) =>
       stepFromGroup(catalog, group, report, lastByItem, listMode, openGroups);
     const groupSettled = (group: (typeof programs)[number]) => {
@@ -789,12 +774,12 @@ export function SetupTab({ active }: { active: boolean }) {
         isSettled(step.view)
       );
     };
-    const foldRow = (id: string, names: string[], rows: ReactNode[]) => {
+    const foldRow = (id: string, rows: ReactNode[]) => {
       const open = folds.has(id);
       return (
         <StepRow
           key={id}
-          view={foldView(id, names)}
+          view={foldView(id, rows.length)}
           actions={
             <button
               type="button"
@@ -815,7 +800,7 @@ export function SetupTab({ active }: { active: boolean }) {
         </StepRow>
       );
     };
-    const programRow = (group: (typeof programs)[number]) => {
+    const programRow = (group: (typeof programs)[number], nested = false) => {
       const step = groupStep(group);
       // Its items in the run: unfolded, and the row's own node follows them.
       const runs = step.items
@@ -833,6 +818,7 @@ export function SetupTab({ active }: { active: boolean }) {
         <StepRow
           key={group.id}
           view={view}
+          describe={open || nested}
           control={
             step.install.length ? (
               <button
@@ -865,7 +851,9 @@ export function SetupTab({ active }: { active: boolean }) {
         >
           {open ? (
             <ol className="step-list step-sublist">
-              {groupItems(catalog, group.id, usingGroups(catalog, report, openGroups)).map(row)}
+              {groupItems(catalog, group.id, usingGroups(catalog, report, openGroups)).map(
+                nestedRow,
+              )}
             </ol>
           ) : null}
         </StepRow>
@@ -882,7 +870,7 @@ export function SetupTab({ active }: { active: boolean }) {
               ? waiting
                 ? '설치가 멈췄어요'
                 : '설치하고 있어요'
-              : (outcome?.title ?? (auto ? '설치할 항목을 고르세요' : '점검 결과'))
+              : (outcome?.title ?? (auto ? '필요한 것을 설치해요' : '점검 결과'))
           }
           detail={
             run
@@ -891,8 +879,8 @@ export function SetupTab({ active }: { active: boolean }) {
                 : '이 화면을 떠나도 설치는 계속돼요. 돌아오면 이어서 보여 드려요.'
               : (outcome?.detail ??
                 (auto
-                  ? '없는 항목에 미리 체크해 두었어요. 시작을 눌러야 설치가 시작돼요.'
-                  : '확인만 했어요. 아무것도 바꾸지 않았어요. 필요한 것만 골라 설치할 수 있어요.'))
+                  ? '설치를 누른 항목만 설치해요. 전체 설치는 없는 것을 모두 설치해요.'
+                  : '확인만 했어요. 아무것도 바꾸지 않았어요. 설치를 누른 것만 설치해요.'))
           }
           {...(run || !picks ? {} : { back: backToFirst })}
         />
@@ -909,13 +897,9 @@ export function SetupTab({ active }: { active: boolean }) {
                 count={listed.length}
               />
               <ol className="step-list">
-                {baseFold.shown.map(row)}
+                {baseFold.shown.map((item) => row(item))}
                 {baseFold.folded.length
-                  ? foldRow(
-                      'installed-base',
-                      baseFold.folded.map((item) => item.label),
-                      baseFold.folded.map(row),
-                    )
+                  ? foldRow('installed-base', baseFold.folded.map(nestedRow))
                   : null}
               </ol>
             </section>
@@ -927,13 +911,12 @@ export function SetupTab({ active }: { active: boolean }) {
                 count={programs.length + panelled.length}
               />
               <ol className="step-list">
-                {programFold.shown.map(programRow)}
-                {panelled.map(row)}
+                {programFold.shown.map((group) => programRow(group))}
+                {panelled.map((item) => row(item))}
                 {programFold.folded.length
                   ? foldRow(
                       'installed-programs',
-                      programFold.folded.map((group) => group.label),
-                      programFold.folded.map(programRow),
+                      programFold.folded.map((group) => programRow(group, true)),
                     )
                   : null}
               </ol>
@@ -975,45 +958,27 @@ export function SetupTab({ active }: { active: boolean }) {
             line={
               checking && !report ? '확인하는 중이에요' : checkSummary(catalog, report, openGroups)
             }
-            detail={
-              checking
-                ? '지금 상태를 확인하는 중이에요.'
-                : auto && startable
-                  ? `체크한 ${selected.length}개를 설치해요.`
-                  : undefined
-            }
+            {...(checking ? { detail: '지금 상태를 확인하는 중이에요.' } : {})}
             error={actionError || checkError}
           >
             {lastRun ? logButton : null}
-            {auto && anythingToInstall ? (
-              <>
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={checking}
-                  onClick={() => void runCheck()}
-                >
-                  다시 확인
-                </button>
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={!startable || busy || checking || !!confirming}
-                  onClick={() => requestRun(selected, 'auto')}
-                >
-                  {lastRun ? '계속' : '시작'}
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={checking}
-                onClick={() => void runCheck()}
-              >
-                다시 확인
-              </button>
-            )}
+            <button
+              type="button"
+              className="text-button"
+              disabled={checking}
+              onClick={() => void runCheck()}
+            >
+              다시 확인
+            </button>
+            {/* SPEC 3.2: one run of everything missing on the checklist. */}
+            <button
+              type="button"
+              className="primary-button"
+              disabled={!startable || busy || checking || !!confirming}
+              onClick={() => requestRun(inCatalogOrder(catalog, everything), listMode)}
+            >
+              전체 설치
+            </button>
           </SummaryBar>
         )}
       </>
