@@ -964,21 +964,23 @@ export function SetupTab({ active }: { active: boolean }) {
             {lastRun ? logButton : null}
             <button
               type="button"
-              className="text-button"
+              className={picks ? 'text-button' : 'primary-button'}
               disabled={checking}
               onClick={() => void runCheck()}
             >
               다시 확인
             </button>
-            {/* SPEC 3.2: one run of everything missing on the checklist. */}
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!startable || busy || checking || !!confirming}
-              onClick={() => requestRun(inCatalogOrder(catalog, everything), listMode)}
-            >
-              전체 설치
-            </button>
+            {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
+            {picks ? (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!startable || busy || checking || !!confirming}
+                onClick={() => requestRun(inCatalogOrder(catalog, everything), listMode)}
+              >
+                전체 설치
+              </button>
+            ) : null}
           </SummaryBar>
         )}
       </>
