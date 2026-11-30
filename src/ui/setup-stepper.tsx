@@ -57,17 +57,23 @@ function StepNode({ state }: { state: NodeState }) {
   );
 }
 
-/** One step: meta line, title, one line of description, then whatever this step needs said. */
+/**
+ * One step: meta line, title, then whatever this step needs said. The one line of description shows
+ * only on an unfolded row and on the rows inside it (SPEC 3.2, #63).
+ */
 export function StepRow({
   view,
   active = false,
+  describe = false,
   control,
   actions,
   children,
 }: {
   view: StepView;
-  /** Reads at full strength even while pending: the user has it checked. */
+  /** Reads at full strength even while pending: its panel is open. */
   active?: boolean;
+  /** Shows the description: the row is unfolded, or sits inside an unfolded row. */
+  describe?: boolean;
   control?: ReactNode;
   actions?: ReactNode;
   /** A group's own steps, unfolded inside its step. */
@@ -86,7 +92,9 @@ export function StepRow({
         <div className="step-main">
           <small className="step-meta">{view.meta}</small>
           <h3 className="step-title">{view.label}</h3>
-          {view.description ? <p className="step-description">{view.description}</p> : null}
+          {describe && view.description ? (
+            <p className="step-description">{view.description}</p>
+          ) : null}
         </div>
         {control ? <div className="step-control">{control}</div> : null}
         {view.elevating ? <p className="step-elevation">{ELEVATION_NOTE}</p> : null}
