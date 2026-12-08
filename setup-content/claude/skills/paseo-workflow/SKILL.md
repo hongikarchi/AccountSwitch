@@ -50,14 +50,14 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
    - `provider: "claude/<model>"`, the current default model from `mcp__paseo__list_models`
    - `settings.modeId` that matches the user's usual mode
    - a title with the issue number
-   - a self-contained brief: the issue number, "work in place, no new worktree, don't touch the main checkout", the files and rules that matter, how to verify, PR and merge rules (merge only when every check on the latest commit passes), what to update in the issue, and "reply at the end in the user's language, short".
+   - a self-contained brief: the issue number, "work in place, no new worktree, don't touch the main checkout", the files and rules that matter, how to verify (only the checks that cover the changed files; the full set runs once, in CI, as global CLAUDE.md "Checks and merging" says), PR and merge rules (merge only when every check on the latest commit passes; wait for CI with auto-merge or `gh pr checks <n> --watch`, never by ending the turn), what to update in the issue, and "reply at the end in the user's language, short".
 6. Tell the user which tab was created, and that its Changes panel shows the work.
 
 Independent tasks can run in parallel. Before handing out two tasks that may claim the same sequential numbers or the same files, assign them up front. Examples: ADR numbers, migration numbers, error codes, local ports.
 
 ## 3. When a task agent finishes
 
-1. Verify; don't relay. Check that the PR merged, that every check on its final commit passed (`gh pr view <n> --json statusCheckRollup`), and that the deploy or health check succeeded where relevant.
+1. Verify; don't relay. Check that the PR merged, that every check on its final commit passed (`gh pr view <n> --json statusCheckRollup`), and that the deploy or health check succeeded where relevant. Read the results; do not run the tests again yourself unless the repository has no CI and the agent did not report its own run. If the agent's last reply says it is waiting for CI, it is not finished: send it a message to wait with `gh pr checks <n> --watch` and merge.
 2. Report to the user in plain words: what changed, what they should check, and anything the agent chose for them.
 3. **Back up what git does not keep. Never skip this step.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way.
    1. List the worktree's untracked and ignored files: `git -C <worktree> status --ignored --porcelain`. `??` marks untracked, `!!` ignored; a path ending in `/` is a whole folder.
