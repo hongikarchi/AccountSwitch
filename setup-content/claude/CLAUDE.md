@@ -58,6 +58,14 @@ When the Paseo tools (`mcp__paseo__*`) are available and the first request of a 
 - Then set it up in one go, and then do the request.
 - If the setup cannot run, say so in one line and still do the request.
 
+## Checks and merging
+Getting a finished change merged should take minutes. One change gets one full check.
+- Before a pull request, run only the checks that cover the files you changed. Do not run the project's full check set on the PC when its CI runs the same set on the pull request.
+- Never repeat a check that already passed on the same content: read the pull request's check results instead of running the tests again, and when the integration branch goes to the release branch, do not rerun what its pull requests already passed.
+- Do not sit idle on CI or end the turn while it runs: turn on auto-merge (`gh pr merge --auto --merge`) where the repository allows it, otherwise wait with `gh pr checks <n> --watch` and merge when it passes.
+- When a check, build, or deploy step takes more than about two minutes, tell the user how long it takes and what it repeats, and propose a shorter way.
+- Dropping or narrowing a check is the user's decision: say what would no longer be checked, and write the decision into the project's CLAUDE.md so the next session keeps it.
+
 ## Project folders
 Each project decides its own folder layout; there is no fixed template.
 - Code, scripts, and text docs go in git. Heavy or binary outputs (Rhino `.3dm`, `.dwg`, renders, large images, videos) stay out of git through `.gitignore`.
