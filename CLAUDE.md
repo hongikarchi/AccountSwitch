@@ -26,7 +26,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 - **Work is tracked in GitHub issues**, not in a file. Open an issue for new work, tick its checklist and comment as it goes, and close it from the commit or PR that finishes it (`Closes #N`). Issues are public like the code.
 - **Never break account switching.** `src/core/default-login.ts`, `account-profiles.ts`, `token-refresh.ts`, `keychain.ts`, `restore.ts` change only with tests that cover the change. The setup wizard never reads or writes credentials.
 - Every write to `~/.claude.json` made by the setup wizard (for example `claude mcp add`) runs inside `DefaultLogin.exclusive('claude-cli', …)` so it cannot interleave with an account switch (SPEC 3.7).
-- Installs never start on their own. They run only after the user presses a button, and only the items the user left checked.
+- Installs never start on their own. They run only after the user presses a button, and only the items that button names (SPEC 3.2).
 - Pinned versions live in one place, the setup manifest (SPEC 3.3). Change the manifest and SPEC together.
 - **Public repository.** No personal paths, names, e-mail addresses, client or project names, or keys in code, docs, tests, commit messages, or issues. Design references are linked by URL; never commit other people's images.
 - Do not launch or kill Rhino or Blender by process name while testing. A killed Rhino leaves `.rhl` lock files that make files open read-only (ADR-003).

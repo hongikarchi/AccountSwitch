@@ -10,10 +10,12 @@ import {
   canStart,
   checkSummary,
   cardDone,
-  checkedInOrder,
   clock,
   confirmationsFor,
-  defaultChecked,
+  inCatalogOrder,
+  installAll,
+  installPlan,
+  missingItems,
   failureMessage,
   foldSettled,
   foldView,
@@ -54,9 +56,16 @@ function report(overrides = {}) {
 }
 const missing = { status: 'missing' };
 const none = new Set();
+/** Every item of these groups missing, as on a PC that never had them. */
+const without = (...groups) =>
+  Object.fromEntries(
+    catalog.items
+      .filter((entry) => groups.includes(entry.group))
+      .map((entry) => [entry.id, missing]),
+  );
 
-test('auto mode checks what is missing and nothing else', () => {
-  const checked = defaultChecked(
+test('auto mode takes what is missing and nothing else', () => {
+  const checked = missingItems(
     catalog,
     report({
       git: missing,
@@ -71,26 +80,26 @@ test('auto mode checks what is missing and nothing else', () => {
 
 test('optional groups stay out until the user ticks the group', () => {
   const state = report({ git: missing, 'rhinomcp-mcp': missing, blender: missing });
-  const first = defaultChecked(catalog, state, none);
+  const first = missingItems(catalog, state, none);
   assert.deepEqual([...first], ['git']);
   assert.ok(visibleItems(catalog, none).every((entry) => entry.group === 'base'));
 
-  const on = defaultChecked(catalog, state, new Set(['blender']));
-  assert.deepEqual(checkedInOrder(catalog, on), ['git', 'blender']);
+  const on = missingItems(catalog, state, new Set(['blender']));
+  assert.deepEqual(inCatalogOrder(catalog, on), ['git', 'blender']);
 });
 
-test('ticking a group does not check what is already there or of another version', () => {
+test('ticking a group does not take what is already there or of another version', () => {
   const state = report({
     blender: { status: 'version-mismatch', foundVersion: '4.5.0' },
     'blender-mcp-addon': missing,
   });
-  const on = defaultChecked(catalog, state, new Set(['blender']));
-  assert.deepEqual(checkedInOrder(catalog, on), ['blender-mcp-addon']);
+  const on = missingItems(catalog, state, new Set(['blender']));
+  assert.deepEqual(inCatalogOrder(catalog, on), ['blender-mcp-addon']);
 });
 
-test('the checked items go in catalog order, and only they go', () => {
+test('the items go in catalog order, and only they go', () => {
   const checked = new Set(['codex', 'git']);
-  assert.deepEqual(runRequest(checkedInOrder(catalog, checked), 'auto', []), {
+  assert.deepEqual(runRequest(inCatalogOrder(catalog, checked), 'auto', []), {
     items: ['git', 'codex'],
     mode: 'auto',
   });
@@ -214,10 +223,10 @@ test('a row says in Korean which packages, parts and programs are missing', () =
   const result = { id: 'codex', pinnedVersion: 'latest', status: 'missing', waitingFor: ['node'] };
   const waiting = stepFromCheck(catalog, item('codex'), result);
   assert.deepEqual(waiting.notes, [{ text: '먼저 필요해요: Node.js', tone: 'muted' }]);
-  const coming = stepFromCheck(catalog, item('codex'), result, { checked: new Set(['node']) });
-  assert.deepEqual(coming.notes, [
-    { text: 'Node.js 설치가 끝나면 이어서 설치해요.', tone: 'muted' },
-  ]);
+  const coming = stepFromCheck(catalog, item('codex'), result, {
+    plan: { extra: ['node'], blockedBy: [] },
+  });
+  assert.deepEqual(coming.notes, [{ text: '설치하면 Node.js도 함께 설치해요.', tone: 'muted' }]);
 });
 
 test('what only the user can install is never promised to follow by itself', () => {
@@ -225,7 +234,7 @@ test('what only the user can install is never promised to follow by itself', () 
     catalog,
     item('rhinomcp-plugin'),
     { id: 'rhinomcp-plugin', pinnedVersion: '0.4.1.1', status: 'missing', waitingFor: ['rhino'] },
-    { checked: new Set(['rhino', 'rhinomcp-plugin']) },
+    { plan: installPlan(catalog, report({ rhino: missing }), ['rhinomcp-plugin']) },
   );
   assert.deepEqual(view.notes, [{ text: '먼저 필요해요: Rhino 8', tone: 'muted' }]);
 });
@@ -332,8 +341,12 @@ test('a run item the catalog does not know still gets a row', () => {
 });
 
 test('counts', () => {
+  // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '11개 중 9개 완료');
+  assert.equal(checkSummary(catalog, state, none), '27개 중 25개 완료');
+  // Nothing in use yet: the base items and both terminal programs, as listed.
+  const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
+  assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
   assert.equal(groupCount(catalog, report({ rhino: missing }), 'rhino'), '9개 중 8개 설치됨');
   assert.equal(groupCount(catalog, null, 'rhino'), '5개');
   const run = {
@@ -448,8 +461,7 @@ test('the cards are the optional groups in order, and the base group comes along
     'blender-mcp': missing,
     'rhinomcp-mcp': missing,
   });
-  const items = (picked) =>
-    checkedInOrder(catalog, defaultChecked(catalog, state, new Set(picked)));
+  const items = (picked) => inCatalogOrder(catalog, missingItems(catalog, state, new Set(picked)));
   assert.deepEqual(items(['claude']), ['git', 'claude']);
   assert.deepEqual(items(['codex']), ['git', 'codex']);
   assert.deepEqual(items(['claude', 'blender']), ['git', 'claude', 'blender-mcp']);
@@ -477,8 +489,7 @@ test('a connection applies only to a terminal program in use', () => {
     'blender-mcp': missing,
     'blender-mcp-codex': missing,
   });
-  const items = (picked) =>
-    checkedInOrder(catalog, defaultChecked(catalog, state, new Set(picked)));
+  const items = (picked) => inCatalogOrder(catalog, missingItems(catalog, state, new Set(picked)));
   assert.deepEqual(items(['codex', 'blender']), ['codex', 'blender', 'blender-mcp-codex']);
   assert.deepEqual(items(['claude', 'blender']), ['claude', 'blender', 'blender-mcp']);
   assert.deepEqual(items(['blender']), ['blender']);
@@ -488,7 +499,7 @@ test('a terminal program already installed is in use without being picked', () =
   const state = report({ codex: missing, 'blender-mcp': missing, 'blender-mcp-codex': missing });
   assert.deepEqual([...usingGroups(catalog, state)], ['claude']);
   assert.ok(picksCli(catalog, usingGroups(catalog, state)));
-  assert.deepEqual(checkedInOrder(catalog, defaultChecked(catalog, state, new Set(['blender']))), [
+  assert.deepEqual(inCatalogOrder(catalog, missingItems(catalog, state, new Set(['blender']))), [
     'blender-mcp',
   ]);
   const nothing = report({ claude: missing, codex: missing });
@@ -599,8 +610,142 @@ test('installed rows fold into one row, and nothing else does (#35)', () => {
     { shown: rows, folded: [] },
   );
 
-  const fold = foldView('installed-base', ['Git', 'Node.js']);
+  // The fold row names nothing until it is unfolded (#63).
+  const fold = foldView('installed-base', 2);
   assert.equal(fold.label, '설치된 항목 2개');
-  assert.equal(fold.description, 'Git, Node.js');
+  assert.equal(fold.description, '');
   assert.equal(fold.node, 'done');
+});
+
+test('a row’s 설치 brings the dependencies it misses, down the chain (#63)', () => {
+  // py-gis needs Python, and nothing else is missing.
+  const plan = installPlan(catalog, report({ python: missing, 'py-gis': missing }), ['py-gis']);
+  assert.deepEqual(plan.items, ['python', 'py-gis']);
+  assert.deepEqual(plan.extra, ['python']);
+  assert.deepEqual(plan.blockedBy, []);
+  // Codex CLI needs Node.js; installed or of another version is enough.
+  const there = installPlan(
+    catalog,
+    report({ codex: missing, node: { status: 'version-mismatch' } }),
+    ['codex'],
+  );
+  assert.deepEqual(there, { items: ['codex'], extra: [], blockedBy: [] });
+});
+
+test('a row’s 설치 is off when what it needs is the user’s to install or unknown (#63)', () => {
+  const noRhino = installPlan(catalog, report({ rhino: missing, 'rhinomcp-plugin': missing }), [
+    'rhinomcp-plugin',
+  ]);
+  assert.deepEqual(noRhino.blockedBy, ['rhino']);
+  assert.deepEqual(noRhino.items, ['rhinomcp-plugin']);
+  const unknown = installPlan(catalog, report({ node: { status: 'timeout' }, codex: missing }), [
+    'codex',
+  ]);
+  assert.deepEqual(unknown.blockedBy, ['node']);
+});
+
+test('the count speaks of what 전체 설치 covers: 완료 only when it has nothing left (#63)', () => {
+  // Rhino there with a plugin missing, as in the review's screenshot.
+  const state = report({
+    ...without('codex', 'paseo', 'blender'),
+    'rhinomcp-launcher': missing,
+  });
+  const all = installAll(catalog, state, none);
+  assert.deepEqual([...all.items], ['rhinomcp-launcher']);
+  const [total, done] = checkSummary(catalog, state, none).match(/\d+/g).map(Number);
+  assert.equal(total - done, 1);
+  // Nothing left for 전체 설치: everything counted is done.
+  const settled = report(without('codex', 'paseo', 'blender'));
+  assert.equal(canStart(catalog, installAll(catalog, settled, none).items), false);
+  const [t, d] = checkSummary(catalog, settled, none).match(/\d+/g).map(Number);
+  assert.equal(t, d);
+});
+
+test('전체 설치 replaces nothing: 버전 다름 rows stay their own press (#63)', () => {
+  const other = { status: 'version-mismatch' };
+  const state = report({ git: missing, 'rhinomcp-mcp': other, blender: other });
+  const all = installAll(catalog, state, none);
+  assert.deepEqual([...all.items], ['git']);
+  const items = inCatalogOrder(catalog, all.items);
+  assert.deepEqual(confirmationsFor(catalog, state, items), []);
+  assert.equal(runRequest(items, 'check', []).replace, undefined);
+});
+
+test('전체 설치 takes what is missing in use, but no panel item and nothing unknown (#63)', () => {
+  const panelItem = catalog.items.find((entry) => entry.check.kind === 'ai-settings');
+  const state = report({
+    git: missing,
+    codex: missing,
+    rhino: missing,
+    'rhinomcp-codex': missing,
+    blender: { status: 'version-mismatch' },
+    uv: { status: 'timeout' },
+    ...(panelItem ? { [panelItem.id]: missing } : {}),
+  });
+  const all = installAll(catalog, state, new Set(['codex']));
+  assert.equal(all.needsChoice, false);
+  assert.deepEqual(inCatalogOrder(catalog, all.items), ['git', 'codex', 'rhino', 'rhinomcp-codex']);
+  assert.equal(canStart(catalog, all.items), true);
+  // Only what the user must install: nothing to start.
+  const manual = installAll(catalog, report({ rhino: missing }), none);
+  assert.deepEqual([...manual.items], ['rhino']);
+  assert.equal(canStart(catalog, manual.items), false);
+  assert.equal(installAll(catalog, report(), none).items.size, 0);
+});
+
+test('전체 설치 never installs Codex CLI when GPT was not chosen (user, 2026-12-09)', () => {
+  // Claude Code chosen, GPT not; Rhino there, Paseo and Blender never chosen.
+  const state = report({
+    ...without('claude', 'codex', 'paseo', 'blender'),
+    'rhinomcp-mcp': missing,
+    'rhinomcp-codex': missing,
+    'cordyceps-codex': missing,
+  });
+  const all = installAll(catalog, state, new Set(['claude']));
+  assert.equal(all.needsChoice, false);
+  const ids = inCatalogOrder(catalog, all.items);
+  assert.ok(ids.includes('claude'));
+  assert.ok(ids.includes('rhinomcp-mcp'));
+  for (const id of ids) {
+    const entry = item(id);
+    assert.notEqual(entry.group, 'codex', `${id} is GPT's`);
+    assert.ok(!entry.dependsOn.includes('codex'), `${id} needs Codex CLI`);
+    assert.ok(!['paseo', 'blender'].includes(entry.group), `${id} was not chosen`);
+  }
+});
+
+test('전체 설치 sends to the cards when no terminal program is in use (#63)', () => {
+  // 점검만 on a PC with neither: nothing tells what the user works with.
+  const state = report({ ...without('claude', 'codex', 'paseo'), git: missing });
+  for (const picked of [none, new Set(['paseo', 'rhino'])]) {
+    const all = installAll(catalog, state, picked);
+    assert.equal(all.needsChoice, true);
+    assert.equal(all.items.size, 0);
+  }
+});
+
+test('전체 설치 after a restart serves the programs already there (#63)', () => {
+  // No picks left in memory; Claude Code and Rhino are there, GPT, Paseo and Blender are not.
+  const state = report({
+    ...without('codex', 'paseo', 'blender'),
+    git: missing,
+    'rhinomcp-mcp': missing,
+    'cordyceps-mcp': missing,
+    'rhinomcp-codex': missing,
+  });
+  const all = installAll(catalog, state, none);
+  assert.equal(all.needsChoice, false);
+  assert.deepEqual(inCatalogOrder(catalog, all.items), ['git', 'rhinomcp-mcp', 'cordyceps-mcp']);
+});
+
+test('a group’s 설치 brings what its items miss outside the group (#63)', () => {
+  const rhino = catalog.groups.find((group) => group.id === 'rhino');
+  const step = stepFromGroup(
+    catalog,
+    rhino,
+    report({ uv: missing, 'rhinomcp-mcp': missing }),
+    new Map(),
+    'check',
+  );
+  assert.deepEqual(step.install, ['uv', 'rhinomcp-mcp']);
 });

@@ -149,13 +149,13 @@ export function visibleItems(catalog: SetupCatalog, openGroups: ReadonlySet<stri
 }
 
 /**
- * Auto mode's first checklist: what is missing, in the groups on screen. 버전 다름 and unknown stay
- * unchecked. A missing item only the user can install counts as checked too and has no box: the run
- * reports it as `needs-user`, and what depends on it then says what it waits for (SPEC 3.4). An item
- * that needs a group the user did not pick stays unchecked too (SPEC 3.2), and so does an item with
- * its own panel, which only its panel's 설치 runs (SPEC 3.11).
+ * What auto mode's 다음 runs: what is missing, in the groups on screen. 버전 다름 and unknown stay
+ * out. A missing item only the user can install goes along: the run reports it as `needs-user`, and
+ * what depends on it then says what it waits for (SPEC 3.4). An item that needs a group the user did
+ * not pick stays out too (SPEC 3.2), and so does an item with its own panel, which only its panel's
+ * 설치 runs (SPEC 3.11).
  */
-export function defaultChecked(
+export function missingItems(
   catalog: SetupCatalog,
   report: CheckReport | null | undefined,
   openGroups: ReadonlySet<string>,
@@ -261,8 +261,17 @@ export function stepFromGroup(
   return {
     view,
     items,
-    /** Everything missing, an item only the user can install included: the run reports that one. */
-    install: missing.some((item) => item.install.automatic) ? missing.map((item) => item.id) : [],
+    /**
+     * Everything missing, an item only the user can install included (the run reports that one),
+     * with the dependencies they miss outside the group (SPEC 3.2).
+     */
+    install: missing.some((item) => item.install.automatic)
+      ? installPlan(
+          catalog,
+          report,
+          missing.map((item) => item.id),
+        ).items
+      : [],
     attention: failed || other || unknown,
   };
 }
@@ -282,12 +291,94 @@ export function picksCli(catalog: SetupCatalog, picked: ReadonlySet<string>) {
   return catalog.groups.some((group) => group.cli && picked.has(group.id));
 }
 
-/** Checked items in catalog order. A run of only things the user must do installs nothing. */
-export function checkedInOrder(catalog: SetupCatalog, checked: ReadonlySet<string>) {
-  return catalog.items.filter((item) => checked.has(item.id)).map((item) => item.id);
+/** Items in catalog order. A run of only things the user must do installs nothing. */
+export function inCatalogOrder(catalog: SetupCatalog, ids: ReadonlySet<string>) {
+  return catalog.items.filter((item) => ids.has(item.id)).map((item) => item.id);
 }
-export function canStart(catalog: SetupCatalog, checked: ReadonlySet<string>) {
-  return catalog.items.some((item) => checked.has(item.id) && item.install.automatic);
+export function canStart(catalog: SetupCatalog, ids: ReadonlySet<string>) {
+  return catalog.items.some((item) => ids.has(item.id) && item.install.automatic);
+}
+
+export interface InstallPlan {
+  /** What the run gets: the items asked for and the dependencies they miss, in catalog order. */
+  items: string[];
+  /** The dependencies that came along, which the row names. */
+  extra: string[];
+  /**
+   * Missing dependencies only the user can install, and dependencies whose state is unknown. The
+   * runner would skip what waits for them (SPEC 3.4).
+   */
+  blockedBy: string[];
+}
+
+/**
+ * What a 설치 button runs (SPEC 3.2): the items and every dependency they miss, followed down the
+ * `dependsOn` chain. A dependency that is there, or of another version, the runner accepts.
+ */
+export function installPlan(
+  catalog: SetupCatalog,
+  report: CheckReport | null | undefined,
+  ids: readonly string[],
+): InstallPlan {
+  const results = resultsById(report);
+  const take = new Set(ids);
+  const blocked = new Set<string>();
+  const find = (id: string) => catalog.items.find((entry) => entry.id === id);
+  const visit = (id: string) => {
+    for (const dep of find(id)?.dependsOn ?? []) {
+      if (take.has(dep) || blocked.has(dep)) continue;
+      const status = results.get(dep)?.status;
+      if (status === 'missing' && find(dep)?.install.automatic) {
+        take.add(dep);
+        visit(dep);
+      } else if (!isThere(status)) blocked.add(dep);
+    }
+  };
+  for (const id of ids) visit(id);
+  const items = inCatalogOrder(catalog, take);
+  return {
+    items,
+    extra: items.filter((id) => !ids.includes(id)),
+    blockedBy: inCatalogOrder(catalog, blocked),
+  };
+}
+
+/**
+ * The groups 전체 설치 serves (SPEC 3.2): the ones ticked on the cards, and every optional group
+ * with an item already there, so a program the user has keeps its plugins after a restart, when
+ * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards.
+ */
+export function installAllGroups(
+  catalog: SetupCatalog,
+  report: CheckReport | null | undefined,
+  picked: ReadonlySet<string>,
+) {
+  const results = resultsById(report);
+  const using = usingGroups(catalog, report, picked);
+  for (const item of catalog.items)
+    if (!hasPanel(item) && isThere(results.get(item.id)?.status)) using.add(item.group as string);
+  return using;
+}
+
+export interface InstallAll {
+  /** No terminal program is in use: 전체 설치 sends the user to the cards instead of guessing. */
+  needsChoice: boolean;
+  items: Set<string>;
+}
+
+/**
+ * What 전체 설치 runs (SPEC 3.2): the recommended list, which is what auto mode's 다음 runs for the
+ * groups in use. Nothing of a program the user did not choose; no item with its own panel. An item
+ * only the user can install goes along and ends `needs-user`.
+ */
+export function installAll(
+  catalog: SetupCatalog,
+  report: CheckReport | null | undefined,
+  picked: ReadonlySet<string>,
+): InstallAll {
+  const groups = installAllGroups(catalog, report, picked);
+  if (!picksCli(catalog, groups)) return { needsChoice: true, items: new Set() };
+  return { needsChoice: false, items: missingItems(catalog, report, groups) };
 }
 
 export interface Confirmation {
@@ -383,12 +474,16 @@ export function stepFromCheck(
   catalog: SetupCatalog,
   item: SetupItem,
   result: CheckResult | undefined,
-  options: { checked?: ReadonlySet<string>; lastRun?: RunItemProgress } = {},
+  options: {
+    mode?: SetupMode;
+    /** What the row's 설치 would run, when it has one (`installPlan`). */
+    plan?: Pick<InstallPlan, 'extra' | 'blockedBy'>;
+    lastRun?: RunItemProgress;
+  } = {},
 ): StepView {
   const base = { id: item.id, label: item.label, description: item.description, elevating: false };
   if (!result) return { ...base, node: 'pending', meta: '확인하는 중', notes: [], parts: [] };
-  // Only auto mode's checklist passes `checked`.
-  const action = actionFor(item, result, options.checked ? 'auto' : 'check');
+  const action = actionFor(item, result, options.mode ?? 'check');
   const notes: StepNote[] = [];
   let node: NodeState =
     result.status === 'installed'
@@ -410,20 +505,16 @@ export function stepFromCheck(
     if (result.missingPackages?.length)
       notes.push({ text: `없는 패키지: ${result.missingPackages.join(', ')}`, tone: 'muted' });
     const waiting = result.waitingFor ?? [];
-    if (waiting.length) {
-      // In the checklist a dependency that is itself checked gets installed first anyway, unless
-      // only the user can install it.
-      const coming = waiting.every(
-        (id) =>
-          options.checked?.has(id) &&
-          catalog.items.find((entry) => entry.id === id)?.install.automatic,
-      );
-      const names = labels(catalog, waiting).join(', ');
+    const plan = options.plan;
+    // With a 설치 button, the plan says what comes along and what has to be there first.
+    const first = plan ? plan.blockedBy : waiting;
+    if (first.length)
+      notes.push({ text: `먼저 필요해요: ${labels(catalog, first).join(', ')}`, tone: 'muted' });
+    else if (plan?.extra.length)
       notes.push({
-        text: coming ? `${names} 설치가 끝나면 이어서 설치해요.` : `먼저 필요해요: ${names}`,
+        text: `설치하면 ${labels(catalog, plan.extra).join(', ')}도 함께 설치해요.`,
         tone: 'muted',
       });
-    }
     const last = options.lastRun;
     if (last?.status === 'failed') {
       node = 'failed';
@@ -533,12 +624,12 @@ export function foldSettled<Row>(rows: Row[], settled: (row: Row) => boolean) {
   return { shown: rows.filter((row) => !folded.includes(row)), folded };
 }
 
-/** The fold row of a list (DESIGN 5.6). */
-export function foldView(id: string, names: string[]): StepView {
+/** The fold row of a list (DESIGN 5.6). Its names show only once it is unfolded (#63). */
+export function foldView(id: string, count: number): StepView {
   return {
     id,
-    label: `설치된 항목 ${names.length}개`,
-    description: names.join(', '),
+    label: `설치된 항목 ${count}개`,
+    description: '',
     node: 'done',
     meta: '모두 설치됨',
     notes: [],
@@ -562,9 +653,18 @@ export function checkSummary(
   openGroups: ReadonlySet<string>,
 ) {
   const results = resultsById(report);
-  const using = usingGroups(catalog, report, openGroups);
+  // The same set 전체 설치 covers (SPEC 3.2): "완료" only when it has nothing left to install.
+  // Before a terminal program is in use, the base items and both terminal programs, as listed.
+  const using = installAllGroups(catalog, report, openGroups);
+  const chosen = hasPrograms(catalog) && picksCli(catalog, using);
+  const counted = (item: SetupItem) =>
+    chosen
+      ? !isOptional(catalog.groups, item.group) ||
+        // A panel's row counts once it has been part of a run, as before.
+        (using.has(item.group) && (!hasPanel(item) || openGroups.has(item.group)))
+      : isListed(catalog, item.group, openGroups);
   const items = catalog.items.filter(
-    (item) => isListed(catalog, item.group, openGroups) && !needsClosedGroup(catalog, item, using),
+    (item) => counted(item) && !needsClosedGroup(catalog, item, using),
   );
   const done = items.filter((item) => results.get(item.id)?.status === 'installed').length;
   return summaryLine(items.length, done);

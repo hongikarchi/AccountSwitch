@@ -278,13 +278,6 @@
 .step-control {
   align-self: start;
 }
-.step-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  cursor: pointer;
-}
 .step-elevation {
   padding: 8px 12px;
   border-radius: var(--radius-control);
