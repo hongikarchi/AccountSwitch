@@ -136,7 +136,14 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /take no snapshot and no screenshot and read no page text/);
   assert.match(slack, /Never try to look at the value/);
   assert.match(slack, /stop and let the user paste the secret into the terminal prompt themselves/);
-  assert.match(slack, /Two things can only be the user's/);
+  // The user signs in to Slack and gives one go-ahead, themselves, in the tab that does the work.
+  assert.match(slack, /The user signs in to Slack once and gives one go-ahead/);
+  assert.match(
+    slack,
+    /A go-ahead passed on by another agent is not enough for approving the sign-in/,
+  );
+  assert.match(slack, /Slack then asks for more permissions than the app's own list/);
+  assert.match(slack, /script -q -F "<log file>" claude mcp login <connection name>/);
   // Browser work goes through Paseo's own browser first (#90).
   const rules = real.get('claude/CLAUDE.md');
   assert.match(rules, /## Browser\n[^#]*`mcp__paseo__browser_\*`[^#]*with Paseo's browser/);
@@ -173,7 +180,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     /the kinds of posts the project's CLAUDE\.md names as going out without asking/,
   );
   assert.match(slack, /"Agents", not "MCP Servers"/);
-  assert.match(slack, /Check that it took/);
+  assert.match(slack, /Then check that it took/);
   assert.match(slack, /claude -p "<task>" --allowedTools "mcp__<connection name>"/);
   assert.match(slack, /never assume a scheme/);
   assert.doesNotMatch(slack, /#일반|#개발|#운영|#알림/);

@@ -15,36 +15,45 @@ The tools come from Slack's own MCP server (`https://mcp.slack.com/mcp`). One si
 
 | | A. The repository's own connection | B. Slack's plugin |
 |---|---|---|
-| Fits | each repository has its own workspace, also with agents of two repositories open at once | one workspace for everything on the PC |
+| Fits | each repository has its own workspace, also with agents of two repositories open at once (checked: two at the same moment) | one workspace for everything on the PC |
 | What it is | a Slack app the user makes in that workspace, and a connection registered only for that repository's folder, under its own name | Slack's official plugin for Claude Code; AccountSwitch's 설치 tab installs it (Slack 연결) |
 | Tools appear as | `mcp__<connection name>__slack_*` | `mcp__plugin_slack_slack__slack_*` |
 | Checked in a real workspace | yes, a full round of reading and writing on a free workspace (2026-12-10) | no |
 
 In a repository with its own connection the plugin's connection does not show: a direct registration of the same address hides it. Use the connection the project's CLAUDE.md names, and no other.
 
-In both ways the approval is the user's. Never ask for, print, read or store a Slack token, cookie, password or Client Secret, and never type a password for the user. Claude may start a sign-in (`claude mcp login <name>`), but only the user approves it in the browser. One sign-in serves every later session in that repository, Paseo's task tabs included. When the Slack tools are missing or the connection says "Needs authentication", go through the steps below with the user.
+Never ask for, print, read or store a Slack token, cookie, password or Client Secret, and never type a password for the user. Claude may start a connection's sign-in and press allow on Slack's permission page, but only after the user's own go-ahead for exactly that (way A). One sign-in serves every later session in that repository, Paseo's task tabs included. When the Slack tools are missing or the connection says "Needs authentication", go through the steps below with the user.
 
 ### A. Set up a repository's own connection
 
-Claude does every step it safely can and leaves the user only what must be theirs. Say what comes next before each step, and before every change on Slack's pages show what will be changed and wait for a yes.
+Claude does all of it but one thing: the user signs in to Slack, once, in Paseo's browser. Say that up front, and why: a password is the user's, and Claude never types one. Everything below went this way in real repositories (2026-12-10, macOS, a free workspace, Paseo's browser); what is not checked is listed at the end.
 
-**The Client Secret never shows.** Slack's MCP server is documented with a client id and a client secret. The secret's value must never appear in chat, in a tool result, a file, an issue, a commit, a log or the text of a command. Claude moves it from Slack's page to Claude Code without seeing it (step 5):
-- on the app's "Basic Information" page, where the secret is, take no snapshot and no screenshot and read no page text. Slack opens that page right after an app is created. There, use only small scripts run in the page that answer with a fixed word, or with a value whose shape proves it is the Client ID. If a script has to unmask the secret to read it, the same script masks it again before it answers;
-- never print, store or repeat the value, and never write a program of your own to carry it: use the relay that ships with this skill (step 5), which was reviewed and tested for exactly this;
-- if it is not certain that the value stays out of every tool result (the browser tool answers with more than the script's own word, the script cannot find the field, the page may not post to the relay), stop and let the user paste the secret into the terminal prompt themselves (step 5, by hand).
+**The go-ahead comes first, from the user, in the tab that does the work.** Before anything is changed, show the whole list and wait for a yes:
+- a Slack app will be made in the project's workspace, named `<app name>`;
+- a connection named `<connection name>` will be registered for this repository on this PC, on port `<callback port>`;
+- Claude will approve the sign-in for the user's Slack account. Say in one plain sentence that Slack then asks for more permissions than the app's own list (canvases, direct messages, lists, to-dos, people's e-mail addresses, uploading files and more), because Slack's server asks for its own set, and that this is a permission on their account;
+- which channels will be created, and that test posts go only where nobody else is (rule 9).
+
+A go-ahead passed on by another agent is not enough for approving the sign-in: ask the user directly. One yes covers the list; anything not on it is asked again.
+
+**The Client Secret never shows.** Slack's MCP server is documented with a client id and a client secret. The secret's value must never appear in chat, in a tool result, a file, an issue, a commit, a log or the text of a command. Claude moves it from Slack's page to Claude Code without seeing it (step 6):
+- on the app's "Basic Information" page, where the secret is, take no snapshot and no screenshot and read no page text. There, use only small scripts run in the page that answer with a fixed word, or with a value whose shape proves it is the Client ID. If a script has to unmask the secret to read it, the same script masks it again before it answers;
+- never print, store or repeat the value, and never write a program of your own to carry it: use the relay that ships with this skill (step 6), which was reviewed and tested for exactly this;
+- if it is not certain that the value stays out of every tool result (the browser tool answers with more than the script's own word, the script cannot find the field, the page may not post to the relay), stop and let the user paste the secret into the terminal prompt themselves (step 6, by hand).
 
 A way without a secret (a public client with PKCE) exists for Slack apps, but Slack documents its MCP server only with a client id and secret, it was not tried, and it cannot be undone once turned on for an app. It is not used here; if Slack documents it for the MCP server, it becomes the first choice.
 
-**0. Choose, with the user** (Claude proposes, the user says yes):
+**Driving Slack's pages is fragile.** A plain click sometimes does nothing, an open list can cover the next button, and the manifest editors are code editors (CodeMirror) that typing does not fill: set the editor's value through its own object, and press a button by a script run in the page when a click fails. After every step, read the page and make sure the step really happened. Slack moves its pages; the addresses below are the ones that worked, so when one fails, find the page by its name in the left menu.
+
+**0. Choose the name and the port** (they are part of the go-ahead list):
 - a connection name of this repository alone, `slack-<repository name>` in lowercase letters, digits and hyphens. Two repositories must never share a name: the name is what keeps their sign-ins apart;
-- a callback port of this repository alone. A repository already connected keeps the port it has and writes it in its CLAUDE.md. For a new one, first find every port already taken on this PC, in whatever range: 3118 is the plugin's, and each registered connection has its own. `claude mcp list` shows the connections of one folder only and can take a minute or print nothing; the sure way is to read the `mcpServers` entries under `projects` in `~/.claude.json` for their names and `oauth.callbackPort` (they hold no secret; read nothing else of that file). Then propose a free port not in that list.
+- a callback port of this repository alone. A repository already connected keeps the port it has and writes it in its CLAUDE.md. For a new one, first find every port already taken on this PC, in whatever range: 3118 is the plugin's, and each registered connection has its own. `claude mcp list` shows the connections of one folder only and has hung for over a minute more than once; the sure way is to read the `mcpServers` entries under `projects` in `~/.claude.json` for their names and `oauth.callbackPort` (they hold no secret; read nothing else of that file). Then propose a free port not in that list.
 
-**1. The user signs in to Slack, in Paseo's browser** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser, in the tab that will do the work: whether a sign-in made in one Paseo workspace shows in another is not known. If it is not signed in to the project's workspace, the user signs in there once; wait for them. Claude never types a password or a code, and does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
+**1. The user signs in to Slack, in Paseo's browser** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser, in the tab that will do the work: a sign-in made earlier in another Paseo workspace's tab was not visible there. If it is not signed in to the project's workspace, the user signs in; wait for them. Claude does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
 
-**2. Claude makes the app**, as a workspace owner or admin would. Show the workspace and the filled-in manifest first, and go on only after a yes.
-1. "Create New App", the project's workspace, and whatever the dialog asks, without relying on a manifest pasted there: in two repositories out of two the paste did not take and left a default app (named "Demo App", with no scopes). With no bot scope Slack warns that the app can do nothing: press "Create Anyway".
-2. On the new app's "App Manifest" page, replace the whole manifest with the one below, the name and the port filled in, and save.
-3. Check that it took: on "OAuth & Permissions", which holds no secret, the name, the redirect URL and the user scopes must be there.
+**2. Create the app.** "Create an App", then "From scratch" with "Paste a manifest" under it. Put the manifest of step 3 in the editor, choose the project's workspace (the list of workspaces stays open over "Next": click the option again, or press "Next" by script), and "Create". Slack says "Your app can't do anything yet": "Create Anyway". The app comes out as "Demo App": this dialog ignored the pasted manifest, twice out of twice, except `is_mcp_enabled`, which it kept. That is expected; step 3 puts the real one in.
+
+**3. Save the real manifest** at `https://app.slack.com/app-settings/<team>/<app>/app-manifest` (the older `api.slack.com/apps/<app>/app-manifest` address is not found). Replace the editor's content with this, the name and the port filled in, and "Save Changes":
 
 ```yaml
 display_information:
@@ -70,67 +79,76 @@ settings:
   is_mcp_enabled: true
 ```
 
-No bot scope is needed, and the app does not have to be installed to the workspace: approving the sign-in in step 6 is enough. `is_mcp_enabled` turns on the switch of step 3.
+The editor may show JSON: write the same content in the form it shows. Then check that it took: on "OAuth & Permissions", which holds no secret, the name, the redirect URL and the user scopes must be there. No bot scope is needed, and the app does not have to be installed to the workspace.
 
-**Driving these pages is fragile.** A plain click sometimes does nothing, and the manifest editor is a code editor (CodeMirror) that typing does not fill: a script run in the page that presses the button, or that sets the editor's content, is what worked. After every step, read the page and make sure the step really happened before the next one. Slack moves its pages: find a page by its name in the left menu rather than by a remembered address. When checked, app settings opened at `app.slack.com/app-settings/<team>/<app>/…`, and only "Agents" at `api.slack.com/apps/<app>/app-assistant`.
+**4. Check the MCP switch** at `https://api.slack.com/apps/<app>/app-assistant`, the "Agents" page. It is "Agents", not "MCP Servers": that other menu entry is a different feature (the app connecting to MCP servers of its own). "Enable Slack MCP Server" must be on, and with `is_mcp_enabled: true` it already is. Only if it is off, turn it on; it saves at once, with no save button. Without it the sign-in fails, and Slack's documentation does not mention it. With it on, Slack widens the app's user scopes (to 32 when checked: 19 required, 13 optional).
 
-Without a browser Claude can drive, give the user the manifest and these clicks instead.
+**5. The Client ID**, on "Basic Information", by a script that answers with nothing else: looking for the field by its label failed; what worked is to scan the page's leaf texts and input values for the shape `^\d{8,}\.\d{8,}$` and to answer with it only when there is exactly one hit, otherwise `not found` (then the user reads the Client ID out). It is not a secret.
 
-**3. Check the MCP switch.** Stay away from "Basic Information" (above). Open the app's "Agents" page from the left menu. It is "Agents", not "MCP Servers": that other menu entry is a different feature (the app connecting to MCP servers of its own). On the "Agents" page, which holds no secret, read normally: "Enable Slack MCP Server" must be on. With `is_mcp_enabled: true` in the saved manifest it already was on when checked. Only if it is off, turn it on after a yes; it saves at once, with no save button. Without it the sign-in fails, and Slack's documentation does not mention it. With it on, Slack widens the app's user scopes (to 32 when checked: 19 required, 13 optional).
-
-**4. The Client ID.** Back on "Basic Information", a script reads the field labelled "Client ID" under "App Credentials" and answers with it only when it has the shape of a client id (two runs of digits with a dot between); otherwise it answers "not found", and the user reads the Client ID out. It is not a secret.
-
-**5. Register, the secret passing through the relay.** The clipboard is not a way: Paseo's browser lets neither a script nor a copy key put a value on it. The skill ships a small program for this, `scripts/secret-relay.mjs` (Node, nothing to install). It listens on this PC only (`127.0.0.1`, a free port) for one request whose address holds a one-time token, hands the posted value to `claude mcp add` as `MCP_CLIENT_SECRET` in that one command's environment, discards that command's output, writes the value nowhere, and exits after one use or two minutes. Do not rewrite it, and do not make another carrier.
-1. Tell the user in one line: the secret goes straight from Slack's page to Claude Code on this PC, and is shown nowhere.
-2. Start the relay in the background, in any folder:
+**6. Register, the secret passing through the relay.** The skill ships a small program for this, `scripts/secret-relay.mjs` (Node, nothing to install). It listens on this PC only (`127.0.0.1`, a free port) for one request whose address holds a one-time token, hands the posted value to `claude mcp add` as `MCP_CLIENT_SECRET` in that one command's environment, discards that command's output, writes the value nowhere, and exits after one use or two minutes. Do not rewrite it, and do not make another carrier. The clipboard is no way in Paseo's browser: writing to it is refused there, by script and by the copy key alike.
+1. Start the relay in the background, in any folder:
    ```
    node "<skill dir>/scripts/secret-relay.mjs" --name <connection name> --client-id <Client ID> --callback-port <callback port> --cwd "<repository folder>"
    ```
    Its first line of output is `{"url":"http://127.0.0.1:<port>/<token>"}`.
-3. On "Basic Information", run one script in the page that finds the field labelled "Client Secret" (not "Signing Secret", not "Verification Token"), posts its value as the request body to that url (`fetch(url, { method: 'POST', body: value })`), masks the field again if it had to unmask it, and answers only `sent`, `not found` or `blocked`. The value is never the script's answer and never part of the script's text.
-4. Read the relay's second line: `{"registered":true,"exit":0,"length":<n>}` is success; `length` is the only thing known of the value. Anything else names why: `timeout` (nothing arrived), `refused`, `not a secret`, `claude failed`, `claude not found`.
-5. If it did not register, stop the relay if it still runs, say what failed, and use the by-hand way. Never try to look at the value to find out why.
+2. On "Basic Information", run one script in the page that finds the block of "Client Secret", makes sure that block holds no "Signing Secret" and no "Verification Token" text, takes the single password input inside it, posts its value as the request body to that url (`fetch(url, { method: 'POST', body: value })`), and answers only `sent`, `not found` or `blocked`. The value is never the script's answer and never part of the script's text.
+3. Read the relay's second line: `{"registered":true,"exit":0,"length":<n>}` is success; `length` is the only thing known of the value. Anything else names why: `timeout` (nothing arrived), `refused`, `not a secret`, `claude failed`, `claude not found`.
+4. If it did not register, stop the relay if it still runs, say what failed, and use the by-hand way. Never try to look at the value to find out why.
 
 By hand, when the above cannot be done safely: give the user the line `claude mcp add --transport http --scope local --client-id <Client ID> --client-secret --callback-port <callback port> <connection name> https://mcp.slack.com/mcp`; they run it in a terminal in the repository's folder and paste the Client Secret at the prompt that follows.
 
 Afterwards `~/.claude.json` holds, for that folder, only the address, the Client ID and the port; the secret is kept with Claude Code's own credentials.
 
-**6. Sign in.** First choice (documented by Claude Code, not yet tried from a Paseo tab): Claude runs `claude mcp login <connection name>` in the repository's folder and waits; the PC's own browser opens Slack's permission page, and the user chooses the right workspace and presses allow. Claude reads only whether the command succeeded. That page opens in the PC's own browser, which is Claude Code's doing and not a choice of browser tool; the user may have to sign in to Slack there as well. (`claude mcp login --no-browser` prints the address instead; opening it in Paseo's browser, where the user is already signed in, has not been tried.) If no browser opens, or the command asks to paste an address back, stop it and fall back: the user opens a terminal in the folder, `claude`, `/mcp`, chooses the connection and authenticates.
+**7. Sign in to the connection.** `claude mcp login <connection name>` runs the sign-in from a shell, but it refuses to run without a terminal, and under a plain pseudo-terminal it holds its output back and opens the PC's own browser. What worked on macOS, in the repository's folder:
 
-**7. Claude checks and records.** `claude mcp get <connection name>` in the folder must say it is connected. Right after the sign-in it can still say "Needs authentication" for a moment: check once more before concluding that step 6 failed. Write the connection name and the callback port into the project's CLAUDE.md (Project rules).
+```
+BROWSER="<a small script that writes its first argument to a temporary file>" script -q -F "<log file>" claude mcp login <connection name>
+```
 
-**A session that was already running never gets the new tools**, and that is typically the very tab doing this setup (a coordinator tab in Paseo). A new session has them. From the old one, run each Slack task as its own short run: `claude -p "<task>" --allowedTools "mcp__<connection name>"` in the repository's folder. Only the last answer of such a run comes back, so tell it to report everything in one final message, and to write in the user's language from the start (a project hook that enforces the language otherwise replaces the final answer, and the report is lost). The first test is a harmless read of one channel; before any test post, see rule 9.
+`script` gives it a terminal and unheld output, and `BROWSER` makes it hand the sign-in address to that small script instead of opening a browser. The address holds no secret. Run it in the background: it waits on the callback port. Then:
+1. open the address from the temporary file in Paseo's tab. The browser tool may report that the navigation was aborted, because Slack sends the page on to `<workspace>.slack.com/oauth`; the permission page loads all the same;
+2. check that it names the project's workspace and this app, then press allow. This is the approval the user gave the go-ahead for;
+3. the command prints "Authenticated" and ends. Delete the small script, the temporary file and the log.
+
+On Windows there is no `script`, and no way of this kind has been tried: the user runs `claude mcp login <connection name>` in a terminal of their own, in the repository's folder, or `claude`, `/mcp`, the connection, authenticate, and presses allow in the browser that opens. The same holds anywhere the macOS way fails.
+
+**8. Check and record.** `claude mcp get <connection name>` in the folder must say it is connected. Right after the sign-in it can still say "Needs authentication" for a moment: check once more before concluding that step 7 failed. Write the connection name and the callback port into the project's CLAUDE.md (Project rules).
+
+**A session that was already running never gets the new tools**, and that is typically the very tab doing this setup. A new session has them. From the old one, run each Slack task as its own short run: `claude -p "<task>" --allowedTools "mcp__<connection name>"` in the repository's folder. Only the last answer of such a run comes back, so ask for one message, as a table, in the user's language from the start (a project hook that enforces the language otherwise replaces the final answer, and the report is lost). An upload needs the file's size in bytes and `curl`: allow `Bash(stat:*)` and `Bash(curl:*)` as well for that run. The first test is a harmless read of one channel; before any test post, see rule 9.
 
 **Who does what:**
 
 | Step | Claude | The user |
 |---|---|---|
-| 0 name and port | proposes | says yes |
-| 1 Slack sign-in in Paseo's browser | opens the page | signs in, when not signed in yet |
-| 2 make the app | creates it, saves the manifest, checks | says yes first |
-| 3 MCP switch | checks it, turns it on only if off | |
-| 4 Client ID | reads it | |
-| 5 register | starts the relay, has the page post to it | |
-| 6 sign in | starts `claude mcp login` | presses allow |
-| 7 check and record | all of it | starts a new session |
+| the go-ahead | shows the whole list | says yes, in this tab |
+| 0 name and port | chooses from what is free | |
+| 1 Slack sign-in in Paseo's browser | opens the page | signs in |
+| 2 create the app | all of it | |
+| 3 save the manifest, check | all of it | |
+| 4 MCP switch | checks it | |
+| 5 Client ID | reads it | |
+| 6 register | relay and page script | |
+| 7 sign in to the connection | starts it, presses allow | |
+| 8 check and record | all of it | |
 
-Two things can only be the user's: signing in to Slack in Paseo's browser, and pressing allow at the sign-in. The rest is a yes to what Claude shows.
+The user signs in to Slack once and gives one go-ahead. Nothing else is theirs, unless a step falls back to its by-hand way.
 
 **When it goes wrong:**
 
 | What shows | Cause and way out |
 |---|---|
-| `bad_client_secret` at the sign-in | another value was taken (Signing Secret, Verification Token). `claude mcp remove <connection name> -s local`, then step 5 again |
-| "Needs authentication" | step 6 has not been done; or it was done a moment ago: check once more |
-| the tools are not there after a good sign-in | the session is older than the connection: a new session, or `claude -p` (step 7) |
-| the app is named "Demo App" and has no scopes | the manifest was not saved: put it in on "App Manifest" and save (step 2) |
-| the sign-in page refuses | the "Enable Slack MCP Server" switch is off, or the redirect URL's port differs from `--callback-port` |
+| `bad_client_secret` at the sign-in | another value was taken (Signing Secret, Verification Token). `claude mcp remove <connection name> -s local`, then step 6 again |
+| "Needs authentication" | step 7 has not been done; or it was done a moment ago: check once more |
+| "this isn't an interactive terminal" | `claude mcp login` was run without a terminal: step 7 |
+| the tools are not there after a good sign-in | the session is older than the connection: a new session, or `claude -p` (step 8) |
+| the app is named "Demo App" and has no scopes | the real manifest was not saved: step 3 |
+| the sign-in page refuses | the "Enable Slack MCP Server" switch is off, or the redirect URL's port differs from the callback port |
 | a channel is missing from the list | the list shows only channels the signed-in person is in. A channel Claude creates has only that person in it: people are invited by hand |
-| `claude mcp list` prints nothing | it can take longer than a minute; read the registered names from `~/.claude.json` instead (step 0) |
+| `claude mcp list` prints nothing | it can hang for over a minute; read the registered names from `~/.claude.json` instead (step 0) |
 
 **What is checked, and what is not.**
-- Checked in real repositories on a free workspace (2026-12-10): the app's values; Claude making the app with Paseo's browser, with scripts run in the page where clicks failed; `is_mcp_enabled` in the saved manifest turning the switch on (once); the secret going through a one-time local receiver that a session wrote for itself, which the shipped relay replaces; the by-hand registration of step 5; the sign-in through `/mcp`, a full round of reading and writing including a picture, the `claude -p` way of step 7, and that a git worktree of the repository (a Paseo task tab) sees the connection registered in the main checkout as connected.
-- Not checked: the shipped relay against the real "Basic Information" page and a real `claude` (it is tested with a pretend `claude`, and a public page of slack.com in Paseo's browser on macOS did post a pretend value to it); `claude mcp login` started by Claude, and anyone but the user pressing allow (nobody else does); two repositories signed in to two workspaces at the same time (expected to work, since the name keeps them apart); anything on Windows.
+- Checked in real repositories on a free workspace (2026-12-10, macOS): every step above with Paseo's browser, the user only signing in to Slack; `is_mcp_enabled` turning the switch on; the secret moved by a one-time local receiver with no value in any tool result; the sign-in started by Claude and approved in Paseo's browser; a full round of reading and writing, a file upload and a picture read; two repositories connected to two workspaces at the same moment, each seeing only its own connection; a git worktree of the repository (a Paseo task tab) seeing the connection of its main checkout.
+- Not checked: anything on Windows; and the shipped relay itself in a real connection. The receiver used in the real run was written by that session; the relay is its reviewed form, tested with a pretend `claude`, and it took a pretend value from a public page of slack.com in Paseo's browser.
 
 ### B. Slack's plugin (one workspace for the whole PC)
 
@@ -149,13 +167,13 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 | Send later | `slack_schedule_message` | |
 | Add a reaction; see who reacted | `slack_add_reaction`, `slack_get_reactions` | by `channel_id` and `message_ts`; the emoji by its name, such as `eyes` or `white_check_mark` |
 | Read an attached file or picture | `slack_read_file` | by `file_id`. Text comes back as text, a picture as a picture Claude can see (a PNG was read and described; JPEG, GIF and WebP by Claude Code's documentation); about 10 MB at most |
-| Search messages, channels, people | `slack_search_public`, `slack_search_public_and_private`, `slack_search_channels`, `slack_search_users` | search lags by some seconds: for the newest messages read the channel |
+| Search messages, channels, people | `slack_search_public`, `slack_search_public_and_private`, `slack_search_channels`, `slack_search_users` | search lags by some seconds: for the newest messages read the channel. No tool lists everyone in the workspace, and searching people needs a query: "who is here" means a channel's members |
 | Create a channel; list channels and members | `slack_create_conversation`, `slack_list_user_channels`, `slack_list_channel_members` | the list holds only channels the signed-in person is in; a new channel has only that person in it |
-| Upload a file | `slack_get_file_upload_url`, send the file to that address (for example with `curl`), then `slack_complete_file_upload` | |
+| Upload a file | `slack_get_file_upload_url` (it asks for the file's size in bytes), send the file to that address with `curl`, then `slack_complete_file_upload` | |
 
 **Not possible through the server, so a person does it in Slack:** editing or deleting a message, removing a reaction, pinning, setting a channel's topic, renaming or archiving a channel, joining a channel, inviting people, setting the workspace icon. So:
 - A posted message is final for Claude. Get it right before posting; a correction is a reply in the thread. Posts are under the user's own name, so the user can delete or edit them in Slack themselves: say so when a post went wrong.
-- A workspace's first channel cannot be deleted, only renamed, by a person. A project may simply use it as its general channel.
+- A workspace's first channel cannot be deleted, and the tools cannot rename it. Both real projects simply used it as their general channel.
 - A status shown by reactions can only grow. A project that marks status this way says which mark wins.
 - For anything on this list, give the user the hand steps in Slack.
 
