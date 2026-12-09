@@ -176,7 +176,7 @@ The last step of way A, covered by the go-ahead given at its start, and also a t
 - A test post sent by an app or a webhook is not Claude's (rule 12): it is listed for the user, not deleted.
 - In the web app, look again before every confirmation, and do not trust the sidebar: after a deletion an element reference from an older snapshot can point at a different post, and a channel that was just archived can still show in the sidebar. Read the confirmation dialog's own text, and verify an archive with the connection's channel list, archived channels left out.
 
-**What is checked.** One repository ran the whole tidy-up with Paseo's browser on Slack's web app, once (2026-12-10, macOS, a free workspace): finding and deleting Claude's posts, archiving, descriptions, adding a present member and deleting a leftover app. Renaming a channel was done earlier in another repository, with a browser tool that drives the user's own browser. Not checked: editing a post in place in the web app; moving an existing `## Slack` section of a CLAUDE.md into `SLACK.md` (Project rules); and anything on Windows.
+**What is checked.** One repository ran the whole tidy-up with Paseo's browser on Slack's web app, once (2026-12-10, macOS, a free workspace): finding and deleting Claude's posts, archiving, descriptions, adding a present member and deleting a leftover app. Renaming a channel was done earlier in another repository, with a browser tool that drives the user's own browser. Another repository edited 32 of its own posts in place the same way (2026-12-10). Not checked: renaming a channel with Paseo's browser; moving an existing `## Slack` section of a CLAUDE.md into `SLACK.md` (Project rules); and anything on Windows.
 
 ### Secrets go through the relay
 
@@ -224,9 +224,9 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 | Upload a file | `slack_get_file_upload_url` (it asks for the file's size in bytes), send the file to that address with `curl`, then `slack_complete_file_upload` | |
 
 **What the connection's tools cannot do:** editing or deleting a message, removing a reaction, pinning, setting a channel's topic or description, renaming or archiving a channel, joining a channel, adding people to a channel, setting the workspace icon. So:
-- A posted message is final for the tools. Get it right before posting; a correction is a reply in the thread.
+- A posted message is final for the tools. Get it right before posting; a correction of content is a reply in the thread.
 - A status shown by reactions can only grow through the tools. A project that marks status this way says which mark wins.
-- **Claude can do most of these in Slack's web app, in the browser** (inside Paseo, Paseo's browser: global rules, Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, delete a post, and delete a leftover app. Deleting covers only the user's own posts, which is what Claude's posts are. These were done in a real workspace (2026-12-10); how, step by step, is in `references/web-app.md`. Editing a post in place there has not been tried.
+- **Claude can do most of these in Slack's web app, in the browser** (inside Paseo, Paseo's browser: global rules, Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, edit a post in place, delete a post, and delete a leftover app. Editing and deleting cover only the user's own posts, which is what Claude's posts are. These were done in real workspaces (2026-12-10); how, step by step, is in `references/web-app.md`.
 - **Inviting someone new into the workspace stays the user's.**
 - A workspace's first channel cannot be deleted. Both real projects simply used it as their general channel, renamed where wanted.
 
@@ -238,7 +238,7 @@ When a tool this table promises is missing or refused, say which, offer the near
 
 ## Writing posts
 
-- **Formatting.** The send tool takes standard Markdown (Slack's own plugin says so), not Slack's older marks: bold is `**…**`. Bold written with single asterisks showed as literal asterisks. Slack shows no tables: use short bullets.
+- **Formatting.** The send tool takes standard Markdown (Slack's own plugin says so), not Slack's older marks: bold is `**…**`. Bold written with single asterisks showed as literal asterisks. Slack shows no tables: use short bullets. Bold does not survive an edit in the web app (the asterisks show literally there), so leave it out of a post that may be reworded later.
 - **One sample first.** Because a post cannot be edited through the tools, the first time in a project post one formatting sample (bold, a list, a link, a code span) in a test channel or to the user alone, look at how it shows, and write the working syntax into the project's Slack file.
 - **One way a project can work, not a default:** a topic post whose first line is the topic, and what Claude found out about it (prices, rules, options, what is still undecided) as replies in its thread rather than in the general channel. Offer it when a project asks how to arrange things. How such posts are worded has a default (below).
 - **Many posts from a session without the Slack tools.** Write a plan file with the exact texts (each topic, its replies, the reaction per post), then one run posts all of it and returns the timestamps in one report: `claude -p "<post what the plan file says, then report>" --allowedTools "mcp__<connection name>" "Read"`, with a higher turn limit (`--max-turns`) when there are many posts. Delete the plan file afterwards. The texts in the plan are what the user agreed to (rule 1); the run posts nothing else.
@@ -252,6 +252,7 @@ This holds when the project's Slack file says nothing else about wording; where 
   - Yes: `예약 취소 버튼 위치 변경`
   - No: `예약 취소 버튼을 찾기 어려워서 위치를 바꾸면 좋을 것 같아요`
 - **Topic body:** only when needed, a few short bullets: what, why, what is undecided.
+- **Shape.** One post is a first line and at most one list, without bold. No sub-heading line inside or after a list: open the item with a label instead (`현재: …`, `참고: …`). What would need sections becomes several replies. This shape shows the same through the send tool and after an edit in the web app, where a plain line after a list is glued onto the list's last item.
 - **Replies:** one thing per reply, opened with its kind:
 
   | Opens with | Holds |
@@ -262,9 +263,9 @@ This holds when the project's Slack file says nothing else about wording; where 
   | `완료:` | what changed |
 
   The prefix is for what Claude writes. Talk between people needs none.
-- **Decisions.** Posts cannot be edited, so the newest `결정:` reply is the valid one. A later decision says which earlier one it replaces.
+- **Decisions.** A decision is never changed by editing its post: the newest `결정:` reply is the valid one. A later decision says which earlier one it replaces.
 - **Closing.** One `완료:` reply in one line, then the done mark (✅ unless the project names another) on the topic post. Nothing more is posted in a closed thread unless someone reopens it.
-- **Long findings.** Several short `조사:` replies, one per subject, rather than one long reply. Links as plain addresses.
+- **Long findings.** Several short `조사:` replies, one per subject, rather than one long reply or sections in one reply. Links as plain addresses.
 
 A whole thread, as it should look:
 
@@ -295,6 +296,14 @@ A whole thread, as it should look:
 ```
 
 followed by ✅ on the topic post. A later change of mind would read `결정: 확인 창 없이 바로 취소. 12/10 결정 대체`.
+
+### Rewording posts that are already there
+
+When the user wants posts that are already in Slack reworded (into the default wording, for example):
+- **Edit in place** in Slack's web app; never delete and post again. The thread, its replies, its reactions and links to it stay. The steps are in `references/web-app.md`: read it when the editing starts.
+- **Only wording and shape change.** Numbers, names, links and decisions stay exactly as they were. A decision that changed is a new `결정:` reply, not an edit.
+- **One post first.** Edit one, look at how it shows, and only then do the rest. Read each edited post back through the connection.
+- **Only the signed-in user's own posts** (rule 12). Never another person's.
 
 ## What Claude does without asking, and what it asks first
 

@@ -223,11 +223,31 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Only the signed-in user's posts are Claude's/);
   assert.match(slack, /verify an archive with the connection's channel list/);
   assert.match(slack, /ran the whole tidy-up with Paseo's browser on Slack's web app, once/);
-  assert.match(slack, /Not checked: editing a post in place in the web app/);
+  assert.match(slack, /edited 32 of its own posts in place/);
+  assert.doesNotMatch(slack, /Editing a post in place there has not been tried/);
   assert.match(webApp, /Read this only when a tidy-up, a deletion or one of the changes below/);
   assert.match(webApp, /differ with Slack's language/);
   assert.match(webApp, /\[data-qa="more_message_actions"\]/);
-  assert.match(webApp, /Only a real hover brings up the message toolbar/);
+  // Two ways brought the toolbar up, each in one run: the hover tool first, the event sequence as
+  // the alternative, and the toolbar is checked before anything is pressed.
+  assert.match(webApp, /browser's hover tool\. Try this first/);
+  assert.match(webApp, /`pointerover`, `mouseover`, `mousemove`/);
+  assert.match(webApp, /is really inside that message's row before pressing anything/);
+  // Editing a post in place, as one repository did for 32 of its posts: verified, no guess left.
+  assert.match(webApp, /\[data-qa="edit_message"\]/);
+  assert.match(webApp, /`\.ql-editor`/);
+  assert.match(webApp, /one navigation per thread/);
+  assert.match(webApp, /A thread pane is a virtual list/);
+  assert.match(webApp, /read the post back through the connection/);
+  assert.match(webApp, /stops after 15 seconds/);
+  assert.match(webApp, /through its `blob:` address/);
+  assert.match(
+    webApp,
+    /never reads the session's token or cookies and never calls Slack's Web API/,
+  );
+  assert.match(webApp, /the refusal was not worked around/);
+  assert.match(webApp, /glued onto the end of the list's last item/);
+  assert.doesNotMatch(webApp, /Not checked: every post|should offer it|probably/);
   assert.match(webApp, /delete the replies before the parent/);
   assert.match(webApp, /"Slack Security"\)\. Never add it/);
   assert.match(webApp, /Do not use it unless the user asked for everyone/);
@@ -236,7 +256,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   // Every recipe that ends in a confirmation names its check first.
   for (const recipe of webApp.split(/^## /m).slice(1)) {
     const title = recipe.slice(0, recipe.indexOf('\n'));
-    if (/^(Delete|Archive|Set|Add|Rename)/.test(title))
+    if (/^(Delete|Edit|Archive|Set|Add|Rename)/.test(title))
       assert.match(recipe, /\*\*Check:?\*\*/, title);
   }
   // No workspace, channel id or app id of a real run.
@@ -262,6 +282,20 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     .split('\n')
     .filter((text) => /^(- |조사|결정|진행|완료|예약)/.test(text)))
     assert.doesNotMatch(line, /요[.!]?$/, line);
+  // The shape that survives an edit in the web app: a first line, at most one list, nothing after
+  // the list, no bold. The example's posts obey it, and rewording has its own short rules.
+  assert.match(slack, /One post is a first line and at most one list, without bold/);
+  assert.match(slack, /Bold does not survive an edit in the web app/);
+  const posts = [...shown.matchAll(/^```\n([\s\S]*?)\n```$/gm)].map((found) => found[1]);
+  assert.equal(posts.length, 5);
+  for (const post of posts) {
+    assert.match(post, /^[^-\n][^\n]*(\n- [^\n]+)*$/, post);
+    assert.doesNotMatch(post, /\*\*/, post);
+  }
+  assert.match(slack, /### Rewording posts that are already there/);
+  assert.match(slack, /never delete and post again/);
+  assert.match(slack, /Numbers, names, links and decisions stay exactly as they were/);
+  assert.match(slack, /Edit one, look at how it shows, and only then do the rest/);
   // From the first real round (#87): who is watching, nothing announced by default, the kinds of
   // posts a project names, and the things that changed on Slack's pages.
   assert.match(slack, /Know who is watching before the first post/);

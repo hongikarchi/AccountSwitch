@@ -1,8 +1,10 @@
 # Slack's web app: the steps the connection's tools cannot do
 
-Read this only when a tidy-up, a deletion or one of the changes below is being done (SKILL.md, Keep it cheap). It adds the clicks; what may be done, and what is asked first, stays in SKILL.md.
+Read this only when a tidy-up, a deletion or one of the changes below is being done (SKILL.md, Keep it cheap). Editing posts is one of them. It adds the clicks; what may be done, and what is asked first, stays in SKILL.md.
 
 One repository ran its whole tidy-up this way (2026-12-10: Paseo's browser, `app.slack.com`, signed in, macOS, a free workspace, Slack shown in Korean). The labels below are quoted from that Korean interface and differ with Slack's language. What to look for in any language is the `data-qa` attribute, the pattern of the aria-label, and the place of the control. Slack moves its pages: when a step is not where it is described, read the page and find it by its meaning.
+
+Another repository then edited 32 of its own posts in place this way (11 topic posts and 21 replies; 2026-12-10, Paseo's browser, signed in by the user): threads kept, nothing deleted or posted again, each post read back through the connection. Edit a post and the two sections after it are what that run learned.
 
 ## For every step
 
@@ -10,6 +12,8 @@ One repository ran its whole tidy-up this way (2026-12-10: Paseo's browser, `app
 - **Look again before every confirmation.** After a deletion or any change of the list, element references from an older snapshot still resolve, but to fixed places on the screen, so they can point at a different post. Take a new snapshot, and read the confirmation dialog's own text: it must name the post or the channel that was meant, and nothing more. If it does not, cancel.
 - **Check the result somewhere other than the sidebar.** The sidebar can keep showing a channel that was just archived. Channels: the connection's channel list with archived channels left out. Posts: read the channel again.
 - A plain click sometimes does nothing here too: read the page after every step and make sure it happened.
+- Paseo's page-script tool stops after 15 seconds. For anything longer, the script starts the work as a promise it does not wait for, writes the result into a variable on `window`, and a second short call reads that variable until it is there.
+- A navigation discards every page script, variables included.
 
 ## Find Claude's posts
 
@@ -17,9 +21,18 @@ Claude's posts are the signed-in user's posts. A search for `from:<the signed-in
 
 A test post sent by an app or a webhook (an alert channel's test alert) is not among them and is not Claude's to delete (rule 12): list it for the user.
 
+## The message toolbar
+
+Deleting and editing start from the toolbar that shows over a message under the pointer. Two ways brought it up, each in one run:
+
+1. Hover the message's timestamp link with the browser's hover tool. Try this first. In the run that used it, a `mouseover` event alone, dispatched by a page script, did not bring the toolbar up.
+2. Or dispatch the whole sequence on the message's row from a page script: `pointerover`, `mouseover`, `mousemove`. This worked in the run that edited many posts.
+
+Either way, make sure `[data-qa="more_message_actions"]` is really inside that message's row before pressing anything. If it is not, use the other way.
+
 ## Delete a post
 
-1. Hover the message's timestamp link with the browser's hover tool. Only a real hover brings up the message toolbar; mouseover events dispatched by a page script did not.
+1. Bring up the message's toolbar (above).
 2. Press `[data-qa="more_message_actions"]`, then the menu item "메시지 삭제".
 3. **Check:** the confirmation dialog shows the message. Its text must contain the expected post. Only then "삭제".
 4. Take a new snapshot before the next one.
@@ -30,7 +43,46 @@ A test post sent by an app or a webhook (an alert channel's test alert) is not a
 
 ## Edit a post
 
-Not checked: every post Claude had left was a test post and was deleted, so none was reworded. The same menu should offer it for the user's own posts. Try it on a post nobody depends on first, and say that it is the first try.
+What may be reworded, and what must stay as it is, is in SKILL.md (Rewording posts that are already there). Do one post first and look at how it shows before the rest.
+
+1. Go to the thread's address with the browser's navigate tool, one navigation per thread. Changing the address from a page script (`history.pushState`) does not switch threads.
+2. Find the post's row. A thread pane is a virtual list: with many replies the topic post is not in the page until it is scrolled to. Scroll the pane and look for the row again.
+3. Bring up the message's toolbar (above), press `[data-qa="more_message_actions"]`, then `[data-qa="edit_message"]`.
+4. The editor is `.ql-editor`. **Check:** it opened on the post that was meant and holds that post's old text. If not, cancel.
+5. Select all of it and put the new text in with a paste event that carries the text as plain text (`text/plain`). Lists and bold come out differently here than through the send tool: see How text comes out, below.
+6. Press "저장". The post then shows "(편집됨)".
+7. **Check:** read the post back through the connection (`slack_read_thread`) and compare it with the intended text: every number, name, link and decision is still there. Fix a post that came out wrong before going on to the next.
+
+- Only the signed-in user's own posts. Never another person's, never an app's.
+- Nothing is deleted or posted again: the thread, its replies and its reactions stay where they are.
+
+## A page script for many posts
+
+Doing the steps above by single tool calls is slow for dozens of posts, and two things stand in the way of one longer script: it is gone after every navigation, and Slack's content security policy blocks `eval`. What worked:
+
+- Serve the script from a small server on `localhost`. In the page, fetch it, wrap the text in a `Blob`, and load that through its `blob:` address as a script element. The page's `script-src` allows `blob:`, and fetching from `localhost` is allowed. Load it again after each navigation.
+- Pass the new texts the same way and keep them in `sessionStorage`, so each call of the page-script tool stays short.
+- Start the work without waiting for it and poll a `window` variable for the result (For every step: the 15 seconds).
+- Stop the server and clear the stored texts when the run is done.
+
+**This is page automation only** (rule 11). The script does what the steps above say: it moves the pointer, presses, pastes and reads what the page shows. It never reads the session's token or cookies and never calls Slack's Web API. That shorter route was refused by the permission classifier again in this run, and the refusal was not worked around: do not try another way in.
+
+## How text comes out when it goes in through the editor
+
+It differs from the connection's send tool (SKILL.md, Writing posts):
+
+| Pasted text | Shows as |
+|---|---|
+| a line starting with `- ` | a real list item |
+| a line starting with `1. ` | a numbered item |
+| a first line (the title) followed directly by a list | the title, an empty line that appears by itself, then the list |
+| a plain line after a list (a sub-heading) | glued onto the end of the list's last item |
+| a `- ` line after a numbered list (`- 출처 …`) | correct, a list item of its own |
+| `**…**` | the asterisks, literally: no bold |
+
+- The glued sub-heading happened in two replies. The fix was to drop the sub-headings and open the items with a label instead (`현재: …`, `미정: …`).
+- Bold was taken out of the edited posts.
+- So a post that may be edited later is a first line and at most one list, with no bold: the shape rule in SKILL.md.
 
 ## Archive a channel
 
@@ -60,7 +112,7 @@ Before step 1, read the channel (SKILL.md, tidy step 7). The channels Slack make
 
 ## Rename a channel
 
-Done in a real workspace through another browser tool, not in this run; the entry is in the channel details. **Check** that the dialog shows the old and the new name of this one channel before saving, and verify with the connection's channel list.
+Done in a real workspace through another browser tool, not with Paseo's browser; the entry is in the channel details. **Check** that the dialog shows the old and the new name of this one channel before saving, and verify with the connection's channel list.
 
 ## Delete a leftover app
 
