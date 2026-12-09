@@ -45,7 +45,10 @@ One fact, one place.
 
 ## Branches
 - Each project has its own branch prefix, written in its CLAUDE.md when the project is set up (`paseo-workflow` skill). `{{branchPrefix}}` is the suggestion for a new project, and the prefix where a project names none.
-- The integration branch is `<prefix>_develop`: `{{branchPrefix}}_develop` with the suggested prefix. Task branches are `<prefix>_<task>`.
+- Task branches are `<prefix>_<task>`. Each project chooses, at setup, how they reach its default branch, and its CLAUDE.md says which:
+  - **Direct** (the default): task branches start from the default branch and their PRs go to it.
+  - **Integration**: task branches start from and go to `<prefix>_develop` (`{{branchPrefix}}_develop` with the suggested prefix), which reaches the default branch through its own PR.
+  - The `paseo-workflow` skill has the rest: when each flow fits, and how to tell an older project's flow.
 - A project's own CLAUDE.md wins where it names other branches.
 - Workspace titles, tab titles, commit messages, and pull request titles follow the naming table in the `paseo-workflow` skill. No random names, and no first message copied as a title.
 - A workspace made with Paseo's button is only half named. Paseo sets the workspace title by the project's rule when the project has one, but it cannot write `_` in a branch name, so the branch keeps a random name (such as `splendid-pelican`), the same as its worktree folder, and the tab title is the first message. Once the first message tells you the task, finish the names before anything else:
@@ -63,7 +66,7 @@ When the Paseo tools (`mcp__paseo__*`) are available and the first request of a 
 ## Checks and merging
 Getting a finished change merged should take minutes. One change gets one full check.
 - Before a pull request, run only the checks that cover the files you changed. Do not run the project's full check set on the PC when its CI runs the same set on the pull request.
-- Never repeat a check that already passed on the same content: read the pull request's check results instead of running the tests again, and when the integration branch goes to the release branch, do not rerun what its pull requests already passed.
+- Never repeat a check that already passed on the same content: read the pull request's check results instead of running the tests again, and when already-checked work moves on toward a release (an integration branch to the default branch, or a tag on the default branch), do not rerun what its pull requests already passed.
 - Do not sit idle on CI or end the turn while it runs: turn on auto-merge (`gh pr merge --auto --merge`) where the repository allows it, otherwise wait with `gh pr checks <n> --watch` and merge when it passes.
 - When a check, build, or deploy step takes more than about two minutes, tell the user how long it takes and what it repeats, and propose a shorter way.
 - Dropping or narrowing a check is the user's decision: say what would no longer be checked, and write the decision into the project's CLAUDE.md so the next session keeps it.

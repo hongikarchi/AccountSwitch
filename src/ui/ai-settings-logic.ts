@@ -44,8 +44,9 @@ export function prefixView(text: string): PrefixView {
   return {
     valid: true,
     lines: [
-      { label: '통합 브랜치', branch: integrationBranch(prefix) },
       { label: '작업 브랜치', branch: taskBranch(prefix, TASK_EXAMPLE) },
+      // Only projects that choose the integration flow at setup have this branch (ADR-015).
+      { label: 'develop을 거치는 프로젝트만', branch: integrationBranch(prefix) },
     ],
   };
 }

@@ -310,7 +310,7 @@ The only placeholder is `{{branchPrefix}}`, filled in when the files are written
 
 **Screen.** The item's row unfolds a panel, the only place where the choices are made:
 
-1. **브랜치 접두어**, a text field. Accepted: `^[a-z0-9][a-z0-9-]{0,30}$`. Under it, live: "통합 브랜치: `<prefix>_develop`" and "작업 브랜치: `<prefix>_<작업 이름>`". The suffix `_develop` and the `_` are fixed (user, 2026-11-26). The saved prefix is the one suggested for new projects (above). The 설치 button is off until the prefix is valid.
+1. **브랜치 접두어**, a text field. Accepted: `^[a-z0-9][a-z0-9-]{0,30}$`. Under it, live: "작업 브랜치: `<prefix>_<작업 이름>`" and "develop을 거치는 프로젝트만: `<prefix>_develop`". The second line is only for projects that choose the integration flow at setup; the direct flow, the recommended one, has no such branch (user, 2026-12-09, #77, ADR-015). The suffix `_develop` and the `_` are fixed (user, 2026-11-26). The saved prefix is the one suggested for new projects (above). The 설치 button is off until the prefix is valid.
 2. **방식**, two choices: **채워 넣기** (default: what is there stays, only what is missing is added) and **바꾸기** (this content's values win; what the content does not name stays).
 3. **계획**, a table with one row per target, recomputed when the prefix or the mode changes, before anything is written:
 
