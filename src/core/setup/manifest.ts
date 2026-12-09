@@ -64,6 +64,18 @@ const PASEO_RESTART = {
   message:
     'Paseo가 켜져 있어요. Paseo가 새로 설치한 프로그램을 찾으려면 Paseo를 완전히 끄고 다시 켜야 해요. PC를 다시 시작하면 가장 확실해요.',
 };
+/**
+ * Where a Slack app can be seen without elevation (SPEC 3.3): the per-user installer, the
+ * machine-wide MSI, and the per-user folder of the MSIX package, which the Microsoft Store installs
+ * too. The package's program files are in a folder a standard account cannot list.
+ */
+const SLACK_APP_PLACES = [
+  '%LOCALAPPDATA%\\slack\\slack.exe',
+  `${PROGRAM_FILES}\\Slack\\slack.exe`,
+  '%LOCALAPPDATA%\\Packages\\com.tinyspeck.slackdesktop_8yrtsj140pw4g',
+];
+const SLACK_RUNNING =
+  'Slack이 켜져 있어서 설치하지 않았어요. Slack을 완전히 끈 뒤 다시 시도하세요.';
 const RHINO_PACKAGES = '%APPDATA%\\McNeel\\Rhinoceros\\packages\\8.0';
 const RHINOMCP_ROOT = `${RHINO_PACKAGES}\\rhinomcp`;
 /**
@@ -824,6 +836,34 @@ const items: SetupItem[] = [
     mayElevate: false,
   },
   {
+    // SPEC 3.3, ADR-020: the program a person reads Slack in. Claude Code does not need it.
+    id: 'slack-app',
+    label: 'Slack 프로그램',
+    description: '사람이 슬랙 대화를 보고 쓰는 프로그램이에요. 이미 있으면 그대로 둬요.',
+    group: 'slack',
+    dependsOn: [],
+    check: { kind: 'file', path: SLACK_APP_PLACES[0], orPaths: SLACK_APP_PLACES.slice(1) },
+    install: {
+      summary: 'winget으로 내 계정에만 설치해요.',
+      automatic: true,
+      steps: [
+        { kind: 'stop-if-running', image: 'slack.exe', message: SLACK_RUNNING },
+        winget('SlackTechnologies.Slack', '--scope', 'user'),
+        // Slack states no hash for its installer, so none of ours runs behind winget (ADR-020).
+        {
+          kind: 'manual',
+          message:
+            'winget으로 설치하지 못했어요. Slack 공식 내려받기 페이지에서 직접 설치해 주세요.',
+          url: 'https://slack.com/downloads/windows',
+        },
+      ],
+    },
+    pinnedVersion: 'latest',
+    mayElevate: false,
+    presenceIsNoChoice: true,
+    platforms: ['win32', 'darwin'],
+  },
+  {
     id: 'slack-plugin',
     label: 'Slack 연결 (Claude Code)',
     description:
@@ -1042,6 +1082,27 @@ const mac: Record<string, MacVariant> = {
       automatic: true,
       steps: [
         { kind: 'mac-app', source: 'paseo-mac', app: 'Paseo.app', folder: MAC_APP_FOLDERS[0] },
+      ],
+    },
+  },
+  'slack-app': {
+    check: {
+      kind: 'file',
+      path: `${MAC_APP_FOLDERS[0]}/Slack.app`,
+      orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/Slack.app`),
+    },
+    install: {
+      summary:
+        'Slack 공식 설치 파일을 받아 서명을 확인한 뒤 내 계정의 응용 프로그램 폴더에 넣어요.',
+      automatic: true,
+      steps: [
+        { kind: 'stop-if-running', image: 'Slack', message: SLACK_RUNNING },
+        {
+          kind: 'mac-signed-app',
+          release: 'slack-mac',
+          app: 'Slack.app',
+          folder: MAC_APP_FOLDERS[0],
+        },
       ],
     },
   },

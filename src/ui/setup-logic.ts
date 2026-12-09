@@ -346,7 +346,8 @@ export function installPlan(
 /**
  * The groups 전체 설치 serves (SPEC 3.2): the ones ticked on the cards, and every optional group
  * with an item already there, so a program the user has keeps its plugins after a restart, when
- * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards.
+ * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards. An
+ * item with `presenceIsNoChoice` (the Slack app) says nothing about its group.
  */
 export function installAllGroups(
   catalog: SetupCatalog,
@@ -356,7 +357,8 @@ export function installAllGroups(
   const results = resultsById(report);
   const using = usingGroups(catalog, report, picked);
   for (const item of catalog.items)
-    if (!hasPanel(item) && isThere(results.get(item.id)?.status)) using.add(item.group as string);
+    if (!hasPanel(item) && !item.presenceIsNoChoice && isThere(results.get(item.id)?.status))
+      using.add(item.group as string);
   return using;
 }
 
@@ -587,7 +589,11 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
     case 'skipped':
       return { ...base, node: 'skipped', meta: '건너뜀', notes: note('muted', progress.message) };
     case 'needs-user': {
-      const step = item && manualStep(item);
+      // An item that installs by itself shows its link only when it ended on that step.
+      const step =
+        item && (!item.install.automatic || progress.reason === 'MANUAL')
+          ? manualStep(item)
+          : undefined;
       return {
         ...base,
         node: 'needs-user',

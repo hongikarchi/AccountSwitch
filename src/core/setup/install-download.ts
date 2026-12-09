@@ -32,6 +32,9 @@ const ALLOWED: Record<string, (path: string) => boolean> = {
   'astral.sh': (path) => path.startsWith('/uv/'),
   'releases.astral.sh': anyPath,
   'raw.githubusercontent.com': (path) => path === ADDON_PATH,
+  // The Slack app on macOS: its release lookup and its disk images (SPEC 3.12).
+  'slack.com': (path) => path === '/api/desktop.latestRelease',
+  'downloads.slack-edge.com': (path) => path.startsWith('/desktop-releases/mac/arm64/'),
 };
 
 export function isAllowedDownload(address: string) {

@@ -30,7 +30,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | Rhino | Rhino 8은 직접 설치하고, 플러그인과 Claude Code·GPT 연결(rhinomcp, Cordyceps)을 설치합니다 |
 | Blender | Blender 5.2.3, 애드온, Claude Code·GPT 연결(blender-mcp) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
-| Slack (Windows·Mac) | Claude Code에 슬랙 연결(Slack 공식 플러그인). PC 전체에서 워크스페이스 하나를 쓸 때 맞습니다. 슬랙 로그인은 직접 한 번 합니다(아래) |
+| Slack (Windows·Mac) | Slack 프로그램(사람이 슬랙을 보는 데스크톱 프로그램. 이미 있으면 그대로 둡니다), Claude Code에 슬랙 연결(Slack 공식 플러그인). PC 전체에서 워크스페이스 하나를 쓸 때 맞습니다. 슬랙 로그인은 직접 한 번 합니다(아래) |
 | AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 15개(아래), Paseo 설정 |
 
 - **Mac에서는** 같은 항목을 Mac 방식으로 설치합니다. Homebrew를 쓰지 않고 각 프로그램의 공식 배포처에서 바로 받아, 관리자 암호 없이 내 계정 폴더에만 넣습니다. Apple 칩 Mac, macOS 13 이상에서 됩니다.
@@ -47,9 +47,10 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   | Claude Code | 공식 설치 스크립트 | `~/.local/bin` |
   | Codex CLI | npm | `~/.local/bin` |
   | Paseo | 공식 설치 파일(dmg)에서 앱을 꺼내 넣습니다 | `~/Applications` |
+  | Slack 프로그램 | Slack의 공식 설치 파일(dmg)을 받아, Slack의 서명과 Apple의 확인(공증)이 맞는지 본 뒤 앱을 꺼내 넣습니다 | `~/Applications` |
 
   - 이미 깔려 있는 프로그램은 어디서 깔았든(Homebrew 포함) 그대로 두고 다시 설치하지 않습니다.
-  - 받은 파일은 배포처가 밝힌 SHA-256과 맞는지 확인한 뒤에만 씁니다.
+  - 받은 파일은 배포처가 밝힌 SHA-256과 맞는지 확인한 뒤에만 씁니다. Slack 프로그램만 예외입니다. Slack은 그 값을 공개하지 않아서, 대신 파일에 붙은 Slack의 서명과 Apple의 확인(공증)을 Mac의 기본 도구로 검사하고, 맞지 않으면 열지 않습니다.
   - 설치하는 중에 앱을 끝내려 하면 먼저 물어봅니다.
   - Mac에서는 설치 탭이 저절로 열리지 않습니다. 설치 탭을 직접 누르세요.
 - **AI 작업 설정**은 버튼을 눌러야 넣고, 넣기 전에 무엇을 할지 표로 보여 줍니다. 따로 입력할 것은 없습니다.
@@ -74,6 +75,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 - **받는 곳**: winget, 각 프로젝트의 공식 주소, npm, PyPI만 씁니다. 버전을 고정한 설치 파일은 공개된 해시로 확인한 뒤 실행합니다.
 - **켜면 바로 연결됩니다.** Rhino를 켜면 `mcpstart`가 저절로 실행되고, Blender를 켜면 "Connect to Claude"를 누르지 않아도 연결이 시작됩니다. Grasshopper 연결(Cordyceps)은 Grasshopper를 열고 캔버스에 **Cordyceps 컴포넌트를 직접 놓아야** 켜집니다. **Rhino → Grasshopper·Cordyceps → Paseo 열기(또는 터미널 열기)** 순서로 하면 바로 연결됩니다. Claude를 먼저 열었다면 Claude Code에서 `/mcp`를 입력해 cordyceps를 다시 연결하세요(GPT는 새로 여세요). cordyceps 옆에 ✗가 없으면 연결된 것입니다. 설치할 때 이미 열려 있던 Rhino나 Blender는 한 번 닫았다 다시 켜면 됩니다.
 - **Rhino 파일이 읽기 전용으로 열리던 문제를 막습니다.** rhinomcp의 작은 아이콘 프로그램이 Rhino로 연 .3dm 파일을 붙잡아 저장을 막았습니다. 이제 Rhino가 켜질 때 그 아이콘 프로그램을 닫습니다. Claude·GPT 연결은 그대로입니다. Rhino가 켜진 뒤 `mcpstart`나 `mcpwindow`를 직접 입력하면 같은 문제가 다시 생기니, 연결이 끊기면 Rhino를 껐다가 다시 켜세요. 0.3.8 이전에 "Rhino 설정"을 한 PC는 설치 탭에서 한 번 더 실행하면 됩니다.
+- **Slack 프로그램도 버튼으로 설치합니다.** 설치 탭 Slack 묶음의 "Slack 프로그램"은 사람이 슬랙을 보는 데스크톱 프로그램입니다. Claude가 슬랙을 읽고 쓰는 데에는 필요 없습니다. 이미 깔려 있으면(Microsoft Store나 Mac App Store에서 받은 것 포함) "설치됨"으로 보이고 건드리지 않습니다. Windows에서는 winget으로 내 계정에만 설치하고, winget을 쓸 수 없는 PC에서는 Slack 공식 내려받기 페이지 링크를 보여 줍니다. 설치한 뒤 Slack을 저절로 켜지 않고, 켜져 있는 Slack을 끄지도 않습니다. Slack 프로그램이 이미 있다고 해서 "전체 설치"가 아래의 슬랙 연결까지 넣지는 않습니다. 실제 PC와 Mac에서의 설치는 아직 해 보지 않았습니다(테스트로만 확인).
 - **슬랙 연결은 버튼으로 넣고, 로그인은 직접 한 번 합니다.** 설치 탭의 "Slack 연결 (Claude Code)"은 Slack이 만든 공식 플러그인을 Claude Code에 설치합니다. 그 뒤에 할 일은 이렇습니다.
   1. 터미널 열기로 Claude Code를 엽니다(Paseo 탭이 아니라 터미널이어야 로그인 창이 열립니다).
   2. `/mcp`를 입력하고 slack을 골라 로그인을 누릅니다.

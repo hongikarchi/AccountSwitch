@@ -9,6 +9,8 @@ import { applyAiSettingsStep } from './install-ai-settings.ts';
 import {
   applyShellPath,
   installMacApp,
+  installSignedMacApp,
+  isRunningHere,
   openDeveloperTools,
   runShellScript,
   runUvPip,
@@ -684,6 +686,13 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return unpackLatest(context, step);
     case 'mac-app':
       return installMacApp(context, step);
+    case 'mac-signed-app':
+      return installSignedMacApp(context, step);
+    case 'stop-if-running':
+      // Only a certain yes stops it: the check found no such program (SPEC 3.3, Slack app).
+      if ((await isRunningHere(context, step.image)) === true)
+        throw new StepStop('needs-user', 'APP_RUNNING', step.message);
+      return { ran: false };
     case 'uv-python':
       return runUvPython(context, step);
     case 'uv-pip':

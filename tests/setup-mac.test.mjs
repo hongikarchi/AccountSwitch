@@ -62,6 +62,7 @@ test('macOS has the base programs, the terminals, Paseo and the AI settings, in 
       'codex',
       'paseo',
       'paseo-settings',
+      'slack-app',
       'slack-plugin',
       'ai-settings',
     ],

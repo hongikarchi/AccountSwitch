@@ -253,6 +253,16 @@ export type InstallStep =
     }
   /** macOS: the newest disk image of `source`; `app` of it is copied into `folder` (SPEC 3.12). */
   | { kind: 'mac-app'; source: LatestSource; app: string; folder: string }
+  /**
+   * macOS: the newest disk image of `release`, which has no hash from its publisher. Its signature
+   * is checked in place of one before it is attached, then as `mac-app` (SPEC 3.12, ADR-020).
+   */
+  | { kind: 'mac-signed-app'; release: SignedRelease; app: string; folder: string }
+  /**
+   * Ends the item `needs-user` with `message` while `image` runs: the name `tasklist` shows on
+   * Windows, the process name `pgrep -x` takes on macOS. Nothing is stopped (SPEC 3.3, Slack app).
+   */
+  | { kind: 'stop-if-running'; image: string; message: string }
   /** `uv python install <version>`, with the uv found on PATH or in `folders`. */
   | { kind: 'uv-python'; version: string; folders: string[] }
   /** `uv pip install --python <program> --break-system-packages <missing>` (SPEC 3.12). */
@@ -323,6 +333,9 @@ export type LatestSource =
   | 'gh-mac'
   | 'paseo-mac';
 
+/** Whose disk image `mac-signed-app` looks up (SPEC 3.12). */
+export type SignedRelease = 'slack-mac';
+
 export interface InstallSpec {
   /** One Korean line on how this gets installed. */
   summary: string;
@@ -356,6 +369,11 @@ export interface SetupItem {
   /** `latest`, a series such as `24.x`, an exact version, or null when versions do not apply. */
   pinnedVersion: string | null;
   mayElevate: boolean;
+  /**
+   * Being there does not put its group in use (SPEC 3.3, Slack app): a program many PCs have, whose
+   * group holds a connection that is a choice of its own.
+   */
+  presenceIsNoChoice?: boolean;
   /** Without it, Windows only. The engine sends the page only the items of its own platform. */
   platforms?: SetupPlatform[];
 }
