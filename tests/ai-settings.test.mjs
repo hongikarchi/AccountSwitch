@@ -127,10 +127,24 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     slack,
     /Never ask for, print, read or store a Slack token, cookie, password or Client Secret/,
   );
-  // A repository's own connection: the secret is typed by the user at Claude Code's own prompt.
+  // A repository's own connection: the secret goes from Slack's page to Claude Code through the
+  // clipboard and shows nowhere; when that cannot be made sure, the user types it themselves.
   assert.match(slack, /--client-id <Client ID> --client-secret --callback-port <callback port>/);
-  assert.match(slack, /Claude never sees the Client Secret/);
-  assert.match(slack, /Do not run this command for the user/);
+  assert.match(slack, /MCP_CLIENT_SECRET="\$\(pbpaste\)" claude mcp add/);
+  assert.match(slack, />\/dev\/null 2>&1; code=\$\?; pbcopy <\/dev\/null/);
+  assert.match(slack, /take no snapshot and no screenshot and read no page text/);
+  assert.match(slack, /never print the clipboard, never store the value, never repeat it/);
+  assert.match(slack, /stop and let the user paste the secret into the terminal prompt themselves/);
+  assert.match(slack, /Two things can only be the user's/);
+  // Browser work goes through Paseo's own browser first (#90).
+  const rules = real.get('claude/CLAUDE.md');
+  assert.match(rules, /## Browser\n[^#]*`mcp__paseo__browser_\*`[^#]*first/);
+  assert.match(rules, /say why before switching/);
+  assert.match(rules, /Outside Paseo this rule does not apply/);
+  assert.match(
+    real.get('claude/skills/ui-review/SKILL.md'),
+    /inside Paseo, Paseo's own browser first/,
+  );
   assert.match(slack, /Enable Slack MCP Server/);
   assert.doesNotMatch(slack, /\d{10,}\.\d{10,}/); // no real Slack client id
   assert.match(slack, /Show before posting/);

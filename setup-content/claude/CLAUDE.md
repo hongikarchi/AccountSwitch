@@ -91,6 +91,12 @@ When a project tracks work in GitHub Issues:
 - Close an issue only when its 완료 조건 is verified. In commits, write `Refs #N` while anything is left, and `Closes #N` only when the commit finishes it.
 - No personal data or secrets in issues.
 
+## Browser
+Inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, do browser work with them first: opening pages, clicking, typing, reading a page, screenshots. Outside Paseo this rule does not apply.
+- The user signs in themselves in that browser, and the sign-in stays for later tabs. Never type a password or a code for them.
+- Use another browser tool only when Paseo's browser cannot do the job, and say why before switching. Known cases: no Paseo desktop app is connected (the browser lives in the desktop app); the address is not http or https; the page asks through a confirm or prompt dialog (Paseo dismisses them); a file to upload lies outside the workspace.
+- Not known for Paseo's browser: signing in with Google, passkeys, browser extensions, the sign-ins of the user's own Chrome, and whether a sign-in survives a restart of Paseo. Try Paseo's browser first and say what failed.
+
 ## Slack
 How to work in Slack, and what must never be done there, is in the `slack-in-project` skill. Use it before reading or posting; do not copy its rules here.
 - Which workspace, which channels, how talk is sorted and how posts are worded are each project's own: read them in the project's CLAUDE.md, and ask when it says nothing.

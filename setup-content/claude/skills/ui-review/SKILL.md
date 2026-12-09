@@ -29,7 +29,7 @@ Use `references/checklist.md` (154 items in 14 groups). Run every "Grep" item ag
   - every screen, only when the user asks for "전체 화면"
 - **Run it locally with sample data.** Start the project's dev server with its seed or demo data. Never capture real customer data. If no sample data exists, ask.
 - **Browser:**
-  - Use the browser tool the user's or project's rules prefer; otherwise any available one.
+  - Use the browser the global rules name (inside Paseo, Paseo's own browser first); where they name none, the one the project's rules prefer, otherwise any available one.
   - Capture at phone width (390) and desktop width (1280).
   - Use light mode unless the product is dark-first.
   - Script the captures. Don't drive them by hand.
