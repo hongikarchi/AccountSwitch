@@ -179,6 +179,22 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Public repository, summary only/);
   assert.match(slack, /Nothing lives in memory/);
   assert.match(slack, /Never post before this passes/);
+  // After connecting, the channels are tidied without being asked, inside fixed limits (#96).
+  assert.match(slack, /### Tidy the channels/);
+  assert.match(slack, /\*\*9\. Tidy the channels\*\*, without being asked again/);
+  assert.match(
+    slack,
+    /the channels will be tidied afterwards \(Tidy the channels, below\), each action named/,
+  );
+  assert.match(slack, /Never invent a channel scheme/);
+  assert.match(slack, /Never invite anyone new/);
+  assert.match(
+    slack,
+    /holds no message from anyone but the signed-in user and Slack's own join notices/,
+  );
+  assert.match(slack, /Every other unused channel is listed to the user and left alone/);
+  assert.match(slack, /Nothing that touches another person's message/);
+  assert.match(slack, /names more than was expected[^\n]*stop and ask the user/);
   // The default wording, with its worked example (#93): terse, no "~요", replies opened by kind.
   assert.match(slack, /### Default wording, threads and replies/);
   assert.match(slack, /where it does, the project's line wins/);
