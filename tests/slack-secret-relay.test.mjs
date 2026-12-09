@@ -159,9 +159,54 @@ test('it takes one post only, and says so when claude fails or the value is no s
     assert.equal(fs.existsSync(pc.seenFile), false);
   }
 
-  const missing = relay([...ARGS, '--cwd', pc.folder, '--claude', path.join(pc.folder, 'none')]);
-  assert.equal((await post(await missing.url, SECRET)).status, 204);
-  assert.equal((await missing.done).lines[1].reason, 'claude not found');
+  // A program that is not there is told apart from one that failed, on every platform: by its
+  // path, and by a name that is on no PATH (on Windows the relay looks the name up itself).
+  for (const program of [path.join(pc.folder, 'none'), 'no-such-program-for-the-relay-test']) {
+    const missing = relay([...ARGS, '--cwd', pc.folder, '--claude', program]);
+    assert.equal((await post(await missing.url, SECRET)).status, 204);
+    assert.equal((await missing.done).lines[1].reason, 'claude not found', program);
+  }
+});
+
+test('Windows: a program that is a .cmd runs, from a folder with a space in its name', async (t) => {
+  if (process.platform !== 'win32') return t.skip('only Windows starts a .cmd');
+  const pc = scratch(t);
+  const folder = path.join(pc.folder, 'with space');
+  fs.mkdirSync(folder);
+  // What npm installs for a program: a .cmd that starts Node with the real script.
+  const cmd = path.join(folder, 'claude.cmd');
+  fs.writeFileSync(cmd, `@"${process.execPath}" "${pc.program}" %*\r\n`);
+
+  const byPath = relay([...ARGS, '--cwd', pc.folder, '--claude', cmd]);
+  assert.equal((await post(await byPath.url, SECRET)).status, 204);
+  const done = await byPath.done;
+  assert.deepEqual(done.lines[1], { delivered: true, to: 'connection', length: SECRET.length });
+  assert.equal(pc.seen().secret, SECRET);
+  assert.equal(pc.seen().args.at(-1), 'https://mcp.slack.com/mcp');
+  assert.ok(!done.out.includes(SECRET));
+
+  // By its bare name, found on PATH through PATHEXT, as `claude` is.
+  fs.rmSync(pc.seenFile);
+  const child = spawn(
+    process.execPath,
+    [SCRIPT, ...ARGS, '--cwd', pc.folder, '--claude', 'claude'],
+    {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env: { ...process.env, PATH: `${folder}${path.delimiter}${process.env.PATH}` },
+    },
+  );
+  let out = '';
+  child.stdout.on('data', (part) => (out += part));
+  const url = await new Promise((resolve) =>
+    child.stdout.on(
+      'data',
+      () => out.includes('\n') && resolve(JSON.parse(out.split('\n')[0]).url),
+    ),
+  );
+  assert.equal((await post(url, SECRET)).status, 204);
+  await new Promise((resolve) => child.on('exit', resolve));
+  assert.equal(JSON.parse(out.split('\n')[1]).delivered, true);
+  assert.equal(pc.seen().secret, SECRET);
 });
 
 test('a webhook address goes to `gh secret set` through its input, never as an argument', async (t) => {
@@ -264,4 +309,6 @@ test('the relay ships with the skill, and prints nothing but its own two lines',
   assert.equal(text.match(/writeFileSync\(/g).length, 1);
   assert.match(text, /server\.listen\(0, '127\.0\.0\.1'/);
   assert.match(text, /stdio: \[input === undefined \? 'ignore' : 'pipe', 'ignore', 'ignore'\]/);
+  // No shell decides whether a program exists: on Windows the relay looks it up itself.
+  assert.match(text, /function locateOnWindows\(program\)/);
 });
