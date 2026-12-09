@@ -1,7 +1,15 @@
 // The shapes of the setup catalog and of /api/v1/setup. Types only and no Node imports, so the page
 // can `import type` from here. Everything in the catalog is plain data that survives JSON.
 
-export type SetupGroupId = 'base' | 'claude' | 'codex' | 'paseo' | 'rhino' | 'blender' | 'ai';
+export type SetupGroupId =
+  | 'base'
+  | 'claude'
+  | 'codex'
+  | 'paseo'
+  | 'rhino'
+  | 'blender'
+  | 'slack'
+  | 'ai';
 
 /** Where an item applies; without `platforms`, Windows only (SPEC 1, 3.11). */
 export type SetupPlatform = 'win32' | 'darwin';
@@ -134,6 +142,13 @@ export type CheckSpec =
       url?: string;
     }
   /**
+   * A Claude Code plugin installed for the user: `id` (`<plugin>@<marketplace>`), or one of `orIds`
+   * (the same plugin from another marketplace), in `~/.claude/plugins/installed_plugins.json` with
+   * scope `user`, and not turned off in `~/.claude/settings.json` (SPEC 3.3, Slack). It says nothing
+   * about a sign-in: that lives with Claude Code's credentials, which no check reads.
+   */
+  | { kind: 'claude-plugin'; id: string; orIds?: string[] }
+  /**
    * Blender only ever runs from its known folder, `--version` only. One elsewhere is only read about
    * in the registry's Uninstall keys, by a `DisplayName` matching `uninstallNamePattern` (SPEC 3.3).
    */
@@ -251,6 +266,18 @@ export type InstallStep =
   | { kind: 'claude-mcp-add'; args: string[] }
   /** `codex <args>`; it replaces an entry of the same name in place (SPEC 3.7). */
   | { kind: 'codex-mcp-add'; args: string[] }
+  /**
+   * `claude plugin install <plugin>@<marketplace> --scope user` inside DefaultLogin.exclusive, and
+   * when the marketplace is not known yet, the same with `--marketplace <source>`. The item then
+   * ends `needs-user` with `signIn`: only the user can sign in (SPEC 3.3, Slack).
+   */
+  | {
+      kind: 'claude-plugin-install';
+      plugin: string;
+      marketplace: string;
+      source: string;
+      signIn: string;
+    }
   | {
       kind: 'environment';
       userPathFolder: string;
