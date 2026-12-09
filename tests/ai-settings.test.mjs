@@ -78,21 +78,52 @@ test('the prefix is lowercase letters, digits and -, and names the two branches'
   assert.equal(taskBranch('team', 'login'), 'team_login');
 });
 
-test('the bundled content has the rules, settings, three skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, fourteen skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
   const skills = new Set(
     [...real.keys()].flatMap((path) => /^claude\/skills\/([^/]+)\//.exec(path)?.[1] ?? []),
   );
-  assert.deepEqual([...skills].sort(), ['paseo-workflow', 'progress-report', 'ui-review']);
+  assert.deepEqual([...skills].sort(), [
+    'code-to-kakao',
+    'compress-pdf',
+    'dwg-to-figma',
+    'figma-to-pdf',
+    'link-figma-and-html',
+    'link-to-figma',
+    'media-to-web',
+    'output-to-server',
+    'paseo-workflow',
+    'print-check',
+    'progress-report',
+    'prompt-in-figma',
+    'talk-to-figma',
+    'ui-review',
+  ]);
   for (const [path, text] of real) {
-    // Public repository: no form of address, e-mail address or personal folder.
+    // Public repository: no form of address, e-mail address, personal folder, firm or project
+    // name, or drive path other than the standard program and font folders.
     assert.doesNotMatch(
       text,
-      /대표님|[\w.-]+@[\w-]+\.(com|net|kr|in|io)\b|C:\\Users\\|\/Users\/[a-z]/i,
+      /대표님|[\w.-]+@[\w-]+\.(com|net|kr|in|io)\b|C:\\Users\\|\/Users\/[a-z]|shw|seolhaewon|lifethings|opticon|삶것|설해원/i,
       path,
     );
+    for (const drive of text.matchAll(/\b[A-Za-z]:[\\/]+.{0,20}/g))
+      assert.match(drive[0], /^C:[\\/]+(Program Files|Windows[\\/]+Fonts)/, `${path}: ${drive[0]}`);
+    // Nothing the bundler would carry by accident.
+    assert.doesNotMatch(
+      path,
+      /__pycache__|\.pytest_cache|\.accountswitch-managed\.json|\.pyc$/,
+      path,
+    );
+    // A skill's text holds no `{{name}}` but the prefix. In Python `{{` is an f-string brace,
+    // which the installer leaves alone (it replaces only `{{branchPrefix}}`). Paseo's config
+    // holds Paseo's own `{{prompt}}` template.
+    if (path.startsWith('claude/skills/') && !path.endsWith('.py'))
+      for (const mark of text.matchAll(/\{\{[A-Za-z]+\}\}/g))
+        assert.equal(mark[0], '{{branchPrefix}}', path);
+    if (path.endsWith('.py')) assert.doesNotMatch(text, /\{\{branchPrefix\}\}/, path);
     if (path.endsWith('.json')) JSON.parse(text);
   }
   assert.match(real.get('claude/CLAUDE.md'), /\{\{branchPrefix\}\}_develop/);

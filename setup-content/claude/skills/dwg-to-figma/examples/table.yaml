@@ -1,0 +1,109 @@
+# A drawing table: one row per drawing box in Figma. Copy into the project (for example <project>/cad_pages.yaml)
+# and fill in. Paths are relative to this file. Units: CAD in mm (model space), Figma in pt.
+# YAML reads on / off as booleans: the keys are layers_on / layers_off and the values "on" / "off" are quoted.
+
+work_dir: out/cad_pages            # run folders, the DXF cache and the Figma scripts go here (or pass --out)
+# defaults_from: cad_pages.yaml    # a side table: take ctb, defaults, styles and the rest from that file, keep own rows
+
+# The firm's ctb set, one file per scale (ctb_scale.py derives them). {scale} is filled from the row. Rule names are
+# free; a row picks one with `ctb`. A missing file plots with the fallback pens (defaults.fallback_pen_mm).
+ctb:
+  dir: ctb                         # folder of the set, relative to this file
+  A: "A/firm-A3-{scale}.ctb"       # rule A: weights x base / scale
+  B: "B/firm-A3-{scale}.ctb"       # rule B: weights x sqrt(base / scale), gentler
+
+# rhino_system: "C:\\Program Files\\Rhino 8\\System"   # only when Rhino 8 is installed elsewhere
+
+figma:
+  file_key: "<file key>"           # from the file's URL
+  page: "<page id>"                # the page holding the real page frames (placejs --target body, figmajs)
+  test_page: "<page id>"           # the page holding copies to try a run on (placejs, default target)
+  clone_prefix: "TEST "            # a copy is the frame named '<clone_prefix>NN ...' (NN = the row's page, 2 digits)
+
+frames:
+  box_layer: PLOT_BOX              # the frames, one per drawing
+  name_layer: PLOT_NAME            # the name beside each frame's upper-left corner; its first word is the name
+  # For a file without name texts: name each frame from a text inside it (never by position).
+  # name_from_text: {pattern: '\s*EL\+(\d{3})\s*', name: "plan_EL+{0}"}
+
+# In a frame whose name carries a level, plot only blocks of that level (a block of the floor below can reach into
+# the next frame). Both patterns capture the level.
+# level_blocks: {frame: 'EL\+(\d+)', block: '_EL\+(\d+)'}
+
+defaults:
+  layers_off: [PLOT_BOX, PLOT_NAME, Defpoints, A-ANNO, A-DIM, A-HATCH]   # names or prefixes, never plotted
+  layers_on: []                    # layers plotted even when frozen in the file or matched by layers_off
+  landscape_layers: []             # off on rows with landscape: false
+  blocks_off_exact: []             # whole block names never plotted
+  piece_layers_off: []             # layers left out on drawn pieces only, never on block references
+  solid_fills: "off"               # solid hatches print as dark masses
+  terrain_blocks: []               # block-name prefixes of the terrain (contours); a row's contours: "off" hides them
+  terrain_layers: []               # contour layers outside those blocks
+  focus_never_layers: []           # layer prefixes that are never the page's own building (landscape)
+  focus_never_blocks: []           # block-name prefixes never the page's own building (trees, terrain)
+  treat:                           # per layer prefix: screen = most ink share in %, lw = pen in mm
+    LS-: {screen: 60}
+  fade: {screen: 35, lw: 0.5}      # everything outside the row's focus, when no style is set
+  style_pen: {ref_scale: 800, floor_mm: 0.0661}   # style pens are for 1:800; thinner by 800 / scale, never under the floor
+  hatch_style: {}                  # {layer prefix: [grey, pen mm]} for hatches, over the style
+  dashed: solid                    # solid: dashed lines plotted solid in SVG groups 'dashed' (dashed in Figma); dash: as CAD
+  fallback_pen_mm: 0.1             # pen of every line when the row's ctb file is missing
+  clip_frame: true                 # cut the plot at its frame's edge
+
+# Named looks: opaque grey and pen (mm) by layer prefix, "*" the rest. `focus` is the page's own building, `other`
+# everything else. A row takes one with `style:`; it replaces the ctb's colour and the fade.
+styles:
+  plan_dark:
+    focus:
+      A-CON: ["#ffffff", 0.35]     # outer wall
+      A-WALL: ["#ffffff", 0.20]    # partitions
+      A-GLAZ: ["#a8a8a8", 0.15]    # windows
+      "*": ["#8c8c8c", 0.12]       # doors, stairs, fittings
+    other:
+      LS-: ["#4a4a4a", 0.08]       # landscape
+      "*": ["#5a5a5a", 0.10]       # roads, other buildings
+
+# figmajs faint: on dark pages these plotted greys become white with [opacity, heaviest stroke]
+faint_white: {"#4a4a4a": [0.30, 0.2], "#3a3a3a": [0.21, 0.2], "#5a5a5a": [0.40, 0.25]}
+# figmajs dash: the dash pattern and stroke for the 'dashed' groups
+dashed_figma: {dash: [2, 1.5], stroke: 0.25}
+
+rows:
+  # A building plan on a dark page: its own building bright, the rest faint.
+  - key: p05_plan                  # file names of the run: p05_plan.pdf / .svg
+    page: 5                        # the page number (for --only and for copies named 'TEST 05 ...')
+    page_frame: "<frame id>"       # the page frame in Figma
+    box: {id: "<node id>", name: drawing_plan, x: 60, y: 364, w: 287, h: 288}   # the drawing box inside the frame, pt
+    replace: [old_plan]            # children of the box the plot replaces; everything else in the box stays
+    source: cad                    # anything else (ours, pdf) is skipped by plot
+    cad_frame: plan_EL+240         # the frame's NAME, never its index
+    anchor_mm: [35000, 170000]     # where the box centre falls, CAD mm from the frame's lower-left corner
+    scale: 1200
+    ctb: B
+    ink: white                     # white on dark pages, black on light ones
+    rotate: 90                     # 90: the CAD's +x points up on the page; 0: as drawn
+    contours: "off"
+    style: plan_dark
+    focus: [TOWER]                 # block-name prefixes of the page's own building
+    # focus_also: [{blocks: ["*"], rect: [28000, 90000, 72000, 228000]}]   # pieces whose centre lies here count too
+    # focus_within: [[x0, y0, x1, y1]]   # focus blocks count only inside these rectangles (frame mm)
+    # style_focus: {A-PARKING: ["#ffffff", 0.10]}   # this row's own pens for its building
+    # drop_within: [[x0, y0, x1, y1]]    # a piece lying wholly inside one is not plotted (frame mm)
+    # layers_only: [LS-, A-CON]          # plot only these layer prefixes
+    # turn_deg: 9.75                     # turn the plot about the box centre (a drawing a few degrees off square)
+    clip_frame: false
+
+  # A site plan on a light page, by the ctb alone.
+  - key: p03_site
+    page: 3
+    page_frame: "<frame id>"
+    box: {id: "<node id>", name: drawing_site, x: 60, y: 193, w: 708, h: 589}
+    replace: []
+    source: cad
+    cad_frame: site
+    anchor_mm: [180000, 132000]
+    scale: 2000
+    ctb: A
+    ink: black
+    rotate: 90
+    landscape: true

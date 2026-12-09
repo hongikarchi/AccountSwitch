@@ -1,0 +1,64 @@
+# link-to-figma config: one per project. Copy it into the project (for example next to the Figma tools) and fill it in.
+# Paths that are not absolute are read from this file's folder.
+#
+# Run: uv run --no-project --with pyyaml --with pillow --with pymupdf --with numpy --with playwright python -X utf8 \
+#        "<skill dir>/scripts/link_to_figma.py" --config <this file> status
+# or set LINK_TO_FIGMA_CONFIG to this file's path and leave out --config.
+
+# Where the tool keeps what was applied (lock.json), every applied file (store/), each run (run/) and the Figma reads
+# (figma_<doc>.json). Keep store/, run/ and figma_*.json out of git; lock.json may be committed as the record.
+state_dir: out/links
+
+# The upload folder's path is local and never goes into a tracked file. The tool reads, in this order:
+#   1. env LINK_TO_FIGMA_DIR
+#   2. `upload_dir:` in the local file below (default: <state_dir>/local.yaml), kept out of git
+#   3. `upload_dir:` in this config (only in an untracked config, such as a trial config)
+local: out/links/local.yaml
+
+# Optional: a folder that receives a copy of each applied file as <slot><ext> (and for a drawing also its checked
+# conversion <slot>.svg or <slot>.png), for a web page or another tool. Leave out when nothing else needs the files.
+# copy_to: src/links
+
+# The Figma documents. `figma` is the file key from the file's URL (figma.com/design/<file key>/...).
+# `built` (optional): folders holding the pictures the project put into Figma by another tool; their pictures are not
+# listed by `status` as "not tied to a slot".
+docs:
+  main: {figma: <FIGMA_FILE_KEY>}
+  # second: {figma: <FIGMA_FILE_KEY>, built: [out/figma/second/img]}
+
+# The linked folders under the upload folder. kind: drawing (PDF), image (JPG, PNG) or any (by extension).
+# ext: the file types taken. doc: the document its slots go into. sources: types that may sit beside the slot files
+# without a warning (CAD files a PDF is plotted from). what / format: the guide's folder table.
+folders:
+  drawings: {kind: drawing, ext: [.pdf], doc: main, sources: [.dwg, .dxf, .ctb, .stb, .bak], what: "도면 (한 파일에 한 장)", format: PDF}
+  images: {kind: image, ext: [.jpg, .jpeg, .png], doc: main, what: "조감도, 투시도, 사진", format: "JPG 또는 PNG"}
+
+checks:
+  aspect_tol: 0.02     # a new picture whose width/height differs from the one it replaces by more than 2 % waits
+  min_dpi: 240         # below this at its largest box a picture waits; 240-300 is noted
+  settle_s: 3          # status looks at each file twice this many seconds apart; a file whose size or time changed is still copying
+  figma_max_mb: 9.5    # upload_assets takes at most 10 MB a file; larger pictures are re-encoded for Figma only
+
+names:
+  old: _OLD                          # the folder in the upload folder that keeps replaced versions as YYMMDD_HHMM_<name>
+  guide: [README.md, README.txt]     # the uploaders' guide, written by `readme` (.md as Markdown, anything else as plain text)
+  legacy_guides: []                  # earlier guide names; `readme` moves them into the old folder
+  skip_subfolders: []                # subfolders of a linked folder that are not read (the old folder always is skipped)
+
+# Optional: the guide's text. Any key left out keeps the tool's default (Korean). `{old}` in a rule becomes names.old.
+guide:
+  title: "링크 자료 올리는 방법"
+  # lead: ["..."]
+  # rules: ["..."]
+  # drawing: ["..."]
+  # image: ["..."]
+  other_folders:                     # folders in the upload folder that are not linked, for the guide's folder table
+    models: "렌더에 쓰는 3D 모델. 문서에 연결되지 않습니다"
+
+# One slot per place. The key is the file name without its extension; it never carries a date or a version.
+# folder: one of `folders`. what: what the picture shows (the guide lists it). Optional: kind, doc, ext (for the guide).
+slots:
+  site_plan:        {folder: drawings, what: "전체 배치도"}
+  section_long:     {folder: drawings, what: "긴 방향 단면"}
+  aerial:           {folder: images, what: "조감도"}
+  view_entrance:    {folder: images, what: "진입 투시도"}

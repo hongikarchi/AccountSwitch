@@ -1,0 +1,64 @@
+# What goes to the file server, and where. Read by scripts/upload.py --config <this file>.
+# Copy this file into the project (for example <project>/tools/server.yaml), fill in the items, and keep the
+# server root out of git: put it in server.local.yaml beside this file (one line: root: '<path>'), gitignored.
+# Every relative path below is read from the folder of this file.
+
+# root: '\\server\share\project'     # the server root; better in server.local.yaml or an environment variable
+root_env: PROJECT_SERVER_ROOT          # optional: an environment variable that holds the server root
+
+base: ..                               # where `src` paths start (here: the folder above this file)
+state: ../.upload/state.json           # the upload record (hash, time, destination); a CSV log goes beside it.
+                                       # Keep it in the project and out of git, never in the skill folder.
+
+# Lock files that mean "open in a program". {name} is the file name, {stem} the name without its ending.
+# A source with one of these beside it is skipped; a server file with one is never moved.
+locks: ["{name}.rhl", "{stem}.rhl", "~${name}", ".~lock.{name}#"]
+
+# Server files that never move, whatever an item says (people's own copies, files others keep there).
+keep: ["*_edit*", "*_people*"]
+
+items:
+  # The site model: YYMMDD_site_model.3dm in 3D/site; a copy for people to edit beside it; earlier dated
+  # versions (also those uploaded by hand as "site_model_v1") move to 3D/site/old after the new one is up.
+  - id: model
+    src: work/rhino/site_model.3dm
+    dest: 3D/site
+    name: site_model
+    person: site_model_edit
+    old: true
+    old_names: [site_model_v1]
+    readme: 3D/README.md               # printed after an upload as a README to update
+
+  # Every drawing PDF, each under its own name; the day in the name is the file's own day, not the upload day.
+  - id: drawings
+    src: "out/drawings/*.pdf"
+    dest: Documents/drawings
+    date: file
+    old: true
+
+  # The shared page, a single HTML file: earlier versions stay where they are (no old: true).
+  - id: page
+    src: publish/page.html
+    dest: Documents/page
+    name: project_page
+
+  # A spreadsheet people work in on the server: it goes up only once, never again.
+  - id: schedule
+    src: work/schedule.xlsx
+    dest: Documents/schedule
+    once: true
+
+# Item keys:
+#   id          a short name; `go <id>` uploads only this item
+#   src         path or glob under base (** for any depth)
+#   dest        folder under the server root (created if missing, shown as a new folder in the list)
+#   name        the name after YYMMDD_ (default: the file's own name without its ending)
+#   suffix      added after the name (name_suffix)
+#   date        upload (default) or file: which day goes in front of the name
+#   person      also put a copy with this name beside it, for people to edit; it never moves to old
+#   person_suffix   the same, named as the name plus this ending
+#   old         true: after the upload, earlier dated files of this name move to dest/old
+#   old_names   more names whose dated files move with them
+#   once        true: upload only if no file of this name is there yet
+#   readme      a README on the server to update after an upload (the script only reminds)
+# Not listed means not uploaded: working files (scene files, logs, caches, frames) stay local unless an item names them.

@@ -292,13 +292,25 @@ The rules, settings and skills for working with Claude Code, Codex CLI and Paseo
 | `claude/skills/<name>/…` | `~/.claude/skills/<name>/`; also `~/.agents/skills/<name>/` when Codex CLI is installed | folder by folder (below) |
 | `paseo/config.json` | Paseo's daemon config | key by key, through Paseo's own CLI (below) |
 
-The only placeholder is `{{branchPrefix}}`, filled in when the files are written. No other text of the content changes on the way, and the content holds no personal, firm, client or project name, path or address (public repository).
+The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07):
+
+| Skill | What it does |
+|---|---|
+| `paseo-workflow`, `progress-report`, `ui-review` | the Paseo way of working, the progress report, the screen review |
+| `figma-to-pdf`, `compress-pdf`, `print-check` | export Figma frames to one PDF, make a PDF light, check a Figma document and its PDF before printing |
+| `talk-to-figma`, `prompt-in-figma` | turn a spoken review into notes on the Figma canvas; work from those notes and answer them in place |
+| `dwg-to-figma`, `link-to-figma`, `link-figma-and-html` | plot CAD drawings into Figma boxes; relink uploaded pictures and drawings; keep a Figma document and its HTML page in step |
+| `media-to-web`, `code-to-kakao`, `output-to-server` | light web media; a KakaoTalk note of what changed; dated uploads to a file server |
+
+Every file of a skill is UTF-8 text (the loader reads text only). A skill keeps its project values out of its folder (its `SKILLS.md` rule) and its scripts fetch their Python packages through `uv run --with`. `paseo-workflow` also carries a Node script, `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014). It needs only Node and git. The Figma-side scripts of `print-check`, `link-to-figma`, `dwg-to-figma`, `link-figma-and-html`, `talk-to-figma` and `prompt-in-figma` have not yet been run against a live Figma file from this bundle (**verify**, #70).
+
+The only placeholder is `{{branchPrefix}}`, filled in when the files are written. It is a suggestion, not a rule for every project (user, 2026-12-09, #75): each project gets its own prefix when it is set up the Paseo way, written into that project's `CLAUDE.md` and `paseo.json`, and the installed prefix is what the `paseo-workflow` skill offers first and what applies where a project names none. No other text of the content changes on the way, and the content holds no personal, firm, client or project name, path or address (public repository).
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.
 
 **Screen.** The item's row unfolds a panel, the only place where the choices are made:
 
-1. **브랜치 접두어**, a text field. Accepted: `^[a-z0-9][a-z0-9-]{0,30}$`. Under it, live: "통합 브랜치: `<prefix>_develop`" and "작업 브랜치: `<prefix>_<작업 이름>`". The suffix `_develop` and the `_` are fixed (user, 2026-11-26). The 설치 button is off until the prefix is valid.
+1. **브랜치 접두어**, a text field. Accepted: `^[a-z0-9][a-z0-9-]{0,30}$`. Under it, live: "통합 브랜치: `<prefix>_develop`" and "작업 브랜치: `<prefix>_<작업 이름>`". The suffix `_develop` and the `_` are fixed (user, 2026-11-26). The saved prefix is the one suggested for new projects (above). The 설치 button is off until the prefix is valid.
 2. **방식**, two choices: **채워 넣기** (default: what is there stays, only what is missing is added) and **바꾸기** (this content's values win; what the content does not name stays).
 3. **계획**, a table with one row per target, recomputed when the prefix or the mode changes, before anything is written:
 

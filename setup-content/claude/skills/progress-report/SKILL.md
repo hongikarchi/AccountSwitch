@@ -15,18 +15,25 @@ The report is tables only, in Korean, with no words outside them: no conclusion 
 
 ## The tables, in this order
 
+**끝난 일**
+| 이슈 | 한 일 | 고친 파일 | 어디까지 |
+|---|---|---|---|
+
+- AI work finished in the period the user asks about (default: this session and since the last report). One line "없음" when there is none.
+
 **AI 할 일**
 | 이슈 | 할 일 | 고치는 파일 | 상태 | 어디까지 | 남은 시간 |
 |---|---|---|---|---|---|
 
-- One row per file. 이슈 and 할 일 only on the first row of each item; the following rows of that item leave them empty. 고치는 파일, 상태, 어디까지 and 남은 시간 are filled on every row (repeat 끝남 / 개발; 남은 시간 "–" when done, "위와 함께" when one estimate covers the item).
+- Only work that is not finished; a finished item moves to 끝난 일.
+- In both tables: one row per file. 이슈 and 할 일 (한 일) only on the first row of each item; the following rows of that item leave them empty. The other cells are filled on every row (repeat 개발; 남은 시간 "위와 함께" when one estimate covers the item).
 - 이슈: the issue number, or "–" when the project has no tracker or the item has none.
-- 할 일: short and plain, what it does for the user (for example "로그인 오류 문구 고치기", "목록에 검색 칸 추가").
-- 고치는 파일: real paths in backticks, one per row, never a count like "4개". A deleted folder says "(삭제)", a new file "(새 파일)". No code change: "없음". Server work: "서버 (<where>)".
-- 상태: 끝남 · 진행 중 · 마지막 테스트 중 · 대기 · 막힘.
+- 할 일 / 한 일: short and plain, what it does for the user (for example "로그인 오류 문구 고치기", "목록에 검색 칸 추가").
+- 고치는 파일 / 고친 파일: real paths in backticks, one per row, never a count like "4개". A deleted folder says "(삭제)", a new file "(새 파일)". No code change: "없음". Server work: "서버 (<where>)".
+- 상태: 진행 중 · 마지막 테스트 중 · 대기 · 막힘.
 - 어디까지: the project's stages (for example 개발 → 테스트 서버 → 정식 서버), or 닫음 (closed with no code); "–" when not yet merged. A project without servers uses 작업 중 → 커밋됨 → 반영됨.
 - 남은 시간: AI working time. Review, checks and release are their own row when the project has them (usually 1~1.5시간).
-- Last row **합계**, with only the summed time filled.
+- Last row of AI 할 일 is **합계**, with only the summed time filled.
 - Never use `<br>` in a cell: the terminal shows it as text.
 
 **사람 할 일**
