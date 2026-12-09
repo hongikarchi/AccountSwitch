@@ -212,6 +212,35 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Every other unused channel is listed to the user and left alone/);
   assert.match(slack, /Nothing that touches another person's message/);
   assert.match(slack, /names more than was expected[^\n]*stop and ask the user/);
+  // What one real tidy-up in Slack's web app taught (#96): the steps are a reference file read only
+  // when needed, each with its check before confirming, and two rules hold everywhere.
+  const webApp = real.get('claude/skills/slack-in-project/references/web-app.md');
+  assert.ok(webApp, 'references/web-app.md ships with the skill');
+  assert.match(slack, /`references\/web-app\.md`: read it when a tidy-up or a deletion starts/);
+  assert.match(slack, /In Slack's web app, stay with what the page shows/);
+  assert.match(slack, /Never read the web session's token or cookies/);
+  assert.match(slack, /never call Slack's Web API from a page script/);
+  assert.match(slack, /Only the signed-in user's posts are Claude's/);
+  assert.match(slack, /verify an archive with the connection's channel list/);
+  assert.match(slack, /ran the whole tidy-up with Paseo's browser on Slack's web app, once/);
+  assert.match(slack, /Not checked: editing a post in place in the web app/);
+  assert.match(webApp, /Read this only when a tidy-up, a deletion or one of the changes below/);
+  assert.match(webApp, /differ with Slack's language/);
+  assert.match(webApp, /\[data-qa="more_message_actions"\]/);
+  assert.match(webApp, /Only a real hover brings up the message toolbar/);
+  assert.match(webApp, /delete the replies before the parent/);
+  assert.match(webApp, /"Slack Security"\)\. Never add it/);
+  assert.match(webApp, /Do not use it unless the user asked for everyone/);
+  assert.match(webApp, /not by the sidebar/);
+  assert.match(webApp, /"0 authed users"/);
+  // Every recipe that ends in a confirmation names its check first.
+  for (const recipe of webApp.split(/^## /m).slice(1)) {
+    const title = recipe.slice(0, recipe.indexOf('\n'));
+    if (/^(Delete|Archive|Set|Add|Rename)/.test(title))
+      assert.match(recipe, /\*\*Check:?\*\*/, title);
+  }
+  // No workspace, channel id or app id of a real run.
+  assert.doesNotMatch(webApp, /\b[CTAU]0[A-Z0-9]{8,}\b|\b(?!api\.|app\.)[a-z0-9-]+\.slack\.com/);
   // The default wording, with its worked example (#93): terse, no "~요", replies opened by kind.
   assert.match(slack, /### Default wording, threads and replies/);
   assert.match(slack, /where it does, the project's line wins/);

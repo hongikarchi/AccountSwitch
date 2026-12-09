@@ -156,7 +156,7 @@ The user signs in to Slack once and gives one go-ahead. Nothing else is theirs, 
 
 ### Tidy the channels
 
-The last step of way A, covered by the go-ahead given at its start, and also a task of its own later ("슬랙 채널 정리해줘"): then it starts at once, and asks only for what the skill always asks first (What Claude does without asking). It never runs by itself in the background. It makes the workspace look the way the project decided, and removes what the setup left behind. Use the connection's tools where they can do it, and Slack's web app in the browser where they cannot (What Slack allows; inside Paseo, Paseo's browser).
+The last step of way A, covered by the go-ahead given at its start, and also a task of its own later ("슬랙 채널 정리해줘"): then it starts at once, and asks only for what the skill always asks first (What Claude does without asking). It never runs by itself in the background. It makes the workspace look the way the project decided, and removes what the setup left behind. Use the connection's tools where they can do it, and Slack's web app in the browser where they cannot (What Slack allows; inside Paseo, Paseo's browser). The clicks for the web app, each with its check before confirming, are in `references/web-app.md`: read it when a tidy-up or a deletion starts, not before.
 
 1. **The project's channels.** Read the project's Slack file for its channels: their names and what each is for. If it names none yet, ask once which channels the project wants, offering what the workspace already shows, write the answer there, and go on. Never invent a channel scheme.
 2. **What is there.** List the workspace's channels and the members of each.
@@ -173,8 +173,10 @@ The last step of way A, covered by the go-ahead given at its start, and also a t
 - Archiving and deleting only as steps 7 and 8 say. When in doubt, list it and leave it.
 - If the web app asks to confirm something that names more than was expected (more channels, more messages, other people), stop and ask the user.
 - What the skill always asks first is asked, even inside a tidy-up: above all a channel that holds anyone else's messages.
+- A test post sent by an app or a webhook is not Claude's (rule 12): it is listed for the user, not deleted.
+- In the web app, look again before every confirmation, and do not trust the sidebar: after a deletion an element reference from an older snapshot can point at a different post, and a channel that was just archived can still show in the sidebar. Read the confirmation dialog's own text, and verify an archive with the connection's channel list, archived channels left out.
 
-**What is checked.** One repository did the renaming, the descriptions, the archiving, the deleting of its own posts and the adding of a present member in Slack's web app (2026-12-10), with a browser tool that drives the user's own browser. None of it has been done with Paseo's browser yet, and the tidy-up as one step from start to end has not been run.
+**What is checked.** One repository ran the whole tidy-up with Paseo's browser on Slack's web app, once (2026-12-10, macOS, a free workspace): finding and deleting Claude's posts, archiving, descriptions, adding a present member and deleting a leftover app. Renaming a channel was done earlier in another repository, with a browser tool that drives the user's own browser. Not checked: editing a post in place in the web app; moving an existing `## Slack` section of a CLAUDE.md into `SLACK.md` (Project rules); and anything on Windows.
 
 ### Secrets go through the relay
 
@@ -224,7 +226,7 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 **What the connection's tools cannot do:** editing or deleting a message, removing a reaction, pinning, setting a channel's topic or description, renaming or archiving a channel, joining a channel, adding people to a channel, setting the workspace icon. So:
 - A posted message is final for the tools. Get it right before posting; a correction is a reply in the thread.
 - A status shown by reactions can only grow through the tools. A project that marks status this way says which mark wins.
-- **Claude can do most of these in Slack's web app, in the browser** (inside Paseo, Paseo's browser: global rules, Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, and delete a post. Deleting covers only the user's own posts, which is what Claude's posts are. These were done in a real workspace (2026-12-10).
+- **Claude can do most of these in Slack's web app, in the browser** (inside Paseo, Paseo's browser: global rules, Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, delete a post, and delete a leftover app. Deleting covers only the user's own posts, which is what Claude's posts are. These were done in a real workspace (2026-12-10); how, step by step, is in `references/web-app.md`. Editing a post in place there has not been tried.
 - **Inviting someone new into the workspace stays the user's.**
 - A workspace's first channel cannot be deleted. Both real projects simply used it as their general channel, renamed where wanted.
 
@@ -331,6 +333,9 @@ Read only what the task at hand needs: the project's Slack file, the channel or 
 8. **Say what happened.** After posting, list what was posted where and what could not be. When a run fails halfway, say which posts went out; never post the rest again blindly.
 9. **Know who is watching before the first post.** Before a test, and before the first post in a channel, list the channel's members (no tool lists the whole workspace). If anyone other than the signed-in user is there, say so; a test then goes only into a new channel made for it, never into a channel people read. Do not rely on being told that nobody was invited yet.
 10. **Nothing goes back to Slack unless the project says so.** By default Claude posts only what the user asks for in the session. Notices of new issues, of deploys or of anything else are not a default: a project that wants one names it in its Slack file. Many projects keep the flow one way, from Slack to issues, with a closing reply as the only post Claude makes on its own.
+
+11. **In Slack's web app, stay with what the page shows.** Press, type and read like a person would. Never read the web session's token or cookies, and never call Slack's Web API from a page script: that is access nobody granted, and a session that tried it was rightly refused.
+12. **Only the signed-in user's posts are Claude's.** A post sent by an app or a webhook (an alert channel's test alert, for example) is not the user's post, even when Claude caused it. Do not delete it; list it for the user.
 
 ## Before a task
 
