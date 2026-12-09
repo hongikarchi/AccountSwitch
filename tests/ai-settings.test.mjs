@@ -66,7 +66,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
-test('the bundled content has the rules, settings, fourteen skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, fifteen skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -86,6 +86,7 @@ test('the bundled content has the rules, settings, fourteen skills and Paseo, an
     'print-check',
     'progress-report',
     'prompt-in-figma',
+    'slack-in-project',
     'talk-to-figma',
     'ui-review',
   ]);
@@ -118,6 +119,19 @@ test('the bundled content has the rules, settings, fourteen skills and Paseo, an
   assert.match(workflow, /Offer the repository's name first/);
   assert.match(workflow, /Never set up \| the repository's name, without asking/);
   assert.match(workflow, /edits only that project's CLAUDE\.md and `paseo\.json`/);
+  // Slack (#87, ADR-019): the rules only point at the skill, the skill keeps its promises, and it
+  // ships no project's scheme of channels.
+  assert.match(real.get('claude/CLAUDE.md'), /## Slack\n[^#]*`slack-in-project` skill/);
+  const slack = real.get('claude/skills/slack-in-project/SKILL.md');
+  assert.match(slack, /Never ask for, print, read or store a Slack token/);
+  assert.match(slack, /Show before posting/);
+  assert.match(slack, /Show before creating issues/);
+  assert.match(slack, /No personal data into an issue/);
+  assert.match(slack, /Public repository, summary only/);
+  assert.match(slack, /Nothing lives in memory/);
+  assert.match(slack, /Never post before this passes/);
+  assert.match(slack, /never assume a scheme/);
+  assert.doesNotMatch(slack, /#일반|#개발|#운영|#알림/);
   assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, false);
   assert.equal(JSON.parse(real.get('claude/settings.json')).permissions.defaultMode, 'auto');
 });

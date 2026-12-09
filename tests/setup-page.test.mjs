@@ -343,7 +343,7 @@ test('a run item the catalog does not know still gets a row', () => {
 test('counts', () => {
   // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '27개 중 25개 완료');
+  assert.equal(checkSummary(catalog, state, none), '28개 중 26개 완료');
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
   assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
@@ -450,7 +450,7 @@ test('the cards are the optional groups in order, and the base group comes along
   // The AI work settings are optional too, but a panel of their own, not a card (SPEC 3.11).
   assert.deepEqual(
     cardGroups(catalog).map((group) => group.label),
-    ['Claude Code', 'GPT', 'Paseo', 'Rhino', 'Blender'],
+    ['Claude Code', 'GPT', 'Paseo', 'Rhino', 'Blender', 'Slack'],
   );
   for (const id of ['py-gis', 'py-3d'])
     assert.equal(catalog.items.find((item) => item.id === id).group, 'base');

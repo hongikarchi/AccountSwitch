@@ -30,7 +30,8 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | Rhino | Rhino 8은 직접 설치하고, 플러그인과 Claude Code·GPT 연결(rhinomcp, Cordyceps)을 설치합니다 |
 | Blender | Blender 5.2.3, 애드온, Claude Code·GPT 연결(blender-mcp) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
-| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 14개(아래), Paseo 설정 |
+| Slack (Windows·Mac) | Claude Code에 슬랙 연결(Slack 공식 플러그인). 슬랙 로그인은 직접 한 번 합니다(아래) |
+| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 15개(아래), Paseo 설정 |
 
 - **Mac에서는** 같은 항목을 Mac 방식으로 설치합니다. Homebrew를 쓰지 않고 각 프로그램의 공식 배포처에서 바로 받아, 관리자 암호 없이 내 계정 폴더에만 넣습니다. Apple 칩 Mac, macOS 13 이상에서 됩니다.
 
@@ -57,6 +58,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   - Claude 설정(`settings.json`)은 우리 설정에 있는 키만 다루고, 권한 허용 목록·훅·다른 플러그인은 그대로 둡니다.
   - 들어가는 스킬은 다음과 같습니다.
     - 일하는 방식: paseo-workflow(작업마다 탭 나누기), progress-report(진행 상황 표), ui-review(화면 점검)
+    - 슬랙: slack-in-project(슬랙에서 할 수 있는 일과 꼭 지킬 것. 채널과 정리 방식은 프로젝트마다 그 프로젝트의 CLAUDE.md에 적습니다)
     - Figma와 PDF: figma-to-pdf(Figma 페이지를 PDF 하나로), compress-pdf(PDF 가볍게), print-check(인쇄 전 점검)
     - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
     - 도면과 연결: dwg-to-figma(CAD 도면을 Figma 칸에), link-to-figma(공유 폴더 그림을 Figma에 연결), link-figma-and-html(Figma와 웹 페이지 맞추기)
@@ -72,6 +74,17 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 - **받는 곳**: winget, 각 프로젝트의 공식 주소, npm, PyPI만 씁니다. 버전을 고정한 설치 파일은 공개된 해시로 확인한 뒤 실행합니다.
 - **켜면 바로 연결됩니다.** Rhino를 켜면 `mcpstart`가 저절로 실행되고, Blender를 켜면 "Connect to Claude"를 누르지 않아도 연결이 시작됩니다. Grasshopper 연결(Cordyceps)은 Grasshopper를 열고 캔버스에 **Cordyceps 컴포넌트를 직접 놓아야** 켜집니다. **Rhino → Grasshopper·Cordyceps → Paseo 열기(또는 터미널 열기)** 순서로 하면 바로 연결됩니다. Claude를 먼저 열었다면 Claude Code에서 `/mcp`를 입력해 cordyceps를 다시 연결하세요(GPT는 새로 여세요). cordyceps 옆에 ✗가 없으면 연결된 것입니다. 설치할 때 이미 열려 있던 Rhino나 Blender는 한 번 닫았다 다시 켜면 됩니다.
 - **Rhino 파일이 읽기 전용으로 열리던 문제를 막습니다.** rhinomcp의 작은 아이콘 프로그램이 Rhino로 연 .3dm 파일을 붙잡아 저장을 막았습니다. 이제 Rhino가 켜질 때 그 아이콘 프로그램을 닫습니다. Claude·GPT 연결은 그대로입니다. Rhino가 켜진 뒤 `mcpstart`나 `mcpwindow`를 직접 입력하면 같은 문제가 다시 생기니, 연결이 끊기면 Rhino를 껐다가 다시 켜세요. 0.3.8 이전에 "Rhino 설정"을 한 PC는 설치 탭에서 한 번 더 실행하면 됩니다.
+- **슬랙 연결은 버튼으로 넣고, 로그인은 직접 한 번 합니다.** 설치 탭의 "Slack 연결 (Claude Code)"은 Slack이 만든 공식 플러그인을 Claude Code에 설치합니다. 그 뒤에 할 일은 이렇습니다.
+  1. 터미널 열기로 Claude Code를 엽니다(Paseo 탭이 아니라 터미널이어야 로그인 창이 열립니다).
+  2. `/mcp`를 입력하고 slack을 골라 로그인을 누릅니다.
+  3. 열리는 브라우저에서 쓸 슬랙 워크스페이스를 고르고 "허용"을 누릅니다. 관리자 승인이 필요하다고 나오면 워크스페이스 관리자가 슬랙의 관리자 메뉴 → 앱 → Claude를 승인한 뒤 다시 합니다.
+
+  한 번 하면 Paseo 안의 Claude Code도 같은 로그인을 씁니다. 알아 둘 점:
+  - 로그인 하나는 워크스페이스 하나입니다. 다른 워크스페이스를 쓰려면 `/mcp` → slack → 로그인 지우기 → 다시 로그인하며 그 워크스페이스를 고릅니다.
+  - AccountSwitch는 슬랙 로그인 정보를 읽지도 저장하지도 않습니다. 그래서 설치 탭은 "설치됨"까지만 알고, 로그인했는지는 Claude Code의 `/mcp`에서 봅니다.
+  - Claude가 올리는 글은 내 이름으로 올라가고, 슬랙이 "Sent using Claude"라는 줄을 붙입니다. 올린 글은 고치거나 지울 수 없어서, Claude는 올리기 전에 내용을 보여 주고 확인을 받습니다.
+  - GPT(Codex CLI)는 아직 슬랙이 연결을 지원하지 않아 항목이 없습니다.
+  - 무료 슬랙에서는 최근 90일 글만 보입니다. 무료 슬랙에서 이 연결이 되는지는 Slack 문서에 없어서, 실제로 한 번 해 봐야 압니다.
 - **GitHub 로그인은 처음 한 번 직접 합니다.** 마법사는 GitHub CLI(`gh`)를 설치만 하고 로그인은 하지 않습니다. 터미널 열기로 연 Claude 창에서 `! gh auth login --web --git-protocol https`를 입력하면 한 번만 쓰는 코드가 나오고 브라우저가 열립니다. 그 코드를 넣고 승인하면 끝이고, 그 뒤로는 Claude에게 "GitHub에 올려 줘"라고 부탁하면 됩니다.
 - **Blender 연결**은 자료를 개발사로 보내는 기능(텔레메트리)을 꺼 둔 채로 설치합니다. 켜 두면 프롬프트·코드·스크린샷이 전송될 수 있기 때문입니다.
 - 권한 확인 창이 뜨면 "예"를 누르세요. 실패한 항목은 다시 시도·건너뛰기·로그 보기를 할 수 있고, 로그는 데이터 폴더의 `logs\setup-날짜.log`에 있습니다. 설치 중에 프로그램을 끝내려 하면 먼저 물어봅니다.
