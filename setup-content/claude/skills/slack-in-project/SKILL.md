@@ -47,9 +47,9 @@ A way without a secret (a public client with PKCE) exists for Slack apps, but Sl
 
 **0. Choose the name and the port** (they are part of the go-ahead list):
 - a connection name of this repository alone, `slack-<repository name>` in lowercase letters, digits and hyphens. Two repositories must never share a name: the name is what keeps their sign-ins apart;
-- a callback port of this repository alone. A repository already connected keeps the port it has and writes it in its CLAUDE.md. For a new one, first find every port already taken on this PC, in whatever range: 3118 is the plugin's, and each registered connection has its own. `claude mcp list` shows the connections of one folder only and has hung for over a minute more than once; the sure way is to read the `mcpServers` entries under `projects` in `~/.claude.json` for their names and `oauth.callbackPort` (they hold no secret; read nothing else of that file). Then propose a free port not in that list.
+- a callback port of this repository alone. A repository already connected keeps the port it has and writes it in its CLAUDE.md. For a new one, first find every port already taken on this PC, in whatever range: 3118 is the plugin's, and each registered connection has its own. Read them first from the `mcpServers` entries under `projects` in `~/.claude.json`, for their names and `oauth.callbackPort` (they hold no secret; read nothing else of that file). `claude mcp list` is the slower second look: it shows the connections of one folder only and often hangs for over a minute. Then propose a free port not in that list.
 
-**1. The user signs in to Slack, in Paseo's browser** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser, in the tab that will do the work: a sign-in made earlier in another Paseo workspace's tab was not visible there. If it is not signed in to the project's workspace, the user signs in; wait for them. Claude does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
+**1. The user signs in to Slack, in Paseo's browser** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser, in the tab that will do the work: a sign-in made earlier in another Paseo workspace's tab was not visible there, while a second tab of the same workspace was signed in like the first (each observed once). If it is not signed in to the project's workspace, the user signs in; wait for them. Claude does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
 
 **2. Create the app.** "Create an App", then "From scratch" with "Paste a manifest" under it. Put the manifest of step 3 in the editor, choose the project's workspace (the list of workspaces stays open over "Next": click the option again, or press "Next" by script), and "Create". Slack says "Your app can't do anything yet": "Create Anyway". The app comes out as "Demo App": this dialog ignored the pasted manifest, twice out of twice, except `is_mcp_enabled`, which it kept. That is expected; step 3 puts the real one in.
 
@@ -85,15 +85,15 @@ The editor may show JSON: write the same content in the form it shows. Then chec
 
 **5. The Client ID**, on "Basic Information", by a script that answers with nothing else: looking for the field by its label failed; what worked is to scan the page's leaf texts and input values for the shape `^\d{8,}\.\d{8,}$` and to answer with it only when there is exactly one hit, otherwise `not found` (then the user reads the Client ID out). It is not a secret.
 
-**6. Register, the secret passing through the relay.** The skill ships a small program for this, `scripts/secret-relay.mjs` (Node, nothing to install). It listens on this PC only (`127.0.0.1`, a free port) for one request whose address holds a one-time token, hands the posted value to `claude mcp add` as `MCP_CLIENT_SECRET` in that one command's environment, discards that command's output, writes the value nowhere, and exits after one use or two minutes. Do not rewrite it, and do not make another carrier. The clipboard is no way in Paseo's browser: writing to it is refused there, by script and by the copy key alike.
+**6. Register, the secret passing through the relay** (Secrets go through the relay, below). Here the relay hands the posted value to `claude mcp add` as `MCP_CLIENT_SECRET` in that one command's environment and discards that command's output.
 1. Start the relay in the background, in any folder:
    ```
-   node "<skill dir>/scripts/secret-relay.mjs" --name <connection name> --client-id <Client ID> --callback-port <callback port> --cwd "<repository folder>"
+   node "<skill dir>/scripts/secret-relay.mjs" --to connection --name <connection name> --client-id <Client ID> --callback-port <callback port> --cwd "<repository folder>"
    ```
    Its first line of output is `{"url":"http://127.0.0.1:<port>/<token>"}`.
 2. On "Basic Information", run one script in the page that finds the block of "Client Secret", makes sure that block holds no "Signing Secret" and no "Verification Token" text, takes the single password input inside it, posts its value as the request body to that url (`fetch(url, { method: 'POST', body: value })`), and answers only `sent`, `not found` or `blocked`. The value is never the script's answer and never part of the script's text.
-3. Read the relay's second line: `{"registered":true,"exit":0,"length":<n>}` is success; `length` is the only thing known of the value. Anything else names why: `timeout` (nothing arrived), `refused`, `not a secret`, `claude failed`, `claude not found`.
-4. If it did not register, stop the relay if it still runs, say what failed, and use the by-hand way. Never try to look at the value to find out why.
+3. Read the relay's second line: `{"delivered":true,"to":"connection","length":<n>}` is success; `length` is the only thing known of the value. Anything else names why: `timeout` (nothing arrived), `refused`, `not a client-secret`, `claude failed`, `claude not found`.
+4. If it was not delivered, stop the relay if it still runs, say what failed, and use the by-hand way. Never try to look at the value to find out why.
 
 By hand, when the above cannot be done safely: give the user the line `claude mcp add --transport http --scope local --client-id <Client ID> --client-secret --callback-port <callback port> <connection name> https://mcp.slack.com/mcp`; they run it in a terminal in the repository's folder and paste the Client Secret at the prompt that follows.
 
@@ -142,13 +142,38 @@ The user signs in to Slack once and gives one go-ahead. Nothing else is theirs, 
 | "this isn't an interactive terminal" | `claude mcp login` was run without a terminal: step 7 |
 | the tools are not there after a good sign-in | the session is older than the connection: a new session, or `claude -p` (step 8) |
 | the app is named "Demo App" and has no scopes | the real manifest was not saved: step 3 |
+| a second "Demo App" is left over from a failed try | delete it in its settings ("Basic Information", "Delete App") after a yes, or name it to the user; never leave it unmentioned |
 | the sign-in page refuses | the "Enable Slack MCP Server" switch is off, or the redirect URL's port differs from the callback port |
 | a channel is missing from the list | the list shows only channels the signed-in person is in. A channel Claude creates has only that person in it: people are invited by hand |
 | `claude mcp list` prints nothing | it can hang for over a minute; read the registered names from `~/.claude.json` instead (step 0) |
 
 **What is checked, and what is not.**
 - Checked in real repositories on a free workspace (2026-12-10, macOS): every step above with Paseo's browser, the user only signing in to Slack; `is_mcp_enabled` turning the switch on; the secret moved by a one-time local receiver with no value in any tool result; the sign-in started by Claude and approved in Paseo's browser; a full round of reading and writing, a file upload and a picture read; two repositories connected to two workspaces at the same moment, each seeing only its own connection; a git worktree of the repository (a Paseo task tab) seeing the connection of its main checkout.
-- Not checked: anything on Windows; and the shipped relay itself in a real connection. The receiver used in the real run was written by that session; the relay is its reviewed form, tested with a pretend `claude`, and it took a pretend value from a public page of slack.com in Paseo's browser.
+- Not checked: anything on Windows; and the shipped relay itself in a real run, for any of its three targets. The receivers used in the real runs were written by those sessions; the relay is their reviewed form, tested with pretend programs, and it took a pretend value from a public page of slack.com in Paseo's browser.
+
+### Secrets go through the relay
+
+Whenever a secret has to leave a Slack page (a Client Secret, a webhook address), it goes through `scripts/secret-relay.mjs`, which ships with this skill (Node, nothing to install). Sessions kept writing their own one-time receivers for this; do not rewrite it, and do not make another carrier. The clipboard is no way in Paseo's browser: writing to it is refused there, by script and by the copy key alike.
+
+What it does: it listens on this PC only (`127.0.0.1`, a free port) for one request whose address holds a one-time token and which comes from a page of slack.com, checks that the value looks like what was asked for, delivers it to one target, prints only how it ended, and exits after one use or two minutes.
+
+| `--to` | Where the value goes | Arguments |
+|---|---|---|
+| `connection` | `claude mcp add` for Slack's server, as `MCP_CLIENT_SECRET` in that command's environment | `--name`, `--client-id`, `--callback-port`, `--cwd <repository folder>` |
+| `gh-secret` | `gh secret set <NAME>` in the repository, through its standard input | `--secret-name <NAME>`, `--cwd <repository folder>` |
+| `env-file` | the line `<NAME>=<value>` in one file, replacing only a line of that name | `--file <path>`, `--key <NAME>`. Refused unless git ignores the file; a new file is readable by its owner alone |
+
+`--expect webhook` (the default for the last two) takes only an `https://hooks.slack.com/services/…` address; `--expect client-secret` takes a Client Secret. Which store a project keeps its secrets in is the project's own (its CLAUDE.md). When it is neither of these two, ask the user; do not build another way.
+
+The page's side is always one script that finds the value, posts it as the request body to the relay's address, and answers only `sent`, `not found` or `blocked`. The value is never the script's answer and never part of its text, and no snapshot, screenshot or text read is taken of a page while a secret is on it.
+
+### An alert channel fed by a webhook
+
+A service that posts its own alerts into a channel needs an incoming webhook. What worked (2026-12-10, Paseo's browser):
+- **A separate small app for alerts.** An incoming webhook needs the app to have a bot user. The connection's app has none and stays that way, and alerts should not arrive under its name. In the one try, an app name in Korean was refused for this and an ASCII name was taken; why is not known.
+- On that app's "Incoming Webhooks" page: turn the switch on, "Add New Webhook", choose the channel in the dialog, **check that the channel shown is the intended one**, then allow. This is a change the user said yes to.
+- **The webhook address is a secret**: anyone who has it can post into the channel. Take it from the page to the project's secret store with the relay (`--to gh-secret` or `--to env-file`), never through chat, a tool result or a file in git.
+- The skill stops there: the address is in the project's secret store. What the service does with it is the project's code.
 
 ### B. Slack's plugin (one workspace for the whole PC)
 
@@ -171,11 +196,12 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 | Create a channel; list channels and members | `slack_create_conversation`, `slack_list_user_channels`, `slack_list_channel_members` | the list holds only channels the signed-in person is in; a new channel has only that person in it |
 | Upload a file | `slack_get_file_upload_url` (it asks for the file's size in bytes), send the file to that address with `curl`, then `slack_complete_file_upload` | |
 
-**Not possible through the server, so a person does it in Slack:** editing or deleting a message, removing a reaction, pinning, setting a channel's topic, renaming or archiving a channel, joining a channel, inviting people, setting the workspace icon. So:
-- A posted message is final for Claude. Get it right before posting; a correction is a reply in the thread. Posts are under the user's own name, so the user can delete or edit them in Slack themselves: say so when a post went wrong.
-- A workspace's first channel cannot be deleted, and the tools cannot rename it. Both real projects simply used it as their general channel.
-- A status shown by reactions can only grow. A project that marks status this way says which mark wins.
-- For anything on this list, give the user the hand steps in Slack.
+**What the connection's tools cannot do:** editing or deleting a message, removing a reaction, pinning, setting a channel's topic or description, renaming or archiving a channel, joining a channel, adding people to a channel, setting the workspace icon. So:
+- A posted message is final for the tools. Get it right before posting; a correction is a reply in the thread.
+- A status shown by reactions can only grow through the tools. A project that marks status this way says which mark wins.
+- **Claude can do most of these in Slack's web app, in the browser** (inside Paseo, Paseo's browser: global rules, Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, and delete a post. Deleting covers only the user's own posts, which is what Claude's posts are. These were done in a real workspace (2026-12-10).
+- **Inviting someone new into the workspace stays the user's.**
+- A workspace's first channel cannot be deleted. Both real projects simply used it as their general channel, renamed where wanted.
 
 **Known gaps:** some messages written by apps come back empty, a forwarded message comes back as a placeholder, sending fails in channels shared with another organization, and reading a channel gives no link to a message (search results do).
 
@@ -183,17 +209,28 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 
 When a tool this table promises is missing or refused, say which, offer the nearest way that works (the user pastes a screenshot into Claude Code; the user posts a text Claude wrote), and go on with the rest.
 
+## Writing posts
+
+- **Formatting.** The send tool takes standard Markdown (Slack's own plugin says so), not Slack's older marks: bold is `**…**`. Bold written with single asterisks showed as literal asterisks. Slack shows no tables: use short bullets.
+- **One sample first.** Because a post cannot be edited through the tools, the first time in a project post one formatting sample (bold, a list, a link, a code span) in a test channel or to the user alone, look at how it shows, and write the working syntax into the project's CLAUDE.md.
+- **One way a project can work, not a default:** a topic post whose first line is the topic in one sentence, and what Claude found out about it (prices, rules, options, what is still undecided) as replies in its thread rather than in the general channel. Offer it when a project asks how to arrange things.
+- **Many posts from a session without the Slack tools.** Write a plan file with the exact texts (each topic, its replies, the reaction per post), then one run posts all of it and returns the timestamps in one report: `claude -p "<post what the plan file says, then report>" --allowedTools "mcp__<connection name>" "Read"`, with a higher turn limit (`--max-turns`) when there are many posts. Delete the plan file afterwards. The texts in the plan are what the user agreed to (rule 1); the run posts nothing else.
+
 ## Rules in every project
 
-1. **Show before posting.** Before any message, reply, reaction, new channel or upload, show the user exactly what will go where (the channel, the thread, the full text) and wait for a yes. One confirmation may cover a list shown together. The only exception is the kinds of posts the project's CLAUDE.md names as going out without asking. Their wording may differ each time (for example: when an issue closes, a reply in its thread saying what changed, with a mark). Post those kinds and nothing more, and still report them afterwards (rule 8).
+1. **Show before posting what Claude proposes.** Before a message, reply, reaction, new channel or upload that Claude came up with (sorting other people's talk, a summary, a notice), show the user exactly what will go where (the channel, the thread, the full text) and wait for a yes. One confirmation may cover a list shown together. No second question is asked when:
+   - **the user's own request is the go-ahead**: they hand over the content (dictated notes, a screenshot, a text) and ask in the same message for it to be sorted and posted. Do it, fill in what is needed, and report afterwards what went where (rule 8);
+   - the post is one of the kinds the project's CLAUDE.md names as going out without asking. Their wording may differ each time (for example: when an issue closes, a reply in its thread saying what changed, with a mark).
+
+   Rule 9 still holds in both cases: with someone else in the channel for the first time, say so and ask.
 2. **Show before creating issues.** An issue made from Slack talk is shown first (title and body) and created only after a yes, in the project's own issue format. Search the open issues first and add to one rather than opening a second.
 3. **No personal data into an issue.** Names, phone numbers, addresses, account or card numbers, anything that identifies a customer, and screenshots are never copied into an issue, a commit, or a file in the repository. Write "a customer", "a teammate" instead.
 4. **Public repository, summary only** (`gh repo view --json visibility`). The issue says what must change and why, in the project's words: no quotes from Slack, no business figures, no link into Slack.
 5. **No secrets, in either direction.** Keys, passwords and tokens are never posted to Slack and never copied out of it. If one shows up in a message, tell the user it is there and that it should be replaced; do not repeat it.
 6. **Nothing lives in memory.** Which messages were already handled, and every project value, is read each time from Slack itself (a post the project defines as its mark) or from the project's files. The project says which.
-7. **Read only what the project names.** Stay in the channels the project's CLAUDE.md lists. Do not read direct messages or other channels unless the user asks for that one in this session.
+7. **Read and post only where the project names.** The sign-in grants far more than is needed (direct messages, people's e-mail addresses and more). Claude uses the channels the project's CLAUDE.md lists and nothing else: never direct messages, never other channels, never people's details, unless the user asks for that one thing in that moment.
 8. **Say what happened.** After posting, list what was posted where and what could not be. When a run fails halfway, say which posts went out; never post the rest again blindly.
-9. **Know who is watching before the first post.** Before a test, and before the first post in a channel, list the channel's members. If anyone other than the signed-in user is there, say so; a test then goes only into a new channel made for it, never into a channel people read. Do not rely on being told that nobody was invited yet.
+9. **Know who is watching before the first post.** Before a test, and before the first post in a channel, list the channel's members (no tool lists the whole workspace). If anyone other than the signed-in user is there, say so; a test then goes only into a new channel made for it, never into a channel people read. Do not rely on being told that nobody was invited yet.
 10. **Nothing goes back to Slack unless the project says so.** By default Claude posts only what the user asks for in the session. Notices of new issues, of deploys or of anything else are not a default: a project that wants one names it in its CLAUDE.md. Many projects keep the flow one way, from Slack to issues, with a closing reply as the only post Claude makes on its own.
 
 ## Before every run
@@ -210,12 +247,13 @@ A project that uses Slack writes this in its CLAUDE.md, under a heading `## Slac
 |---|---|
 | The workspace: its name and address | to tell the user which one to sign in to |
 | The connection: way A with its connection name and callback port, or way B | tool names differ with the connection, and a second PC needs the same name and port |
-| The channels Claude may read and post in, each with its channel id, and what each is for | to stay inside them, and to check the workspace |
+| The channels Claude may read and post in, each with its channel id, and what each is for. This list is the limit (rule 7) | to stay inside them, and to check the workspace |
 | How talk is sorted: what a topic is, where each kind goes, what is left alone | Claude assumes none |
-| The wording: the form of a post, the language, any marks (emoji) and what each means | so every post looks the same |
+| The wording: the form of a post, the language, the formatting that was seen to work, any marks (emoji) and what each means | so every post looks the same |
 | What marks "handled up to here" in Slack or in a file | rule 6 |
 | What turns into an issue, and whether anything is reported back to Slack (for example when it closes) | so issues and threads stay tied; nothing is reported back by default (rule 10) |
 | The kinds of posts that go out without asking, if any | rule 1 |
+| Where the project keeps secrets (for a webhook address), if it has an alert channel | Secrets go through the relay |
 
 An example, with made-up names:
 
@@ -225,7 +263,7 @@ An example, with made-up names:
 - Connection: own, named `slack-example-shop`, callback port 3121 (the Slack app "Claude for Example Shop")
 - Channels: #general C0000000001 (everything not yet sorted), #dev C0000000002 (needs the app changed), #ops C0000000003 (everything else)
 - Sorting: only when asked. One thread is one topic. New talk in #general since the last sorting post is grouped into topics and proposed for #dev or #ops; small talk is left alone.
-- Wording: Korean. A topic post's first line is the topic in one sentence. Marks on a topic post: 👀 in progress, ✅ done; ✅ wins.
+- Wording: Korean. A topic post's first line is the topic in one sentence; what was found out goes in its replies. Bold is `**…**`, no tables. Marks on a topic post: 👀 in progress, ✅ done; ✅ wins.
 - Mark: the last post in #general that starts with "Sorted up to".
 - Issues: a #dev topic becomes an issue. Nothing else is announced in Slack.
 - Without asking: when an issue made from a #dev topic closes, a reply in that thread with one sentence on what changed, and ✅ on the topic post. Nothing else.

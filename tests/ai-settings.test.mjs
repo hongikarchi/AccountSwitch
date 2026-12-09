@@ -131,8 +131,11 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   // skill's own relay (tests/slack-secret-relay.test.mjs) and shows nowhere; when that cannot be
   // made sure, the user types it themselves.
   assert.match(slack, /--client-id <Client ID> --client-secret --callback-port <callback port>/);
-  assert.match(slack, /node "<skill dir>\/scripts\/secret-relay\.mjs" --name <connection name>/);
-  assert.match(slack, /Do not rewrite it, and do not make another carrier/);
+  assert.match(
+    slack,
+    /node "<skill dir>\/scripts\/secret-relay\.mjs" --to connection --name <connection name>/,
+  );
+  assert.match(slack, /do not rewrite it, and do not make another carrier/);
   assert.match(slack, /take no snapshot and no screenshot and read no page text/);
   assert.match(slack, /Never try to look at the value/);
   assert.match(slack, /stop and let the user paste the secret into the terminal prompt themselves/);
@@ -165,7 +168,12 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   );
   assert.match(slack, /Enable Slack MCP Server/);
   assert.doesNotMatch(slack, /\d{10,}\.\d{10,}/); // no real Slack client id
-  assert.match(slack, /Show before posting/);
+  assert.match(slack, /Show before posting what Claude proposes/);
+  assert.match(slack, /the user's own request is the go-ahead/);
+  assert.match(slack, /Read and post only where the project names/);
+  assert.match(slack, /Inviting someone new into the workspace stays the user's/);
+  assert.match(slack, /The webhook address is a secret/);
+  assert.match(slack, /bold is `\*\*…\*\*`/);
   assert.match(slack, /Show before creating issues/);
   assert.match(slack, /No personal data into an issue/);
   assert.match(slack, /Public repository, summary only/);
@@ -177,7 +185,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Nothing goes back to Slack unless the project says so/);
   assert.match(
     slack,
-    /the kinds of posts the project's CLAUDE\.md names as going out without asking/,
+    /one of the kinds the project's CLAUDE\.md names as going out without asking/,
   );
   assert.match(slack, /"Agents", not "MCP Servers"/);
   assert.match(slack, /Then check that it took/);

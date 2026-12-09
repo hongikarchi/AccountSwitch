@@ -1,9 +1,9 @@
-// The slack-in-project skill's relay: a Slack app's Client Secret goes from a browser page to
-// `claude mcp add` through one local request, and shows nowhere. A pretend `claude` stands in, so
+// The slack-in-project skill's relay: a secret value goes from a browser page to the one place it
+// belongs through one local request, and shows nowhere. Pretend `claude` and `gh` stand in, so
 // nothing is registered and no real secret exists here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,24 +17,32 @@ const SCRIPT = fileURLToPath(
   ),
 );
 const SECRET = 'pretend-client-secret-0123456789';
+const WEBHOOK = 'https://hooks.slack.com/services/T00000000/B00000000/pretendpretendpretend';
 const ARGS = ['--name', 'slack-example', '--client-id', '111.222', '--callback-port', '3121'];
 
-/** A folder with a pretend `claude` that records what it was given, and never prints. */
+/** A folder with a pretend program that records what it was given, and tries to echo it. */
 function scratch(t, { exit = 0 } = {}) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'relay-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
-  const claude = path.join(folder, 'claude.mjs');
+  const program = path.join(folder, 'program.mjs');
   const seen = path.join(folder, 'seen.json');
   fs.writeFileSync(
-    claude,
+    program,
     `import fs from 'node:fs';
+let input = '';
+if (!process.stdin.isTTY) for await (const part of process.stdin) input += part;
 fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({
-  args: process.argv.slice(2), secret: process.env.MCP_CLIENT_SECRET, cwd: process.cwd() }));
-console.log('echo ' + process.env.MCP_CLIENT_SECRET);
+  args: process.argv.slice(2), secret: process.env.MCP_CLIENT_SECRET, input, cwd: process.cwd() }));
+console.log('echo ' + process.env.MCP_CLIENT_SECRET + input);
 process.exit(${exit});
 `,
   );
-  return { folder, claude, seen: () => JSON.parse(fs.readFileSync(seen, 'utf8')), seenFile: seen };
+  return {
+    folder,
+    program,
+    seen: () => JSON.parse(fs.readFileSync(seen, 'utf8')),
+    seenFile: seen,
+  };
 }
 
 /** Starts the relay; `url` is where to post, `done` its output lines and exit code. */
@@ -54,6 +62,7 @@ function relay(extra) {
     child.stdout.on('data', look);
     child.on('exit', () => (out.includes('"url"') ? look() : reject(new Error(out + err))));
   });
+  url.catch(() => {});
   const done = new Promise((resolve) =>
     child.on('exit', (code) => resolve({ code, lines: lines(), out, err })),
   );
@@ -64,7 +73,7 @@ const post = (url, body, headers = {}) => fetch(url, { method: 'POST', body, hea
 
 test('one post registers with the secret in the child environment only, and nothing shows it', async (t) => {
   const pc = scratch(t);
-  const run = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.claude]);
+  const run = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.program]);
   const url = await run.url;
   // Only this PC can reach it, and the path holds a token nobody else knows.
   assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}$/);
@@ -74,7 +83,7 @@ test('one post registers with the secret in the child environment only, and noth
   assert.equal(await answer.text(), '');
   const done = await run.done;
   assert.equal(done.code, 0);
-  assert.deepEqual(done.lines[1], { registered: true, exit: 0, length: SECRET.length });
+  assert.deepEqual(done.lines[1], { delivered: true, to: 'connection', length: SECRET.length });
 
   const seen = pc.seen();
   assert.equal(seen.secret, SECRET);
@@ -106,7 +115,7 @@ test('one post registers with the secret in the child environment only, and noth
 
 test('a request without the token, with another method or from another site is refused', async (t) => {
   const pc = scratch(t);
-  const run = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.claude]);
+  const run = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.program]);
   const url = await run.url;
   const origin = new URL(url).origin;
   assert.equal((await post(`${origin}/`, SECRET)).status, 404);
@@ -123,25 +132,30 @@ test('a request without the token, with another method or from another site is r
   assert.equal((await post(`${origin}/x`, SECRET)).status, 404);
   const done = await run.done;
   assert.equal(done.code, 1);
-  assert.deepEqual(done.lines[1], { registered: false, reason: 'refused' });
+  assert.deepEqual(done.lines[1], { delivered: false, reason: 'refused' });
   assert.equal(fs.existsSync(pc.seenFile), false);
 });
 
 test('it takes one post only, and says so when claude fails or the value is no secret', async (t) => {
   const failing = scratch(t, { exit: 3 });
-  const first = relay([...ARGS, '--cwd', failing.folder, '--claude', failing.claude]);
+  const first = relay([...ARGS, '--cwd', failing.folder, '--claude', failing.program]);
   assert.equal((await post(await first.url, SECRET)).status, 204);
   const failed = await first.done;
   assert.equal(failed.code, 1);
-  assert.deepEqual(failed.lines[1], { registered: false, reason: 'claude failed', exit: 3 });
+  assert.deepEqual(failed.lines[1], {
+    delivered: false,
+    reason: 'claude failed',
+    exit: 3,
+    to: 'connection',
+  });
   assert.ok(!failed.out.includes(SECRET));
 
   const pc = scratch(t);
   for (const body of ['', 'two lines\nof text', 'x'.repeat(600)]) {
-    const run = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.claude]);
+    const run = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.program]);
     assert.equal((await post(await run.url, body)).status, 400);
     const done = await run.done;
-    assert.equal(done.lines[1].reason, 'not a secret');
+    assert.equal(done.lines[1].reason, 'not a client-secret');
     assert.equal(fs.existsSync(pc.seenFile), false);
   }
 
@@ -150,13 +164,80 @@ test('it takes one post only, and says so when claude fails or the value is no s
   assert.equal((await missing.done).lines[1].reason, 'claude not found');
 });
 
+test('a webhook address goes to `gh secret set` through its input, never as an argument', async (t) => {
+  const pc = scratch(t);
+  const to = ['--to', 'gh-secret', '--secret-name', 'SLACK_ALERT_WEBHOOK', '--cwd', pc.folder];
+  const run = relay([...to, '--gh', pc.program]);
+  assert.equal((await post(await run.url, WEBHOOK)).status, 204);
+  const done = await run.done;
+  assert.deepEqual(done.lines[1], { delivered: true, to: 'gh-secret', length: WEBHOOK.length });
+  const seen = pc.seen();
+  assert.deepEqual(seen.args, ['secret', 'set', 'SLACK_ALERT_WEBHOOK']);
+  assert.equal(seen.input, WEBHOOK);
+  assert.equal(seen.secret, undefined);
+  assert.ok(!done.out.includes('hooks.slack.com'));
+
+  // Only the kind that was asked for: a Client Secret is no webhook address, and the reverse.
+  const wrong = relay([...to, '--gh', pc.program]);
+  assert.equal((await post(await wrong.url, SECRET)).status, 400);
+  assert.equal((await wrong.done).lines[1].reason, 'not a webhook');
+  const other = relay([...to, '--gh', pc.program]);
+  assert.equal((await post(await other.url, 'https://example.com/services/T0/B0/x')).status, 400);
+  assert.equal((await other.done).code, 1);
+});
+
+test('a webhook address becomes one line of an env file, only when git ignores that file', async (t) => {
+  const pc = scratch(t);
+  const git = (...args) => execFileSync('git', ['-C', pc.folder, ...args], { stdio: 'pipe' });
+  git('init', '-q');
+  fs.writeFileSync(path.join(pc.folder, '.gitignore'), '.env.local\n');
+  const file = path.join(pc.folder, '.env.local');
+  const to = (target, key = 'SLACK_ALERT_WEBHOOK') => [
+    '--to',
+    'env-file',
+    '--file',
+    target,
+    '--key',
+    key,
+  ];
+
+  // A new file: that one line, readable by its owner alone.
+  const first = relay(to(file));
+  assert.equal((await post(await first.url, WEBHOOK)).status, 204);
+  const done = await first.done;
+  assert.deepEqual(done.lines[1], { delivered: true, to: 'env-file', length: WEBHOOK.length });
+  assert.equal(fs.readFileSync(file, 'utf8'), `SLACK_ALERT_WEBHOOK=${WEBHOOK}\n`);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.ok(!done.out.includes('hooks.slack.com'));
+
+  // An existing file: only the line of that name changes, in its place.
+  fs.writeFileSync(file, `A=1\nSLACK_ALERT_WEBHOOK=old\nB=2\n`);
+  const next = `${WEBHOOK}2`;
+  const second = relay(to(file));
+  assert.equal((await post(await second.url, next)).status, 204);
+  await second.done;
+  assert.equal(fs.readFileSync(file, 'utf8'), `A=1\nSLACK_ALERT_WEBHOOK=${next}\nB=2\n`);
+
+  // A file git would commit, or one outside a repository, is refused before anything is asked for.
+  for (const target of [
+    path.join(pc.folder, '.env'),
+    path.join(os.tmpdir(), 'relay-outside.env'),
+  ]) {
+    const refused = relay(to(target));
+    const result = await refused.done;
+    assert.equal(result.code, 1);
+    assert.deepEqual(result.lines, [{ delivered: false, reason: 'not ignored' }]);
+    assert.equal(fs.existsSync(target), false);
+  }
+});
+
 test('it gives up after the timeout, and refuses arguments it does not know', async (t) => {
   const pc = scratch(t);
-  const slow = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.claude, '--timeout', '0.2']);
+  const slow = relay([...ARGS, '--cwd', pc.folder, '--claude', pc.program, '--timeout', '0.2']);
   await slow.url;
   const timedOut = await slow.done;
   assert.equal(timedOut.code, 1);
-  assert.deepEqual(timedOut.lines[1], { registered: false, reason: 'timeout' });
+  assert.deepEqual(timedOut.lines[1], { delivered: false, reason: 'timeout' });
 
   for (const bad of [
     [],
@@ -164,19 +245,23 @@ test('it gives up after the timeout, and refuses arguments it does not know', as
     ['--name', 'ok', '--client-id', 'not-an-id', '--callback-port', '3121'],
     ['--name', 'ok', '--client-id', '1.2', '--callback-port', '80'],
     [...ARGS, '--secret', SECRET],
+    [...ARGS, '--expect', 'webhook'],
+    ['--to', 'gh-secret', '--secret-name', 'lower case'],
+    ['--to', 'env-file', '--file', 'x.env', '--key', 'bad-key'],
+    ['--to', 'somewhere-else', '--key', 'A'],
   ]) {
-    const run = relay(bad);
-    const done = await run.done.finally(() => run.url.catch(() => {}));
+    const done = await relay(bad).done;
     assert.equal(done.code, 2, bad.join(' '));
     assert.ok(!done.out.includes(SECRET));
   }
 });
 
-test('the relay ships with the skill, and writes the secret nowhere', () => {
+test('the relay ships with the skill, and prints nothing but its own two lines', () => {
   const text = loadAiContent().get('claude/skills/slack-in-project/scripts/secret-relay.mjs');
   assert.equal(text, fs.readFileSync(SCRIPT, 'utf8'));
-  // No file is written and nothing but its two JSON lines is printed.
-  assert.doesNotMatch(text, /node:fs|writeFile|appendFile|console\./);
+  assert.doesNotMatch(text, /console\.|appendFile/);
+  // One write, the env file it was asked for; every child runs with its output discarded.
+  assert.equal(text.match(/writeFileSync\(/g).length, 1);
   assert.match(text, /server\.listen\(0, '127\.0\.0\.1'/);
-  assert.match(text, /stdio: 'ignore'/);
+  assert.match(text, /stdio: \[input === undefined \? 'ignore' : 'pipe', 'ignore', 'ignore'\]/);
 });
