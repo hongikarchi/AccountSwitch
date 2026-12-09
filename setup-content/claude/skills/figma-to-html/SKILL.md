@@ -36,6 +36,6 @@ A config whose path is listed in the project's `SKILLS.md`: the Figma file and p
 ## Never
 
 - Guess a layer's role, a link's target or a picture's description. Report it instead.
-- Make a click area larger than its layer.
+- Add a click area apart from its layer (an overlay). A small target on a phone grows by its own padding (rules section 6).
 - Convert a frame that has a preflight error, unless the exception is in the config.
 - Write into the skill folder.

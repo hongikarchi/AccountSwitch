@@ -60,8 +60,9 @@ Each is checked by preflight (section 5). E = error (blocks the conversion of th
 | # | Rule | How preflight reads it | Level |
 |---|---|---|---|
 | F1 | Role layers follow section 2. | layer names | E |
-| F2 | **A click area is exactly its layer's box.** The converter gives `a`/`button` the layer's own box and never enlarges it. No transparent or invisible layer carries a role or an interaction. | role layers with opacity 0, `visible: false`, no fills/strokes/children, or every fill at alpha 0 | E |
-| F3 | A role layer's box covers no more than 25% of its frame **(default)**; above 50% is an error. A page-wide link is never intended. | box area / frame area | W > 25%, E > 50% |
+| F2 | **A click area is exactly its layer's box.** The converter gives `a`/`button`/`input` the layer's own box and never adds a separate overlay. No transparent or invisible layer carries an interactive role (`link:`, `button:`, `field:`) or a prototype interaction. Structural roles (`page:`, `section:`, …) may be transparent. | interactive layers, and layers with reactions, that have opacity 0, `visible: false`, no fills/strokes/children, or every fill at alpha 0 | E |
+| F3 | An interactive layer (`link:`, `button:`, `field:`, or any layer with a reaction) covers no more than 25% of its frame **(default)**; above 50% is an error. A page-wide link is never intended. | box area / frame area | W > 25%, E > 50% |
+| F3a | On a frame drawn for phone (`@phone`), interactive layers are at least 44 × 44 px. On PC frames this is not checked; the phone derivation grows them (section 6). | box size | W |
 | F4 | A link's target comes from the Figma prototype: "Navigate to" a frame gives an internal link to that frame's page; "Open link" gives its URL **(open: prototype vs name)**. | `reactions` on the layer | E if missing |
 | F5 | An `img:` layer's name is its file name: `img:site-plan` exports `site-plan.<ext>`. Lowercase letters, digits, hyphens. Same name means same picture. | name pattern; two layers with one name and different image hashes | E |
 | F6 | Every `img:` and `drawing:` carries alt text, or is marked decorative (`alt=""`). Alt text lives in the layer's Figma annotation **(open: annotation vs a project table)**; the word `decorative` as the annotation marks it decorative. | `node.annotations` read by `use_figma` | E |
@@ -130,6 +131,7 @@ Derivation patterns, applied in this order and stated in the build's notes per p
 | Spacing | as drawn | section gaps × 0.75 | section gaps × 0.5, page margin 16 px |
 | Pictures | as drawn | full column width, aspect kept | full width, aspect kept |
 | Tables | as drawn | horizontal scroll inside the table only | each row becomes a card, unless the page is drawn per width |
+| Touch targets | as drawn | each `a`/`button`/`input` at least 44 × 44 px | same; the element's own box grows by padding (centred on the mark), so the box is still the click area (F2) and no overlay is added; neighbours move apart rather than overlap |
 | Hover | allowed as an extra | never the only way | never the only way |
 
 Only pages a person must decide get their own frames per width: wide tables, large drawings, complex diagrams. They are named `<page>@phone`, `<page>@pad`, `<page>@pc`, and their role layers carry the same names in each, so one element is one id at every width. When such frames exist, they win over derivation for that page.
@@ -146,12 +148,12 @@ Run on the built output in a headless browser at 390, 820 and 1440 px wide. Erro
 |---|---|---|---|---|
 | P1 | No large click area | each `a`, `button`, `[onclick]`, `[role=button]`: its box area / viewport area at that width | > 25% **(default)** warn, > 50% error | W / E |
 | P2 | No nested interactive elements | `a`, `button`, `input`, `select`, `textarea`, `[tabindex]` inside another of these | any | E |
-| P3 | Every picture has a name and a description | `img`, `svg[role=img]`: file name matches `[a-z0-9-]+\.\w+`; `alt` present; non-empty unless decorative is recorded | any | E |
+| P3 | Every picture has a name and a description | `img`, `svg[role=img]`: file name matches `[a-z0-9-]+(\.[a-z0-9]+)+` (so `media-to-web`'s `site-plan.thumb.webp` passes); `alt` present; non-empty unless decorative is recorded | any | E |
 | P4 | No duplicate ids | `id` values across the page | any | E |
 | P5 | Page weight within budget | sum of transferred bytes for the first view, measured | 2 MB **(default)** for the first view; media files against `media-to-web`'s own budget | W, E at 2× |
 | P6 | No horizontal overflow | `document.documentElement.scrollWidth > innerWidth` | any, at each width | E |
 | P7 | No clipped text | elements with text whose `scrollWidth > clientWidth` or `scrollHeight > clientHeight` while `overflow` is `hidden` or `clip`, or `text-overflow: ellipsis` not intended by the design | any | W |
-| P8 | Touch targets big enough | each interactive element's box at 390 px | at least 44 × 44 px (a smaller mark gets a larger hit area, never larger than its own row) | E |
+| P8 | Touch targets big enough | each interactive element's box at 390 px | at least 44 × 44 px, the element's own box (padding, section 6), never an added overlay; boxes of two targets do not overlap | E |
 | P9 | Body text readable on phones | computed `font-size` of body text at 390 px | at least 16 px; inputs at least 16 px | W |
 | P10 | Nothing on hover only | content revealed by `:hover` without a `:focus`/click path; checked by grep of the source and by tabbing | any | W |
 | P11 | The click goes where it says | click the centre of each `a` at each width; the URL reached equals the `href`; click 10 points of empty page area; none navigates | any mismatch | E |
