@@ -4,6 +4,7 @@ import { findProgram, programInFolder } from './environment.ts';
 import { cleanUp, StepStop } from './install-deps.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
 import { findLatest } from './install-latest.ts';
+import { findSigned } from './install-signed.ts';
 import { applyMarkedBlock, readForEdit, writeWithBackup } from './install-rhino.ts';
 import { judge, verifyInstaller, type StepContext, type StepResult } from './install-steps.ts';
 import { ensureItemOnPath, isProgramRunning } from './install-windows.ts';
@@ -26,6 +27,7 @@ const TAR = '/usr/bin/tar';
 const HDIUTIL = '/usr/bin/hdiutil';
 const DITTO = '/usr/bin/ditto';
 const PGREP = '/usr/bin/pgrep';
+const CODESIGN = '/usr/bin/codesign';
 const DETACH_TIMEOUT_MS = 30 * 1000;
 
 const UNEXPECTED = '받은 파일의 모양이 예상과 달라서 설치하지 않았어요.';
@@ -181,9 +183,54 @@ async function detach(context: StepContext, mount: string) {
 }
 
 /** Paseo: the disk image is hashed and attached read only, and its app is copied (SPEC 3.12). */
-export async function installMacApp(
+export function installMacApp(context: StepContext, step: Step<'mac-app'>): Promise<StepResult> {
+  return placeMacApp(context, step, async () => {
+    const { file, sha256 } = await downloadLatest(context, step.source);
+    return { file, verify: () => verifyInstaller(context, file, sha256) };
+  });
+}
+
+const NOT_SIGNED = '내려받은 설치 파일이 만든 곳의 서명과 맞지 않아서 열지 않았어요.';
+
+/**
+ * In place of a hash, for a publisher that states none (SPEC 3.12, ADR-020): the saved image must
+ * be signed as `requirement` says. The signature seals the whole file, so a changed byte fails it.
+ */
+async function verifySignature(context: StepContext, file: string, requirement: string) {
+  const result = await context.exec({
+    program: CODESIGN,
+    args: ['--verify', '--strict', `-R=${requirement}`, file],
+  });
+  if (result.spawnError || result.code !== 0)
+    throw new StepStop('failed', 'SIGNATURE_MISMATCH', NOT_SIGNED);
+}
+
+/** The Slack app: as Paseo's image, with its signature checked where a hash would be. */
+export function installSignedMacApp(
   context: StepContext,
-  step: Step<'mac-app'>,
+  step: Step<'mac-signed-app'>,
+): Promise<StepResult> {
+  return placeMacApp(context, step, async () => {
+    const { fetch: fetcher, files, directory } = context.deps;
+    const options = () => ({
+      fetcher,
+      cancel: context.cancelSignal,
+      timeoutMs: context.remainingMs(),
+    });
+    const latest = await findSigned(step.release, (url) => fetchBytes(url, options()));
+    context.log.line(`${context.item.id}: 최신 ${latest.version} (${latest.url})`);
+    const file = await saveDownload(latest.url, directory, files, options());
+    return { file, verify: () => verifySignature(context, file, latest.requirement) };
+  });
+}
+
+/** A saved disk image and the check it must pass before anything of it is used. */
+type SavedImage = { file: string; verify: () => Promise<void> };
+
+async function placeMacApp(
+  context: StepContext,
+  step: { app: string; folder: string },
+  download: () => Promise<SavedImage>,
 ): Promise<StepResult> {
   const { check, files, directory } = context.deps;
   const folder = context.path(step.folder);
@@ -192,10 +239,10 @@ export async function installMacApp(
   const id = randomUUID().slice(0, 8);
   const mount = join(downloadsFolder(directory), `${context.item.id}-mount-${id}`);
   const temporary = `${target}.installing-${id}`;
-  const { file, sha256 } = await downloadLatest(context, step.source);
+  const { file, verify } = await download();
   let attachTried = false;
   try {
-    await verifyInstaller(context, file, sha256);
+    await verify();
     files.makeFolder(mount);
     attachTried = true;
     const attached = judge(
