@@ -138,9 +138,12 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Two things can only be the user's/);
   // Browser work goes through Paseo's own browser first (#90).
   const rules = real.get('claude/CLAUDE.md');
-  assert.match(rules, /## Browser\n[^#]*`mcp__paseo__browser_\*`[^#]*first/);
-  assert.match(rules, /say the reason in one line before switching/);
-  assert.match(rules, /already signed-in browser is available/);
+  assert.match(rules, /## Browser\n[^#]*`mcp__paseo__browser_\*`[^#]*with Paseo's browser/);
+  assert.match(
+    rules,
+    /only when Paseo's browser cannot do the job at all, and say why before switching/,
+  );
+  assert.match(rules, /already signed in is not a reason to switch/);
   assert.match(rules, /Outside Paseo this rule does not apply/);
   assert.match(
     real.get('claude/skills/ui-review/SKILL.md'),

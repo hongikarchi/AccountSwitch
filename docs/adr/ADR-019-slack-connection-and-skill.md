@@ -54,7 +54,7 @@ Left to each project, with a seam and no code here: moving a service's own notif
 - The Slack row never folds into "설치된 항목": it keeps saying that the sign-in is checked in Claude Code.
 - The plugin also brings Slack's own skills and commands into Claude Code, and updates with its marketplace, outside AccountSwitch's releases.
 - A git worktree of a repository sees the connection registered in its main checkout (measured 2026-12-10, `claude mcp list` in a Paseo worktree: Connected), so one registration serves every Paseo task tab of that repository.
-- Browser work in the procedure follows the global Browser rule (#90): Paseo's own browser first, and a tool on the user's own signed-in browser when Paseo's is not signed in, because that takes a step off the user.
+- Browser work in the procedure follows the global Browser rule (#90): inside Paseo, Paseo's own browser, and the user signs in to Slack there once. A tool that drives the user's own signed-in browser would save that sign-in and was considered; the user decided against it (2026-12-10): work stays inside Paseo unless Paseo's browser cannot do the job at all.
 - **What the first real round changed in the skill** (2026-12-10). The skill is a description of other people's pages and tools, so it is corrected from use and marks what is checked:
   - Slack's pages had moved: the manifest is pasted under "From scratch", the paste can fail silently, settings live at a new address, and "Agents" sits next to an unrelated "MCP Servers". The skill now says to find pages by name and to check that the manifest took.
   - The confirmation rule's exception was too narrow ("a fixed one-line notice"). It is now the kinds of posts a project names, whose wording may differ each time.

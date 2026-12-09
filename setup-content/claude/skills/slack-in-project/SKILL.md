@@ -39,7 +39,7 @@ A way without a secret (a public client with PKCE) exists for Slack apps, but Sl
 - a connection name of this repository alone, `slack-<repository name>` in lowercase letters, digits and hyphens. Two repositories must never share a name: the name is what keeps their sign-ins apart;
 - a callback port of this repository alone. A repository already connected keeps the port it has and writes it in its CLAUDE.md. For a new one, first find every port already taken on this PC, in whatever range: 3118 is the plugin's, and each registered connection has its own. `claude mcp list` shows the connections of one folder only and can take a minute or print nothing; the sure way is to read the `mcpServers` entries under `projects` in `~/.claude.json` for their names and `oauth.callbackPort` (they hold no secret; read nothing else of that file). Then propose a free port not in that list.
 
-**1. A browser that is signed in to Slack** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser and look whether it is signed in to the project's workspace. If it is not, and a tool that drives the user's own, already signed-in browser is available, use that one and say why in one line: it saves the user a sign-in. Only when neither is signed in does the user sign in, in Paseo's browser. Claude never types a password or a code. Driving Slack's pages was checked with a tool that drives the user's own browser; not yet with Paseo's.
+**1. The user signs in to Slack, in Paseo's browser** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser, in the tab that will do the work: whether a sign-in made in one Paseo workspace shows in another is not known. If it is not signed in to the project's workspace, the user signs in there once; wait for them. Claude never types a password or a code, and does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
 
 **2. Claude makes the app**, as a workspace owner or admin would: "Create New App", then "From scratch" with "Paste a manifest" under it (Slack's screen changes; look for where a manifest is pasted), the project's workspace, and this manifest with the name and the port filled in. Show the filled-in manifest and the workspace first; press the last "Create" only after a yes. With no bot scope Slack warns that the app can do nothing: press "Create Anyway".
 
@@ -98,7 +98,7 @@ By hand, when the above cannot be done safely: give the user the line `claude mc
 
 Afterwards `~/.claude.json` holds, for that folder, only the address, the Client ID and the port; the secret is kept with Claude Code's own credentials.
 
-**6. Sign in.** First choice (documented by Claude Code, not yet tried from a Paseo tab): Claude runs `claude mcp login <connection name>` in the repository's folder and waits; the PC's own browser opens Slack's permission page, and the user chooses the right workspace and presses allow. Claude reads only whether the command succeeded. If no browser opens, or the command asks to paste an address back, stop it and fall back: the user opens a terminal in the folder, `claude`, `/mcp`, chooses the connection and authenticates.
+**6. Sign in.** First choice (documented by Claude Code, not yet tried from a Paseo tab): Claude runs `claude mcp login <connection name>` in the repository's folder and waits; the PC's own browser opens Slack's permission page, and the user chooses the right workspace and presses allow. Claude reads only whether the command succeeded. That page opens in the PC's own browser, which is Claude Code's doing and not a choice of browser tool; the user may have to sign in to Slack there as well. (`claude mcp login --no-browser` prints the address instead; opening it in Paseo's browser, where the user is already signed in, has not been tried.) If no browser opens, or the command asks to paste an address back, stop it and fall back: the user opens a terminal in the folder, `claude`, `/mcp`, chooses the connection and authenticates.
 
 **7. Claude checks and records.** `claude mcp get <connection name>` in the folder must say it is connected. Right after the sign-in it can still say "Needs authentication" for a moment: check once more before concluding that step 6 failed. Write the connection name and the callback port into the project's CLAUDE.md (Project rules).
 
@@ -109,7 +109,7 @@ Afterwards `~/.claude.json` holds, for that folder, only the address, the Client
 | Step | Claude | The user |
 |---|---|---|
 | 0 name and port | proposes | says yes |
-| 1 a signed-in browser | finds one | signs in, only when none is signed in |
+| 1 Slack sign-in in Paseo's browser | opens the page | signs in, when not signed in yet |
 | 2 make the app | fills the manifest, clicks | says yes before "Create" |
 | 3 MCP switch | opens the page, turns it on | says yes |
 | 4 Client ID | reads it | |
@@ -117,7 +117,7 @@ Afterwards `~/.claude.json` holds, for that folder, only the address, the Client
 | 6 sign in | starts `claude mcp login` | presses allow |
 | 7 check and record | all of it | starts a new session |
 
-Two things can only be the user's: signing in to Slack when no browser is signed in yet, and pressing allow at the sign-in. The rest is a yes to what Claude shows.
+Two things can only be the user's: signing in to Slack in Paseo's browser, and pressing allow at the sign-in. The rest is a yes to what Claude shows.
 
 **When it goes wrong:**
 
@@ -132,7 +132,7 @@ Two things can only be the user's: signing in to Slack when no browser is signed
 | `claude mcp list` prints nothing | it can take longer than a minute; read the registered names from `~/.claude.json` instead (step 0) |
 
 **What is checked, and what is not.**
-- Checked in real repositories on a free workspace (2026-12-10): the app's values, Claude making the app and turning the switch on in a browser (with a tool driving the user's own browser), the by-hand registration of step 5, the sign-in through `/mcp`, a full round of reading and writing including a picture, the `claude -p` way of step 7, and that a git worktree of the repository (a Paseo task tab) sees the connection registered in the main checkout as connected.
+- Checked in real repositories on a free workspace (2026-12-10): the app's values, Claude making the app and turning the switch on in a browser (done with another browser tool, before the rule above; not yet with Paseo's browser), the by-hand registration of step 5, the sign-in through `/mcp`, a full round of reading and writing including a picture, the `claude -p` way of step 7, and that a git worktree of the repository (a Paseo task tab) sees the connection registered in the main checkout as connected.
 - Not checked: the same pages driven with Paseo's browser; `is_mcp_enabled` in the manifest; the clipboard way of step 5; `claude mcp login` started by Claude, and anyone but the user pressing allow (nobody else does); two repositories signed in to two workspaces at the same time (expected to work, since the name keeps them apart); anything on Windows.
 
 ### B. Slack's plugin (one workspace for the whole PC)

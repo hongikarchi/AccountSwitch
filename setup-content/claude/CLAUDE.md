@@ -92,11 +92,9 @@ When a project tracks work in GitHub Issues:
 - No personal data or secrets in issues.
 
 ## Browser
-Inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, do browser work with them first: opening pages, clicking, typing, reading a page, screenshots. Outside Paseo this rule does not apply.
-- Use another browser tool only with a reason, and say the reason in one line before switching. Reasons:
-  - Paseo's browser cannot do the job: no Paseo desktop app is connected (the browser lives in the desktop app); the address is not http or https; the page asks through a confirm or prompt dialog (Paseo dismisses them); a file to upload lies outside the workspace.
-  - The site needs a sign-in that Paseo's browser does not have, and a tool that drives the user's own, already signed-in browser is available: using it saves the user a sign-in.
-- For a site that needs a sign-in: look first whether Paseo's browser is signed in. If not, use a tool as above when there is one. Only when neither is signed in does the user sign in, in Paseo's browser. Never type a password or a code for them.
+Inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, do browser work with Paseo's browser: opening pages, clicking, typing, reading a page, screenshots. Outside Paseo this rule does not apply.
+- When a site needs a sign-in that Paseo's browser does not have, open the sign-in page in Paseo's browser, in the tab that will do the work, and let the user sign in there once. Never type a password or a code for them. That another browser tool is already signed in is not a reason to switch to it.
+- Use another browser tool only when Paseo's browser cannot do the job at all, and say why before switching. Known cases: no Paseo desktop app is connected (the browser lives in the desktop app); the address is not http or https; the page asks through a confirm or prompt dialog (Paseo dismisses them); a file to upload lies outside the workspace.
 - Not known for Paseo's browser: signing in with Google, passkeys, browser extensions, whether a sign-in made in one Paseo workspace shows in another, and whether it survives a restart of Paseo. Try Paseo's browser first and say what failed.
 
 ## Slack
