@@ -44,8 +44,8 @@ Left to each project, with a seam and no code here: moving a service's own notif
 
 - A real install of the plugin through the item, on Windows or macOS, and a sign-in through the plugin. The commands and the two files the check reads were read from Claude Code 2.1.331's help and from a PC with other plugins installed; the Slack plugin itself was not installed.
 - Two repositories signed in to two workspaces at the same time (expected to work, by the keying above).
-- Claude driving Slack's pages, `settings.is_mcp_enabled` in the manifest, the clipboard way of passing the secret (macOS and Windows), and `claude mcp login` started by Claude from a Paseo tab.
-- Reading a picture, and whether the 90 days of a free workspace apply to what the server reads.
+- Slack's pages driven with Paseo's browser (they were driven with a tool on the user's own browser), `settings.is_mcp_enabled` in the manifest, the clipboard way of passing the secret, `claude mcp login` started by Claude from a Paseo tab, and anything on Windows.
+- Whether the 90 days of a free workspace apply to what the server reads. (Reading a picture is checked: a PNG.)
 - The tool names and parameters in the skill come from Slack's plugin repository and its issues, not from a published schema; the skill tells Claude to trust the connected server's own tool list.
 
 ## Consequences
@@ -54,7 +54,13 @@ Left to each project, with a seam and no code here: moving a service's own notif
 - The Slack row never folds into "설치된 항목": it keeps saying that the sign-in is checked in Claude Code.
 - The plugin also brings Slack's own skills and commands into Claude Code, and updates with its marketplace, outside AccountSwitch's releases.
 - A git worktree of a repository sees the connection registered in its main checkout (measured 2026-12-10, `claude mcp list` in a Paseo worktree: Connected), so one registration serves every Paseo task tab of that repository.
-- Browser work in the procedure follows the global Browser rule (#90): Paseo's own browser first.
+- Browser work in the procedure follows the global Browser rule (#90): Paseo's own browser first, and a tool on the user's own signed-in browser when Paseo's is not signed in, because that takes a step off the user.
+- **What the first real round changed in the skill** (2026-12-10). The skill is a description of other people's pages and tools, so it is corrected from use and marks what is checked:
+  - Slack's pages had moved: the manifest is pasted under "From scratch", the paste can fail silently, settings live at a new address, and "Agents" sits next to an unrelated "MCP Servers". The skill now says to find pages by name and to check that the manifest took.
+  - The confirmation rule's exception was too narrow ("a fixed one-line notice"). It is now the kinds of posts a project names, whose wording may differ each time.
+  - Announcing back to Slack is not a default. One project chose a one-way flow, Slack to issues, with the closing reply as Claude's only post of its own; the skill and its example no longer suggest more.
+  - A teammate saw test posts in a workspace thought to be empty. The skill now lists a channel's members before a test or a first post.
+  - A session older than the connection never gets its tools; `claude -p` per task is the way out, with the report in one final message.
 - Posts are final and carry the user's name, so the skill's confirmation rule is the only safeguard before a post.
 - Switching accounts in AccountSwitch leaves every Slack sign-in in place: a switch moves only `claudeAiOauth` and the account keys of `~/.claude.json`, and `mcpOAuth` and the per-folder `mcpServers` stay (`partsOf` in `src/core/default-login.ts`, asserted in `tests/default-login.test.mjs`). Nothing had to change.
 - Each workspace with its own connection has one more Slack app, which counts toward the 10 apps of a free workspace.

@@ -139,7 +139,8 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   // Browser work goes through Paseo's own browser first (#90).
   const rules = real.get('claude/CLAUDE.md');
   assert.match(rules, /## Browser\n[^#]*`mcp__paseo__browser_\*`[^#]*first/);
-  assert.match(rules, /say why before switching/);
+  assert.match(rules, /say the reason in one line before switching/);
+  assert.match(rules, /already signed-in browser is available/);
   assert.match(rules, /Outside Paseo this rule does not apply/);
   assert.match(
     real.get('claude/skills/ui-review/SKILL.md'),
@@ -153,6 +154,17 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Public repository, summary only/);
   assert.match(slack, /Nothing lives in memory/);
   assert.match(slack, /Never post before this passes/);
+  // From the first real round (#87): who is watching, nothing announced by default, the kinds of
+  // posts a project names, and the things that changed on Slack's pages.
+  assert.match(slack, /Know who is watching before the first post/);
+  assert.match(slack, /Nothing goes back to Slack unless the project says so/);
+  assert.match(
+    slack,
+    /the kinds of posts the project's CLAUDE\.md names as going out without asking/,
+  );
+  assert.match(slack, /"Agents", not "MCP Servers"/);
+  assert.match(slack, /Check that the manifest took/);
+  assert.match(slack, /claude -p "<task>" --allowedTools "mcp__<connection name>"/);
   assert.match(slack, /never assume a scheme/);
   assert.doesNotMatch(slack, /#일반|#개발|#운영|#알림/);
   assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, false);
