@@ -13,15 +13,26 @@ Requires the Paseo MCP tools (`mcp__paseo__*`). If they are missing, say so and 
 
 **The prefix is per project.** It is chosen when the project is set up (section 1) and written in the project's CLAUDE.md. Read it there first. A project that names none uses `{{branchPrefix}}`. Below, `<prefix>` means the one in use, and `<task>` is a short English name of the task in lowercase letters, digits, and hyphens.
 
+**The flow is per project too:** how task branches reach the default branch (`main` or whatever `gh repo view --json defaultBranchRef` names). It is chosen at setup (section 1) and written in the project's CLAUDE.md.
+
+| Flow | Task branches start from and merge into | Fits |
+|---|---|---|
+| **Direct** (recommended) | the default branch | one person or one team; fast work such as reports |
+| **Integration** | `<prefix>_develop`, which reaches the default branch through its own PR | the default branch is shared with another party, a merge to it publishes or deploys at once, or changes are batched into one release |
+
+**Which flow a project uses:** what its CLAUDE.md says. A project whose CLAUDE.md names no flow but has a `<prefix>_develop` branch (named in its CLAUDE.md, or `git ls-remote --heads origin <prefix>_develop` prints it) was set up before the choice existed and keeps the integration flow. A project with neither has not been set up: ask (section 1).
+
+Below, **the base branch** is the default branch in the direct flow and `<prefix>_develop` in the integration flow. New workspaces branch off `origin/<base branch>`, task PRs target it, and the coordinator's checkout sits on it.
+
 This table is the one place for names. Other files point here. One line per name, so a line can be changed on its own.
 
 | What | Name | Set by |
 |---|---|---|
-| Integration branch | `<prefix>_develop` | setup |
+| Integration branch (integration flow only) | `<prefix>_develop` | setup |
 | Task branch | `<prefix>_<task>` | the coordinator (`branchName`) |
 | Task workspace title | the same as its branch | the coordinator (`title`) |
 | Worktree slug | the same as its branch (the folder becomes `<prefix>-<task>`) | the coordinator (`worktreeSlug`) |
-| Coordinator's workspace title | `<prefix>_develop` | setup (`rename_workspace`) |
+| Coordinator's workspace title | the name of the branch its checkout sits on (the base branch) | setup (`rename_workspace`) |
 | Task tab (agent) title | `#<issue> <short task>` in the user's language; without an issue, the short task alone | the coordinator (`title`) |
 | Coordinator tab title | `<project> 관제탑`, in the user's language | setup (`update_agent`) |
 | Commit message | English, saying what changed | whoever commits |
@@ -47,18 +58,19 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
 1. **Read** the project's CLAUDE.md, default branch (`gh repo view --json defaultBranchRef`), install command (lockfile and package manager, plus tool restores such as `dotnet tool restore`), CI, and any worktree-cleanup hooks.
 2. **Ask**, in one batch of choice questions (AskUserQuestion), only what the project's CLAUDE.md does not already record:
    - **Branch prefix.** Offer `{{branchPrefix}}` first. Recommend the firm's name for a project shared with other people, and the project's name for a personal one. Lowercase letters, digits, and hyphens.
+   - **Flow** (Names). Ask in the user's language, with the direct flow first and recommended. In Korean: "작업을 main에 어떻게 합칠까요?" with the options "바로 main (추천)": "작업마다 main으로 바로 합쳐요. 혼자나 한 팀이 하는 일, 빨리 돌아가야 하는 일에 맞아요." and "develop 거치기": "작업을 `<접두어>_develop`에 모았다가 main으로 보내요. main을 다른 곳과 함께 쓰거나, main에 합치면 바로 공개·배포되거나, 여러 변경을 모아 한 번에 내보낼 때 맞아요." Use the real default branch's name in place of main.
    - **Work tracking.** Whether tasks are tracked in GitHub issues (recommended when the repository is on GitHub).
    - **Backup folder.** Suggest `<Desktop>\<repo name>-backup`; the user can type another. It holds outputs git does not keep: renders, reference images, drawings such as DWG, uploads. It can be on a network share. Archiving a workspace deletes these files (section 3).
 3. **Backup folder on this PC.** It is a per-PC value, so it is not committed: `git config paseo-workflow.backupDir "<folder>"` in the main checkout. `%USERPROFILE%` and a leading `~` are expanded when it is used. Every worktree of the repository reads it.
-4. **Integration branch.** If `git ls-remote --heads origin <prefix>_develop` prints nothing, create it from the default branch and push it: `git fetch origin`, then `git push origin origin/<default>:refs/heads/<prefix>_develop`.
-5. **Main checkout.** If `git status --porcelain` is empty, `git fetch` and `git switch <prefix>_develop` (it tracks the remote branch). If it is not clean, do not switch; tell the user which files are in the way. Set the coordinator's workspace title and tab title (Names).
+4. **Integration branch, integration flow only.** If `git ls-remote --heads origin <prefix>_develop` prints nothing, create it from the default branch and push it: `git fetch origin`, then `git push origin origin/<default>:refs/heads/<prefix>_develop`. The direct flow creates no branch.
+5. **Main checkout.** If `git status --porcelain` is empty, `git fetch` and `git switch <base branch>` (it tracks the remote branch). If it is not clean, do not switch; tell the user which files are in the way. Set the coordinator's workspace title and tab title (Names).
 6. **Plugins.** `.worktreeinclude` is read by Paseo's built-in `worktree-include` plugin, which runs only when Paseo's "Enable plugins" switch is on. Check with `paseo daemon config get pluginsEnabled` (`"value": true`). If it is off, tell the user; AccountSwitch's AI 작업 설정 turns it on.
-7. **One small PR from a worktree** (section 2, steps 3 and 5, task `paseo-setup`), targeting `<prefix>_develop`, with:
+7. **One small PR from a worktree** (section 2, steps 3 and 5, task `paseo-setup`), targeting the base branch, with:
    - **CLAUDE.md:** a short "Workspaces (Paseo)" rule in the project's style:
-     - the prefix, the integration branch `<prefix>_develop`, and task branches `<prefix>_<task>`; for other names, a pointer to this skill's naming table;
+     - the prefix, the flow by name (direct or integration) and its base branch, and task branches `<prefix>_<task>`; in the integration flow, also that `<prefix>_develop` reaches the default branch through a PR; for other names, a pointer to this skill's naming table;
      - whether work is tracked in GitHub issues;
-     - the coordinator works in the main checkout on `<prefix>_develop`, changes no code there, and never stashes, resets, or switches branches there;
-     - each task gets a Paseo workspace on a new worktree branched off `origin/<prefix>_develop`; an agent already in a worktree works in place and opens its PR from it;
+     - the coordinator works in the main checkout on the base branch, changes no code there, and never stashes, resets, or switches branches there;
+     - each task gets a Paseo workspace on a new worktree branched off `origin/<base branch>`, and its PR targets the base branch; an agent already in a worktree works in place and opens its PR from it;
      - archiving a workspace backs up what git does not keep (`paseo.json` teardown), into the folder each PC sets with `git config paseo-workflow.backupDir`. Name the usual folder only in a form without a personal path, such as `%USERPROFILE%\Desktop\<repo name>-backup`.
    - **`paseo.json`** at the repo root. Fill in the install command, the prefix, and the user's language:
      ```json
@@ -98,7 +110,7 @@ Nothing here goes into the assistant's memory: the prefix and the rules are in t
 3. Create the workspace:
    - `mcp__paseo__create_workspace`
    - `isolation: "worktree"`, `mode: "branch-off"`
-   - `baseBranch`: `"origin/<prefix>_develop"`, or the base branch the project names
+   - `baseBranch`: `"origin/<base branch>"` (Names)
    - `branchName`, `worktreeSlug`, and `title`: `<prefix>_<task>` (Names)
    - `path`: the main checkout
    - `background: false`
@@ -138,6 +150,6 @@ Limits of Paseo's teardown (measured with Paseo 0.18.1 on Windows):
 
 ## Notes
 
-- The coordinator's branch is the integration branch work starts from, not the production branch. Production-only hotfixes get their own workspace branched from the production branch.
+- The coordinator's branch is the base branch work starts from. In the integration flow that is not the production branch: production-only hotfixes get their own workspace branched from the production branch. In the direct flow every task, a hotfix included, starts from the default branch.
 - Paseo tab names are Paseo's own: `/rename` does not change them. Use `mcp__paseo__update_agent` with `name`.
 - Idle long-lived role tabs (FRONT, BACK, and so on) are not needed in this workflow. Close them once they have no open PR or worktree.

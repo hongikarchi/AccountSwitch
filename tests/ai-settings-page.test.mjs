@@ -143,8 +143,8 @@ test('the prefix takes lowercase letters, digits and -, and previews both branch
   assert.deepEqual(prefixView(' team '), {
     valid: true,
     lines: [
-      { label: '통합 브랜치', branch: 'team_develop' },
       { label: '작업 브랜치', branch: 'team_작업이름' },
+      { label: 'develop을 거치는 프로젝트만', branch: 'team_develop' },
     ],
   });
 });
