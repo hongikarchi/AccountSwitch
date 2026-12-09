@@ -261,8 +261,8 @@ function App() {
     };
   }, []);
   const [tab, setTab] = useState(savedTab);
-  // SPEC 3.1: only a new PC opens on 설치, and that does not become the saved tab. Never on macOS,
-  // where the tab has no programs to install.
+  // SPEC 3.1: only a new PC opens on 설치, and that does not become the saved tab. Never on macOS
+  // (SPEC 3.12).
   useSetupAutoOpen(() => {
     if (!mac) setTab('setup');
   });

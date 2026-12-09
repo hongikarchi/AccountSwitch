@@ -116,6 +116,7 @@ export function memoryFiles(initial = {}) {
     read: (path) => store.get(path),
     write: (path, data) => store.set(path, Buffer.from(data)),
     copy: (from, to) => store.set(to, store.get(from)),
+    makeFolder: () => {},
     rename: (from, to) => {
       if (!store.has(from)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
       store.set(to, store.get(from));

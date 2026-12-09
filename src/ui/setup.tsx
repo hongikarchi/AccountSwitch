@@ -88,11 +88,17 @@ export function useSetupAutoOpen(open: () => void) {
 }
 
 /** The first screen (DESIGN 5.6). */
-function FirstScreen({ choose }: { choose: (mode: SetupMode) => void }) {
+function FirstScreen({
+  choose,
+  platform,
+}: {
+  choose: (mode: SetupMode) => void;
+  platform: string;
+}) {
   return (
     <div className="setup-first">
       <h1 className="setup-display" tabIndex={-1}>
-        이 PC를 준비할게요
+        {platform === 'darwin' ? '이 Mac을 준비할게요' : '이 PC를 준비할게요'}
       </h1>
       <div className="choice-list">
         <button type="button" className="choice-row" onClick={() => choose('check')}>
@@ -324,7 +330,7 @@ export function SetupTab({ active }: { active: boolean }) {
         setMode(next.state.mode);
         void runCheck();
       } else if (!hasPrograms(next.catalog)) {
-        // Nothing to pick (macOS): straight to the checklist, with no choice to record.
+        // Nothing to pick: straight to the checklist, with no choice to record.
         setMode('check');
         void runCheck();
       }
@@ -545,7 +551,7 @@ export function SetupTab({ active }: { active: boolean }) {
       );
     if (run) return checklist();
     // Without anything to pick, the checklist is the whole tab.
-    if (!mode && picks) return <FirstScreen choose={choose} />;
+    if (!mode && picks) return <FirstScreen choose={choose} platform={overview.platform} />;
     if (checkError && !report)
       return (
         <EmptyState size="large" kind="error" title="점검하지 못했어요" detail={checkError}>
@@ -589,7 +595,7 @@ export function SetupTab({ active }: { active: boolean }) {
     const { catalog } = overview!;
     const results = resultsById(report);
     const lastItems = new Map((lastRun?.items ?? []).map((entry) => [entry.id, entry]));
-    // macOS: nothing to pick, so 점검만, no 처음으로, and the panel is the screen (SPEC 3.11).
+    // A catalog with nothing to pick: 점검만, no 처음으로, and the panel is the screen (SPEC 3.11).
     const picks = hasPrograms(catalog);
     const auto = mode === 'auto' && picks;
     const listMode = auto ? 'auto' : 'check';

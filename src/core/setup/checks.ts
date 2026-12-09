@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts';
 import {
   runCommand,
@@ -11,6 +11,8 @@ import {
 import {
   expandPath,
   getEnv,
+  locateProgram,
+  macEnginePath,
   pathHasFolder,
   readWindowsSnapshot,
   rebuildPath,
@@ -28,6 +30,7 @@ import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
 import { runsLauncher, rhinomcpLauncher } from './rhinomcp-launcher.ts';
 import { keepRunningState } from './paseo-desktop.ts';
 import { hasRoleNote } from './role-note.ts';
+import { onTerminalPath, profileFile } from './shell-profile.ts';
 import type { CheckPart, CheckReport, CheckResult, CheckSpec, SetupItem } from './types.ts';
 
 // The checks of SPEC 3.3. Strictly read only: they look at files and run version commands. They
@@ -39,6 +42,11 @@ export interface CheckDeps {
   run: CommandRunner;
   /** The engine's environment; only PATH is ever replaced. */
   env: Env;
+  /**
+   * macOS: the PATH the engine started with, the login shell's (SPEC 3.12). The engine's own PATH
+   * is rebuilt from it, and it tells what a new terminal already finds.
+   */
+  startPath?: string;
   home: string;
   exists: (path: string) => boolean;
   /** Names of the folders directly inside a folder; empty when it cannot be read. */
@@ -97,6 +105,7 @@ export function realCheckDeps(
     platform: process.platform,
     run: runCommand,
     env: process.env,
+    startPath: getEnv(options.env ?? process.env, 'PATH'),
     home: homedir(),
     exists: pathExists,
     listFolders: (path) => entriesOf(path, true),
@@ -115,8 +124,17 @@ export function realCheckDeps(
   };
 }
 
+/** The engine's PATH on macOS (SPEC 3.12): no command runs, so it can be set at any moment. */
+export function refreshMacPath(deps: CheckDeps) {
+  setEnginePath(deps.env, macEnginePath(deps.startPath, deps.home));
+}
+
 /** Rebuild the engine's PATH from the registry; a failed read keeps the PATH it had. */
 export async function refreshEnginePath(deps: CheckDeps) {
+  if (deps.platform === 'darwin') {
+    refreshMacPath(deps);
+    return { snapshot: undefined, refreshed: true };
+  }
   const snapshot = await readWindowsSnapshot(deps.run, deps.env, deps.home);
   const path = snapshot && rebuildPath(snapshot, deps.env, deps.home);
   if (path) setEnginePath(deps.env, path);
@@ -256,22 +274,25 @@ type Outcome = Omit<CheckResult, 'id' | 'pinnedVersion'>;
 
 const STUCK = '응답이 없어 확인하지 못했어요. 다시 확인해 보세요.';
 
-/** PATH first, then the item's known folders. On Windows only: everything here is `win32`. */
-function resolveProgram(context: Context, program: string, knownFolders: string[]) {
-  const names = ['.exe', '.cmd', '.bat', '.com'].map((extension) => program + extension);
-  const look = (folder: string) =>
-    names.map((name) => win32.join(folder, name)).find(context.deps.exists);
-  for (const folder of (getEnv(context.deps.env, 'PATH') ?? '').split(';')) {
-    // A relative entry would mean "wherever the engine happens to be running".
-    if (!win32.isAbsolute(folder)) continue;
-    const file = look(folder);
-    if (file) return { file, onPath: true };
-  }
-  for (const folder of knownFolders) {
-    const file = look(context.path(folder));
-    if (file) return { file, onPath: false };
-  }
-  return undefined;
+/** How the engine's computer joins paths: every path here is one of that computer. */
+const pathsOf = (deps: Pick<CheckDeps, 'platform'>) => (deps.platform === 'win32' ? win32 : posix);
+
+/** PATH first, then the item's known folders. `skip`: files that do not count (SPEC 3.12). */
+function resolveProgram(
+  context: Context,
+  program: string,
+  knownFolders: string[],
+  skip: string[] = [],
+) {
+  const { deps } = context;
+  return locateProgram(
+    program,
+    knownFolders.map(context.path),
+    deps.env,
+    deps.exists,
+    deps.platform,
+    skip,
+  );
 }
 
 function firstGroup(pattern: string | undefined, text: string) {
@@ -280,6 +301,18 @@ function firstGroup(pattern: string | undefined, text: string) {
 
 const commandOf = (context: Context, program: string, args: string[], timeoutMs: number) =>
   ({ program, args, timeoutMs, env: context.childEnv }) satisfies CommandRequest;
+
+/** SPEC 3.12: the selector answers, and the folder it names holds the tool. Reads only. */
+async function developerToolsThere(
+  context: Context,
+  tools: NonNullable<Extract<CheckSpec, { kind: 'command' }>['developerTools']>,
+) {
+  const result = await context.run(
+    commandOf(context, tools.selector, ['-p'], context.deps.timeouts.commandMs),
+  );
+  const folder = result.code === 0 ? result.stdout.trim() : '';
+  return !!folder && context.deps.exists(posix.join(folder, tools.tool));
+}
 
 async function checkCommand(
   context: Context,
@@ -292,8 +325,13 @@ async function checkCommand(
   const fallback: Outcome | undefined = alsoFile ? { status: 'installed' } : undefined;
   let foundVersion: string | undefined;
   let notOnPath = false;
+  // Apple's stub would open an install window, so without the tools it is not looked at at all.
+  const skip =
+    spec.developerTools && !(await developerToolsThere(context, spec.developerTools))
+      ? [spec.developerTools.stub]
+      : [];
   for (const [index, command] of spec.commands.entries()) {
-    const program = resolveProgram(context, command.program, spec.knownFolders);
+    const program = resolveProgram(context, command.program, spec.knownFolders, skip);
     if (!program) return fallback ?? { status: 'missing' };
     notOnPath ||= !program.onPath;
     const result = await context.run(
@@ -397,6 +435,58 @@ async function checkPip(
   return missing.length ? { status: 'missing', missingPackages: missing } : { status: 'installed' };
 }
 
+/** Prints `Name: <package>` for each one this Python finds; it needs no pip (SPEC 3.12). */
+export const FIND_PACKAGES = [
+  'import sys',
+  'import importlib.metadata as metadata',
+  'for name in sys.argv[1:]:',
+  '    try:',
+  '        metadata.distribution(name)',
+  '    except Exception:',
+  '        continue',
+  "    print('Name: ' + name)",
+].join('\n');
+
+async function checkPythonPackages(
+  context: Context,
+  spec: Extract<CheckSpec, { kind: 'python-packages' }>,
+): Promise<Outcome> {
+  const python = resolveProgram(context, spec.program, spec.knownFolders);
+  if (!python) return { status: 'missing', missingPackages: spec.packages };
+  const result = await context.run(
+    commandOf(
+      context,
+      python.file,
+      ['-c', FIND_PACKAGES, ...spec.packages],
+      context.deps.timeouts.pipMs,
+    ),
+  );
+  if (result.timedOut) return { status: 'timeout', message: STUCK };
+  if (result.code !== 0)
+    return { status: 'error', message: 'Python을 실행하지 못했어요. 다시 확인해 보세요.' };
+  const found = new Set(
+    [...result.stdout.matchAll(/^Name:\s*(.+)$/gm)].map((match) => packageKey(match[1])),
+  );
+  const missing = spec.packages.filter((name) => !found.has(packageKey(name)));
+  return missing.length ? { status: 'missing', missingPackages: missing } : { status: 'installed' };
+}
+
+/** SPEC 3.12: whether new terminals find the folders. Reads the shell profile, nothing else. */
+function checkShellPath(
+  context: Context,
+  spec: Extract<CheckSpec, { kind: 'shell-path' }>,
+): Outcome {
+  const { deps } = context;
+  const file = profileFile(deps.env, deps.home, deps.exists);
+  const profile = file ? deps.readFile(file)?.toString('utf8') : undefined;
+  const parts: CheckPart[] = spec.folders.map((folder) => ({
+    id: 'user-path',
+    label: '프로그램 경로',
+    ok: onTerminalPath(context.path(folder), deps.startPath, profile, deps.home),
+  }));
+  return { status: parts.every((part) => part.ok) ? 'installed' : 'missing', parts };
+}
+
 function checkVersionedFolder(
   context: Context,
   spec: Extract<CheckSpec, { kind: 'versioned-folder' }>,
@@ -443,14 +533,16 @@ async function checkMcp(
 ): Promise<Outcome> {
   if (spec.client === 'codex') {
     if (!context.deps.executable('codex-cli')) return { status: 'missing' };
-    const config = context.deps.readFile(win32.join(context.deps.home, '.codex', 'config.toml'));
+    const config = context.deps.readFile(
+      pathsOf(context.deps).join(context.deps.home, '.codex', 'config.toml'),
+    );
     const server = config && codexMcpServer(config, spec.name);
     return server ? mcpOutcome(context, spec, server) : { status: 'missing' };
   }
   if (!context.deps.executable('claude-cli')) return { status: 'missing' };
   // Inside the lock so the read never meets an account switch rewriting the file (SPEC 3.7).
   const read = await insideLock(context.deps, async () => ({
-    config: context.deps.readFile(win32.join(context.deps.home, '.claude.json')),
+    config: context.deps.readFile(pathsOf(context.deps).join(context.deps.home, '.claude.json')),
   }));
   if (!read) return { status: 'timeout', message: '계정 전환이 끝나지 않아 확인하지 못했어요.' };
   if (!read.config) return { status: 'missing' };
@@ -659,6 +751,10 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkEnvironment(context, check);
     case 'pip':
       return checkPip(context, check);
+    case 'python-packages':
+      return checkPythonPackages(context, check);
+    case 'shell-path':
+      return checkShellPath(context, check);
     case 'file': {
       const paths = [check.path, ...(check.orPaths ?? [])];
       const found = paths.some((path) => context.deps.exists(context.path(path)));
@@ -744,11 +840,8 @@ export async function runChecks(
       false,
     );
 
-  // The registry and PowerShell are Windows'; macOS keeps the PATH the app was given (SPEC 3.11).
-  const { snapshot, refreshed } =
-    deps.platform === 'win32'
-      ? await refreshEnginePath(deps)
-      : { snapshot: undefined, refreshed: false };
+  // Windows reads the registry (SPEC 3.5); macOS adds its install folders in memory (SPEC 3.12).
+  const { snapshot, refreshed } = await refreshEnginePath(deps);
   const context: Context = {
     deps,
     snapshot,
@@ -777,19 +870,22 @@ export async function runChecks(
         ...(waitingFor.length ? { waitingFor } : {}),
       };
       // These need the dependency to run at all, so a known absence saves starting anything.
-      const needs =
-        item.check.kind === 'pip'
-          ? 'python'
-          : item.check.kind === 'mcp'
-            ? item.check.client === 'codex'
-              ? 'codex'
-              : 'claude'
-            : '';
+      const packages =
+        item.check.kind === 'pip' || item.check.kind === 'python-packages'
+          ? item.check.packages
+          : undefined;
+      const needs = packages
+        ? 'python'
+        : item.check.kind === 'mcp'
+          ? item.check.client === 'codex'
+            ? 'codex'
+            : 'claude'
+          : '';
       if (needs && waitingFor.includes(needs))
         return {
           ...base,
           status: 'missing',
-          ...(item.check.kind === 'pip' ? { missingPackages: item.check.packages } : {}),
+          ...(packages ? { missingPackages: packages } : {}),
         };
       try {
         return { ...base, ...(await checkOne(context, item)) };

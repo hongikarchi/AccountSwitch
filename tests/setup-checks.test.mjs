@@ -662,12 +662,17 @@ test('on macOS only its own items are checked, and nothing of Windows runs', asy
   const report = await runChecks(deps);
   assert.equal(report.supported, true);
   assert.equal(report.pathSource, 'none');
-  assert.deepEqual(
-    report.results.map((result) => result.id),
-    ['ai-settings'],
+  const ids = report.results.map((result) => result.id);
+  assert.ok(ids.includes('git') && ids.includes('ai-settings'));
+  assert.equal(
+    ids.some((id) => /rhino|blender|cordyceps/.test(id)),
+    false,
   );
-  assert.equal(calls.length, 0);
-  assert.equal(deps.env.PATH, 'C:\\stale');
+  // No PowerShell and no registry: the only command is Apple's own, asking where its tools are.
+  assert.deepEqual(
+    calls.map((call) => call.program),
+    ['/usr/bin/xcode-select'],
+  );
 });
 
 test('elsewhere than Windows and macOS nothing runs and every item says unsupported', async () => {

@@ -1,4 +1,11 @@
-import type { InstallStep, LatestSource, SetupCatalog, SetupGroup, SetupItem } from './types.ts';
+import type {
+  InstallStep,
+  LatestSource,
+  MacVariant,
+  SetupCatalog,
+  SetupGroup,
+  SetupItem,
+} from './types.ts';
 import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
 
 // The setup catalog (SPEC 3.3): the one place for pinned versions, and pure data the page renders
@@ -820,11 +827,211 @@ const items: SetupItem[] = [
   },
 ];
 
+// --- macOS (SPEC 3.12): straight from each publisher, no Homebrew, no password (ADR-016).
+
+/** Where user-scope programs live on macOS. */
+export const MAC_BIN = '%HOME%/.local/bin';
+/** The Node the wizard installs: the unpacked tarball, whole. */
+export const MAC_NODE = '%HOME%/.local/node';
+export const MAC_NODE_BIN = `${MAC_NODE}/bin`;
+/** Looked in after PATH; the engine's PATH already ends with these (SPEC 3.12). */
+export const MAC_FOLDERS = [MAC_BIN, MAC_NODE_BIN, '/opt/homebrew/bin', '/usr/local/bin'];
+const MAC_PYTHON = `python${PINS.python}`;
+/** The user's own applications folder first: it is where the wizard installs. */
+export const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
+const MAC_PASEO_RESTART = {
+  image: 'Paseo',
+  message:
+    'Paseo가 켜져 있어요. Paseo가 새로 설치한 프로그램을 찾으려면 Paseo를 완전히 끄고 다시 켜야 해요.',
+};
+
+/** What the check looks for is what the install installs, as `pipItem` on Windows. */
+function macPackages(id: string): MacVariant {
+  const windows = items.find((item) => item.id === id) as SetupItem;
+  const packages = windows.check.kind === 'pip' ? windows.check.packages : [];
+  return {
+    dependsOn: ['python', 'uv'],
+    check: { kind: 'python-packages', program: MAC_PYTHON, knownFolders: MAC_FOLDERS, packages },
+    install: {
+      summary: 'uv로 없는 패키지만 설치해요.',
+      automatic: true,
+      steps: [{ kind: 'uv-pip', program: MAC_PYTHON, folders: MAC_FOLDERS, packages }],
+    },
+  };
+}
+
+const mac: Record<string, MacVariant> = {
+  git: {
+    check: {
+      kind: 'command',
+      commands: [{ program: 'git', args: ['--version'], versionPattern: 'git version (\\S+)' }],
+      knownFolders: [],
+      // /usr/bin/git is a stub until the tools are installed, and running it opens a window.
+      developerTools: {
+        selector: '/usr/bin/xcode-select',
+        stub: '/usr/bin/git',
+        tool: 'usr/bin/git',
+      },
+    },
+    install: {
+      summary: "Apple의 개발자 도구에 들어 있어요. 화면에 뜨는 창에서 '설치'를 눌러 주세요.",
+      automatic: true,
+      steps: [{ kind: 'developer-tools', program: '/usr/bin/xcode-select' }],
+    },
+    mayElevate: false,
+  },
+  gh: {
+    check: {
+      kind: 'command',
+      commands: [{ program: 'gh', args: ['--version'], versionPattern: 'gh version (\\S+)' }],
+      knownFolders: MAC_FOLDERS,
+    },
+    install: {
+      summary: '공식 파일을 받아 내 계정에만 설치해요.',
+      automatic: true,
+      pathFolders: onPath('gh', [MAC_BIN]),
+      steps: [
+        { kind: 'unpack-latest', source: 'gh-mac', place: { file: 'bin/gh', to: `${MAC_BIN}/gh` } },
+      ],
+    },
+    mayElevate: false,
+  },
+  node: {
+    check: {
+      kind: 'command',
+      commands: [{ program: 'node', args: ['-v'], versionPattern: 'v?(\\d+\\.\\d+\\.\\d+)' }],
+      knownFolders: MAC_FOLDERS,
+      acceptVersion: `>=${PINS.nodeMinimumMajor}`,
+    },
+    install: {
+      summary: '공식 최신 LTS를 받아 내 계정에만 설치해요.',
+      automatic: true,
+      pathFolders: onPath('node', [MAC_NODE_BIN]),
+      steps: [{ kind: 'unpack-latest', source: 'node-lts-mac', place: { folder: MAC_NODE } }],
+    },
+    mayElevate: false,
+  },
+  uv: {
+    check: {
+      kind: 'command',
+      commands: [
+        { program: 'uv', args: ['--version'], versionPattern: 'uv (\\S+)' },
+        { program: 'uvx', args: ['--version'] },
+      ],
+      knownFolders: MAC_FOLDERS,
+    },
+    install: {
+      summary: '공식 설치 스크립트로 내 계정에만 설치해요.',
+      automatic: true,
+      pathFolders: [...onPath('uv', [MAC_BIN]), ...onPath('uvx', [MAC_BIN])],
+      steps: [
+        {
+          kind: 'shell-script',
+          url: 'https://astral.sh/uv/install.sh',
+          shell: '/bin/sh',
+          // The shell profile has one writer, the wizard itself (SPEC 3.12).
+          env: { UV_NO_MODIFY_PATH: '1' },
+        },
+      ],
+    },
+  },
+  python: {
+    dependsOn: ['uv'],
+    check: {
+      kind: 'command',
+      commands: [{ program: MAC_PYTHON, args: ['--version'], versionPattern: 'Python (\\S+)' }],
+      knownFolders: MAC_FOLDERS,
+    },
+    install: {
+      summary: 'uv로 내 계정에만 설치해요. 원래 있던 python3는 그대로 둬요.',
+      automatic: true,
+      pathFolders: onPath(MAC_PYTHON, [MAC_BIN]),
+      steps: [{ kind: 'uv-python', version: PINS.python, folders: MAC_FOLDERS }],
+    },
+  },
+  env: {
+    description: '새로 여는 터미널이 설치한 프로그램을 찾도록 경로를 맞춰요.',
+    check: { kind: 'shell-path', folders: [MAC_BIN] },
+    install: {
+      summary: '터미널 설정 파일에 빠진 경로만 추가해요. 먼저 백업해요.',
+      automatic: true,
+      steps: [{ kind: 'shell-path', folders: [MAC_BIN] }],
+    },
+  },
+  'py-base': macPackages('py-base'),
+  'py-gis': macPackages('py-gis'),
+  'py-3d': macPackages('py-3d'),
+  claude: {
+    check: { kind: 'cli', provider: 'claude-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
+    install: {
+      summary: '공식 설치 스크립트로 설치해요.',
+      automatic: true,
+      pathFolders: onPath('claude', [MAC_BIN]),
+      noteIfRunning: MAC_PASEO_RESTART,
+      steps: [
+        {
+          kind: 'shell-script',
+          url: 'https://claude.ai/install.sh',
+          shell: '/bin/bash',
+          // It ends by running `claude install` (SPEC 3.7).
+          insideClaudeLock: true,
+        },
+      ],
+    },
+  },
+  codex: {
+    check: { kind: 'cli', provider: 'codex-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
+    install: {
+      summary: 'npm으로 내 계정에만 설치해요. Node.js가 먼저 필요해요.',
+      automatic: true,
+      pathFolders: onPath('codex', [MAC_BIN]),
+      noteIfRunning: MAC_PASEO_RESTART,
+      // A Node from a .pkg has its prefix in /usr/local, which needs a password (SPEC 3.12).
+      steps: [{ kind: 'npm-global', package: '@openai/codex', prefix: '%HOME%/.local' }],
+    },
+  },
+  paseo: {
+    check: {
+      kind: 'file',
+      path: `${MAC_APP_FOLDERS[0]}/Paseo.app`,
+      orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/Paseo.app`),
+    },
+    install: {
+      summary: '공식 설치 파일을 받아 내 계정의 응용 프로그램 폴더에 넣어요.',
+      automatic: true,
+      steps: [
+        { kind: 'mac-app', source: 'paseo-mac', app: 'Paseo.app', folder: MAC_APP_FOLDERS[0] },
+      ],
+    },
+  },
+  'paseo-settings': {
+    check: {
+      kind: 'paseo-settings',
+      file: '%HOME%/Library/Application Support/Paseo/desktop-settings.json',
+    },
+    install: {
+      summary: 'Paseo가 꺼져 있을 때 그 설정 하나만 켜요. 먼저 백업해요.',
+      automatic: true,
+      steps: [{ kind: 'paseo-settings' }],
+    },
+  },
+};
+
+/** Every item as Windows has it; `catalogFor` gives another platform's. */
 export const catalog: SetupCatalog = { groups, items };
+
+const macItems: SetupItem[] = items.flatMap((item) => {
+  const variant = Object.hasOwn(mac, item.id) ? mac[item.id] : undefined;
+  if (variant) return [{ ...item, ...variant, platforms: ['win32', 'darwin'] }];
+  return item.platforms?.includes('darwin') ? [item] : [];
+});
 
 /** The items of one platform, and the groups that hold them; Windows when an item names none. */
 export function catalogFor(platform: string): SetupCatalog {
-  const own = items.filter((item) => (item.platforms ?? ['win32']).some((p) => p === platform));
+  const own =
+    platform === 'darwin'
+      ? macItems
+      : items.filter((item) => (item.platforms ?? ['win32']).some((p) => p === platform));
   return {
     groups: groups.filter((group) => own.some((item) => item.group === group.id)),
     items: own,

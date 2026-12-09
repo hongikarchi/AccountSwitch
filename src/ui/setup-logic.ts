@@ -135,7 +135,7 @@ export function initialPicks(catalog: SetupCatalog): ReadonlySet<string> {
 
 /**
  * Whether this catalog has a terminal program to pick. The engine sends only its own platform's
- * items (SPEC 1), so on macOS it has none: no first screen, no cards, only the checklist.
+ * items (SPEC 1); one without any has no first screen and no cards, only the checklist.
  */
 export function hasPrograms(catalog: SetupCatalog) {
   return catalog.groups.some((group) => group.cli);
@@ -672,7 +672,7 @@ export function checkSummary(
 
 /**
  * Whether a group's rows count on the checklist: always, for the base group and the terminals, and
- * for every group of a catalog with nothing to pick (macOS).
+ * for every group of a catalog with nothing to pick.
  */
 export function isListed(catalog: SetupCatalog, id: string, openGroups: ReadonlySet<string>) {
   const group = catalog.groups.find((entry) => entry.id === id);
