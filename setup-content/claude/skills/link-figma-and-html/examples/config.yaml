@@ -1,0 +1,29 @@
+# figma-link.yaml: the project's side of link-figma-and-html. Put it in the project (for example next to the HTML
+# source) and pass it with --config, or run the tool from its folder. Paths are relative to this file.
+
+figma:
+  file_key: "<the Figma file key from the file's URL>"   # for create_session and use_figma; `lead` prints it
+  page: "Pages"                                          # the Figma page that holds the frames, when a document names none
+
+documents:                       # one entry per document kept in both media
+  report:
+    page: "Pages"
+  appendix:
+    page: "Appendix"
+
+state_dir: figma                 # lead.yaml, changes.jsonl, native.yaml, <doc>.snapshot.json (keep in git)
+out_dir: out/figma-link          # edit.js, read.js, read.json (keep out of git)
+
+frame_key: first-word            # a frame is named by the first word of its name ("04 Site plan" -> 04); or: name
+
+# Optional. When a document uses one text style for a script and a second style for Latin letters and figures,
+# setText() in edit.js keeps that split. Leave it out to keep a layer's first style for the whole text.
+# text_style_split:
+#   suffix: " / Latin"                    # the second style's name is the first style's name + this
+#   pattern: "[ᄀ-ᇿ㄰-㆏가-힣]"   # characters that take the first style
+
+# Optional, for a full two-way sync (references/html-side.md). The core never runs these; they record where they are.
+# html:
+#   build: "uv run python build.py"      # builds the HTML page from the source
+#   map: figma/report.map.json           # ids of HTML elements -> Figma layers
+#   export: "uv run python export.py"    # exports frames as pictures to compare with the page
