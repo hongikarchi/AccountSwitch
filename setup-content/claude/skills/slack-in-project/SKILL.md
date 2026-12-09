@@ -213,8 +213,61 @@ When a tool this table promises is missing or refused, say which, offer the near
 
 - **Formatting.** The send tool takes standard Markdown (Slack's own plugin says so), not Slack's older marks: bold is `**…**`. Bold written with single asterisks showed as literal asterisks. Slack shows no tables: use short bullets.
 - **One sample first.** Because a post cannot be edited through the tools, the first time in a project post one formatting sample (bold, a list, a link, a code span) in a test channel or to the user alone, look at how it shows, and write the working syntax into the project's CLAUDE.md.
-- **One way a project can work, not a default:** a topic post whose first line is the topic in one sentence, and what Claude found out about it (prices, rules, options, what is still undecided) as replies in its thread rather than in the general channel. Offer it when a project asks how to arrange things.
+- **One way a project can work, not a default:** a topic post whose first line is the topic, and what Claude found out about it (prices, rules, options, what is still undecided) as replies in its thread rather than in the general channel. Offer it when a project asks how to arrange things. How such posts are worded has a default (below).
 - **Many posts from a session without the Slack tools.** Write a plan file with the exact texts (each topic, its replies, the reaction per post), then one run posts all of it and returns the timestamps in one report: `claude -p "<post what the plan file says, then report>" --allowedTools "mcp__<connection name>" "Read"`, with a higher turn limit (`--max-turns`) when there are many posts. Delete the plan file afterwards. The texts in the plan are what the user agreed to (rule 1); the run posts nothing else.
+
+### Default wording, threads and replies
+
+This holds when the project's CLAUDE.md says nothing else about wording; where it does, the project's line wins. It is how Claude writes, not what must be posted: nothing here makes an announcement mandatory, and the confirmation rules (rule 1) stay as they are. The examples are Korean because that is the usual language; in another language keep the same terseness.
+
+- **Tone.** Terse notes that end in a noun (개조식), like an issue title or a commit subject. No "~요" endings and no polite full sentences. No greetings, no exclamations, no filler, and no emoji except the status marks the project uses. Numbers, names of things and dates stay exact.
+- **Thread title** (the topic post's first line): one line saying what it is about, written like an issue title.
+  - Yes: `예약 취소 버튼 위치 변경`
+  - No: `예약 취소 버튼을 찾기 어려워서 위치를 바꾸면 좋을 것 같아요`
+- **Topic body:** only when needed, a few short bullets: what, why, what is undecided.
+- **Replies:** one thing per reply, opened with its kind:
+
+  | Opens with | Holds |
+  |---|---|
+  | `조사:` | what was found out |
+  | `결정:` | what was decided |
+  | `진행:` | what is being done, with the issue number if there is one |
+  | `완료:` | what changed |
+
+  The prefix is for what Claude writes. Talk between people needs none.
+- **Decisions.** Posts cannot be edited, so the newest `결정:` reply is the valid one. A later decision says which earlier one it replaces.
+- **Closing.** One `완료:` reply in one line, then the done mark (✅ unless the project names another) on the topic post. Nothing more is posted in a closed thread unless someone reopens it.
+- **Long findings.** Several short `조사:` replies, one per subject, rather than one long reply. Links as plain addresses.
+
+A whole thread, as it should look:
+
+```
+예약 취소 버튼 위치 변경
+- 현재: 예약 상세 화면 맨 아래, 스크롤해야 보임
+- 요청: 손님 3명이 취소 방법 문의 (12/08~12/10)
+- 미정: 버튼 위치, 취소 확인 창 필요 여부
+```
+
+```
+조사: 취소 버튼 위치 후보
+- 예약 상세 상단 오른쪽
+- 예약 목록의 각 줄 끝
+- 참고: https://example.com/booking-cancel-patterns
+```
+
+```
+결정: 예약 상세 상단 오른쪽으로 이동. 취소 확인 창 추가
+```
+
+```
+진행: 버튼 이동과 확인 창 작업 시작 (#120)
+```
+
+```
+완료: 취소 버튼을 예약 상세 상단으로 이동, 확인 창 추가 (#120)
+```
+
+followed by ✅ on the topic post. A later change of mind would read `결정: 확인 창 없이 바로 취소. 12/10 결정 대체`.
 
 ## Rules in every project
 
@@ -249,7 +302,7 @@ A project that uses Slack writes this in its CLAUDE.md, under a heading `## Slac
 | The connection: way A with its connection name and callback port, or way B | tool names differ with the connection, and a second PC needs the same name and port |
 | The channels Claude may read and post in, each with its channel id, and what each is for. This list is the limit (rule 7) | to stay inside them, and to check the workspace |
 | How talk is sorted: what a topic is, where each kind goes, what is left alone | Claude assumes none |
-| The wording: the form of a post, the language, the formatting that was seen to work, any marks (emoji) and what each means | so every post looks the same |
+| The wording: the form of a post, the language, the formatting that was seen to work, any marks (emoji) and what each means | so every post looks the same. Where the project says nothing, the default wording holds (Writing posts) |
 | What marks "handled up to here" in Slack or in a file | rule 6 |
 | What turns into an issue, and whether anything is reported back to Slack (for example when it closes) | so issues and threads stay tied; nothing is reported back by default (rule 10) |
 | The kinds of posts that go out without asking, if any | rule 1 |
@@ -263,7 +316,7 @@ An example, with made-up names:
 - Connection: own, named `slack-example-shop`, callback port 3121 (the Slack app "Claude for Example Shop")
 - Channels: #general C0000000001 (everything not yet sorted), #dev C0000000002 (needs the app changed), #ops C0000000003 (everything else)
 - Sorting: only when asked. One thread is one topic. New talk in #general since the last sorting post is grouped into topics and proposed for #dev or #ops; small talk is left alone.
-- Wording: Korean. A topic post's first line is the topic in one sentence; what was found out goes in its replies. Bold is `**…**`, no tables. Marks on a topic post: 👀 in progress, ✅ done; ✅ wins.
+- Wording: Korean, the skill's default wording (terse, replies opened with 조사/결정/진행/완료). Bold is `**…**`, no tables. Marks on a topic post: 👀 in progress, ✅ done; ✅ wins.
 - Mark: the last post in #general that starts with "Sorted up to".
 - Issues: a #dev topic becomes an issue. Nothing else is announced in Slack.
 - Without asking: when an issue made from a #dev topic closes, a reply in that thread with one sentence on what changed, and ✅ on the topic post. Nothing else.
