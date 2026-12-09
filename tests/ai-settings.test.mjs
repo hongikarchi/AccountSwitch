@@ -123,7 +123,16 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   // ships no project's scheme of channels.
   assert.match(real.get('claude/CLAUDE.md'), /## Slack\n[^#]*`slack-in-project` skill/);
   const slack = real.get('claude/skills/slack-in-project/SKILL.md');
-  assert.match(slack, /Never ask for, print, read or store a Slack token/);
+  assert.match(
+    slack,
+    /Never ask for, print, read or store a Slack token, cookie, password or Client Secret/,
+  );
+  // A repository's own connection: the secret is typed by the user at Claude Code's own prompt.
+  assert.match(slack, /--client-id <Client ID> --client-secret --callback-port <callback port>/);
+  assert.match(slack, /Claude never sees the Client Secret/);
+  assert.match(slack, /Do not run this command for the user/);
+  assert.match(slack, /Enable Slack MCP Server/);
+  assert.doesNotMatch(slack, /\d{10,}\.\d{10,}/); // no real Slack client id
   assert.match(slack, /Show before posting/);
   assert.match(slack, /Show before creating issues/);
   assert.match(slack, /No personal data into an issue/);

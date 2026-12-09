@@ -231,7 +231,8 @@ const groups: SetupGroup[] = [
   {
     id: 'slack',
     label: 'Slack',
-    description: 'Claude Code가 슬랙의 글을 읽고 쓸 수 있게 연결해요.',
+    description:
+      'Claude Code가 슬랙의 글을 읽고 쓸 수 있게 연결해요. PC 전체에서 워크스페이스 하나를 써요.',
     optional: true,
   },
   {
@@ -826,7 +827,7 @@ const items: SetupItem[] = [
     id: 'slack-plugin',
     label: 'Slack 연결 (Claude Code)',
     description:
-      'Slack이 만든 공식 플러그인을 Claude Code에 넣어요. 슬랙 로그인은 그 뒤에 직접 한 번 해요.',
+      'Slack이 만든 공식 플러그인을 Claude Code에 넣어요. PC 전체에서 슬랙 워크스페이스 하나를 쓸 때 맞아요. 프로젝트마다 워크스페이스가 다르면 이 항목 대신, 그 프로젝트에서 Claude에게 "슬랙 연결해줘"라고 하세요.',
     group: 'slack',
     dependsOn: ['git', 'claude'],
     // Slack's own marketplace carries the same plugin; one of the two is enough (SPEC 3.3).
