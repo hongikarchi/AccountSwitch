@@ -58,7 +58,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   - Claude 설정(`settings.json`)은 우리 설정에 있는 키만 다루고, 권한 허용 목록·훅·다른 플러그인은 그대로 둡니다.
   - 들어가는 스킬은 다음과 같습니다.
     - 일하는 방식: paseo-workflow(작업마다 탭 나누기), progress-report(진행 상황 표), ui-review(화면 점검)
-    - 슬랙: slack-in-project(슬랙 연결 순서, 슬랙에서 할 수 있는 일과 꼭 지킬 것, 알림 채널 만들기. 채널과 정리 방식은 프로젝트마다 그 프로젝트의 CLAUDE.md에 적습니다)
+    - 슬랙: slack-in-project(슬랙 연결 순서, 슬랙에서 할 수 있는 일과 꼭 지킬 것, 알림 채널 만들기. 채널과 정리 방식은 프로젝트마다 그 저장소의 `SLACK.md` 파일에 적습니다)
     - Figma와 PDF: figma-to-pdf(Figma 페이지를 PDF 하나로), compress-pdf(PDF 가볍게), print-check(인쇄 전 점검)
     - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
     - 도면과 연결: dwg-to-figma(CAD 도면을 Figma 칸에), link-to-figma(공유 폴더 그림을 Figma에 연결), link-figma-and-html(Figma와 웹 페이지 맞추기)

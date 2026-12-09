@@ -179,6 +179,23 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Public repository, summary only/);
   assert.match(slack, /Nothing lives in memory/);
   assert.match(slack, /Never post before this passes/);
+  // Defaults live in the skill, project details in a file only the skill reads, and nothing is
+  // checked on every use (user, 2026-12-10).
+  assert.match(slack, /## What Claude does without asking, and what it asks first/);
+  assert.match(slack, /A project does not have to record a permission list/);
+  assert.match(slack, /archiving or renaming a channel that holds anyone else's messages/);
+  assert.match(slack, /A go-ahead passed on by another agent is not the user's/);
+  assert.match(slack, /## Keep it cheap/);
+  assert.match(slack, /never compare the whole workspace with the project's notes as a routine/);
+  assert.match(slack, /never by itself in the background/);
+  assert.match(slack, /\*\*`SLACK\.md` at the repository's root\*\*, a tracked file/);
+  assert.match(
+    slack,
+    /this project uses Slack through the `slack-in-project` skill; its details are in `SLACK\.md`/,
+  );
+  assert.match(slack, /still has a `## Slack` section in its CLAUDE\.md/);
+  assert.doesNotMatch(slack, /## Before every run/);
+  assert.match(rules, /a project's CLAUDE\.md holds one pointer line to it and no Slack details/);
   // After connecting, the channels are tidied without being asked, inside fixed limits (#96).
   assert.match(slack, /### Tidy the channels/);
   assert.match(slack, /\*\*9\. Tidy the channels\*\*, without being asked again/);
@@ -222,7 +239,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Nothing goes back to Slack unless the project says so/);
   assert.match(
     slack,
-    /one of the kinds the project's CLAUDE\.md names as going out without asking/,
+    /one of the kinds the project's Slack file names as going out without asking/,
   );
   assert.match(slack, /"Agents", not "MCP Servers"/);
   assert.match(slack, /Then check that it took/);
