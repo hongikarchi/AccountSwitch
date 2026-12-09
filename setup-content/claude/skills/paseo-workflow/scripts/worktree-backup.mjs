@@ -95,8 +95,26 @@ function expandFolder(value) {
   return path.resolve(folder);
 }
 
+// The same folder can be spelled two ways (a Windows 8.3 short name such as `RUNNER~1`, a link),
+// so both sides are compared by their real path. A folder that does not exist yet takes the real
+// path of its nearest existing parent.
+function realFolder(folder) {
+  const rest = [];
+  let at = path.resolve(folder);
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...rest);
+    } catch {
+      const up = path.dirname(at);
+      if (up === at) return path.resolve(folder);
+      rest.unshift(path.basename(at));
+      at = up;
+    }
+  }
+}
+
 function isInside(parent, child) {
-  const relative = path.relative(parent, child);
+  const relative = path.relative(realFolder(parent), realFolder(child));
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
