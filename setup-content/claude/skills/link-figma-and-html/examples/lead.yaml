@@ -1,0 +1,5 @@
+# Which side leads now. figma: edit in Figma, the HTML follows at the catch-up.
+# html: edit the source, build the page, export the frames.
+lead: figma
+since: 2026-01-15
+reason: "the team composes the print version in Figma; the screen version follows before the presentation"

@@ -292,6 +292,18 @@ The rules, settings and skills for working with Claude Code, Codex CLI and Paseo
 | `claude/skills/<name>/…` | `~/.claude/skills/<name>/`; also `~/.agents/skills/<name>/` when Codex CLI is installed | folder by folder (below) |
 | `paseo/config.json` | Paseo's daemon config | key by key, through Paseo's own CLI (below) |
 
+The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07):
+
+| Skill | What it does |
+|---|---|
+| `paseo-workflow`, `progress-report`, `ui-review` | the Paseo way of working, the progress report, the screen review |
+| `figma-to-pdf`, `compress-pdf`, `print-check` | export Figma frames to one PDF, make a PDF light, check a Figma document and its PDF before printing |
+| `talk-to-figma`, `prompt-in-figma` | turn a spoken review into notes on the Figma canvas; work from those notes and answer them in place |
+| `dwg-to-figma`, `link-to-figma`, `link-figma-and-html` | plot CAD drawings into Figma boxes; relink uploaded pictures and drawings; keep a Figma document and its HTML page in step |
+| `media-to-web`, `code-to-kakao`, `output-to-server` | light web media; a KakaoTalk note of what changed; dated uploads to a file server |
+
+Every file of a skill is UTF-8 text (the loader reads text only). A skill keeps its project values out of its folder (its `SKILLS.md` rule) and its scripts fetch their Python packages through `uv run --with`. The Figma-side scripts of `print-check`, `link-to-figma`, `dwg-to-figma`, `link-figma-and-html`, `talk-to-figma` and `prompt-in-figma` have not yet been run against a live Figma file from this bundle (**verify**, #70).
+
 The only placeholder is `{{branchPrefix}}`, filled in when the files are written. No other text of the content changes on the way, and the content holds no personal, firm, client or project name, path or address (public repository).
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.

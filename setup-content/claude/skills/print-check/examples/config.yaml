@@ -1,0 +1,53 @@
+# Print check: the values of one project. Copy this file into the project (for example print_check.yaml),
+# change what differs, and pass it with --config. Every key is optional; a missing key keeps the default shown.
+# Write regular expressions in single quotes: in double quotes YAML reads \d and \s as escapes and fails.
+# The patterns run as JavaScript in Figma and as Python here, so keep to syntax both share (no inline (?i) flags).
+# After changing print_frames, min_text_pt, min_box_pt, title_layer, slot or web_marks, run figma-js again and
+# read Figma again: those values filter inside Figma, and an old read cannot gain what it never recorded.
+
+# Paper of every page. Either a size name with orientation (A0-A5, B3, B4, LETTER, TABLOID) ...
+paper:
+  size: A3
+  orientation: landscape        # landscape or portrait
+  # ... or the exact size in mm, which wins over size:
+  # width_mm: 420
+  # height_mm: 297
+  # name: A3 가로               # how the review page names the paper (default: size and 가로/세로)
+
+tolerance:
+  pdf_mm: 1.0                   # a PDF page may differ from the paper by this much
+  figma_pt: 1.5                 # a Figma frame may differ by this much (1191 x 842 pt passes as A3 landscape)
+
+dpi:
+  fix: 200                      # a picture under this, in its box on paper, is 고칠 것
+  check: 300                    # under this is 확인, with the real dpi shown
+
+min_text_pt: 6                  # text under this is 확인
+min_box_pt: 24                  # pictures smaller than this (marks, icons) are not judged for resolution
+
+# Which top-level frames of the Figma page print, by frame name. Default: every frame.
+# Example: numbered pages "01 ...", "13-1 ...", appendix "A01 ..."; frames named otherwise (drafts, unused) do not print.
+print_frames: '^(\d{2}(-\d+)?|A\d{2})\s'
+
+# Pages left out of the page count, by their label (the frame name up to label_split). Default: none.
+not_counted: '표지|목차|간지'
+not_counted_label: 표지·목차·간지   # how the review page names them
+page_limit: null                # the counted page limit; set it only once the final set is named. --limit overrides
+
+label_split: ' · '              # a frame name "01 Site · draft 3" is labelled "01 Site"
+title_layer: title              # the text layer whose words identify a frame's page in the PDF
+
+slot:                           # an empty picture place: a layer with this name, with optional label and status texts
+  layer: slot
+  label: slot_label
+  status: slot_status
+
+web_marks:                      # marks for the web only that must not print; case is ignored. '' turns a check off
+  layers: '^(prev|next|이전|다음|nav|btn[-_ ]?(prev|next))\b'
+  texts: '^(이전|다음|PREV|NEXT|이전 쪽|다음 쪽)$'
+
+figma_files:                    # names for --doc; figma-js prints the key in its hint
+  main: <figma file key>
+  appendix: <figma file key>
+
+# out: ../out/print-check      # results folder, relative to this file; --out overrides
