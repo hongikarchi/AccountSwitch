@@ -179,6 +179,43 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /Public repository, summary only/);
   assert.match(slack, /Nothing lives in memory/);
   assert.match(slack, /Never post before this passes/);
+  // After connecting, the channels are tidied without being asked, inside fixed limits (#96).
+  assert.match(slack, /### Tidy the channels/);
+  assert.match(slack, /\*\*9\. Tidy the channels\*\*, without being asked again/);
+  assert.match(
+    slack,
+    /the channels will be tidied afterwards \(Tidy the channels, below\), each action named/,
+  );
+  assert.match(slack, /Never invent a channel scheme/);
+  assert.match(slack, /Never invite anyone new/);
+  assert.match(
+    slack,
+    /holds no message from anyone but the signed-in user and Slack's own join notices/,
+  );
+  assert.match(slack, /Every other unused channel is listed to the user and left alone/);
+  assert.match(slack, /Nothing that touches another person's message/);
+  assert.match(slack, /names more than was expected[^\n]*stop and ask the user/);
+  // The default wording, with its worked example (#93): terse, no "~요", replies opened by kind.
+  assert.match(slack, /### Default wording, threads and replies/);
+  assert.match(slack, /where it does, the project's line wins/);
+  assert.match(slack, /No "~요" endings and no polite full sentences/);
+  assert.match(slack, /the newest `결정:` reply is the valid one/);
+  assert.match(slack, /nothing here makes an announcement mandatory/);
+  for (const line of [
+    '예약 취소 버튼 위치 변경',
+    '조사: 취소 버튼 위치 후보',
+    '결정: 예약 상세 상단 오른쪽으로 이동. 취소 확인 창 추가',
+    '진행: 버튼 이동과 확인 창 작업 시작 (#120)',
+    '완료: 취소 버튼을 예약 상세 상단으로 이동, 확인 창 추가 (#120)',
+  ])
+    assert.ok(slack.includes(line), line);
+  // The example itself follows the rule: none of its lines ends in "요".
+  const example = slack.slice(slack.indexOf('A whole thread, as it should look'));
+  const shown = example.slice(0, example.indexOf('## Rules in every project'));
+  for (const line of shown
+    .split('\n')
+    .filter((text) => /^(- |조사|결정|진행|완료|예약)/.test(text)))
+    assert.doesNotMatch(line, /요[.!]?$/, line);
   // From the first real round (#87): who is watching, nothing announced by default, the kinds of
   // posts a project names, and the things that changed on Slack's pages.
   assert.match(slack, /Know who is watching before the first post/);

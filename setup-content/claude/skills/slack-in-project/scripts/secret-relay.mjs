@@ -112,14 +112,14 @@ if (!options) {
  * reaches it only through `env` or `input`. Resolves to its exit code, or null when it cannot start.
  */
 function run(program, args, { cwd = options.cwd, env, input } = {}) {
-  const script = /\.m?js$/.test(program);
+  const command = commandFor(program, args);
+  if (!command) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const child = spawn(script ? process.execPath : program, script ? [program, ...args] : args, {
+    const child = spawn(command.file, command.args, {
       cwd,
       env: { ...process.env, ...env },
       stdio: [input === undefined ? 'ignore' : 'pipe', 'ignore', 'ignore'],
-      // Windows: the program may be a .cmd. The arguments were checked above and hold no secret.
-      shell: !script && process.platform === 'win32',
+      shell: command.shell,
     });
     child.on('error', () => resolve(null));
     child.on('exit', (code) => resolve(code));
@@ -128,6 +128,48 @@ function run(program, args, { cwd = options.cwd, env, input } = {}) {
       child.stdin.end(input);
     }
   });
+}
+
+const isFile = (file) => {
+  try {
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Windows: the file a program name stands for, found here rather than by a shell. A shell would
+ * start even for a program that does not exist and only exit with a code, so "not found" could not
+ * be told from "failed". Undefined: there is none. A name without an extension takes the ones of
+ * PATHEXT only, as cmd does: npm puts an extensionless shell script next to each `.cmd`.
+ */
+function locateOnWindows(program) {
+  const extensions = path.extname(program)
+    ? ['']
+    : (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  const folders = /[\\/]/.test(program)
+    ? ['']
+    : (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+  for (const folder of folders)
+    for (const extension of extensions) {
+      const file = folder ? path.join(folder, program + extension) : program + extension;
+      if (isFile(file)) return file;
+    }
+  return undefined;
+}
+
+/** How to start `program`: a .mjs or .js file with this Node, anything else as itself. */
+function commandFor(program, args) {
+  if (/\.m?js$/i.test(program)) return { file: process.execPath, args: [program, ...args] };
+  if (process.platform !== 'win32') return { file: program, args };
+  const file = locateOnWindows(program);
+  if (!file) return undefined;
+  // Node starts a .cmd or .bat only through a shell. Then each part is quoted here; the arguments
+  // were checked above, hold no secret, and a path among them may hold spaces.
+  if (!/\.(cmd|bat)$/i.test(file)) return { file, args };
+  const quoted = (text) => `"${String(text).replaceAll('"', '')}"`;
+  return { file: quoted(file), args: args.map(quoted), shell: true };
 }
 
 const ended = (program, exit) =>
