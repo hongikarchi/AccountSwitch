@@ -350,24 +350,6 @@
   font-weight: 500;
   text-align: left;
 }
-.ai-prefix {
-  width: 100%;
-  max-width: 280px;
-  font-family: var(--font-mono);
-}
-.ai-preview {
-  display: grid;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-.ai-preview code {
-  color: var(--text);
-  font-family: var(--font-mono);
-}
-.ai-preview [data-tone='danger'] {
-  color: var(--danger);
-}
 /* Two choice rows, the setup start's in a smaller size. */
 .ai-choices {
   display: grid;

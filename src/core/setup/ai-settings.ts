@@ -9,13 +9,11 @@ import type { AiSettingsAction, AiSettingsMode, AiSettingsRow } from './types.ts
 export const PREFS_FILE = 'ai-settings.json';
 /** In a skill folder AccountSwitch wrote: what it wrote, by SHA-256. */
 export const SKILL_MANIFEST = '.accountswitch-managed.json';
-const PLACEHOLDER = '{{branchPrefix}}';
 /** AccountSwitch's own marked blocks inside a rule file, such as the Rhino note of SPEC 3.8. */
 const OWN_BLOCK =
   /<!-- accountswitch(?::[a-z0-9-]+)?:start -->[\s\S]*?<!-- accountswitch(?::[a-z0-9-]+)?:end -->/g;
 
 export interface AiPrefs {
-  branchPrefix: string | null;
   mode: AiSettingsMode;
   /** Row ids the user switched to 내 것 유지; they stay so until the next save. */
   keep: string[];
@@ -23,15 +21,17 @@ export interface AiPrefs {
   written: Record<string, string>;
 }
 
-export const DEFAULT_PREFS: AiPrefs = { branchPrefix: null, mode: 'fill', keep: [], written: {} };
+export const DEFAULT_PREFS: AiPrefs = { mode: 'fill', keep: [], written: {} };
 
-/** `ai-settings.json` of the data folder; anything unreadable counts as nothing saved. */
+/**
+ * `ai-settings.json` of the data folder; anything unreadable counts as nothing saved. A file saved
+ * before #83 also holds a `branchPrefix`: it is not read, so the next write drops it (SPEC 3.11).
+ */
 export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
   if (!bytes) return { ...DEFAULT_PREFS };
   try {
     const value = JSON.parse(bytes.toString('utf8')) as Partial<AiPrefs>;
     return {
-      branchPrefix: typeof value.branchPrefix === 'string' ? value.branchPrefix : null,
       mode: value.mode === 'replace' ? 'replace' : 'fill',
       keep: Array.isArray(value.keep) ? value.keep.filter((id) => typeof id === 'string') : [],
       written:
@@ -163,7 +163,6 @@ export function placesOf(platform: string, home: string, paseoHome?: string): Pl
   };
 }
 
-const fillPrefix = (text: string, prefix: string) => text.replaceAll(PLACEHOLDER, prefix);
 /** A file that decodes and encodes back to the same bytes, with no NUL (SPEC 3.8's rule). */
 const plainText = (bytes: Buffer) =>
   !bytes.includes(0) && Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes);
@@ -357,13 +356,13 @@ function withoutPaths(value: Record<string, unknown>, paths: string[]): Record<s
 }
 
 /** Skill folders of the content, each with its files (relative to the folder) and their text. */
-function skillsOf(content: AiContent, prefix: string) {
+function skillsOf(content: AiContent) {
   const skills = new Map<string, [string, string][]>();
   for (const [path, text] of content) {
     const match = /^claude\/skills\/([^/]+)\/(.+)$/.exec(path);
     if (!match) continue;
     const [, name, relative] = match;
-    skills.set(name, [...(skills.get(name) ?? []), [relative, fillPrefix(text, prefix)]]);
+    skills.set(name, [...(skills.get(name) ?? []), [relative, text]]);
   }
   return [...skills.entries()].sort(([a], [b]) => a.localeCompare(b));
 }
@@ -372,12 +371,11 @@ function skillsOf(content: AiContent, prefix: string) {
 export function planAiSettings(
   content: AiContent,
   reader: AiReader,
-  prefs: AiPrefs & { branchPrefix: string },
+  prefs: AiPrefs,
   paseoHome?: string,
 ): PlannedRow[] {
   const places = placesOf(reader.platform, reader.home, paseoHome);
-  const prefix = prefs.branchPrefix;
-  const rules = fillPrefix(content.get('claude/CLAUDE.md') ?? '', prefix);
+  const rules = content.get('claude/CLAUDE.md') ?? '';
   const rows: PlannedRow[] = [
     rulesRow('rules:claude', '전체 규칙', places.rules, reader, places, rules, prefs),
   ];
@@ -394,7 +392,7 @@ export function planAiSettings(
         },
   );
   rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}', prefs.mode));
-  const skills = skillsOf(content, prefix);
+  const skills = skillsOf(content);
   for (const [name, files] of skills)
     rows.push(
       skillRow(

@@ -206,5 +206,22 @@ test('the skill ships the script, and both teardown lines point at it', () => {
   assert.ok(Number.isInteger(paseo.worktree.teardownTimeoutMs));
   for (const kind of ['title', 'branchName', 'commitMessage', 'pullRequest'])
     assert.ok(paseo.metadataGeneration[kind].instructions, kind);
-  assert.match(paseo.metadataGeneration.title.instructions, /accountswitch_<task>/);
+  // #84: the title says what the task is, with its issue number; the branch keeps the prefix.
+  const { title, branchName } = paseo.metadataGeneration;
+  assert.match(title.instructions, /#<issue number> <short task>/);
+  assert.match(title.instructions, /never the branch name/);
+  assert.doesNotMatch(title.instructions, /accountswitch_/);
+  assert.match(branchName.instructions, /^accountswitch_<task>/);
+  assert.doesNotMatch(branchName.instructions, /same name as the title/i);
+  // The skill's example for other projects and its naming table say the same.
+  const example = /```json\n([\s\S]*?)\n\s*```/.exec(skill)[1];
+  const generated = JSON.parse(example).metadataGeneration;
+  assert.match(generated.title.instructions, /#<issue number> <short task>/);
+  assert.match(generated.branchName.instructions, /^<prefix>_<task>/);
+  assert.doesNotMatch(generated.branchName.instructions, /same name as the title/i);
+  assert.match(skill, /\| Task workspace title \| `#<issue> <short task>` in the user's language/);
+  assert.match(skill, /\| Task tab \(agent\) title \| the same as its workspace title/);
+  assert.match(skill, /\| Task branch \| `<prefix>_<task>`/);
+  assert.match(skill, /\| Worktree slug \| the same as its branch/);
+  assert.doesNotMatch(skill, /\{\{branchPrefix\}\}/);
 });

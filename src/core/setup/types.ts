@@ -27,17 +27,14 @@ export interface AiSettingsRow {
 
 /** GET /api/v1/setup/ai-settings */
 export interface AiSettingsPlan {
-  /** The saved prefix; null before the first save. */
-  branchPrefix: string | null;
   /** The saved mode; `fill` before the first save. */
   mode: AiSettingsMode;
-  /** The plan for the asked prefix and mode. */
+  /** The plan for the asked mode, or for the saved one. */
   rows: AiSettingsRow[];
 }
 
 /** PUT /api/v1/setup/ai-settings */
 export interface AiSettingsSave {
-  branchPrefix: string;
   mode: AiSettingsMode;
   /** Row ids switched to 내 것 유지 for the next run. */
   keep: string[];
@@ -238,7 +235,7 @@ export type InstallStep =
   | { kind: 'blender-startup'; file: string; module: string }
   /** Write `rhinomcpLauncher()` to `file`, replacing what is there. */
   | { kind: 'launcher'; file: string }
-  /** Apply the AI work settings with the saved prefix, mode and kept rows (SPEC 3.11). */
+  /** Apply the AI work settings with the saved mode and kept rows (SPEC 3.11). */
   | { kind: 'ai-settings' }
   | { kind: 'rhino-settings' }
   /** Turn on `keepRunningAfterQuit` in the check's file, only while Paseo is closed (SPEC 3.3). */

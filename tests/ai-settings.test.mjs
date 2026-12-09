@@ -13,15 +13,11 @@ import {
   pendingRows,
   placesOf,
   planAiSettings,
+  prefsText,
   publicRow,
   ruleHash,
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
-import {
-  BRANCH_PREFIX,
-  integrationBranch,
-  taskBranch,
-} from '../src/core/setup/ai-settings-rules.ts';
 import { paseoCli } from '../src/core/setup/ai-settings-pc.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { roleNote } from '../src/core/setup/role-note.ts';
@@ -37,9 +33,9 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /** The real content, with a small skill set so tests stay readable. */
 const content = new Map([
-  ['claude/CLAUDE.md', '# Global instructions\n\n## Branches\n- `{{branchPrefix}}_develop`\n'],
+  ['claude/CLAUDE.md', '# Global instructions\n\n## Branches\n- `<prefix>_develop`\n'],
   ['claude/settings.json', JSON.stringify({ model: 'opus', permissions: { defaultMode: 'auto' } })],
-  ['claude/skills/demo/SKILL.md', 'base {{branchPrefix}}_develop\n'],
+  ['claude/skills/demo/SKILL.md', 'base <prefix>_develop\n'],
   ['claude/skills/demo/references/notes.md', 'notes\n'],
   [
     'paseo/config.json',
@@ -64,19 +60,11 @@ function pc({ files = {}, codex = false, paseo = { kind: 'missing' } } = {}) {
   };
   return { store, reader };
 }
-const prefs = (over = {}) => ({ ...DEFAULT_PREFS, branchPrefix: 'team', ...over });
+const prefs = (over = {}) => ({ ...DEFAULT_PREFS, ...over });
 const plan = (machine, over) => planAiSettings(content, machine.reader, prefs(over));
 const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
-// --- The prefix and the content
-
-test('the prefix is lowercase letters, digits and -, and names the two branches', () => {
-  for (const ok of ['team', 'a1', 'my-team']) assert.ok(BRANCH_PREFIX.test(ok), ok);
-  for (const bad of ['', 'Team', '-team', 'te am', 'team_x', 'a'.repeat(32), '팀'])
-    assert.ok(!BRANCH_PREFIX.test(bad), bad);
-  assert.equal(integrationBranch('team'), 'team_develop');
-  assert.equal(taskBranch('team', 'login'), 'team_login');
-});
+// --- The content
 
 test('the bundled content has the rules, settings, fourteen skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
@@ -117,23 +105,26 @@ test('the bundled content has the rules, settings, fourteen skills and Paseo, an
       /__pycache__|\.pytest_cache|\.accountswitch-managed\.json|\.pyc$/,
       path,
     );
-    // A skill's text holds no `{{name}}` but the prefix. In Python `{{` is an f-string brace,
-    // which the installer leaves alone (it replaces only `{{branchPrefix}}`). Paseo's config
-    // holds Paseo's own `{{prompt}}` template.
-    if (path.startsWith('claude/skills/') && !path.endsWith('.py'))
-      for (const mark of text.matchAll(/\{\{[A-Za-z]+\}\}/g))
-        assert.equal(mark[0], '{{branchPrefix}}', path);
-    if (path.endsWith('.py')) assert.doesNotMatch(text, /\{\{branchPrefix\}\}/, path);
+    // The content is written as it is, so it holds no `{{name}}` to fill in (#83). In Python
+    // `{{` is an f-string brace, and Paseo's config holds Paseo's own `{{{prompt}}}` template.
+    if (!path.endsWith('.py') && path !== 'paseo/config.json')
+      assert.doesNotMatch(text, /\{\{[A-Za-z]+\}\}/, path);
+    assert.doesNotMatch(text, /branchPrefix/, path);
     if (path.endsWith('.json')) JSON.parse(text);
   }
-  assert.match(real.get('claude/CLAUDE.md'), /\{\{branchPrefix\}\}_develop/);
+  // The prefix is a project's own: the rules and the skill say where it comes from (#83).
+  assert.match(real.get('claude/CLAUDE.md'), /uses its repository's name as the prefix/);
+  const workflow = real.get('claude/skills/paseo-workflow/SKILL.md');
+  assert.match(workflow, /Offer the repository's name first/);
+  assert.match(workflow, /Never set up \| the repository's name, without asking/);
+  assert.match(workflow, /edits only that project's CLAUDE\.md and `paseo\.json`/);
   assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, false);
   assert.equal(JSON.parse(real.get('claude/settings.json')).permissions.defaultMode, 'auto');
 });
 
 // --- A new PC
 
-test('on a new PC every target is added, with the prefix filled in; GPT and Paseo are skipped', () => {
+test('on a new PC every target is added, the content as it is; GPT and Paseo are skipped', () => {
   const rows = plan(pc());
   assert.deepEqual(
     rows.map((row) => [row.id, row.action]),
@@ -149,10 +140,9 @@ test('on a new PC every target is added, with the prefix filled in; GPT and Pase
   const rules = rowOf(rows, 'rules:claude');
   // Shown with `/`: Korean fonts draw `\` as ₩.
   assert.equal(rules.target, '~/.claude/CLAUDE.md');
-  assert.match(rules.apply.text, /`team_develop`/);
-  assert.doesNotMatch(rules.apply.text, /branchPrefix/);
+  assert.equal(rules.apply.text, composeRules(content.get('claude/CLAUDE.md'), undefined));
   assert.deepEqual(rowOf(rows, 'skill:demo').apply.files, [
-    ['SKILL.md', 'base team_develop\n'],
+    ['SKILL.md', 'base <prefix>_develop\n'],
     ['references/notes.md', 'notes\n'],
   ]);
   // The page never sees what would be written.
@@ -182,10 +172,7 @@ test('a rule file AccountSwitch did not write is replaced in both modes, and the
 });
 
 test('a rule file AccountSwitch wrote: same, a new version, or the user changed it', () => {
-  const written = composeRules(
-    content.get('claude/CLAUDE.md').replaceAll('{{branchPrefix}}', 'team'),
-    undefined,
-  );
+  const written = composeRules(content.get('claude/CLAUDE.md'), undefined);
   const record = { 'rules:claude': ruleHash(written) };
   assert.equal(
     rowOf(plan(pc({ files: { [RULES]: written } }), { written: record }), 'rules:claude').action,
@@ -194,22 +181,17 @@ test('a rule file AccountSwitch wrote: same, a new version, or the user changed 
   // A Rhino note added since is no change by the user.
   const withNote = `${written}\n${RHINO_NOTE}\n`;
   assert.equal(ruleHash(withNote), ruleHash(written));
-  // Under another prefix the content differs: unchanged by the user, so a new version.
-  const other = plan(pc({ files: { [RULES]: withNote } }), {
-    branchPrefix: 'other',
-    written: record,
-  });
+  // The content has changed since: unchanged by the user, so a new version.
+  const newer = new Map([...content, ['claude/CLAUDE.md', '# Global instructions\n\n## New\n']]);
+  const planNewer = (machine, over) => planAiSettings(newer, machine.reader, prefs(over));
+  const other = planNewer(pc({ files: { [RULES]: withNote } }), { written: record });
   assert.equal(rowOf(other, 'rules:claude').action, 'update');
   assert.ok(rowOf(other, 'rules:claude').apply.text.includes(RHINO_NOTE));
   // Changed by the user: kept under 채워 넣기, replaced under 바꾸기.
   const edited = pc({ files: { [RULES]: `${written}\n## Mine\n` } });
+  assert.equal(rowOf(planNewer(edited, { written: record }), 'rules:claude').action, 'keep');
   assert.equal(
-    rowOf(plan(edited, { written: record, branchPrefix: 'other' }), 'rules:claude').action,
-    'keep',
-  );
-  assert.equal(
-    rowOf(plan(edited, { written: record, branchPrefix: 'other', mode: 'replace' }), 'rules:claude')
-      .action,
+    rowOf(planNewer(edited, { written: record, mode: 'replace' }), 'rules:claude').action,
     'replace',
   );
 });
@@ -273,7 +255,7 @@ function skillOnDisk(files, manifest = true) {
 }
 
 test('a skill AccountSwitch wrote and nobody changed: the same, or a new version', () => {
-  const current = { 'SKILL.md': 'base team_develop\n', 'references/notes.md': 'notes\n' };
+  const current = { 'SKILL.md': 'base <prefix>_develop\n', 'references/notes.md': 'notes\n' };
   assert.equal(rowOf(plan(pc({ files: skillOnDisk(current) })), 'skill:demo').action, 'same');
   const older = { 'SKILL.md': 'an older version\n', 'references/notes.md': 'notes\n' };
   assert.equal(rowOf(plan(pc({ files: skillOnDisk(older) })), 'skill:demo').action, 'update');
@@ -281,7 +263,7 @@ test('a skill AccountSwitch wrote and nobody changed: the same, or a new version
 
 test('a skill the user changed, or one of the same name from elsewhere, is kept unless 바꾸기', () => {
   const edited = skillOnDisk({
-    'SKILL.md': 'base team_develop\n',
+    'SKILL.md': 'base <prefix>_develop\n',
     'references/notes.md': 'notes\n',
   });
   edited[`${SKILLS}\\demo\\SKILL.md`] = 'my own edit\n';
@@ -396,7 +378,7 @@ test('applying backs up what it replaces, writes, records the rule hash and the 
   assert.ok(machine.store.get(RULES).toString().includes(RHINO_NOTE));
   assert.equal(outcome.written['rules:claude'], ruleHash(machine.store.get(RULES).toString()));
   const manifest = JSON.parse(machine.store.get(`${SKILLS}\\demo\\${SKILL_MANIFEST}`).toString());
-  assert.equal(manifest.files['SKILL.md'], sha256('base team_develop\n'));
+  assert.equal(manifest.files['SKILL.md'], sha256('base <prefix>_develop\n'));
   assert.equal(JSON.parse(machine.store.get(SETTINGS).toString()).theme, 'dark');
   // Paseo: each set as JSON, then a reload.
   assert.deepEqual(out.calls.at(-1), ['reload']);
@@ -439,7 +421,9 @@ test('saved choices that cannot be read count as nothing saved', () => {
   const prefsRead = parsePrefs(
     Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'replace', keep: ['x', 1] })),
   );
-  assert.deepEqual(prefsRead, { branchPrefix: 'team', mode: 'replace', keep: ['x'], written: {} });
+  // A prefix saved before #83 is not read, and is gone from the next write.
+  assert.deepEqual(prefsRead, { mode: 'replace', keep: ['x'], written: {} });
+  assert.deepEqual(JSON.parse(prefsText(prefsRead)), { version: 1, ...prefsRead });
 });
 
 test('macOS gets only the AI work settings; Windows gets everything, them included', () => {
@@ -474,6 +458,7 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     const prefsPath = join(directory, 'ai-settings.json');
     pc.files.store.set(
       prefsPath,
+      // A file saved before #83 still names a prefix; it is ignored and then dropped.
       Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'fill' })),
     );
     pc.files.store.set(RULES, Buffer.from('## 언어\n- 한국어\n'));
@@ -483,8 +468,8 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     assert.equal(item.status, 'done', JSON.stringify(item));
     assert.match(item.message, /백업/);
     const rules = pc.files.store.get(RULES).toString();
-    assert.match(rules, /team_develop/);
-    assert.doesNotMatch(rules, /## 언어/);
+    assert.match(rules, /<prefix>_develop/);
+    assert.doesNotMatch(rules, /team_develop|branchPrefix|## 언어/);
     const backups = [...pc.files.store.keys()].filter((path) =>
       path.includes('accountswitch-ai-settings-'),
     );
@@ -493,18 +478,112 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     assert.equal(pc.files.store.get(backupOfRules).toString(), '## 언어\n- 한국어\n');
     const saved = JSON.parse(pc.files.store.get(prefsPath).toString());
     assert.equal(saved.written['rules:claude'], ruleHash(rules));
+    assert.equal('branchPrefix' in saved, false);
     assert.ok(pc.files.store.has(`${SKILLS}\\paseo-workflow\\SKILL.md`));
     // Nothing of Paseo or Codex ran: neither is on this pretend PC.
     assert.equal(pc.calls.filter((call) => /Paseo\.exe$/i.test(call.program)).length, 0);
   }));
 
-test('without a saved prefix the item waits for the user and writes nothing', () =>
+test('with nothing saved a run applies with 채워 넣기: nothing has to be typed first', () =>
   withRunner({}, async ({ runner, pc, directory }) => {
     pc.check.dataDirectory = directory;
     runner.start({ items: ['ai-settings'], mode: 'check' });
     await runner.settled();
     const item = itemOf(runner.progress(), 'ai-settings');
-    assert.equal(item.status, 'needs-user');
-    assert.equal(item.reason, 'AI_SETTINGS_UNSET');
-    assert.equal(pc.files.store.has(RULES), false);
+    assert.equal(item.status, 'done', JSON.stringify(item));
+    assert.equal(
+      pc.files.store.get(RULES).toString(),
+      composeRules(loadAiContent().get('claude/CLAUDE.md'), undefined),
+    );
+    const saved = JSON.parse(pc.files.store.get(join(directory, 'ai-settings.json')).toString());
+    assert.deepEqual([saved.mode, saved.keep], ['fill', []]);
   }));
+
+// --- A PC that applied the settings before #83, with a prefix
+
+/** What the earlier version wrote: the content of then, with the prefix `team` filled in. */
+const OLD_RULES =
+  '# Global instructions\n\n## Branches\n- `team` is the suggestion for a new project.\n- `team_develop`\n';
+const OLD_SKILL = 'A project that names none uses `team`.\n';
+
+function oldPc({ rules = OLD_RULES, skill = OLD_SKILL } = {}) {
+  const folder = `${SKILLS}\\demo`;
+  return pc({
+    files: {
+      [RULES]: `${rules}\n${RHINO_NOTE}\n`,
+      [`${folder}\\SKILL.md`]: skill,
+      [`${folder}\\references\\notes.md`]: 'notes\n',
+      [`${folder}\\${SKILL_MANIFEST}`]: JSON.stringify({
+        version: 1,
+        files: { 'SKILL.md': sha256(OLD_SKILL), 'references/notes.md': sha256('notes\n') },
+      }),
+    },
+  });
+}
+/** Its `ai-settings.json`, as that version saved it. */
+const oldPrefs = () =>
+  parsePrefs(
+    Buffer.from(
+      JSON.stringify({
+        version: 1,
+        branchPrefix: 'team',
+        mode: 'fill',
+        keep: [],
+        written: { 'rules:claude': ruleHash(composeRules(OLD_RULES, undefined)) },
+      }),
+    ),
+  );
+
+test('applying again after #83 replaces the old prefix text and drops the saved prefix', async () => {
+  const machine = oldPc();
+  const saved = oldPrefs();
+  assert.equal('branchPrefix' in saved, false);
+  const rows = planAiSettings(content, machine.reader, saved);
+  // Written by AccountSwitch and not changed since: a new version, in the default mode.
+  assert.equal(rowOf(rows, 'rules:claude').action, 'update');
+  assert.equal(rowOf(rows, 'skill:demo').action, 'update');
+  const outcome = await applyAiSettings(
+    rows,
+    saved.keep,
+    writer(machine),
+    placesOf('win32', HOME),
+    HOME,
+    saved.written,
+  );
+  assert.deepEqual(outcome.failed, []);
+  const rules = machine.store.get(RULES).toString();
+  assert.doesNotMatch(rules, /team/);
+  assert.match(rules, /`<prefix>_develop`/);
+  assert.ok(rules.includes(RHINO_NOTE), 'the Rhino note is carried over');
+  assert.equal(
+    machine.store.get(`${SKILLS}\\demo\\SKILL.md`).toString(),
+    'base <prefix>_develop\n',
+  );
+  // The old files are in the backup.
+  const backups = [...machine.store.keys()].filter((path) =>
+    path.includes('accountswitch-ai-settings-'),
+  );
+  assert.ok(
+    backups.some((path) => path.endsWith('\\claude\\CLAUDE.md')),
+    backups.join('\n'),
+  );
+  assert.ok(
+    backups.some((path) => path.endsWith('\\demo\\SKILL.md')),
+    backups.join('\n'),
+  );
+  // Settled afterwards, and the file that is saved names no prefix.
+  const next = { ...saved, written: outcome.written };
+  assert.deepEqual(pendingRows(planAiSettings(content, machine.reader, next), []), []);
+  assert.doesNotMatch(prefsText(next), /branchPrefix|team/);
+});
+
+test('after #83 a copy the user changed is still kept under 채워 넣기 and replaced under 바꾸기', () => {
+  const machine = oldPc({ rules: `${OLD_RULES}\n## Mine\n`, skill: `${OLD_SKILL}mine\n` });
+  const saved = oldPrefs();
+  const fill = planAiSettings(content, machine.reader, saved);
+  assert.equal(rowOf(fill, 'rules:claude').action, 'keep');
+  assert.equal(rowOf(fill, 'skill:demo').action, 'keep');
+  const replace = planAiSettings(content, machine.reader, { ...saved, mode: 'replace' });
+  assert.equal(rowOf(replace, 'rules:claude').action, 'replace');
+  assert.equal(rowOf(replace, 'skill:demo').action, 'replace');
+});

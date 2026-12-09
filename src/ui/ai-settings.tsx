@@ -4,27 +4,21 @@ import { api, errors } from './gateway.ts';
 import {
   BACKUP_NOTE,
   MODES,
-  PREFIX_HINT,
   actionLabel,
   canKeepRow,
-  isValidPrefix,
   keptAfter,
   parsePlan,
   planFailure,
   planMatches,
   planPath,
-  prefixView,
   saveBody,
-  typedPrefix,
   type LoadedPlan,
 } from './ai-settings-logic.ts';
 
-/** How long typing has to pause before the plan is asked for again. */
-const ASK_AFTER_MS = 300;
-
 /**
- * The AI 작업 설정 panel under its row (SPEC 3.11, DESIGN 5.6): the prefix, the mode and the plan.
- * Nothing here writes; 설치 hands the choices to the page, which saves them and starts the run.
+ * The AI 작업 설정 panel under its row (SPEC 3.11, DESIGN 5.6): the mode and the plan. Nothing is
+ * typed here, and nothing here writes; 설치 hands the choices to the page, which saves them and
+ * starts the run.
  */
 export function AiSettingsPanel({
   label,
@@ -36,7 +30,7 @@ export function AiSettingsPanel({
 }: {
   /** The item's label, which names the 설치 button. */
   label: string;
-  /** Opened by a press of the row's button, which is gone now: the keyboard goes to the field. */
+  /** Opened by a press of the row's button, which is gone now: the keyboard goes to the 방식. */
   autoFocus: boolean;
   /** A run is on, so nothing here changes. */
   locked: boolean;
@@ -46,19 +40,19 @@ export function AiSettingsPanel({
   stamp: string | undefined;
   install: (save: AiSettingsSave) => void;
 }) {
-  // Until the saved prefix and mode are in, the field cannot be typed into.
+  // Until the saved mode is in, the choice cannot be changed.
   const [ready, setReady] = useState(false);
-  const [prefix, setPrefix] = useState('');
   const [mode, setMode] = useState<AiSettingsMode>('fill');
   const [loaded, setLoaded] = useState<LoadedPlan | null>(null);
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  const [failure, setFailure] = useState<{ rejected: boolean; message: string } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Only the newest question's answer counts.
   const asked = useRef(0);
   const loadedRef = useRef(loaded);
   const stampRef = useRef(stamp);
   stampRef.current = stamp;
+  const chosen = useRef<HTMLInputElement>(null);
   const id = useId();
 
   const accept = (next: LoadedPlan) => {
@@ -76,7 +70,7 @@ export function AiSettingsPanel({
     [],
   );
 
-  // On opening: the saved prefix and mode prefill the panel, with the plan for them.
+  // On opening: the saved mode, with the plan for it.
   useEffect(() => {
     if (ready) return;
     const mine = ++asked.current;
@@ -86,54 +80,40 @@ export function AiSettingsPanel({
       .then(
         (plan) => {
           if (mine !== asked.current) return;
-          setPrefix(plan.branchPrefix ?? '');
           setMode(plan.mode);
           setReady(true);
-          setFailure(null);
-          if (plan.branchPrefix !== null)
-            accept({ plan, prefix: plan.branchPrefix, mode: plan.mode, stamp: at });
+          accept({ plan, mode: plan.mode, stamp: at });
         },
         (error: unknown) => {
-          if (mine !== asked.current) return;
-          const failed = planFailure(error, errors);
-          // Refused without a prefix: nothing saved to start from, so the field starts empty.
-          if (!failed.rejected) return setFailure(failed);
-          setReady(true);
-          setFailure(null);
+          if (mine === asked.current) setFailure(planFailure(error, errors));
         },
       );
   }, [ready, attempt]);
 
-  // Then again after each change of a valid prefix or of the mode, once typing pauses.
+  // Then again after each change of the mode, and after each new check.
   useEffect(() => {
-    if (!ready) return;
-    const wanted = typedPrefix(prefix);
-    if (!isValidPrefix(wanted) || planMatches(loaded, wanted, mode, stamp)) return;
-    const timer = setTimeout(() => {
-      const mine = ++asked.current;
-      void api(planPath(wanted, mode))
-        .then(parsePlan)
-        .then(
-          (plan) => {
-            if (mine === asked.current) accept({ plan, prefix: wanted, mode, stamp });
-          },
-          (error: unknown) => {
-            if (mine === asked.current) setFailure(planFailure(error, errors));
-          },
-        );
-    }, ASK_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [ready, prefix, mode, stamp, loaded, attempt]);
+    if (!ready || planMatches(loaded, mode, stamp)) return;
+    const mine = ++asked.current;
+    void api(planPath(mode))
+      .then(parsePlan)
+      .then(
+        (plan) => {
+          if (mine === asked.current) accept({ plan, mode, stamp });
+        },
+        (error: unknown) => {
+          if (mine === asked.current) setFailure(planFailure(error, errors));
+        },
+      );
+  }, [ready, mode, stamp, loaded, attempt]);
 
-  const view = prefixView(prefix);
-  const rejected = failure?.rejected ?? false;
-  const current = planMatches(loaded, prefix, mode, stamp) ? loaded : null;
+  // The choices are off until the saved mode is in, so the keyboard can only go there then.
+  useEffect(() => {
+    if (ready && autoFocus) chosen.current?.focus();
+  }, [ready, autoFocus]);
+
+  const current = planMatches(loaded, mode, stamp) ? loaded : null;
   const rows = loaded?.plan.rows;
-  const canInstall = ready && view.valid && !rejected && !!current && !locked && !blocked;
-  const showHint = !view.valid || rejected;
-  const hintTone = rejected || (!view.valid && view.error) ? 'danger' : 'muted';
-  const fieldId = `${id}-prefix`;
-  const hintId = `${id}-hint`;
+  const canInstall = ready && !!current && !locked && !blocked;
 
   const toggleKeep = (rowId: string) => {
     const next = new Set(kept);
@@ -142,54 +122,14 @@ export function AiSettingsPanel({
     setKept(next);
   };
 
-  const waitingLine = !ready
-    ? failure
-      ? undefined
-      : '불러오는 중이에요.'
-    : view.valid
-      ? failure
-        ? undefined
-        : '계획을 만드는 중이에요.'
-      : '브랜치 접두어를 넣으면 무엇을 바꾸는지 보여 드려요.';
+  const waitingLine = failure
+    ? undefined
+    : ready
+      ? '계획을 만드는 중이에요.'
+      : '불러오는 중이에요.';
 
   return (
     <div className="ai-panel" role="group" aria-label={`${label} 고르기`}>
-      <div className="ai-part">
-        <label className="ai-label" htmlFor={fieldId}>
-          브랜치 접두어
-        </label>
-        <input
-          id={fieldId}
-          className="ai-prefix"
-          type="text"
-          value={prefix}
-          readOnly={!ready}
-          disabled={locked}
-          autoFocus={autoFocus}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={64}
-          aria-describedby={hintId}
-          aria-invalid={hintTone === 'danger' ? true : undefined}
-          onChange={(event) => {
-            setPrefix(event.target.value);
-            setFailure(null);
-          }}
-        />
-        <div id={hintId} className="ai-preview">
-          {showHint ? (
-            <p data-tone={hintTone}>{PREFIX_HINT}</p>
-          ) : view.valid ? (
-            view.lines.map((line) => (
-              <p key={line.label}>
-                {line.label}: <code>{line.branch}</code>
-              </p>
-            ))
-          ) : null}
-        </div>
-      </div>
-
       <fieldset className="ai-part" disabled={locked || !ready}>
         <legend className="ai-label">방식</legend>
         <div className="ai-choices">
@@ -200,6 +140,7 @@ export function AiSettingsPanel({
                 name={`${id}-mode`}
                 value={choice.id}
                 checked={mode === choice.id}
+                ref={mode === choice.id ? chosen : undefined}
                 onChange={() => {
                   setMode(choice.id);
                   setFailure(null);
@@ -214,7 +155,7 @@ export function AiSettingsPanel({
         </div>
       </fieldset>
 
-      <div className="ai-part" aria-busy={ready && view.valid && !current && !failure}>
+      <div className="ai-part" aria-busy={ready && !current && !failure}>
         {rows ? (
           <table className="ai-plan">
             <caption className="ai-label">계획</caption>
@@ -264,9 +205,9 @@ export function AiSettingsPanel({
           </>
         )}
         {rows && !rows.length ? <p className="ai-note">바꿀 것이 없어요.</p> : null}
-        {failure && !failure.rejected ? (
+        {failure ? (
           <p className="ai-error" role="alert">
-            {failure.message}{' '}
+            {failure}{' '}
             <button
               type="button"
               className="text-button"
@@ -287,7 +228,7 @@ export function AiSettingsPanel({
           aria-label={`${label} 설치`}
           disabled={!canInstall}
           onClick={() => {
-            if (current) install(saveBody(prefix, mode, kept, current.plan.rows));
+            if (current) install(saveBody(mode, kept, current.plan.rows));
           }}
         >
           설치

@@ -250,7 +250,7 @@ test('the 계정 tab hears when Claude Code is missing only because its update s
   }
 });
 
-test('the AI work settings: a plan for a prefix, saved choices, and a refused prefix (SPEC 3.11)', async () => {
+test('the AI work settings: a plan with nothing typed, saved choices, and no prefix (SPEC 3.11)', async () => {
   const server = await setupServer({
     // Only the data folder is real here; everything of the pretend PC is absent.
     readFile: (path) => {
@@ -262,12 +262,15 @@ test('the AI work settings: a plan for a prefix, saved choices, and a refused pr
     },
   });
   try {
-    const empty = await (await server.api('/setup/ai-settings')).json();
-    assert.deepEqual(empty, { branchPrefix: null, mode: 'fill', rows: [] });
-    const bad = await server.api('/setup/ai-settings?prefix=Bad_Prefix');
+    // Before anything is saved there is already a plan, for 채워 넣기.
+    const first = await (await server.api('/setup/ai-settings')).json();
+    assert.deepEqual(Object.keys(first).sort(), ['mode', 'rows']);
+    assert.equal(first.mode, 'fill');
+    assert.ok(first.rows.length > 0);
+    const bad = await server.api('/setup/ai-settings?mode=other');
     assert.deepEqual([bad.status, (await bad.json()).code], [400, 'INVALID_INPUT']);
-    const plan = await (await server.api('/setup/ai-settings?prefix=team&mode=replace')).json();
-    assert.equal(plan.branchPrefix, null);
+    const plan = await (await server.api('/setup/ai-settings?mode=replace')).json();
+    assert.equal(plan.mode, 'fill', 'the saved mode, not the asked one');
     assert.deepEqual(
       plan.rows.find((row) => row.id === 'rules:claude'),
       {
@@ -282,19 +285,32 @@ test('the AI work settings: a plan for a prefix, saved choices, and a refused pr
       plan.rows.every((row) => !('apply' in row)),
       'what would be written stays in the engine',
     );
+    // A state file from before #83 names a prefix: it is read without it and saved without it.
+    const statePath = join(server.directory, 'ai-settings.json');
+    writeFileSync(
+      statePath,
+      JSON.stringify({ version: 1, branchPrefix: 'team', mode: 'fill', keep: [], written: {} }),
+    );
+    const old = await (await server.api('/setup/ai-settings')).json();
+    assert.deepEqual(
+      [Object.keys(old).sort(), old.rows.length],
+      [['mode', 'rows'], first.rows.length],
+    );
     const saved = await server.api('/setup/ai-settings', 'PUT', {
-      branchPrefix: 'team',
       mode: 'replace',
       keep: ['settings'],
     });
     assert.equal(saved.status, 200);
     const file = JSON.parse(readFileSync(join(server.directory, 'ai-settings.json'), 'utf8'));
-    assert.deepEqual([file.branchPrefix, file.mode, file.keep], ['team', 'replace', ['settings']]);
+    assert.deepEqual(await saved.json(), { mode: 'replace' });
+    assert.deepEqual([file.mode, file.keep], ['replace', ['settings']]);
+    assert.equal('branchPrefix' in file, false);
     const again = await (await server.api('/setup/ai-settings')).json();
-    assert.deepEqual([again.branchPrefix, again.mode], ['team', 'replace']);
+    assert.equal(again.mode, 'replace');
     assert.ok(again.rows.length > 0);
+    // The page no longer sends a prefix; a body that does is not one of this version's.
     const refused = await server.api('/setup/ai-settings', 'PUT', {
-      branchPrefix: 'Team',
+      branchPrefix: 'team',
       mode: 'fill',
       keep: [],
     });
