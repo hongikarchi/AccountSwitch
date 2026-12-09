@@ -44,17 +44,17 @@ One fact, one place.
 - When a fact changes, update the one place it lives and fix every pointer to it.
 
 ## Branches
-- Each project has its own branch prefix, written in its CLAUDE.md when the project is set up (`paseo-workflow` skill). `{{branchPrefix}}` is the suggestion for a new project, and the prefix where a project names none.
+- Each project has its own branch prefix. It is asked once, when the project is set up the Paseo way (`paseo-workflow` skill), and written in that project's CLAUDE.md and `paseo.json`. Read it there; never ask again. A project that was never set up uses its repository's name as the prefix, without asking (the skill's Names section says how to write it).
 - Task branches are `<prefix>_<task>`. Each project chooses, at setup, how they reach its default branch, and its CLAUDE.md says which:
   - **Direct** (the default): task branches start from the default branch and their PRs go to it.
-  - **Integration**: task branches start from and go to `<prefix>_develop` (`{{branchPrefix}}_develop` with the suggested prefix), which reaches the default branch through its own PR.
+  - **Integration**: task branches start from and go to `<prefix>_develop`, which reaches the default branch through its own PR.
   - The `paseo-workflow` skill has the rest: when each flow fits, and how to tell an older project's flow.
 - A project's own CLAUDE.md wins where it names other branches.
 - Workspace titles, tab titles, commit messages, and pull request titles follow the naming table in the `paseo-workflow` skill. No random names, and no first message copied as a title.
-- A workspace made with Paseo's button is only half named. Paseo sets the workspace title by the project's rule when the project has one, but it cannot write `_` in a branch name, so the branch keeps a random name (such as `splendid-pelican`), the same as its worktree folder, and the tab title is the first message. Once the first message tells you the task, finish the names before anything else:
-  - Only if the branch has no upstream and no PR: rename it to the task-branch name with `git branch -m`, `<task>` in lowercase letters, digits, and hyphens. When the workspace title already has that form, use the title.
-  - Set the workspace title to the same name with Paseo's `rename_workspace` tool, if it differs.
-  - Set your tab title as the naming table says, with Paseo's `update_agent` tool.
+- A workspace made with Paseo's button is only half named. Paseo sets the workspace title by the project's rule when the project has one, but it cannot write `_` in a branch name, so the branch keeps a random name (such as `splendid-pelican`), the same as its worktree folder, and the tab title is the first message. Once the first message tells you the task, finish the names before anything else, each as the naming table says:
+  - Only if the branch has no upstream and no PR: rename it to the task-branch name with `git branch -m`.
+  - Set the workspace title with Paseo's `rename_workspace` tool, if it differs. It is not the branch name.
+  - Set your tab title with Paseo's `update_agent` tool.
   - Leave the folder name. Skip the main checkout and branches already named by the rule.
 
 ## Projects not yet set up the Paseo way

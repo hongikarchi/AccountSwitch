@@ -6,10 +6,10 @@
   },
   "metadataGeneration": {
     "title": {
-      "instructions": "The title is the task's branch name and nothing else: accountswitch_<task>, where <task> is a short English name of the task in lowercase letters, digits and hyphens. Example: accountswitch_fix-login-button."
+      "instructions": "The title says what the task is, in Korean, in a few words, and is never the branch name. When the message names a GitHub issue number, start with it: #<issue number> <short task>. Otherwise the short task alone. Example: #31 Mac 설치 탭: 기본 프로그램."
     },
     "branchName": {
-      "instructions": "The same name as the title: accountswitch_<task>."
+      "instructions": "accountswitch_<task>, where <task> is a short English name of the task in lowercase letters, digits and hyphens. Example: accountswitch_fix-login-button."
     },
     "commitMessage": {
       "instructions": "English. One short line in the imperative saying what changed. Add a body only when the reason is not obvious. No personal paths, names, or e-mail addresses."

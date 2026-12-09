@@ -802,7 +802,7 @@ const items: SetupItem[] = [
     mayElevate: false,
   },
   {
-    // SPEC 3.11: the content of setup-content/, with the prefix and the mode the user chose.
+    // SPEC 3.11: the content of setup-content/, with the mode the user chose.
     id: 'ai-settings',
     label: 'AI 작업 설정',
     description: '전체 규칙, Claude 설정, 스킬, Paseo 설정을 넣어요.',
@@ -810,7 +810,7 @@ const items: SetupItem[] = [
     dependsOn: [],
     check: { kind: 'ai-settings' },
     install: {
-      summary: '브랜치 접두어와 방식을 고르고 계획을 본 뒤 넣어요. 바꾸는 파일은 먼저 백업해요.',
+      summary: '방식을 고르고 계획을 본 뒤 넣어요. 바꾸는 파일은 먼저 백업해요.',
       automatic: true,
       steps: [{ kind: 'ai-settings' }],
     },

@@ -1,6 +1,6 @@
 # ADR-015 Each project chooses how task branches reach the default branch
 
-Status: accepted, 2026-12-09 (#77, SPEC 3.11).
+Status: accepted, 2026-12-09 (#77, SPEC 3.11). Amended by ADR-017: the setup tab shows no branch names.
 
 ## Context
 

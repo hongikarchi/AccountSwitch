@@ -11,7 +11,17 @@ Requires the Paseo MCP tools (`mcp__paseo__*`). If they are missing, say so and 
 
 ## Names
 
-**The prefix is per project.** It is chosen when the project is set up (section 1) and written in the project's CLAUDE.md. Read it there first. A project that names none uses `{{branchPrefix}}`. Below, `<prefix>` means the one in use, and `<task>` is a short English name of the task in lowercase letters, digits, and hyphens.
+**The prefix is per project.** No PC-wide prefix exists. Below, `<prefix>` means the one in use, and `<task>` is a short English name of the task in lowercase letters, digits, and hyphens.
+
+| Project | Its prefix |
+|---|---|
+| Its CLAUDE.md names a prefix | that one. Never ask again, and never change it on your own |
+| Being set up now (section 1) | asked once, then written in its CLAUDE.md and `paseo.json` |
+| Never set up | the repository's name, without asking |
+
+**The repository's name as a prefix:** the name `gh repo view --json name` prints, or without a remote the main checkout's folder name, in lowercase, with every run of other characters turned into one hyphen and hyphens trimmed from both ends (`My_App.v2` becomes `my-app-v2`).
+
+**Changing a prefix** edits only that project's CLAUDE.md and `paseo.json`. Branches that already exist keep their names, an integration branch included; the project's CLAUDE.md then names that branch as it is.
 
 **The flow is per project too:** how task branches reach the default branch (`main` or whatever `gh repo view --json defaultBranchRef` names). It is chosen at setup (section 1) and written in the project's CLAUDE.md.
 
@@ -30,21 +40,21 @@ This table is the one place for names. Other files point here. One line per name
 |---|---|---|
 | Integration branch (integration flow only) | `<prefix>_develop` | setup |
 | Task branch | `<prefix>_<task>` | the coordinator (`branchName`) |
-| Task workspace title | the same as its branch | the coordinator (`title`) |
+| Task workspace title | `#<issue> <short task>` in the user's language; without an issue, the short task alone | the coordinator (`title`) |
 | Worktree slug | the same as its branch (the folder becomes `<prefix>-<task>`) | the coordinator (`worktreeSlug`) |
 | Coordinator's workspace title | the name of the branch its checkout sits on (the base branch) | setup (`rename_workspace`) |
-| Task tab (agent) title | `#<issue> <short task>` in the user's language; without an issue, the short task alone | the coordinator (`title`) |
+| Task tab (agent) title | the same as its workspace title | the coordinator (`title`) |
 | Coordinator tab title | `<project> 관제탑`, in the user's language | setup (`update_agent`) |
 | Commit message | English, saying what changed | whoever commits |
 | Pull request title | the user's language, saying what changed | whoever opens it |
 
-Never leave a random name (such as `splendid-pelican`), and never leave the first message copied as a title.
+Never leave a random name (such as `splendid-pelican`), and never leave the first message copied as a title. A task workspace's title is not its branch name: Paseo already shows the branch under the title, so a title that repeats it says nothing about the task. Example: branch `<prefix>_mac-setup`, title `#31 Mac 설치 탭: 기본 프로그램`.
 
 **What Paseo names by itself** (measured with Paseo 0.18.1). A workspace the user makes in the app with its first message is named by Paseo from that message, following the project's `paseo.json` `metadataGeneration` (section 1):
 
 | Name | What Paseo does | Who finishes it |
 |---|---|---|
-| Workspace title | set by the rule, a few seconds after the first message | nobody |
+| Workspace title | set by the rule, a few seconds after the first message. It can only carry an issue number the first message names | the task agent, only when it does not follow the table (`rename_workspace`) |
 | Branch | stays random: a name Paseo generates may hold only lowercase letters, digits, `-`, and `/`, so it refuses `_` | the task agent renames it (global CLAUDE.md, Branches) |
 | Worktree folder | stays random | nobody; nothing depends on it |
 | Tab title | stays the first message | the task agent sets it (`update_agent`) |
@@ -57,7 +67,7 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
 
 1. **Read** the project's CLAUDE.md, default branch (`gh repo view --json defaultBranchRef`), install command (lockfile and package manager, plus tool restores such as `dotnet tool restore`), CI, and any worktree-cleanup hooks.
 2. **Ask**, in one batch of choice questions (AskUserQuestion), only what the project's CLAUDE.md does not already record:
-   - **Branch prefix.** Offer `{{branchPrefix}}` first. Recommend the firm's name for a project shared with other people, and the project's name for a personal one. Lowercase letters, digits, and hyphens.
+   - **Branch prefix.** Offer the repository's name first, as the recommendation (Names says how to write it). When the project is shared with other people (the repository belongs to an organization, or the user says so), also offer the firm's name: the organization's name, or the one the user has given. The user can type another. Lowercase letters, digits, and hyphens, starting with a letter or digit. It is asked once: it goes into the project's CLAUDE.md and `paseo.json` (step 7).
    - **Flow** (Names). Ask in the user's language, with the direct flow first and recommended. In Korean: "작업을 main에 어떻게 합칠까요?" with the options "바로 main (추천)": "작업마다 main으로 바로 합쳐요. 혼자나 한 팀이 하는 일, 빨리 돌아가야 하는 일에 맞아요." and "develop 거치기": "작업을 `<접두어>_develop`에 모았다가 main으로 보내요. main을 다른 곳과 함께 쓰거나, main에 합치면 바로 공개·배포되거나, 여러 변경을 모아 한 번에 내보낼 때 맞아요." Use the real default branch's name in place of main.
    - **Work tracking.** Whether tasks are tracked in GitHub issues (recommended when the repository is on GitHub).
    - **Backup folder.** Suggest `<Desktop>\<repo name>-backup`; the user can type another. It holds outputs git does not keep: renders, reference images, drawings such as DWG, uploads. It can be on a network share. Archiving a workspace deletes these files (section 3).
@@ -82,10 +92,10 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
        },
        "metadataGeneration": {
          "title": {
-           "instructions": "The title is the task's branch name and nothing else: <prefix>_<task>, where <task> is a short English name of the task in lowercase letters, digits and hyphens. Example: <prefix>_fix-login-button."
+           "instructions": "The title says what the task is, in <the user's language>, in a few words, and is never the branch name. When the message names a GitHub issue number, start with it: #<issue number> <short task>. Otherwise the short task alone. Example: #31 <a short task in the user's language>."
          },
          "branchName": {
-           "instructions": "The same name as the title: <prefix>_<task>."
+           "instructions": "<prefix>_<task>, where <task> is a short English name of the task in lowercase letters, digits and hyphens. Example: <prefix>_fix-login-button."
          },
          "commitMessage": {
            "instructions": "English. One short line in the imperative saying what changed. Add a body only when the reason is not obvious."
@@ -111,7 +121,8 @@ Nothing here goes into the assistant's memory: the prefix and the rules are in t
    - `mcp__paseo__create_workspace`
    - `isolation: "worktree"`, `mode: "branch-off"`
    - `baseBranch`: `"origin/<base branch>"` (Names)
-   - `branchName`, `worktreeSlug`, and `title`: `<prefix>_<task>` (Names)
+   - `branchName` and `worktreeSlug`: `<prefix>_<task>` (Names)
+   - `title`: `#<issue> <short task>` in the user's language (Names), the same text as the agent's title in step 5
    - `path`: the main checkout
    - `background: false`
 4. Check that `.worktreeinclude` copied the gitignored files into the worktree. Copy any that are missing from the main checkout by hand. Never copy secrets you have not been asked to copy.

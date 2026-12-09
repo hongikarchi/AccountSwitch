@@ -216,7 +216,7 @@ test('the AI work settings turn Paseo’s plugins on, unless the user turned the
     paseo: { kind: 'ok', config },
   });
   const sets = (config, mode) =>
-    planAiSettings(content, reader(config), { ...DEFAULT_PREFS, branchPrefix: 'team', mode })
+    planAiSettings(content, reader(config), { ...DEFAULT_PREFS, mode })
       .find((row) => row.id === 'paseo')
       .apply.sets.filter((set) => set.path === 'pluginsEnabled');
   assert.deepEqual(sets({}, 'fill'), [{ path: 'pluginsEnabled', value: true }]);
