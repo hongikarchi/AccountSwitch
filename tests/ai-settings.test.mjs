@@ -128,12 +128,13 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     /Never ask for, print, read or store a Slack token, cookie, password or Client Secret/,
   );
   // A repository's own connection: the secret goes from Slack's page to Claude Code through the
-  // clipboard and shows nowhere; when that cannot be made sure, the user types it themselves.
+  // skill's own relay (tests/slack-secret-relay.test.mjs) and shows nowhere; when that cannot be
+  // made sure, the user types it themselves.
   assert.match(slack, /--client-id <Client ID> --client-secret --callback-port <callback port>/);
-  assert.match(slack, /MCP_CLIENT_SECRET="\$\(pbpaste\)" claude mcp add/);
-  assert.match(slack, />\/dev\/null 2>&1; code=\$\?; pbcopy <\/dev\/null/);
+  assert.match(slack, /node "<skill dir>\/scripts\/secret-relay\.mjs" --name <connection name>/);
+  assert.match(slack, /Do not rewrite it, and do not make another carrier/);
   assert.match(slack, /take no snapshot and no screenshot and read no page text/);
-  assert.match(slack, /never print the clipboard, never store the value, never repeat it/);
+  assert.match(slack, /Never try to look at the value/);
   assert.match(slack, /stop and let the user paste the secret into the terminal prompt themselves/);
   assert.match(slack, /Two things can only be the user's/);
   // Browser work goes through Paseo's own browser first (#90).
@@ -145,6 +146,12 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   );
   assert.match(rules, /already signed in is not a reason to switch/);
   assert.match(rules, /Outside Paseo this rule does not apply/);
+  // It wins over other browser tools' own skills, which tell Claude to prefer them.
+  assert.match(
+    rules,
+    /use Paseo's browser even when another installed skill or tool says to prefer itself/,
+  );
+  assert.match(rules, /A project's own CLAUDE\.md may name another browser tool/);
   assert.match(
     real.get('claude/skills/ui-review/SKILL.md'),
     /inside Paseo, Paseo's own browser first/,
@@ -166,7 +173,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     /the kinds of posts the project's CLAUDE\.md names as going out without asking/,
   );
   assert.match(slack, /"Agents", not "MCP Servers"/);
-  assert.match(slack, /Check that the manifest took/);
+  assert.match(slack, /Check that it took/);
   assert.match(slack, /claude -p "<task>" --allowedTools "mcp__<connection name>"/);
   assert.match(slack, /never assume a scheme/);
   assert.doesNotMatch(slack, /#일반|#개발|#운영|#알림/);

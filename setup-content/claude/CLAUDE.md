@@ -93,6 +93,7 @@ When a project tracks work in GitHub Issues:
 
 ## Browser
 Inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, do browser work with Paseo's browser: opening pages, clicking, typing, reading a page, screenshots. Outside Paseo this rule does not apply.
+- This rule wins over any other browser tool's own instructions. Inside Paseo, use Paseo's browser even when another installed skill or tool says to prefer itself, to read it first, or to use it over built-in browser tools. Such a skill applies only outside Paseo, or when Paseo's browser cannot do the job at all. A project's own CLAUDE.md may name another browser tool for that project.
 - When a site needs a sign-in that Paseo's browser does not have, open the sign-in page in Paseo's browser, in the tab that will do the work, and let the user sign in there once. Never type a password or a code for them. That another browser tool is already signed in is not a reason to switch to it.
 - Use another browser tool only when Paseo's browser cannot do the job at all, and say why before switching. Known cases: no Paseo desktop app is connected (the browser lives in the desktop app); the address is not http or https; the page asks through a confirm or prompt dialog (Paseo dismisses them); a file to upload lies outside the workspace.
 - Not known for Paseo's browser: signing in with Google, passkeys, browser extensions, whether a sign-in made in one Paseo workspace shows in another, and whether it survives a restart of Paseo. Try Paseo's browser first and say what failed.
