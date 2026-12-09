@@ -48,7 +48,7 @@ Dropped:
 ## Consequences
 
 - A worktree made before a project's teardown was merged has no teardown. The coordinator runs the script by hand before archiving it.
-- Until AI 작업 설정 is applied again from a release that has the script, other projects' teardown fails and their worktrees stay on disk. Nothing is lost.
+- On a PC whose installed `paseo-workflow` skill has no script (AI 작업 설정 not applied again after the release, or the skill kept as the user's own), another project's teardown fails and its worktrees stay on disk. Nothing is lost.
 - On a PC where the backup folder is not set, a worktree with outputs stays on disk after archive until the folder is set and the script is run by hand.
 - A teardown longer than a minute needs `teardownTimeoutMs`; Paseo's source says the app stops waiting for the answer after 60 seconds, so it may show such an archive as failed while the copy still finishes.
 - With a 0.6 s limit and 1.8 GB to copy, Paseo reported the time-out and kept the worktree, but every file had arrived whole, so a copy cut off in the middle was not observed on the test PC. The half-file case is covered by a unit test.
