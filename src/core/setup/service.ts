@@ -17,7 +17,6 @@ import {
 } from './install-deps.ts';
 import { readLogTail } from './install-log.ts';
 import { loadAiContent } from './ai-content.ts';
-import { BRANCH_PREFIX } from './ai-settings-rules.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { planAiSettings, PREFS_FILE, prefsText, publicRow } from './ai-settings.ts';
 import { catalog, catalogFor } from './manifest.ts';
@@ -100,39 +99,34 @@ export class SetupService {
   }
 
   /**
-   * SPEC 3.11: the saved choices and the plan for a prefix and mode. Read only, Paseo's config
-   * through its CLI. Without any prefix there is nothing to plan.
+   * SPEC 3.11: the saved mode and the plan for a mode, the saved one unless another is asked.
+   * Read only, Paseo's config through its CLI.
    */
-  async aiSettingsPlan(prefix?: string, mode?: AiSettingsMode): Promise<AiSettingsPlan> {
+  async aiSettingsPlan(mode?: AiSettingsMode): Promise<AiSettingsPlan> {
     const { deps } = this;
-    if (prefix !== undefined && !BRANCH_PREFIX.test(prefix)) throw new DomainError('INVALID_INPUT');
     const saved = readPrefs(deps);
-    const branchPrefix = prefix ?? saved.branchPrefix;
-    const answer = { branchPrefix: saved.branchPrefix, mode: saved.mode };
-    if (!branchPrefix) return { ...answer, rows: [] };
     const reader = await aiReader(deps, (request) =>
       deps.run({ timeoutMs: deps.timeouts.commandMs, ...request }),
     );
     const rows = planAiSettings(
       loadAiContent(),
       reader,
-      { ...saved, branchPrefix, mode: mode ?? saved.mode },
+      { ...saved, mode: mode ?? saved.mode },
       paseoHome(deps),
     );
-    return { ...answer, rows: rows.map(publicRow) };
+    return { mode: saved.mode, rows: rows.map(publicRow) };
   }
 
-  /** SPEC 3.11: the prefix, the mode and the kept rows for the next run; what was written stays. */
+  /** SPEC 3.11: the mode and the kept rows for the next run; what was written stays. */
   saveAiSettings(save: AiSettingsSave) {
     if (this.installer?.active()) throw new DomainError('SETUP_RUN_ACTIVE');
-    if (!BRANCH_PREFIX.test(save.branchPrefix)) throw new DomainError('INVALID_INPUT');
     const saved = readPrefs(this.deps);
-    const next = { ...saved, branchPrefix: save.branchPrefix, mode: save.mode, keep: save.keep };
+    const next = { ...saved, mode: save.mode, keep: save.keep };
     const path = join(this.directory, PREFS_FILE);
     mkdirSync(this.directory, { recursive: true });
     writeFileSync(`${path}.tmp`, prefsText(next));
     renameSync(`${path}.tmp`, path);
-    return { branchPrefix: next.branchPrefix, mode: next.mode };
+    return { mode: next.mode };
   }
 
   /** The existing runner; before the first run there is nothing to skip, retry or cancel. */

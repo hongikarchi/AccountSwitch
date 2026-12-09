@@ -35,7 +35,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 
 ## Workspaces (Paseo)
 
-This project's branch prefix is `accountswitch` (user, 2026-11-26). Work is tracked in GitHub issues (Rules). Names of workspaces, tabs, commits and pull requests follow the naming table in `setup-content/claude/skills/paseo-workflow/SKILL.md`; `paseo.json` `metadataGeneration` tells Paseo the same rule (ADR-014).
+This project's branch prefix is `accountswitch` (user, 2026-11-26). Work is tracked in GitHub issues (Rules). Names of workspaces, tabs, commits and pull requests follow the naming table in `setup-content/claude/skills/paseo-workflow/SKILL.md`; `paseo.json` `metadataGeneration` tells Paseo the same rule (ADR-014, ADR-018).
 
 - Branches: this project uses the **direct flow** (user, 2026-12-09, #77, ADR-015). Task branches are `accountswitch_<task>` (lowercase letters, digits, hyphens), and their PRs target `main`. There is no integration branch. Merging to `main` releases nothing: a release is a tag `vX.Y.Z` pushed from `main`, only when the user asks (Rules).
 - The coordinator tab works in the main checkout, which stays on `main`. It talks with the user, writes issues, and merges. It changes no code there, and never stashes, resets, or switches branches there; it updates only with a fast-forward pull when clean.

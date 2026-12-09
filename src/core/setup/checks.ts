@@ -681,15 +681,13 @@ function checkBlenderAddon(
 }
 
 /**
- * SPEC 3.11: installed when every row of the plan, with the saved prefix and mode, is 같음,
+ * SPEC 3.11: installed when every row of the plan, with the saved mode, is 같음,
  * 건너뜀 or 내 것 유지, or switched to 내 것 유지 by the user. Reads only; Paseo's config through
  * Paseo's own CLI.
  */
 async function checkAiSettings(context: Context): Promise<Outcome> {
   const { deps } = context;
   const prefs = readPrefs(deps);
-  if (!prefs.branchPrefix)
-    return { status: 'missing', message: '브랜치 접두어를 정하고 설치를 누르세요.' };
   const reader = await aiReader(deps, (request) =>
     context.run({
       timeoutMs: deps.timeouts.commandMs,
@@ -697,12 +695,7 @@ async function checkAiSettings(context: Context): Promise<Outcome> {
       env: { ...context.childEnv, ...request.env },
     }),
   );
-  const rows = planAiSettings(
-    loadAiContent(),
-    reader,
-    { ...prefs, branchPrefix: prefs.branchPrefix },
-    paseoHome(deps),
-  );
+  const rows = planAiSettings(loadAiContent(), reader, prefs, paseoHome(deps));
   const pending = new Set(pendingRows(rows, prefs.keep).map((row) => row.id));
   const parts: CheckPart[] = rows.map((row) => ({
     id: row.id,

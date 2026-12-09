@@ -308,15 +308,14 @@ The skills (#70; the eleven after the first three were published for anyone, use
 
 Every file of a skill is UTF-8 text (the loader reads text only). A skill keeps its project values out of its folder (its `SKILLS.md` rule) and its scripts fetch their Python packages through `uv run --with`. `paseo-workflow` also carries a Node script, `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014). It needs only Node and git. The Figma-side scripts of `print-check`, `link-to-figma`, `dwg-to-figma`, `link-figma-and-html`, `talk-to-figma` and `prompt-in-figma` have not yet been run against a live Figma file from this bundle (**verify**, #70).
 
-The only placeholder is `{{branchPrefix}}`, filled in when the files are written. It is a suggestion, not a rule for every project (user, 2026-12-09, #75): each project gets its own prefix when it is set up the Paseo way, written into that project's `CLAUDE.md` and `paseo.json`, and the installed prefix is what the `paseo-workflow` skill offers first and what applies where a project names none. No other text of the content changes on the way, and the content holds no personal, firm, client or project name, path or address (public repository).
+The content has no placeholder: the files are written as they are (user, 2026-12-10, #83, ADR-017). No branch prefix is asked for, saved or written by AccountSwitch. A prefix belongs to a project: the `paseo-workflow` skill asks for it once when a project is set up the Paseo way, offering the repository's name first, and writes it into that project's `CLAUDE.md` and `paseo.json`; a project that was never set up uses its repository's name. The content holds no personal, firm, client or project name, path or address (public repository).
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.
 
-**Screen.** The item's row unfolds a panel, the only place where the choices are made:
+**Screen.** The item's row unfolds a panel, the only place where the choices are made. Nothing has to be typed: 설치 can be pressed as soon as the plan is there.
 
-1. **브랜치 접두어**, a text field. Accepted: `^[a-z0-9][a-z0-9-]{0,30}$`. Under it, live: "작업 브랜치: `<prefix>_<작업 이름>`" and "develop을 거치는 프로젝트만: `<prefix>_develop`". The second line is only for projects that choose the integration flow at setup; the direct flow, the recommended one, has no such branch (user, 2026-12-09, #77, ADR-015). The suffix `_develop` and the `_` are fixed (user, 2026-11-26). The saved prefix is the one suggested for new projects (above). The 설치 button is off until the prefix is valid.
-2. **방식**, two choices: **채워 넣기** (default: what is there stays, only what is missing is added) and **바꾸기** (this content's values win; what the content does not name stays).
-3. **계획**, a table with one row per target, recomputed when the prefix or the mode changes, before anything is written:
+1. **방식**, two choices: **채워 넣기** (default: what is there stays, only what is missing is added) and **바꾸기** (this content's values win; what the content does not name stays).
+2. **계획**, a table with one row per target, recomputed when the mode changes, before anything is written:
 
 | Action | Meaning |
 |---|---|
@@ -330,7 +329,9 @@ The only placeholder is `{{branchPrefix}}`, filled in when the files are written
 
 Before 설치 is pressed, a row with something to do (추가, 채워 넣기, 새 버전, 바꾸기) can be switched to 내 것 유지 and back (`canKeep`). 같음, 건너뜀 and 내 것 유지 rows have nothing to switch. A saved id that the plan no longer has, because a file changed in between, is ignored.
 
-The prefix, the mode and what was written are kept in the data folder, `ai-settings.json`: `{ "version": 1, "branchPrefix": "...", "mode": "fill" | "replace", "written": { "<target>": "<sha256>" } }`. Pressing 설치 saves the prefix and the mode and starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install.
+The mode, the kept rows and what was written are kept in the data folder, `ai-settings.json`: `{ "version": 1, "mode": "fill" | "replace", "keep": ["<row id>"], "written": { "<target>": "<sha256>" } }`. Pressing 설치 saves the mode and the kept rows and starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install.
+
+**A PC that applied the settings before #83** has a `branchPrefix` in that file, and that prefix written into its rule files and its copy of the `paseo-workflow` skill. The saved `branchPrefix` is ignored when the file is read and is gone the next time the file is written. The files need no special case: what AccountSwitch wrote and the user has not changed is 새 버전 (below), so applying again replaces the old text with the content's; a copy the user changed is 내 것 유지 or 바꾸기 like any other.
 
 **`CLAUDE.md` and `AGENTS.md` are AccountSwitch's whole** (user, 2026-11-26): one global rule file without duplicate rules, with the old one kept in the backup. Merging by section could not do that: the user's `## 언어` and the content's `## Language` are the same rule under two names.
 - The file written is the content, then AccountSwitch's own marked blocks from the file it replaces, in their order. Today that is the Rhino note of 3.8, between `<!-- accountswitch:start -->` and `<!-- accountswitch:end -->`. So replacing the file never undoes another item.
@@ -370,8 +371,8 @@ Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file
 
 | Method, path | Body | Answer |
 |---|---|---|
-| `GET /api/v1/setup/ai-settings?prefix=<p>&mode=fill\|replace` | | `{ branchPrefix, mode, rows }`. `branchPrefix` and `mode` are the saved values (`null` and `fill` before the first save). `rows` is the plan for the asked prefix and mode; without `prefix` the saved one is used, and with none saved `rows` is empty. Each row is `{ id, part: 'rules' \| 'settings' \| 'skill' \| 'paseo', target, action, detail?, canKeep }`. `target` is shown with `~` for the home folder. 400 `INVALID_INPUT` for an invalid prefix. Read only |
-| `PUT /api/v1/setup/ai-settings` | `{ branchPrefix, mode, keep: string[] }` | saves them; `keep` lists the row ids switched to 내 것 유지 for the next run. 409 `SETUP_RUN_ACTIVE` while a run is active |
+| `GET /api/v1/setup/ai-settings?mode=fill\|replace` | | `{ mode, rows }`. `mode` is the saved one (`fill` before the first save). `rows` is the plan for the asked mode, or for the saved one without `mode`. Each row is `{ id, part: 'rules' \| 'settings' \| 'skill' \| 'paseo', target, action, detail?, canKeep }`. `target` is shown with `~` for the home folder. 400 `INVALID_INPUT` for another `mode`. Read only |
+| `PUT /api/v1/setup/ai-settings` | `{ mode, keep: string[] }` | saves them; `keep` lists the row ids switched to 내 것 유지 for the next run. 400 `INVALID_INPUT` for any other field. 409 `SETUP_RUN_ACTIVE` while a run is active |
 
 The page then starts the run with `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own (`check` on macOS), so applying the settings does not change how the 설치 tab opens next time.
 
@@ -379,7 +380,7 @@ The page then starts the run with `POST /api/v1/setup/run { items: ['ai-settings
 
 **Backup.** Before a file is first written in a run, it is copied to `~/.claude/backups/accountswitch-ai-settings-<YYYYMMDD-HHMMSS>/`, under `claude/…`, `codex/…`, `agents/…` or `paseo/config.json`. A skill folder is copied whole before it is replaced. A failed backup writes nothing for that target, and the run reports it.
 
-**Check.** `installed` when every row is settled under the saved prefix and mode: 같음, 건너뜀 or 내 것 유지, or switched to 내 것 유지 by the user (kept until the next save). Otherwise `missing`, with the rows as `parts`. Also `missing` while no prefix is saved. Read only, like every check.
+**Check.** `installed` when every row is settled under the saved mode (채워 넣기 before the first save): 같음, 건너뜀 or 내 것 유지, or switched to 내 것 유지 by the user (kept until the next save). Otherwise `missing`, with the rows as `parts`. Read only, like every check.
 
 **macOS.** `ai-settings` applies there as on Windows. The programs of the 설치 tab on macOS are in 3.12.
 
