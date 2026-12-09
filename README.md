@@ -28,13 +28,20 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | Rhino | Rhino 8은 직접 설치하고, 플러그인과 Claude Code·GPT 연결(rhinomcp, Cordyceps)을 설치합니다 |
 | Blender | Blender 5.2.3, 애드온, Claude Code·GPT 연결(blender-mcp) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
-| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬(paseo-workflow, progress-report, ui-review), Paseo 설정 |
+| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 14개(아래), Paseo 설정 |
 
 - **AI 작업 설정**은 버튼을 눌러야 넣고, 넣기 전에 무엇을 할지 표로 보여 줍니다.
   - **브랜치 접두어**를 입력합니다. 통합 브랜치는 `<접두어>_develop`, 작업 브랜치는 `<접두어>_<작업 이름>`이 됩니다.
   - **방식**을 고릅니다. "채워 넣기"는 이미 있는 것은 두고 없는 것만 넣고, "바꾸기"는 우리 설정으로 맞춥니다.
   - 전역 규칙(`~/.claude/CLAUDE.md`, GPT가 있으면 `~/.codex/AGENTS.md`)은 파일 전체를 우리 것으로 바꿉니다. Rhino 안내처럼 AccountSwitch가 넣은 구간은 그대로 남습니다.
   - Claude 설정(`settings.json`)은 우리 설정에 있는 키만 다루고, 권한 허용 목록·훅·다른 플러그인은 그대로 둡니다.
+  - 들어가는 스킬은 다음과 같습니다.
+    - 일하는 방식: paseo-workflow(작업마다 탭 나누기), progress-report(진행 상황 표), ui-review(화면 점검)
+    - Figma와 PDF: figma-to-pdf(Figma 페이지를 PDF 하나로), compress-pdf(PDF 가볍게), print-check(인쇄 전 점검)
+    - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
+    - 도면과 연결: dwg-to-figma(CAD 도면을 Figma 칸에), link-to-figma(공유 폴더 그림을 Figma에 연결), link-figma-and-html(Figma와 웹 페이지 맞추기)
+    - 그 밖: media-to-web(웹용 그림·영상 가볍게), code-to-kakao(바뀐 내용을 카톡 메모로), output-to-server(결과물을 날짜 이름으로 서버에)
+    - print-check, link-to-figma, dwg-to-figma, link-figma-and-html, talk-to-figma, prompt-in-figma의 Figma 쪽 스크립트는 아직 실제 Figma 파일에서 돌려 보지 않았습니다.
   - 스킬은 우리가 넣은 뒤 고치지 않았으면 새 버전으로 바꾸고, 직접 고쳤거나 다른 곳에서 온 같은 이름의 스킬은 "바꾸기"를 고르기 전에는 그대로 둡니다.
   - Paseo 설정은 Paseo 명령으로 넣고, 휴대폰 연결은 꺼진 채로 넣습니다.
   - 바꾸는 파일은 모두 먼저 `~/.claude/backups/accountswitch-ai-settings-<시각>/`에 백업합니다. 표의 줄마다 "내 것 유지"로 돌려 둘 수도 있습니다.
