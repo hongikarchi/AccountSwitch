@@ -24,7 +24,7 @@ import {
   hasPrograms,
   inCatalogOrder,
   initialPicks,
-  installAllItems,
+  installAll,
   installPlan,
   isPanelGroup,
   isRunActive,
@@ -594,8 +594,9 @@ export function SetupTab({ active }: { active: boolean }) {
     const auto = mode === 'auto' && picks;
     const listMode = auto ? 'auto' : 'check';
     const outcome = lastRun ? runOutcome(lastRun) : undefined;
-    const everything = installAllItems(catalog, report);
-    const startable = canStart(catalog, everything);
+    // 전체 설치 (SPEC 3.2): the recommended list of the groups in use, or the cards when none is.
+    const everything = installAll(catalog, report, openGroups);
+    const startable = everything.needsChoice || canStart(catalog, everything.items);
     // A run in progress shows on these rows (SPEC 3.2): its items take their run state in place.
     const inRun = new Map((run?.items ?? []).map((entry) => [entry.id, entry]));
     const waiting = run?.phase === 'waiting';
@@ -879,7 +880,7 @@ export function SetupTab({ active }: { active: boolean }) {
                 : '이 화면을 떠나도 설치는 계속돼요. 돌아오면 이어서 보여 드려요.'
               : (outcome?.detail ??
                 (auto
-                  ? '설치를 누른 항목만 설치해요. 전체 설치는 없는 것을 모두 설치해요.'
+                  ? '설치를 누른 항목만 설치해요. 전체 설치는 고른 프로그램에 필요한 것을 모두 설치해요.'
                   : '확인만 했어요. 아무것도 바꾸지 않았어요. 설치를 누른 것만 설치해요.'))
           }
           {...(run || !picks ? {} : { back: backToFirst })}
@@ -958,7 +959,11 @@ export function SetupTab({ active }: { active: boolean }) {
             line={
               checking && !report ? '확인하는 중이에요' : checkSummary(catalog, report, openGroups)
             }
-            {...(checking ? { detail: '지금 상태를 확인하는 중이에요.' } : {})}
+            {...(checking
+              ? { detail: '지금 상태를 확인하는 중이에요.' }
+              : picks && report && everything.needsChoice
+                ? { detail: '전체 설치를 누르면 먼저 쓰는 프로그램을 골라요.' }
+                : {})}
             error={actionError || checkError}
           >
             {lastRun ? logButton : null}
@@ -975,8 +980,12 @@ export function SetupTab({ active }: { active: boolean }) {
               <button
                 type="button"
                 className="primary-button"
-                disabled={!startable || busy || checking || !!confirming}
-                onClick={() => requestRun(inCatalogOrder(catalog, everything), listMode)}
+                disabled={!report || !startable || busy || checking || !!confirming}
+                onClick={() =>
+                  everything.needsChoice
+                    ? choose('auto')
+                    : requestRun(inCatalogOrder(catalog, everything.items), listMode)
+                }
               >
                 전체 설치
               </button>

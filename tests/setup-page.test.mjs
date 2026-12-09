@@ -13,7 +13,7 @@ import {
   clock,
   confirmationsFor,
   inCatalogOrder,
-  installAllItems,
+  installAll,
   installPlan,
   missingItems,
   failureMessage,
@@ -633,7 +633,15 @@ test('a row’s 설치 is off when what it needs is the user’s to install or u
   assert.deepEqual(unknown.blockedBy, ['node']);
 });
 
-test('전체 설치 takes everything missing, but no panel item and nothing unknown (#63)', () => {
+/** Every item of these groups missing, as on a PC that never had them. */
+const without = (...groups) =>
+  Object.fromEntries(
+    catalog.items
+      .filter((entry) => groups.includes(entry.group))
+      .map((entry) => [entry.id, missing]),
+  );
+
+test('전체 설치 takes what is missing in use, but no panel item and nothing unknown (#63)', () => {
   const panelItem = catalog.items.find((entry) => entry.check.kind === 'ai-settings');
   const state = report({
     git: missing,
@@ -644,12 +652,60 @@ test('전체 설치 takes everything missing, but no panel item and nothing unkn
     uv: { status: 'timeout' },
     ...(panelItem ? { [panelItem.id]: missing } : {}),
   });
-  const all = installAllItems(catalog, state);
-  assert.deepEqual(inCatalogOrder(catalog, all), ['git', 'codex', 'rhino', 'rhinomcp-codex']);
-  assert.equal(canStart(catalog, all), true);
+  const all = installAll(catalog, state, new Set(['codex']));
+  assert.equal(all.needsChoice, false);
+  assert.deepEqual(inCatalogOrder(catalog, all.items), ['git', 'codex', 'rhino', 'rhinomcp-codex']);
+  assert.equal(canStart(catalog, all.items), true);
   // Only what the user must install: nothing to start.
-  assert.equal(canStart(catalog, installAllItems(catalog, report({ rhino: missing }))), false);
-  assert.equal(installAllItems(catalog, report()).size, 0);
+  const manual = installAll(catalog, report({ rhino: missing }), none);
+  assert.deepEqual([...manual.items], ['rhino']);
+  assert.equal(canStart(catalog, manual.items), false);
+  assert.equal(installAll(catalog, report(), none).items.size, 0);
+});
+
+test('전체 설치 never installs Codex CLI when GPT was not chosen (user, 2026-12-09)', () => {
+  // Claude Code chosen, GPT not; Rhino there, Paseo and Blender never chosen.
+  const state = report({
+    ...without('claude', 'codex', 'paseo', 'blender'),
+    'rhinomcp-mcp': missing,
+    'rhinomcp-codex': missing,
+    'cordyceps-codex': missing,
+  });
+  const all = installAll(catalog, state, new Set(['claude']));
+  assert.equal(all.needsChoice, false);
+  const ids = inCatalogOrder(catalog, all.items);
+  assert.ok(ids.includes('claude'));
+  assert.ok(ids.includes('rhinomcp-mcp'));
+  for (const id of ids) {
+    const entry = item(id);
+    assert.notEqual(entry.group, 'codex', `${id} is GPT's`);
+    assert.ok(!entry.dependsOn.includes('codex'), `${id} needs Codex CLI`);
+    assert.ok(!['paseo', 'blender'].includes(entry.group), `${id} was not chosen`);
+  }
+});
+
+test('전체 설치 sends to the cards when no terminal program is in use (#63)', () => {
+  // 점검만 on a PC with neither: nothing tells what the user works with.
+  const state = report({ ...without('claude', 'codex', 'paseo'), git: missing });
+  for (const picked of [none, new Set(['paseo', 'rhino'])]) {
+    const all = installAll(catalog, state, picked);
+    assert.equal(all.needsChoice, true);
+    assert.equal(all.items.size, 0);
+  }
+});
+
+test('전체 설치 after a restart serves the programs already there (#63)', () => {
+  // No picks left in memory; Claude Code and Rhino are there, GPT, Paseo and Blender are not.
+  const state = report({
+    ...without('codex', 'paseo', 'blender'),
+    git: missing,
+    'rhinomcp-mcp': missing,
+    'cordyceps-mcp': missing,
+    'rhinomcp-codex': missing,
+  });
+  const all = installAll(catalog, state, none);
+  assert.equal(all.needsChoice, false);
+  assert.deepEqual(inCatalogOrder(catalog, all.items), ['git', 'rhinomcp-mcp', 'cordyceps-mcp']);
 });
 
 test('a group’s 설치 brings what its items miss outside the group (#63)', () => {

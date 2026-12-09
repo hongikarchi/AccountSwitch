@@ -344,17 +344,41 @@ export function installPlan(
 }
 
 /**
- * What 전체 설치 runs (SPEC 3.2): everything missing on the checklist, both terminal programs and
- * their connections included, but no item with its own panel. An item only the user can install
- * goes along and ends `needs-user`.
+ * The groups 전체 설치 serves (SPEC 3.2): the ones ticked on the cards, and every optional group
+ * with an item already there, so a program the user has keeps its plugins after a restart, when
+ * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards.
  */
-export function installAllItems(catalog: SetupCatalog, report: CheckReport | null | undefined) {
+export function installAllGroups(
+  catalog: SetupCatalog,
+  report: CheckReport | null | undefined,
+  picked: ReadonlySet<string>,
+) {
   const results = resultsById(report);
-  return new Set(
-    catalog.items
-      .filter((item) => results.get(item.id)?.status === 'missing' && !hasPanel(item))
-      .map((item) => item.id),
-  );
+  const using = usingGroups(catalog, report, picked);
+  for (const item of catalog.items)
+    if (!hasPanel(item) && isThere(results.get(item.id)?.status)) using.add(item.group as string);
+  return using;
+}
+
+export interface InstallAll {
+  /** No terminal program is in use: 전체 설치 sends the user to the cards instead of guessing. */
+  needsChoice: boolean;
+  items: Set<string>;
+}
+
+/**
+ * What 전체 설치 runs (SPEC 3.2): the recommended list, which is what auto mode's 다음 runs for the
+ * groups in use. Nothing of a program the user did not choose; no item with its own panel. An item
+ * only the user can install goes along and ends `needs-user`.
+ */
+export function installAll(
+  catalog: SetupCatalog,
+  report: CheckReport | null | undefined,
+  picked: ReadonlySet<string>,
+): InstallAll {
+  const groups = installAllGroups(catalog, report, picked);
+  if (!picksCli(catalog, groups)) return { needsChoice: true, items: new Set() };
+  return { needsChoice: false, items: missingItems(catalog, report, groups) };
 }
 
 export interface Confirmation {
