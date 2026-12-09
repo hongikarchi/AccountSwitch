@@ -845,7 +845,7 @@ export function SetupTab({ active }: { active: boolean }) {
                   setUnfolded(next);
                 }}
               >
-                {open ? '접기' : '항목 보기'}
+                {open ? '접기' : '펼치기'}
               </button>
             )
           }

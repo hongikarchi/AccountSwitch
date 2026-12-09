@@ -653,9 +653,18 @@ export function checkSummary(
   openGroups: ReadonlySet<string>,
 ) {
   const results = resultsById(report);
-  const using = usingGroups(catalog, report, openGroups);
+  // The same set 전체 설치 covers (SPEC 3.2): "완료" only when it has nothing left to install.
+  // Before a terminal program is in use, the base items and both terminal programs, as listed.
+  const using = installAllGroups(catalog, report, openGroups);
+  const chosen = hasPrograms(catalog) && picksCli(catalog, using);
+  const counted = (item: SetupItem) =>
+    chosen
+      ? !isOptional(catalog.groups, item.group) ||
+        // A panel's row counts once it has been part of a run, as before.
+        (using.has(item.group) && (!hasPanel(item) || openGroups.has(item.group)))
+      : isListed(catalog, item.group, openGroups);
   const items = catalog.items.filter(
-    (item) => isListed(catalog, item.group, openGroups) && !needsClosedGroup(catalog, item, using),
+    (item) => counted(item) && !needsClosedGroup(catalog, item, using),
   );
   const done = items.filter((item) => results.get(item.id)?.status === 'installed').length;
   return summaryLine(items.length, done);

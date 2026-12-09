@@ -56,6 +56,13 @@ function report(overrides = {}) {
 }
 const missing = { status: 'missing' };
 const none = new Set();
+/** Every item of these groups missing, as on a PC that never had them. */
+const without = (...groups) =>
+  Object.fromEntries(
+    catalog.items
+      .filter((entry) => groups.includes(entry.group))
+      .map((entry) => [entry.id, missing]),
+  );
 
 test('auto mode takes what is missing and nothing else', () => {
   const checked = missingItems(
@@ -334,8 +341,12 @@ test('a run item the catalog does not know still gets a row', () => {
 });
 
 test('counts', () => {
+  // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '11개 중 9개 완료');
+  assert.equal(checkSummary(catalog, state, none), '27개 중 25개 완료');
+  // Nothing in use yet: the base items and both terminal programs, as listed.
+  const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
+  assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
   assert.equal(groupCount(catalog, report({ rhino: missing }), 'rhino'), '9개 중 8개 설치됨');
   assert.equal(groupCount(catalog, null, 'rhino'), '5개');
   const run = {
@@ -633,13 +644,32 @@ test('a row’s 설치 is off when what it needs is the user’s to install or u
   assert.deepEqual(unknown.blockedBy, ['node']);
 });
 
-/** Every item of these groups missing, as on a PC that never had them. */
-const without = (...groups) =>
-  Object.fromEntries(
-    catalog.items
-      .filter((entry) => groups.includes(entry.group))
-      .map((entry) => [entry.id, missing]),
-  );
+test('the count speaks of what 전체 설치 covers: 완료 only when it has nothing left (#63)', () => {
+  // Rhino there with a plugin missing, as in the review's screenshot.
+  const state = report({
+    ...without('codex', 'paseo', 'blender'),
+    'rhinomcp-launcher': missing,
+  });
+  const all = installAll(catalog, state, none);
+  assert.deepEqual([...all.items], ['rhinomcp-launcher']);
+  const [total, done] = checkSummary(catalog, state, none).match(/\d+/g).map(Number);
+  assert.equal(total - done, 1);
+  // Nothing left for 전체 설치: everything counted is done.
+  const settled = report(without('codex', 'paseo', 'blender'));
+  assert.equal(canStart(catalog, installAll(catalog, settled, none).items), false);
+  const [t, d] = checkSummary(catalog, settled, none).match(/\d+/g).map(Number);
+  assert.equal(t, d);
+});
+
+test('전체 설치 replaces nothing: 버전 다름 rows stay their own press (#63)', () => {
+  const other = { status: 'version-mismatch' };
+  const state = report({ git: missing, 'rhinomcp-mcp': other, blender: other });
+  const all = installAll(catalog, state, none);
+  assert.deepEqual([...all.items], ['git']);
+  const items = inCatalogOrder(catalog, all.items);
+  assert.deepEqual(confirmationsFor(catalog, state, items), []);
+  assert.equal(runRequest(items, 'check', []).replace, undefined);
+});
 
 test('전체 설치 takes what is missing in use, but no panel item and nothing unknown (#63)', () => {
   const panelItem = catalog.items.find((entry) => entry.check.kind === 'ai-settings');
