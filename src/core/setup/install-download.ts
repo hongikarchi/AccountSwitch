@@ -26,7 +26,8 @@ const ALLOWED: Record<string, (path: string) => boolean> = {
     path === '/repos/getpaseo/paseo/releases/latest',
   'release-assets.githubusercontent.com': anyPath,
   'download.blender.org': (path) => path.startsWith('/release/'),
-  'claude.ai': (path) => path === '/install.ps1',
+  // `/install.sh` is the macOS script (SPEC 3.12).
+  'claude.ai': (path) => path === '/install.ps1' || path === '/install.sh',
   'downloads.claude.ai': anyPath,
   'astral.sh': (path) => path.startsWith('/uv/'),
   'releases.astral.sh': anyPath,

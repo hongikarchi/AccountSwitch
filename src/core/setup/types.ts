@@ -62,7 +62,8 @@ export interface VersionCommand {
   versionPattern?: string;
 }
 
-// Paths below may hold %NAME% variables, plus %DOCUMENTS% for the user's real Documents folder.
+// Paths below may hold %NAME% variables, plus %DOCUMENTS% for the user's real Documents folder. macOS
+// paths use %HOME% (SPEC 3.12).
 export type CheckSpec =
   /** Every command must succeed; the first one gives the version. */
   | {
@@ -80,6 +81,12 @@ export type CheckSpec =
        * newest LTS, but any `>=22` is left alone. Without it, the item's `pinnedVersion`.
        */
       acceptVersion?: string;
+      /**
+       * macOS: `stub` exists before Apple's developer tools do, and running it opens Apple's install
+       * window. It counts as a program only when `selector -p` succeeds and the folder it prints
+       * holds `tool` (SPEC 3.12).
+       */
+      developerTools?: { selector: string; stub: string; tool: string };
     }
   /** Installed when `executable(provider)` in src/core/cli.ts resolves. */
   | { kind: 'cli'; provider: 'claude-cli' | 'codex-cli'; versionPattern: string }
@@ -100,6 +107,10 @@ export type CheckSpec =
       python: string;
       packages: string[];
     }
+  /** macOS: `<program> -c <script> <packages>` must find every package, without pip (SPEC 3.12). */
+  | { kind: 'python-packages'; program: string; knownFolders: string[]; packages: string[] }
+  /** macOS: every folder is on the PATH of new terminals (SPEC 3.12). */
+  | { kind: 'shell-path'; folders: string[] }
   /** Installed when `path`, or one of `orPaths`, exists. */
   | { kind: 'file'; path: string; orPaths?: string[] }
   /**
@@ -203,7 +214,39 @@ export type InstallStep =
       args: string[];
       declinedExitCodes: number[];
     }
-  | { kind: 'npm-global'; package: string }
+  /** `prefix`: where npm installs, in place of the prefix of the Node that runs it (SPEC 3.12). */
+  | { kind: 'npm-global'; package: string; prefix?: string }
+  /** macOS: open Apple's install window for its developer tools; the user presses 설치 there. */
+  | { kind: 'developer-tools'; program: string }
+  /**
+   * macOS: save the install script through the host list, then run the saved copy with `shell`.
+   * `insideClaudeLock`: inside DefaultLogin.exclusive (SPEC 3.7).
+   */
+  | {
+      kind: 'shell-script';
+      url: string;
+      shell: string;
+      env?: Record<string, string>;
+      insideClaudeLock?: boolean;
+    }
+  /**
+   * macOS: the newest archive of `source`, checked against its publisher's hash, unpacked without
+   * its top folder. `file`: one file of it goes to `to`. `folder`: the whole of it becomes `to`,
+   * which is never replaced when it exists (SPEC 3.12).
+   */
+  | {
+      kind: 'unpack-latest';
+      source: LatestSource;
+      place: { file: string; to: string } | { folder: string };
+    }
+  /** macOS: the newest disk image of `source`; `app` of it is copied into `folder` (SPEC 3.12). */
+  | { kind: 'mac-app'; source: LatestSource; app: string; folder: string }
+  /** `uv python install <version>`, with the uv found on PATH or in `folders`. */
+  | { kind: 'uv-python'; version: string; folders: string[] }
+  /** `uv pip install --python <program> --break-system-packages <missing>` (SPEC 3.12). */
+  | { kind: 'uv-pip'; program: string; folders: string[]; packages: string[] }
+  /** macOS: add the folders the terminal PATH lacks to the shell profile (SPEC 3.12). */
+  | { kind: 'shell-path'; folders: string[] }
   | { kind: 'pip'; launcher: string; python: string; packages: string[] }
   /** `<program> install <package> [<version>]`; without a version, the newest on Yak. */
   | { kind: 'yak'; program: string; package: string; version?: string }
@@ -247,7 +290,14 @@ export type InstallStep =
   | { kind: 'manual'; message: string; url?: string };
 
 /** Whose newest installer `download-latest` looks up (SPEC 3.3). */
-export type LatestSource = 'node-lts' | 'git-for-windows' | 'gh' | 'paseo';
+export type LatestSource =
+  | 'node-lts'
+  | 'git-for-windows'
+  | 'gh'
+  | 'paseo'
+  | 'node-lts-mac'
+  | 'gh-mac'
+  | 'paseo-mac';
 
 export interface InstallSpec {
   /** One Korean line on how this gets installed. */
@@ -265,7 +315,8 @@ export interface InstallSpec {
   pathFolders?: { folder: string; program: string }[];
   /**
    * Said along with `done` after a step ran, while this program runs: it keeps the PATH it started
-   * with and has to start again to find this one (SPEC 3.3, Paseo).
+   * with and has to start again to find this one (SPEC 3.3, Paseo). `image` is the name `tasklist`
+   * shows on Windows and the process name `pgrep -x` takes on macOS.
    */
   noteIfRunning?: { image: string; message: string };
 }
@@ -284,6 +335,10 @@ export interface SetupItem {
   /** Without it, Windows only. The engine sends the page only the items of its own platform. */
   platforms?: SetupPlatform[];
 }
+
+/** What an item is on macOS, where it differs from Windows (SPEC 3.12). */
+export type MacVariant = Pick<SetupItem, 'check' | 'install'> &
+  Partial<Pick<SetupItem, 'label' | 'description' | 'dependsOn' | 'mayElevate'>>;
 
 export interface SetupCatalog {
   groups: SetupGroup[];

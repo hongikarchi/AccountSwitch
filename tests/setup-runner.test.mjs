@@ -203,7 +203,7 @@ test('one run at a time; after it ends another may start', async () => {
   );
 });
 
-test('elsewhere than Windows and macOS no run starts, and macOS has only its own items', async () => {
+test('elsewhere than Windows and macOS no run starts, and macOS refuses a Windows-only item', async () => {
   const pc = fakePc();
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-mac-'));
   try {
@@ -224,7 +224,7 @@ test('elsewhere than Windows and macOS no run starts, and macOS has only its own
       pc.overrides,
     );
     assert.throws(
-      () => mac.startRun(auto('git')),
+      () => mac.startRun(auto('rhino')),
       (error) => error.code === 'INVALID_INPUT',
     );
     assert.equal(pc.calls.length, 0);

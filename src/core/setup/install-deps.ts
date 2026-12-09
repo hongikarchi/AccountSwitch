@@ -40,6 +40,8 @@ export interface InstallFiles {
   /** Replaces the file in one step, creating folders. A symbolic link stays one. */
   write: (path: string, data: Buffer | string) => void;
   copy: (from: string, to: string) => void;
+  /** Creates the folder and those above it; one that exists is fine. */
+  makeFolder: (path: string) => void;
   rename: (from: string, to: string) => void;
   /** Missing is fine. Can still throw, so a cleanup goes through `cleanUp`. */
   remove: (path: string) => void;
@@ -137,6 +139,9 @@ export const realInstallFiles: InstallFiles = {
     renameSync(temporary, target);
   },
   copy: (from, to) => copyFileSync(from, to),
+  makeFolder: (path) => {
+    mkdirSync(path, { recursive: true });
+  },
   rename: (from, to) => renameSync(from, to),
   // `maxRetries` is ignored without `recursive`. An installer that was just killed can hold its
   // file a moment longer. Only ever given a file this code wrote, or what a stopped Claude Code

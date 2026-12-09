@@ -442,15 +442,9 @@ test('saved choices that cannot be read count as nothing saved', () => {
   assert.deepEqual(prefsRead, { branchPrefix: 'team', mode: 'replace', keep: ['x'], written: {} });
 });
 
-test('macOS gets only the AI work settings; Windows gets everything, them included', () => {
-  assert.deepEqual(
-    catalogFor('darwin').items.map((item) => item.id),
-    ['ai-settings'],
-  );
-  assert.deepEqual(
-    catalogFor('darwin').groups.map((group) => group.id),
-    ['ai'],
-  );
+test('macOS and Windows both get the AI work settings, last in the catalog', () => {
+  assert.equal(catalogFor('darwin').items.at(-1).id, 'ai-settings');
+  assert.equal(catalogFor('darwin').groups.at(-1).id, 'ai');
   assert.equal(catalogFor('win32').items.length, catalog.items.length);
   assert.deepEqual(catalogFor('linux').items, []);
   const item = catalog.items.find((entry) => entry.id === 'ai-settings');

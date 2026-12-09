@@ -9,6 +9,8 @@ final class Engine {
     private(set) var url: URL?
     /// True when another server already used this data folder and we only show it.
     private(set) var attached = false
+    /// A server this program started is running, so quitting would stop it.
+    var runningOwn: Bool { !attached && (process?.isRunning ?? false) }
     /// Called on the main thread when the server ends by itself (exit code).
     var exited: ((Int32) -> Void)?
 

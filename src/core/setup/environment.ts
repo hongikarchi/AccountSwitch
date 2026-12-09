@@ -1,4 +1,4 @@
-import { win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { z } from 'zod';
 import type { CommandRunner } from './commands.ts';
 
@@ -32,6 +32,8 @@ export function expandPath(template: string, env: Env, home: string, documents?:
   return template.replace(/%([^%]+)%/g, (whole, name: string) => {
     const lower = name.toLowerCase();
     if (lower === 'documents') return fallback.documents;
+    // macOS templates (SPEC 3.12): the home the engine was given, whatever the environment says.
+    if (lower === 'home') return home;
     return getEnv(env, name) || fallback[lower] || whole;
   });
 }
@@ -128,34 +130,87 @@ export function powershellPath(env: Env, home: string) {
 
 const PROGRAM_EXTENSIONS = ['.exe', '.cmd', '.bat', '.com'];
 
-/** The program's file inside one folder. */
+/** The program's file inside one folder. Off Windows a program is a file of that very name. */
 export function programInFolder(
   folder: string,
   program: string,
   exists: (path: string) => boolean,
+  platform = 'win32',
 ) {
+  if (platform !== 'win32') {
+    const file = posix.join(folder, program);
+    return exists(file) ? file : undefined;
+  }
   return PROGRAM_EXTENSIONS.map((extension) => win32.join(folder, program + extension)).find(
     exists,
   );
 }
 
-/** PATH first, then the given folders. A relative PATH entry means nothing to an engine. */
+/** The folders of PATH that mean something to an engine: a relative entry does not. */
+export function pathFolders(env: Env, platform = 'win32') {
+  const { delimiter, isAbsolute } = platform === 'win32' ? win32 : posix;
+  return (getEnv(env, 'PATH') ?? '').split(delimiter).filter((folder) => isAbsolute(folder));
+}
+
+/**
+ * PATH first, then the given folders. `skip`: files that do not count as the program (SPEC 3.12,
+ * Apple's stub of git).
+ */
+export function locateProgram(
+  program: string,
+  folders: string[],
+  env: Env,
+  exists: (path: string) => boolean,
+  platform = 'win32',
+  skip: string[] = [],
+) {
+  const look = (folder: string) => {
+    const file = programInFolder(folder, program, exists, platform);
+    return file && !skip.includes(file) ? file : undefined;
+  };
+  for (const folder of pathFolders(env, platform)) {
+    const file = look(folder);
+    if (file) return { file, onPath: true };
+  }
+  for (const folder of folders) {
+    const file = look(folder);
+    if (file) return { file, onPath: false };
+  }
+  return undefined;
+}
+
 export function findProgram(
   program: string,
   folders: string[],
   env: Env,
   exists: (path: string) => boolean,
+  platform = 'win32',
 ) {
-  for (const folder of (getEnv(env, 'PATH') ?? '').split(';')) {
-    if (!win32.isAbsolute(folder)) continue;
-    const file = programInFolder(folder, program, exists);
-    if (file) return file;
-  }
-  for (const folder of folders) {
-    const file = programInFolder(folder, program, exists);
-    if (file) return file;
-  }
-  return undefined;
+  return locateProgram(program, folders, env, exists, platform)?.file;
+}
+
+/** Where user-scope programs go on macOS, and where Homebrew puts its own (SPEC 3.12). */
+const MAC_PATH_FOLDERS = ['.local/bin', '.local/node/bin'];
+const MAC_SYSTEM_FOLDERS = ['/opt/homebrew/bin', '/usr/local/bin'];
+
+const samePosixFolder = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
+
+/** Whether a folder is on a `:` list, ignoring a trailing slash. */
+export function posixPathHasFolder(list: string | null | undefined, folder: string) {
+  return (list ?? '').split(':').some((entry) => entry !== '' && samePosixFolder(entry, folder));
+}
+
+/**
+ * SPEC 3.12: the engine's PATH on macOS is the one it started with, followed by the folders where
+ * programs get installed that it lacks. Appended, so what the user already had is found first.
+ */
+export function macEnginePath(startPath: string | undefined, home: string) {
+  const start = (startPath ?? '').split(':').filter(Boolean);
+  const more = [
+    ...MAC_PATH_FOLDERS.map((folder) => posix.join(home, folder)),
+    ...MAC_SYSTEM_FOLDERS,
+  ].filter((folder) => !start.some((entry) => samePosixFolder(entry, folder)));
+  return [...start, ...more].join(':');
 }
 
 /** Whether a folder is on a `;` list, ignoring letter case and a trailing backslash. */

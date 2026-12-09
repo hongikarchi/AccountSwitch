@@ -1,7 +1,7 @@
 import { StepStop } from './install-deps.ts';
 import { readForEdit, writeWithBackup } from './install-rhino.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
-import { isProgramRunning } from './install-windows.ts';
+import { isRunningHere } from './install-mac.ts';
 import { keepRunningState, withKeepRunning } from './paseo-desktop.ts';
 
 // SPEC 3.3 `paseo-settings`: one value of Paseo's desktop settings, only while Paseo is closed,
@@ -20,7 +20,8 @@ export async function applyPaseoSettings(context: StepContext): Promise<StepResu
   if (check.kind !== 'paseo-settings')
     throw new StepStop('failed', 'INSTALL_FAILED', '설정할 수 없는 항목이에요.');
 
-  const running = await isProgramRunning(context, 'Paseo.exe');
+  const mac = context.deps.check.platform === 'darwin';
+  const running = await isRunningHere(context, mac ? 'Paseo' : 'Paseo.exe');
   // Not knowing is treated as running: Paseo would write its own copy back.
   if (running !== false)
     throw new StepStop('needs-user', running ? 'PASEO_RUNNING' : 'PASEO_STATE_UNKNOWN', RUNNING);

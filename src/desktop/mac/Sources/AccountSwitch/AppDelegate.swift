@@ -65,6 +65,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
+    /// Every quit comes through here: the menus, ⌘Q, an update that restarts the app, and macOS
+    /// logging out. While an install run is active the user is asked first (SPEC 3.4, 3.12).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let marker = FileManager.default.fileExists(atPath: QuitGuard.markerFile(Paths.data).path)
+        if QuitGuard.shouldAsk(
+            markerExists: marker, ownEngineRunning: engine.runningOwn, systemQuit: QuitGuard.systemQuit())
+        {
+            NSApp.activate(ignoringOtherApps: true)
+            let ask = NSAlert()
+            ask.alertStyle = .warning
+            ask.messageText = QuitGuard.title
+            ask.informativeText = QuitGuard.question
+            // The first button is the default one: staying.
+            ask.addButton(withTitle: QuitGuard.stay)
+            ask.addButton(withTitle: QuitGuard.quit)
+            if ask.runModal() != .alertSecondButtonReturn {
+                quitting = false
+                return .terminateCancel
+            }
+        }
+        quitting = true
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         quitting = true
         if !engine.attached { engine.stop() }

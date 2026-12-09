@@ -1,7 +1,13 @@
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DomainError } from '../errors.ts';
-import { realCheckDeps, refreshEnginePath, runChecks, type CheckDeps } from './checks.ts';
+import {
+  realCheckDeps,
+  refreshEnginePath,
+  refreshMacPath,
+  runChecks,
+  type CheckDeps,
+} from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import {
   buildInstallDeps,
@@ -53,6 +59,8 @@ export class SetupService {
     this.directory = directory;
     this.deps = realCheckDeps({ exclusive, dataDirectory: directory, ...overrides });
     this.installOverrides = installOverrides;
+    // SPEC 3.12: from the start, so the account features find a `codex` that asks for `node`.
+    if (this.deps.platform === 'darwin') refreshMacPath(this.deps);
     // One service per engine, and a second engine attaches before it gets here: a marker found now
     // was left by an engine that went down during a run.
     try {

@@ -409,7 +409,7 @@ test('the setup API needs the session and this origin', async () => {
   }
 });
 
-test('on macOS the setup API offers only its own items, starts nothing and never opens', async () => {
+test('on macOS the setup API offers the macOS items, runs nothing of Windows and never opens', async () => {
   const server = await setupServer({ platform: 'darwin', home: '/Users/tester' });
   try {
     const setup = await (await server.get()).json();
@@ -417,22 +417,27 @@ test('on macOS the setup API offers only its own items, starts nothing and never
     assert.equal(setup.supported, true);
     assert.equal(setup.autoOpen.open, false);
     assert.deepEqual(
-      setup.catalog.items.map((item) => item.id),
-      ['ai-settings'],
-    );
-    assert.deepEqual(
       setup.catalog.groups.map((group) => group.id),
-      ['ai'],
+      ['base', 'claude', 'codex', 'paseo', 'ai'],
     );
+    const ids = setup.catalog.items.map((item) => item.id);
+    assert.equal(ids.at(-1), 'ai-settings');
+    assert.equal(
+      ids.some((id) => /rhino|blender/.test(id)),
+      false,
+    );
+    // The page gets the macOS way of an item, not the Windows one.
+    const git = setup.catalog.items.find((item) => item.id === 'git');
+    assert.equal(git.install.steps[0].kind, 'developer-tools');
     const report = await (await server.check()).json();
     assert.equal(report.supported, true);
     assert.equal(report.pathSource, 'none');
-    assert.deepEqual(
-      report.results.map((result) => [result.id, result.status]),
-      [['ai-settings', 'missing']],
-    );
+    assert.equal(report.results.find((result) => result.id === 'ai-settings').status, 'missing');
     // No PowerShell and no registry on macOS.
-    assert.equal(server.calls.length, 0);
+    assert.equal(
+      server.calls.some((call) => /powershell|winget|tasklist/i.test(call.program)),
+      false,
+    );
   } finally {
     await server.close();
   }
