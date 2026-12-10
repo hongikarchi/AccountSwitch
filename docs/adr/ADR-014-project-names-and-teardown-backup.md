@@ -1,6 +1,6 @@
 # ADR-014 Names are set per project, and the backup runs as Paseo's teardown
 
-Status: accepted, 2026-12-09 (#75, SPEC 3.11). The naming table itself waits for the user's confirmation. Amended by ADR-017 (AI 작업 설정 saves no prefix) and ADR-018 (a task workspace's title).
+Status: accepted, 2026-12-09 (#75, SPEC 3.11). The naming table itself waits for the user's confirmation. Amended by ADR-017 (AI 작업 설정 saves no prefix), ADR-018 (a task workspace's title) and ADR-025 (the teardown deletes the untracked files it has backed up and checked, because Paseo 0.20 keeps a worktree with untracked files).
 
 ## Context
 
