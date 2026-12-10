@@ -19,7 +19,7 @@ const pretend = (kind) => [kind, '000000000000', 'pretend'.repeat(3)].join('-');
 const TOKEN = pretend('xoxb');
 const USER_TOKEN = pretend('xoxp');
 const BOT = 'slack-bot-example';
-/** What every post and edit carries unless previews were asked for. */
+/** What every post carries unless previews were asked for. An edit carries none of it. */
 const QUIET = { unfurl_links: 'false', unfurl_media: 'false' };
 
 function scratch(t) {
@@ -292,7 +292,6 @@ test('posting, replying, editing, deleting and reactions go out as Slack documen
     channel: 'C0000000001',
     ts: '1700000000.000100',
     markdown_text: '결정: 상단 오른쪽',
-    ...QUIET,
   });
   assert.equal(del.method, 'chat.delete');
   assert.deepEqual(del.form, { channel: 'C0000000001', ts: '1700000000.000100' });
@@ -339,6 +338,7 @@ test('reading gives what a reader needs, page after page, and no e-mail addresse
                   },
                 ],
                 blocks: [{ type: 'rich_text' }],
+                attachments: [{ id: 1, from_url: 'https://example.com' }],
               },
             ],
           },
@@ -377,9 +377,12 @@ test('reading gives what a reader needs, page after page, and no e-mail addresse
       reply_count: 2,
       reactions: [{ name: 'eyes', users: ['U0000000001'] }],
       files: [{ id: 'F0000000001', name: 'shot.png', mimetype: 'image/png', size: 10 }],
+      // How many cards hang on the post (a link's preview is one); absent when there is none.
+      attachments: 1,
     },
     { ts: '1700000000.000100', user: 'U0000000001', text: 'older' },
   ]);
+  assert.equal(slack.requests[0].form.inclusive, undefined);
   assert.equal(slack.requests[0].form.oldest, '1700000000');
   assert.equal(slack.requests[0].form.limit, '50');
   assert.equal(slack.requests[1].form.cursor, 'next');
@@ -398,6 +401,14 @@ test('reading gives what a reader needs, page after page, and no e-mail addresse
     { id: 'U0000000003', name: 'claude_bot', bot: true },
   ]);
   assert.ok(!users.out.includes('example.com'));
+
+  // Slack leaves out a post whose timestamp equals a bound: one post by its own timestamp needs
+  // `inclusive`.
+  const one = ['--oldest', '1700000000.000300', '--latest', '1700000000.000300'];
+  await bot('read', '--channel', 'C0000000001', ...one, '--inclusive', 'true');
+  const bounded = slack.requests.findLast((request) => request.form.latest);
+  assert.equal(bounded.form.inclusive, 'true');
+  assert.equal(bounded.form.oldest, '1700000000.000300');
 
   await bot('thread', '--channel', 'C0000000001', '--ts', '1700000000.000300');
   assert.equal(slack.requests.at(-1).method, 'conversations.replies');
@@ -567,157 +578,6 @@ test('a file is read only from Slack, and the token follows no address that leav
   for (const name of ['a', 'b', 'c']) assert.equal(fs.existsSync(path.join(home, name)), false);
 });
 
-test('a channel’s canvas is found, or made once, by the way the workspace allows', async (t) => {
-  let info = { ok: true, channel: { id: 'C0000000001', properties: {} } };
-  let refusal;
-  const slack = await pretendSlack(t, {
-    'conversations.info': () => info,
-    'conversations.canvases.create': () =>
-      refusal ? { ok: false, error: refusal } : { ok: true, canvas_id: 'F0000000011' },
-    'canvases.create': { ok: true, canvas_id: 'F0000000012' },
-  });
-  const { bot } = await pc(t, slack);
-  const where = ['--channel', 'C0000000001'];
-
-  assert.deepEqual((await bot('board-find', ...where)).json, { ok: true, canvas: null });
-  const made = await bot('board-create', ...where, '--title', '현황판');
-  assert.deepEqual(made.json, { ok: true, canvas: 'F0000000011', created: true });
-  assert.deepEqual(slack.requests.at(-1).form, { channel_id: 'C0000000001', title: '현황판' });
-
-  // A workspace whose plan has no channel canvas: one canvas as a tab of the channel instead.
-  refusal = 'team_tier_cannot_create_channel_canvases';
-  const tab = await bot('board-create', ...where);
-  assert.deepEqual(tab.json, { ok: true, canvas: 'F0000000012', created: true, kind: 'tab' });
-  assert.equal(slack.requests.at(-1).method, 'canvases.create');
-  assert.equal(slack.requests.at(-1).form.channel_id, 'C0000000001');
-
-  // Any other refusal is passed on, and nothing else is tried.
-  refusal = 'missing_scope';
-  const before = slack.requests.length;
-  const refused = await bot('board-create', ...where);
-  assert.equal(refused.json.error, 'missing_scope');
-  assert.equal(slack.requests.length, before + 2);
-
-  // One that is already there is answered, never made a second time.
-  info = {
-    ok: true,
-    channel: { properties: { canvas: { file_id: 'F0000000021', is_empty: false } } },
-  };
-  const count = slack.requests.length;
-  const there = await bot('board-create', ...where);
-  assert.deepEqual(there.json, {
-    ok: true,
-    canvas: 'F0000000021',
-    kind: 'channel canvas',
-    created: false,
-  });
-  assert.equal(slack.requests.length, count + 1);
-  info = {
-    ok: true,
-    channel: {
-      properties: {
-        tabs: [
-          { id: 'Ct1', type: 'bookmarks' },
-          { id: 'Ct2', type: 'canvas', data: { file_id: 'F0000000022' } },
-        ],
-      },
-    },
-  };
-  assert.deepEqual((await bot('board-find', ...where)).json, {
-    ok: true,
-    canvas: 'F0000000022',
-    kind: 'tab',
-    tabs: 1,
-  });
-});
-
-test('a board update replaces only its own sections and leaves people’s parts as they were', async (t) => {
-  const people =
-    '# 현황판\n\n사람이 적은 메모\n\n## 내 메모\n- 직접 적은 줄\n### 작은 제목\n- 그 아래';
-  let content = `${people}\n\n## 직접 할 일\n- [x] 환불 수수료 문의\n- [ ] 촬영 장소 예약\n`;
-  let spoil = false;
-  const slack = await pretendSlack(t, {
-    'canvases.getContent': () => ({ ok: true, content }),
-    'canvases.edit': (seen) => {
-      const [change] = JSON.parse(seen.form.changes);
-      content = spoil
-        ? change.document_content.markdown.replace('직접 적은 줄', '바뀐 줄')
-        : change.document_content.markdown;
-      return { ok: true };
-    },
-  });
-  const { bot, home } = await pc(t, slack);
-  const at = ['--canvas', 'F0000000021'];
-
-  const read = await bot('board-read', ...at);
-  assert.equal(read.json.content, content);
-  assert.deepEqual(read.json.headings, ['내 메모', '직접 할 일']);
-  assert.match(read.json.seen, /^[a-f0-9]{16}$/);
-  assert.equal(slack.requests.at(-1).form.canvas_id, 'F0000000021');
-
-  const file = path.join(home, 'board.md');
-  fs.writeFileSync(
-    file,
-    '## 열린 주제\n- :eyes: [#120 예약 취소 버튼](https://example.slack.com/archives/C0000000001/p1700000000000100)\n\n## 직접 할 일\n- [ ] 촬영 장소 예약\n',
-  );
-  const done = await bot('board-update', ...at, '--text-file', file, '--seen', read.json.seen);
-  assert.equal(done.code, 0, done.out);
-  assert.deepEqual(
-    { updated: done.json.updated, added: done.json.added, same: done.json.outside_unchanged },
-    { updated: ['직접 할 일'], added: ['열린 주제'], same: true },
-  );
-  // One change in the one call, the whole text: people's parts first and untouched, then the bot's.
-  const edit = slack.requests.find((request) => request.method === 'canvases.edit');
-  const changes = JSON.parse(edit.form.changes);
-  assert.equal(changes.length, 1);
-  assert.equal(changes[0].operation, 'replace');
-  assert.equal(changes[0].section_id, undefined);
-  assert.equal(
-    content,
-    `${people}\n\n## 직접 할 일\n- [ ] 촬영 장소 예약\n\n## 열린 주제\n- :eyes: [#120 예약 취소 버튼](https://example.slack.com/archives/C0000000001/p1700000000000100)\n`,
-  );
-  assert.equal(done.json.seen, (await bot('board-read', ...at)).json.seen);
-
-  // The canvas changed after it was read: nothing is written.
-  const edits = () => slack.requests.filter((request) => request.method === 'canvases.edit').length;
-  const stale = await bot('board-update', ...at, '--text-file', file, '--seen', read.json.seen);
-  assert.equal(stale.code, 1);
-  assert.equal(stale.json.error, 'changed since read');
-  assert.equal(edits(), 1);
-
-  // When Slack gives the other parts back changed, the answer says so.
-  spoil = true;
-  const spoiled = await bot('board-update', ...at, '--text-file', file, '--seen', done.json.seen);
-  assert.equal(spoiled.json.outside_unchanged, false);
-
-  // The file is sections only, each under a `## ` heading of its own; a heading that is twice in
-  // the canvas is nobody's to guess.
-  spoil = false;
-  const now = (await bot('board-read', ...at)).json.seen;
-  for (const bad of [
-    'no heading\n- x\n',
-    '# 큰 제목\n- x\n',
-    '## 같은\n- a\n\n## 같은\n- b\n',
-    '',
-  ]) {
-    fs.writeFileSync(file, bad);
-    const refused = await bot('board-update', ...at, '--text-file', file, '--seen', now);
-    assert.equal(refused.code, 2, bad);
-  }
-  content = '## 직접 할 일\n- a\n\n## 직접 할 일\n- b\n';
-  fs.writeFileSync(file, '## 직접 할 일\n- [ ] c\n');
-  const twice = await bot(
-    'board-update',
-    ...at,
-    '--text-file',
-    file,
-    '--seen',
-    (await bot('board-read', ...at)).json.seen,
-  );
-  assert.deepEqual(twice.json, { ok: false, error: 'heading twice', heading: '직접 할 일' });
-  assert.equal(edits(), 2);
-});
-
 test('a post makes no preview cards unless asked, and whoami gives the name posts show', async (t) => {
   const slack = await pretendSlack(t, {
     'auth.test': {
@@ -751,19 +611,22 @@ test('a post makes no preview cards unless asked, and whoami gives the name post
     channel: 'C0000000001',
     markdown_text: 'https://example.com',
   });
-  await bot(
-    'edit',
-    '--channel',
-    'C0000000001',
-    '--ts',
-    '1700000000.000100',
-    '--text',
-    'x',
-    '--previews',
-    'false',
-  );
-  assert.equal(slack.requests[1].form.unfurl_links, 'false');
-  assert.equal(slack.requests[1].form.unfurl_media, 'false');
+  // `chat.update` takes no unfurl flags: `edit` sends none, and `--previews` is no option of it.
+  const at = ['--channel', 'C0000000001', '--ts', '1700000000.000100'];
+  await bot('edit', ...at, '--text', 'x');
+  assert.deepEqual(slack.requests[1].form, {
+    channel: 'C0000000001',
+    ts: '1700000000.000100',
+    markdown_text: 'x',
+  });
+  const refused = await bot('edit', ...at, '--text', 'x', '--previews', 'false');
+  assert.equal(refused.code, 2);
+  assert.equal(slack.requests.length, 2);
+  // Slack documents one way to take attachments off a post: an empty list in the update.
+  await bot('edit', ...at, '--text', 'x', '--remove-cards', 'true');
+  assert.equal(slack.requests[2].method, 'chat.update');
+  assert.equal(slack.requests[2].form.attachments, '[]');
+  assert.equal(slack.requests[2].form.unfurl_links, undefined);
 
   const who = await bot('whoami');
   assert.equal(who.json.bot, 'demo_app');
@@ -791,6 +654,25 @@ test('text read from Slack comes back ready to be posted again, with nothing los
           text: asSlackGivesIt,
         },
         { ts: '1700000000.000200', user: 'U0000000001', text: '결정: 상단 오른쪽\n\n다음 문단' },
+        {
+          ts: '1700000000.000300',
+          user: 'U0000000001',
+          // Slack gives bold back with one asterisk and italic with underscores.
+          text: [
+            '*굵은 글씨* 와 _기울임_ 그리고 *두 번째 굵게* ~지운 글~ 약 ~3 개',
+            '<https://example.com/page|example.com/page> <https://www.example.com/|example.com> <https://example.com/a|다른 이름>',
+            '• *현재:* 값 `a * b` 와 `*c*` 그대로, 2 * 3 * 4 도 그대로',
+            '```',
+            '*코드 안은 그대로*',
+            '```',
+          ].join('\n'),
+        },
+        {
+          ts: '1700000000.000400',
+          user: 'U0000000002',
+          subtype: 'channel_join',
+          text: '<@U0000000002> 님이 채널에 참여함',
+        },
       ],
     },
   });
@@ -815,6 +697,24 @@ test('text read from Slack comes back ready to be posted again, with nothing los
   // Only the empty line between a first line and a list is dropped; paragraphs stay apart.
   assert.equal(ready.json.messages[1].repost, '결정: 상단 오른쪽\n\n다음 문단');
   assert.equal(ready.json.messages[0].app_id, 'A0000000001');
+  // `post` takes standard Markdown, where one asterisk is italic: bold gets its two back.
+  assert.equal(
+    ready.json.messages[2].repost,
+    [
+      '**굵은 글씨** 와 _기울임_ 그리고 **두 번째 굵게** ~~지운 글~~ 약 ~3 개',
+      // A bare address comes back labelled with itself: it goes out bare again, and keeps its chip.
+      'https://example.com/page https://www.example.com/ [다른 이름](https://example.com/a)',
+      '- **현재:** 값 `a * b` 와 `*c*` 그대로, 2 * 3 * 4 도 그대로',
+      '```',
+      '*코드 안은 그대로*',
+      '```',
+    ].join('\n'),
+  );
+  // A row Slack wrote itself is no post: it is marked, and gets no text to post again.
+  assert.equal(ready.json.messages[3].system, true);
+  assert.equal(ready.json.messages[3].repost, undefined);
+  assert.equal(plain.json.messages[3].system, true);
+  assert.equal(plain.json.messages[0].system, undefined);
 });
 
 /** Starts the relay and posts one value to it, as a Slack page would. */

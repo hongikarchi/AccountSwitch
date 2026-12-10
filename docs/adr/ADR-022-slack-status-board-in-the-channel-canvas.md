@@ -1,6 +1,6 @@
 # ADR-022 Slack: a channel's canvas as a status board, kept by the bot
 
-Status: accepted, 2026-12-10 (#105, SPEC 3.11). Follows ADR-021. The user decided that a board is wanted, that it holds no "how to use this channel" page, and that forms are dropped; the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Nothing here has run in a real workspace yet.
+Status: **withdrawn, 2026-12-10** (user; see Withdrawn, at the end). The board is not shipped: no command, no scope, no text in the skill. The rest of this record is kept as it was decided, for the reasons. Accepted earlier the same day (#105, SPEC 3.11). Follows ADR-021. The user decided that a board is wanted, that it holds no "how to use this channel" page, and that forms are dropped; the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Nothing here has run in a real workspace yet.
 
 ## Context
 
@@ -39,3 +39,13 @@ Status: accepted, 2026-12-10 (#105, SPEC 3.11). Follows ADR-021. The user decide
 - An edit a person makes between the bot's read and its write is not lost: the write is refused and the bot reads again.
 - The bot may now create, read and edit canvases in the channels it is in. A leaked token reaches those canvases as well.
 - Whether a free workspace has this at all is decided by the first real run.
+
+## Withdrawn (2026-12-10)
+
+The user took the board out of the release before it shipped.
+
+- **Creating a canvas is a paid feature.** In the first real test (two workspaces on the free plan, both inside the trial of a paid plan that Slack gives a new workspace) the board could be made, and Slack showed this notice on the channel's canvas tab: "캔버스 직접 만들기는 유료 기능이며, <날짜>까지 무료 평가판을 통해 사용할 수 있습니다." So it worked only because of the trial. Slack's help centre agrees: "When you downgrade, the canvases in your workspace will be converted to read-only and you won't be able to create new ones."
+- A feature of the skill must work on the free plan the projects are on, and what happens to a board when the trial ends was not known.
+- The same test found two faults in the merge: the canvas's title comes back as the first `# ` line of its text and was sent again as body (the title stood twice), and for that reason the first update of a new board reported that people's parts had changed. They were not fixed, since the code was removed.
+- **What was removed:** the four `board-…` commands of `slack-bot.mjs` and their tests, `references/board.md`, the scopes `canvases:write` and `canvases:read` in the manifest, and every mention in the skill, SPEC 3.11 and README. `references/bot.md` says how a project that added the two scopes during the test takes them out again, and that a board already made is deleted only with the user's go-ahead.
+- **No replacement** (user): no pinned post and no file as a board. Open topics are read from the channel when the user asks for a sort.

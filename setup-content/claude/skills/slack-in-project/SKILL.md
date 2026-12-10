@@ -1,6 +1,6 @@
 ---
 name: slack-in-project
-description: Slack in Project. How to work in a project's Slack workspace - as the project's own bot (a tool shipped with this skill, through Slack's Web API - the bot posts under its own name and edits and deletes its own posts) or, for projects connected earlier, through Slack's own MCP server as the signed-in user - what can be read and written (channel history, threads, messages, replies, reactions, files and pictures, channels), what cannot, a channel's canvas kept as a status board, the limits of a free workspace, and the rules that hold in every project - show what will be posted and get a yes first, no personal data or secrets into an issue, no secrets into Slack, nothing kept in memory. Which workspace, which channels, how talk is sorted and worded come from the project's own Slack file (`SLACK.md`). Use when the user asks to read, sort, summarize or post in Slack (슬랙 정리해줘, 슬랙 읽어줘, 슬랙에 올려줘, 슬랙에 알려줘, 현황판 갱신), to turn Slack talk into issues, to connect Slack (슬랙 연결해줘, 슬랙 로그인, 슬랙 봇 만들어줘, 봇으로 옮겨줘), including a project's own bot, moving a connected project and Claude's earlier posts to the bot, and a repository's own connection to its own workspace through a Slack app the user makes, or when a project's CLAUDE.md says it uses Slack through this skill and its rules call for a post.
+description: Slack in Project. How to work in a project's Slack workspace - as the project's own bot (a tool shipped with this skill, through Slack's Web API - the bot posts under its own name and edits and deletes its own posts) or, for projects connected earlier, through Slack's own MCP server as the signed-in user - what can be read and written (channel history, threads, messages, replies, reactions, files and pictures, channels), what cannot, the limits of a free workspace, and the rules that hold in every project - show what will be posted and get a yes first, no personal data or secrets into an issue, no secrets into Slack, nothing kept in memory. Which workspace, which channels, how talk is sorted and worded come from the project's own Slack file (`SLACK.md`). Use when the user asks to read, sort, summarize or post in Slack (슬랙 정리해줘, 슬랙 읽어줘, 슬랙에 올려줘, 슬랙에 알려줘), to turn Slack talk into issues, to connect Slack (슬랙 연결해줘, 슬랙 로그인, 슬랙 봇 만들어줘, 봇으로 옮겨줘), including a project's own bot, moving a connected project and Claude's earlier posts to the bot, and a repository's own connection to its own workspace through a Slack app the user makes, or when a project's CLAUDE.md says it uses Slack through this skill and its rules call for a post.
 ---
 
 # Slack in Project
@@ -23,6 +23,8 @@ There are three ways to reach a workspace, and a project's Slack file says which
 | Sign-ins | one, of the user to Slack, while the bot is set up | that one, a connection's sign-in with a wide permission, and Slack's web app whenever a post is edited |
 | Checked in a real workspace | two connected repositories moved to the bot from end to end, one with Claude's earlier posts (2026-12-10); a project with no app yet, a second PC and Windows not yet (`references/bot.md`) | A yes, B no (below) |
 
+**Every real run so far was in a workspace inside a paid trial** (What was checked, and on which plan, below): what this skill calls checked is to be checked again once a workspace is on the free plan alone.
+
 **In a project that uses the bot, the bot is the one identity for reading and for writing** (rule 13). The sign-in ways stay in this skill for the projects that still use them.
 
 ### The project's bot
@@ -41,20 +43,19 @@ node "<skill dir>/scripts/slack-bot.mjs" <command> --bot <bot name> [--key value
 |---|---|---|
 | Which workspace and bot | `whoami` | `user_id` is the bot's own id. `bot` is the handle Slack derived from the app's first name and may look unrelated; `display_name` is the name posts show |
 | Channels, people, a channel's members | `channels`, `users`, `members --channel` | `channels` says for each whether the bot is a member; `users` gives names and no e-mail addresses |
-| Messages of a channel, from a time on | `read --channel [--oldest ts] [--latest ts] [--limit n]` | newest first, 100 unless `--limit`. Each with its author (`user`, and `app_id` when it was sent through an app), reactions, number of replies and attached files. Join notices come back too: leave them out when sorting |
-| Replies of a thread | `thread --channel --ts` | the first message's `ts`. With `--for-post true` (also for `read`) each message carries `repost`: its text in the form `post` takes. The `text` Slack gives back is not that form |
+| Messages of a channel, from a time on | `read --channel [--oldest ts] [--latest ts] [--inclusive true] [--limit n]` | newest first, 100 unless `--limit`. Each with its author (`user`, and `app_id` when it was sent through an app), reactions, number of replies, attached files, and `attachments`, the number of cards on it (a link's preview is one), when it has any. Slack leaves out a post whose timestamp equals `--oldest` or `--latest`: to read one post by its own timestamp, give both and `--inclusive true`. Join notices and other rows Slack wrote itself come back too, marked `system: true`: leave them out when sorting |
+| Replies of a thread | `thread --channel --ts` | the first message's `ts`. With `--for-post true` (also for `read`) each message carries `repost`: its text in the form `post` takes. The `text` Slack gives back is not that form. A `system: true` row has no `repost`: it is no post |
 | Post; reply in a thread | `post --channel [--thread ts] --text-file <path>` | a real send, at once, under the bot's name. The answer holds the new post's `ts`. No preview card is made for the addresses in a post; `--previews true` turns them on |
-| Edit or delete a post of the bot | `edit --channel --ts --text-file <path>`, `delete --channel --ts` | Slack refuses any post that is not the bot's |
+| Edit or delete a post of the bot | `edit --channel --ts --text-file <path>`, `delete --channel --ts` | Slack refuses any post that is not the bot's. **An edit neither makes a preview card nor takes one away** (seen in two workspaces), and `edit` has no `--previews`. A card on a post that is already there goes away for certain only by deleting the post and posting it again; `edit … --remove-cards true` sends what Slack documents for removing a post's attachments, which was not yet seen to work on a link's card: read the post back and look at `attachments` |
 | Add or remove a mark | `react`, `unreact` with `--channel --ts --emoji <name>` | only the bot's own mark can be removed |
 | Upload a file | `upload --channel --file <path> [--thread ts] [--comment text]` | |
 | Read an attached file or picture | `download --file-id <id> --out <path>` | then read the local file and delete it. Refused when the file is not kept by Slack |
 | Join a public channel | `join --channel` | into a private one a person invites the bot |
 | Create a public channel, describe it, add people who are in the workspace | `create --name`, `describe --channel --purpose <text>`, `invite --channel --users U…,U…` | |
 | Rename, archive | `rename --channel --name`, `archive --channel` | renaming works only for a channel the bot created; the first channel cannot be archived. A channel can be archived but not deleted: an archived test channel remains |
-| A channel's status board | `board-create`, `board-read`, `board-update` | The status board, below |
 
 - **Write the whole command every time**, `node "<path>" <command> …`. Do not keep it in a shell variable: `B="node …"; $B whoami` fails in zsh, where a variable is one word. The full line works the same in zsh, bash and PowerShell.
-- **Texts go in through a file** (`--text-file`), written with the file-writing tool and deleted afterwards: a command line breaks on Korean text, quotes and line breaks. `--text` is for one plain line.
+- **Texts go in through a file** (`--text-file`), written with the file-writing tool and deleted afterwards: a command line can break on Korean text, quotes and line breaks. `--text` is for one plain line.
 - **The token is the tool's.** It is kept in the PC's store for secrets and is on no command line and in no answer. Never read it from the store, never pass it to another program, and never call Slack's Web API any other way (`curl`, a page script, a server of someone else's).
 - **No other credential is looked at.** Only `slack-bot.mjs` reads the store, and only the bot's own item. Never query the keychain or any other store of credentials for anything else, not even to see whether an item exists.
 - **What the bot cannot do:** search; read a channel it is not in; direct messages; change another author's post, including posts made earlier under the user's name; rename a channel it did not create; invite someone new into the workspace; set its own picture. A channel it cannot manage is changed in the web app (`references/web-app.md`) after a yes.
@@ -69,7 +70,7 @@ The tools come from Slack's own MCP server (`https://mcp.slack.com/mcp`). One si
 | Fits | each repository has its own workspace, also with agents of two repositories open at once (checked: two at the same moment) | one workspace for everything on the PC |
 | What it is | a Slack app the user makes in that workspace, and a connection registered only for that repository's folder, under its own name | Slack's official plugin for Claude Code; AccountSwitch's 설치 tab installs it (Slack 연결) |
 | Tools appear as | `mcp__<connection name>__slack_*` | `mcp__plugin_slack_slack__slack_*` |
-| Checked in a real workspace | yes, a full round of reading and writing on a free workspace (2026-12-10) | no |
+| Checked in a real workspace | yes, a full round of reading and writing (2026-12-10, a workspace inside a paid trial) | no |
 
 In a repository with its own connection the plugin's connection does not show: a direct registration of the same address hides it. Use the connection the project's Slack file names, and no other.
 
@@ -77,7 +78,7 @@ Never ask for, print, read or store a Slack token, cookie, password or Client Se
 
 ### A. Set up a repository's own connection
 
-For a new connection the bot comes first (`references/bot.md`); this way is here for the repositories that use it and for a project that wants the sign-in. Claude does all of it but one thing: the user signs in to Slack, once, in Paseo's browser. Say that up front, and why: a password is the user's, and Claude never types one. Everything below went this way in real repositories (2026-12-10, macOS, a free workspace, Paseo's browser); what is not checked is listed at the end.
+For a new connection the bot comes first (`references/bot.md`); this way is here for the repositories that use it and for a project that wants the sign-in. Claude does all of it but one thing: the user signs in to Slack, once, in Paseo's browser. Say that up front, and why: a password is the user's, and Claude never types one. Everything below went this way in real repositories (2026-12-10, macOS, a workspace inside a paid trial, Paseo's browser); what is not checked is listed at the end.
 
 **The go-ahead comes first, from the user, in the tab that does the work.** Before anything is changed, show the whole list and wait for a yes:
 - a Slack app will be made in the project's workspace, named `<app name>`;
@@ -202,7 +203,7 @@ The user signs in to Slack once and gives one go-ahead. Nothing else is theirs, 
 | `claude mcp list` prints nothing | it can hang for over a minute; read the registered names from `~/.claude.json` instead (step 0) |
 
 **What is checked, and what is not.**
-- Checked in real repositories on a free workspace (2026-12-10, macOS): every step above with Paseo's browser, the user only signing in to Slack; `is_mcp_enabled` turning the switch on; the secret moved by a one-time local receiver with no value in any tool result; the sign-in started by Claude and approved in Paseo's browser; a full round of reading and writing, a file upload and a picture read; two repositories connected to two workspaces at the same moment, each seeing only its own connection; a git worktree of the repository (a Paseo task tab) seeing the connection of its main checkout.
+- Checked in real repositories (2026-12-10, macOS, workspaces inside a paid trial): every step above with Paseo's browser, the user only signing in to Slack; `is_mcp_enabled` turning the switch on; the secret moved by a one-time local receiver with no value in any tool result; the sign-in started by Claude and approved in Paseo's browser; a full round of reading and writing, a file upload and a picture read; two repositories connected to two workspaces at the same moment, each seeing only its own connection; a git worktree of the repository (a Paseo task tab) seeing the connection of its main checkout.
 - Not checked: anything on Windows; and the shipped relay itself in a real run, for any of its three targets. The receivers used in the real runs were written by those sessions; the relay is their reviewed form, tested with pretend programs, and it took a pretend value from a public page of slack.com in Paseo's browser.
 
 ### Tidy the channels
@@ -227,7 +228,7 @@ The last step of way A, covered by the go-ahead given at its start, and also a t
 - A test post sent by an app or a webhook is not Claude's (rule 12): it is listed for the user, not deleted.
 - In the web app, look again before every confirmation, and do not trust the sidebar: after a deletion an element reference from an older snapshot is no longer good (Paseo refuses it; another browser tool may point it at a different post), and a channel that was just archived can still show in the sidebar. Read the confirmation dialog's own text, and verify an archive with the connection's channel list, archived channels left out.
 
-**What is checked.** One repository ran the whole tidy-up with Paseo's browser on Slack's web app, once (2026-12-10, macOS, a free workspace): finding and deleting Claude's posts, archiving, descriptions, adding a present member and deleting a leftover app. Renaming a channel was done earlier in another repository, with a browser tool that drives the user's own browser. Another repository edited 32 of its own posts in place the same way (2026-12-10). Not checked: renaming a channel with Paseo's browser; moving an existing `## Slack` section of a CLAUDE.md into `SLACK.md` (Project rules); and anything on Windows.
+**What is checked.** One repository ran the whole tidy-up with Paseo's browser on Slack's web app, once (2026-12-10, macOS, a workspace inside a paid trial): finding and deleting Claude's posts, archiving, descriptions, adding a present member and deleting a leftover app. Renaming a channel was done earlier in another repository, with a browser tool that drives the user's own browser. Another repository edited 32 of its own posts in place the same way (2026-12-10). Not checked: renaming a channel with Paseo's browser; moving an existing `## Slack` section of a CLAUDE.md into `SLACK.md` (Project rules); and anything on Windows.
 
 ### Secrets go through the relay
 
@@ -260,9 +261,9 @@ By hand it is `/plugin install slack@claude-plugins-official`. Then, in a termin
 
 ## What Slack allows
 
-With the bot, what can be done is the command table above (The project's bot); the free-workspace limits and the known gaps below hold for it too. The rest of this section is what a sign-in connection (A or B) offers.
+With the bot, what can be done is the command table above (The project's bot); the free-plan limits and the known gaps below hold for it too. The rest of this section is what a sign-in connection (A or B) offers.
 
-Read from Slack's documentation and its plugin's repository on 2026-12-10, and then used in a real free workspace in a full round: posting, reading a channel, replies, reactions, reading them back, uploading and reading a picture, creating a channel. The names below are the last part of each tool's name: the full name starts with the connection (Connection). Slack publishes no parameter list, so read the tool list of the connected server and trust it over this table.
+Read from Slack's documentation and its plugin's repository on 2026-12-10, and then used in a real workspace (inside a paid trial) in a full round: posting, reading a channel, replies, reactions, reading them back, uploading and reading a picture, creating a channel. The names below are the last part of each tool's name: the full name starts with the connection (Connection). Slack publishes no parameter list, so read the tool list of the connected server and trust it over this table.
 
 | Wanted | Tool | Notes |
 |---|---|---|
@@ -286,7 +287,13 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 
 **Known gaps:** some messages written by apps come back empty, a forwarded message comes back as a placeholder, sending fails in channels shared with another organization, and reading a channel gives no link to a message (search results do).
 
-**A free workspace:** only the last 90 days of messages and files can be seen, and what is older than a year is deleted, so anything that must last goes into an issue or a file. The bot's `read` answers `beyond_free_limit` when older messages exist that Slack no longer shows. At most 10 apps, the project's own included. Canvases only inside a channel or a direct message, no lists. The server does work on a free workspace (checked with way A, 2026-12-10); whether the 90 days apply to what it reads is not checked.
+**The free plan, as Slack's help centre states it** ("Usage limits for free workspaces" and "Feature limitations on the free version of Slack", read 2026-12-10):
+- "You can view and search messages and files from the last 90 days", and "Messages and files more than one year old will be permanently deleted". So anything that must last goes into an issue or a file. The bot's `read` answers `beyond_free_limit` when older messages exist that Slack no longer shows.
+- "You can add up to 10 third-party or custom apps": the project's own app counts.
+- Canvases, lists and Workflow Builder are paid: "When you downgrade, the canvases in your workspace will be converted to read-only and you won't be able to create new ones". This skill uses none of them.
+- Slack's pages do not say in so many words that a custom app's bot may read and post through the Web API on the free plan, nor on which plans its MCP server works; the app limit above is what they say about apps.
+
+**What was checked, and on which plan.** Every real run this skill reports (2026-12-10) was in a workspace on the free plan **inside the trial of a paid plan that Slack gives a new workspace**. So the sign-in connection, the bot, reading and posting, editing and deleting, marks, files, managing channels and the steps in the web app are **verified during a workspace's paid trial, and to be re-checked after the trial**. Whether the 90 days apply to what a connection or the bot reads is not checked either. When something that worked is refused once a trial has ended, say so, name Slack's own word for the refusal, and do not look for a way around it.
 
 When a tool this table promises is missing or refused, say which, offer the nearest way that works (the user pastes a screenshot into Claude Code; the user posts a text Claude wrote), and go on with the rest.
 
@@ -307,7 +314,7 @@ This holds when the project's Slack file says nothing else about wording; where 
   - Yes: `예약 취소 버튼 위치 변경`
   - No: `예약 취소 버튼을 찾기 어려워서 위치를 바꾸면 좋을 것 같아요`
 - **Topic body:** only when needed, a few short bullets: what, why, what is undecided.
-- **Shape.** One post is a first line and at most one list; under a user's name also without bold (Formatting). No sub-heading line inside or after a list: open the item with a label instead (`현재: …`, `참고: …`). What would need sections becomes several replies. This shape shows the same through the send tool and after an edit in the web app, where a plain line after a list is glued onto the list's last item. This one shape, written by the bot, is also what gives every topic the same opening: Slack's own forms for that (Workflow Builder) are not part of a free workspace, and nothing else has to be added to Slack for it.
+- **Shape.** One post is a first line and at most one list; under a user's name also without bold (Formatting). No sub-heading line inside or after a list: open the item with a label instead (`현재: …`, `참고: …`). What would need sections becomes several replies. This shape shows the same through the send tool and after an edit in the web app, where a plain line after a list is glued onto the list's last item. This one shape, written by the bot, is also what gives every topic the same opening: Slack's own forms for that (Workflow Builder) are not part of the free plan, and nothing else has to be added to Slack for it. Two lists in one post (bullets, then a numbered list) showed correctly with the bot (2026-12-10); one list is still the default.
 - **Replies:** one thing per reply, opened with its kind:
 
   | Opens with | Holds |
@@ -383,17 +390,6 @@ This is the skill's own default for every project. A project does not have to re
   - **A choice the user did not make is never presented as theirs.** Whoever passes a go-ahead on marks what is the user's and what is its own call; a call that is not the user's is asked of the user or named as such in the report.
 - Posting has its own rule (rule 1).
 
-### The status board
-
-A project channel can carry a status board: the channel's canvas, with three sections the bot keeps (open topics, things for people to do, things to decide). How it is made and updated is in `references/board.md`: read it when a board is being made or updated, not before.
-
-- **Only where the project wants one.** The project's Slack file names the channels that have a board; a project that wants none says so there, and none is made.
-- **When it is rewritten:** when the user asks for a sort or a tidy of that channel, or says "현황판 갱신". Never on every use of Slack, and never by itself in the background (Keep it cheap).
-- **From what the bot can see in that channel,** and nothing else.
-- **People's own parts stay.** The bot rewrites only its own sections, found by their headings. A box someone ticked is done and is never unticked; a line someone added or changed is kept and named in the report; anything outside the bot's sections is never changed.
-- It needs the bot (the sign-in ways have no command for it) and two scopes of its own; a bot installed before the board existed gets them once (`references/board.md`).
-- Not run in a real workspace yet, and Slack's own pages disagree on whether a free workspace has it: when the workspace refuses, stop and tell the user. No substitute is made without asking.
-
 ## Keep it cheap
 
 Read only what the task at hand needs: the project's Slack file, the channel or channels the task touches, and a channel's members only right before the first post there. Do not read other channels, member lists or documents "to be sure", and never compare the whole workspace with the project's notes as a routine. Tidying happens when a repository is connected and when the user asks for it, never by itself in the background.
@@ -444,7 +440,6 @@ The file is short. It holds facts and the project's own choices, and nothing the
 | How talk is sorted: what a topic is, where each kind goes, what is left alone | Claude assumes none |
 | Wording, only where it differs from the default; the formatting that was seen to work; the status marks and which one wins | so every post looks the same |
 | What marks "handled up to here" in Slack or in a file | rule 6 |
-| Which channels have a status board, each with its canvas id; or that the project wants none | The status board |
 | What turns into an issue, and the kinds of posts that go out by themselves, if any | rules 1 and 10 |
 | Where the project keeps secrets (for a webhook address), if it has an alert channel | Secrets go through the relay |
 
@@ -455,7 +450,6 @@ A whole file, with made-up names:
 - Workspace: Example Shop (example-shop.slack.com)
 - Connection: bot, `slack-bot-example-shop` (Slack app "Claude Bot")
 - Channels: #general C0000000001 (everything not yet sorted), #dev C0000000002 (needs the app changed), #ops C0000000003 (everything else)
-- Board: #dev (canvas F0000000001). None in the other channels.
 - Sorting: only when asked. New talk in #general since the last "Sorted up to" post is grouped into topics and proposed for #dev or #ops; small talk is left alone.
 - Wording: default. Bold is `**…**`. Marks: 👀 in progress, ✅ done; one at a time.
 - Issues: a #dev topic becomes an issue. When it closes, a `완료:` reply in its thread and ✅, without asking. Nothing else is announced.
@@ -472,7 +466,7 @@ A project whose rules call for more than this skill covers (a notification feed 
 
 ## Notes
 
-- Bash heredocs break on Korean text: write an issue body with the file-writing tool and pass it with `--body-file`.
+- Write an issue body with the file-writing tool and pass it with `--body-file`. A shell heredoc with Korean text broke on Windows; in zsh on macOS one worked (2026-12-10). The file-writing tool works everywhere.
 - Slack shows times in each reader's time zone; write times in the user's local time and say so when it matters.
 - Only one sign-in at a time can listen on a given callback port.
 - Switching accounts in AccountSwitch does not touch a Slack sign-in or a bot's token: it moves only Claude's own login.

@@ -1,6 +1,6 @@
 # ADR-021 Slack: Claude writes as the project's bot, through a tool that calls Slack's Web API
 
-Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decided the direction (a bot, an English default name, the bot reads too, in release 0.3.16, and Claude's earlier posts moved to it); the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Two connected repositories were moved to the bot from end to end (2026-12-10), one with its earlier posts (11 threads, 32 posts).
+Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decided the direction (a bot, an English default name, the bot reads too, in release 0.3.16, and Claude's earlier posts moved to it); the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Two connected repositories were moved to the bot from end to end (2026-12-10), one with its earlier posts (11 threads, 32 posts). Both workspaces were on the free plan but inside the trial of a paid plan that Slack gives a new workspace: what was measured is to be measured again after the trial.
 
 ## Context
 
@@ -12,7 +12,7 @@ Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decide
   - Slack's own plugin tells an agent to do bot work by calling the Web API directly, the token coming from outside the conversation.
   - With a bot token the Web API posts, replies, edits and deletes the bot's own messages (`chat.update`, `chat.delete`: "may delete only messages posted by that bot"), adds and removes the bot's own reactions, uploads and reads files, reads the history of channels the bot is in, joins public channels, and creates and manages public channels. It cannot search, and it reads no public channel it has not joined.
   - An internal app keeps the ordinary rate limits; the 2025 cut for history and replies concerns apps distributed outside their own workspace.
-  - A free workspace allows 10 apps, custom ones included, and states no limit on bot users or the API.
+  - The free plan allows 10 apps, custom ones included (Slack's help centre: "You can add up to 10 third-party or custom apps"). Slack's pages state no limit on bot users or the API for it, and do not say in so many words that a bot may use the Web API on the free plan.
   - One app can hold user scopes and a bot user together.
   - A bot token does not expire unless token rotation is turned on, which cannot be turned off again.
 
@@ -22,8 +22,8 @@ Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decide
 - **A fixed list of commands**, not a pass-through to any method. Channels only, no direct messages, no search. What the bot may do is bounded three times: by the app's scopes, by the channels the bot is in, and by the commands the tool has.
 - **The bot is the one identity in a project that uses it**, for reading and for writing (user). The sign-in ways of ADR-019 stay in the skill for projects that still use them and for one workspace on the whole PC.
 - **The token is kept in the PC's own store for secrets, per PC and per user, outside every repository** (agent): the login keychain on macOS, a file encrypted with the Data Protection API for the Windows user, an owner-only file elsewhere. It is never an argument or an environment variable, and the tool's one output line has it replaced whatever was answered. It reaches the store from Slack's page through the relay (a new target, `bot-token`), or from the user's own hands at a prompt that does not show it. This is the user's rule as written: the value appears in no chat, document, issue or log; moving it unseen is allowed.
-- **The least permission that does the work** (agent): twelve bot scopes (fourteen with the two for the status board, ADR-022), none for direct messages, e-mail addresses, posting where the bot is not a member, or posting under other names. No token rotation.
-- **One app per project.** A connected project's app is extended with the bot user rather than joined by a second app, because a free workspace has room for 10. The alert webhook keeps its own app, so alerts do not arrive under the name Claude writes with.
+- **The least permission that does the work** (agent): twelve bot scopes (the two more for a status board were taken out again with it, ADR-022), none for direct messages, e-mail addresses, posting where the bot is not a member, or posting under other names. No token rotation.
+- **One app per project.** A connected project's app is extended with the bot user rather than joined by a second app, because the free plan has room for 10. The alert webhook keeps its own app, so alerts do not arrive under the name Claude writes with.
 - **The default name is `Claude Bot`** (user). Names are Latin letters: Slack derives the bot's handle from the display name and keeps only `a-z`, `0-9`, `-`, `_`, `.`.
 - **Moving a connected project retires its sign-in** (agent), before the bot is installed and unless the user keeps it (corrected by the second real run: with the user scopes still in the app, the install asked for the sign-in's wide permissions again): the connection is removed from the PC and the app loses its user scopes, redirect URL and MCP switch, so the wide permission of that sign-in cannot be given again. What is lost is search.
 - **Claude's earlier posts are moved to the bot once** (user), thread by thread: written again by the bot, read back and compared, links fixed, and only then the old thread deleted in the web app. A thread with anyone else's post or reaction stays where it is. The limits are in the shipped text and held by a test.
@@ -51,4 +51,4 @@ Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decide
 - Posts made by a webhook cannot be edited or deleted by anyone's tool; that is unchanged.
 - While a connected project is moved, its sign-in stops working when its parts leave the app, before the bot is installed; the move no longer has a point up to which the old way still works.
 - The web-app recipe shrinks to channels the bot did not create, leftover apps, and the one-time deletion of Claude's earlier posts.
-- After two real runs the install page, the page script that finds the token, the look of a bot's post and the move of earlier posts are measured. A project with no app at all, a second PC and Windows from end to end are not. SPEC 3.11 lists both.
+- After two real runs the install page, the page script that finds the token, the look of a bot's post and the move of earlier posts are measured. A project with no app at all, a second PC and Windows from end to end are not, and neither is any of it in a workspace whose paid trial has ended. SPEC 3.11 lists both.

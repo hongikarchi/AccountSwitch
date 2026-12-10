@@ -4,7 +4,7 @@ In a project that uses the bot, the bot edits and deletes its own posts and mana
 
 Read this only when a tidy-up, a deletion or one of the changes below is being done (SKILL.md, Keep it cheap). Editing posts is one of them. It adds the clicks; what may be done, and what is asked first, stays in SKILL.md.
 
-One repository ran its whole tidy-up this way (2026-12-10: Paseo's browser, `app.slack.com`, signed in, macOS, a free workspace, Slack shown in Korean). The labels below are quoted from that Korean interface and differ with Slack's language. What to look for in any language is the `data-qa` attribute, the pattern of the aria-label, and the place of the control. Slack moves its pages: when a step is not where it is described, read the page and find it by its meaning.
+One repository ran its whole tidy-up this way (2026-12-10: Paseo's browser, `app.slack.com`, signed in, macOS, a workspace inside a paid trial, Slack shown in Korean). The labels below are quoted from that Korean interface and differ with Slack's language. What to look for in any language is the `data-qa` attribute, the pattern of the aria-label, and the place of the control. Slack moves its pages: when a step is not where it is described, read the page and find it by its meaning.
 
 Another repository then edited 32 of its own posts in place this way (11 topic posts and 21 replies; 2026-12-10, Paseo's browser, signed in by the user): threads kept, nothing deleted or posted again, each post read back through the connection. Edit a post and the two sections after it are what that run learned.
 
@@ -13,6 +13,8 @@ Another repository then edited 32 of its own posts in place this way (11 topic p
 - **Stay with what the page shows** (rule 11): press, type and read like a person. No page script reads the session's token or cookies or calls Slack's Web API.
 - **Look again before every confirmation.** After a deletion or any change of the list, an element reference from an older snapshot is no longer good. Paseo's browser refuses it (`browser_stale_ref`, seen 2026-12-10); in an earlier run such references still resolved, to fixed places on the screen, and so could point at a different post, and another browser tool may still do that. Either way: take a new snapshot each time, and read the confirmation dialog's own text: it must name the post or the channel that was meant, and nothing more. If it does not, cancel.
 - **Check the result somewhere other than the sidebar.** The sidebar can keep showing a channel that was just archived. Channels: the connection's channel list with archived channels left out. Posts: read the channel again.
+- **Never put a check and the action it guards into one batch.** Read the check's result first; only then send the key press or the confirming click, as a step of its own. A batch of "select, check, press Backspace" had its key press queued before the check answered "stop", and two characters were gone (put back at once and verified, 2026-12-10). This holds for every deletion and every confirmation here.
+- **After typing Korean with the browser's type tool, read the field back and compare before going on.** The tool added stray characters twice (2026-12-10): in front of the text in a search field, and at the end of a line in an editor. Where a list item or an option can be picked instead of typed, pick it.
 - A plain click sometimes does nothing here too: read the page after every step and make sure it happened.
 - Paseo's page-script tool stops after 15 seconds. For anything longer, the script starts the work as a promise it does not wait for, writes the result into a variable on `window`, and a second short call reads that variable until it is there.
 - A navigation discards every page script, variables included.
@@ -107,7 +109,7 @@ Before step 1, read the channel (SKILL.md, tidy step 7). The channels Slack make
 ## Add a person to a channel
 
 1. Channel details, the "멤버" tab, the "사용자 추가" entry. It is a list item, not a button.
-2. Type the person's name and choose their suggestion.
+2. Type the person's name, read the field back (For every step), and choose their suggestion.
 3. **Check:** the dialog lists only the people who were meant. Then "추가", and read the member list again.
 
 - The dialog also suggests a system account ("Slack Security"). Never add it.
