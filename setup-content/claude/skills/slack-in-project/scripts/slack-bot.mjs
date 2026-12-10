@@ -30,6 +30,13 @@
 //   invite           --channel --users U…,U…                people who are already in the workspace
 //   rename           --channel --name <channel name>
 //   archive          --channel
+//   board-find       --channel                              the channel's canvas, if it has one
+//   board-create     --channel [--title t]                  makes it, or answers the one that is there
+//   board-read       --canvas <id>                          its text, and `seen`, a mark of that text
+//   board-update     --canvas <id> --text-file <path> --seen <mark>
+//                    replaces the sections named by the `## ` headings of the file, adds those the
+//                    canvas lacks, and leaves every other part of the canvas as it was. Refused when
+//                    the canvas changed since it was read (`seen`).
 //
 // It prints one line of JSON: {"ok":true,…} or {"ok":false,"error":"…"}. `error` is Slack's own
 // word (`not_in_channel`, `missing_scope` with `needed`) or one of this program's (`no token`).
@@ -40,6 +47,7 @@
 // SLACK_BOT_POWERSHELL (the programs to run; a .mjs file runs with this Node).
 
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,6 +64,8 @@ const SHAPES = {
   limit: /^[1-9]\d{0,3}$/,
   emoji: /^:?[a-z0-9_+'-]{1,80}:?$/,
   'file-id': /^F[A-Z0-9]{6,20}$/,
+  canvas: /^F[A-Z0-9]{6,20}$/,
+  seen: /^[a-f0-9]{16}$/,
   users: /^[UW][A-Z0-9]{6,20}(,[UW][A-Z0-9]{6,20}){0,99}$/,
   name: /^[\p{Ll}\p{Lo}\p{N}_-]{1,80}$/u,
   format: /^(markdown|mrkdwn)$/,
@@ -281,6 +291,49 @@ const message = (m) => ({
   reactions: m.reactions?.map((r) => ({ name: r.name, users: r.users })),
   files: m.files?.map((f) => ({ id: f.id, name: f.name, mimetype: f.mimetype, size: f.size })),
 });
+
+// ---- the channel's canvas as a status board ----------------------------------------------------
+
+const seenOf = (content) => createHash('sha256').update(content).digest('hex').slice(0, 16);
+
+/**
+ * A canvas's text as parts: `{ heading, lines }`, a new part at every `#` or `##` heading (a `###`
+ * stays inside its part). The text before the first such heading is a part without a heading.
+ */
+function partsOf(content) {
+  const parts = [{ heading: undefined, lines: [] }];
+  let fenced = false;
+  for (const line of content.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    const found = fenced ? null : /^(#{1,2})\s+(.*?)\s*$/.exec(line);
+    if (found) parts.push({ heading: found[2], level: found[1].length, lines: [line] });
+    else parts.at(-1).lines.push(line);
+  }
+  return parts;
+}
+const textOfPart = (part) => part.lines.join('\n').trim();
+/** Everything that is not one of the named sections, to see that an update left it alone. */
+const outside = (content, headings) =>
+  partsOf(content)
+    .filter((part) => !(part.level === 2 && headings.includes(part.heading)))
+    .map(textOfPart)
+    .filter(Boolean)
+    .join('\n\n')
+    .replace(/[ \t]+$/gm, '')
+    .replace(/\n{2,}/g, '\n\n');
+
+/** The canvas of a channel: the channel canvas itself, or a canvas shown as one of its tabs. */
+async function canvasOf(channel) {
+  const { channel: info } = await call('conversations.info', { channel });
+  const own = info?.properties?.canvas?.file_id;
+  if (own) return { canvas: own, kind: 'channel canvas' };
+  const tabs = (info?.properties?.tabs ?? []).filter(
+    (tab) => tab.type === 'channel_canvas' || tab.type === 'canvas',
+  );
+  const tab = tabs.find((one) => one.type === 'channel_canvas') ?? tabs[0];
+  const id = tab?.data?.file_id ?? tab?.data?.canvas_id ?? tab?.data?.id;
+  return SHAPES.canvas.test(id ?? '') ? { canvas: id, kind: 'tab', tabs: tabs.length } : {};
+}
 
 function textOf(options) {
   const text =
@@ -529,6 +582,98 @@ const commands = {
     run: async (o) => {
       await call('conversations.archive', { channel: o.channel });
       return { channel: o.channel };
+    },
+  },
+  'board-find': {
+    needs: ['channel'],
+    run: async (o) => {
+      const found = await canvasOf(o.channel);
+      return found.canvas ? found : { canvas: null };
+    },
+  },
+  'board-create': {
+    needs: ['channel'],
+    may: ['title'],
+    async run(o) {
+      const there = await canvasOf(o.channel);
+      if (there.canvas) return { ...there, created: false };
+      const made = async (method) =>
+        (await call(method, { channel_id: o.channel, title: o.title })).canvas_id;
+      try {
+        return { canvas: await made('conversations.canvases.create'), created: true };
+      } catch (failure) {
+        // Slack says one is there after all: answer that one.
+        if (/already_exists$/.test(failure.message)) {
+          const again = await canvasOf(o.channel);
+          if (again.canvas) return { ...again, created: false };
+        }
+        // A plan that has no channel canvas may still take one canvas as a tab of the channel.
+        if (failure.message !== 'team_tier_cannot_create_channel_canvases') throw failure;
+        return { canvas: await made('canvases.create'), created: true, kind: 'tab' };
+      }
+    },
+  },
+  'board-read': {
+    needs: ['canvas'],
+    async run(o) {
+      const { content = '' } = await call('canvases.getContent', { canvas_id: o.canvas });
+      return {
+        seen: seenOf(content),
+        headings: partsOf(content)
+          .filter((part) => part.level === 2)
+          .map((part) => part.heading),
+        content,
+      };
+    },
+  },
+  'board-update': {
+    needs: ['canvas', 'text-file', 'seen'],
+    async run(o) {
+      const mine = partsOf(fs.readFileSync(o['text-file'], 'utf8'));
+      // The file holds sections and nothing else: each starts with a `## ` heading of its own.
+      const sections = mine.filter((part) => part.heading !== undefined);
+      const headings = sections.map((part) => part.heading);
+      if (
+        !sections.length ||
+        textOfPart(mine[0]) ||
+        sections.some((part) => part.level !== 2 || !part.heading) ||
+        new Set(headings).size !== headings.length
+      )
+        throw new Failure('arguments');
+      const { content = '' } = await call('canvases.getContent', { canvas_id: o.canvas });
+      // Someone changed the canvas after it was read: what was written for it may be out of date.
+      if (seenOf(content) !== o.seen) throw new Failure('changed since read');
+      const now = partsOf(content);
+      const twice = headings.find(
+        (heading) => now.filter((part) => part.level === 2 && part.heading === heading).length > 1,
+      );
+      if (twice) throw new Failure('heading twice', { heading: twice });
+      const updated = [];
+      const merged = now.map((part) => {
+        const next =
+          part.level === 2 ? sections.find((one) => one.heading === part.heading) : undefined;
+        if (!next) return textOfPart(part);
+        updated.push(part.heading);
+        return textOfPart(next);
+      });
+      const added = sections.filter((part) => !updated.includes(part.heading));
+      const markdown = `${[...merged, ...added.map(textOfPart)].filter(Boolean).join('\n\n')}\n`;
+      if (markdown.length > 100000) throw new Failure('text too long', { most: 100000 });
+      // Slack takes one change per call: the whole text, with every other part as it was read.
+      await call('canvases.edit', {
+        canvas_id: o.canvas,
+        changes: JSON.stringify([
+          { operation: 'replace', document_content: { type: 'markdown', markdown } },
+        ]),
+      });
+      const after = (await call('canvases.getContent', { canvas_id: o.canvas })).content ?? '';
+      return {
+        updated,
+        added: added.map((part) => part.heading),
+        seen: seenOf(after),
+        // False: Slack did not give back the other parts as they were. Say so; never hide it.
+        outside_unchanged: outside(after, headings) === outside(content, headings),
+      };
     },
   },
 };
