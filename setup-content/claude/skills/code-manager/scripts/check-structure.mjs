@@ -297,7 +297,7 @@ const PASCAL = /^[A-Z][A-Za-z0-9]*$/;
 const ADR = /^ADR-\d{3}-[a-z0-9]+(-[a-z0-9]+)*\.md$/;
 // A document that tools and people look for by a name in capitals: README.md, CLAUDE.md, SKILL.md.
 const CAPITAL_DOC = /^[A-Z][A-Z0-9_]*\.md$/;
-const DOC_FILES = ['SPEC.md', 'DESIGN.md', 'PLAN.md'];
+const DOC_FILES = ['PRD.md', 'SPEC.md', 'DESIGN.md', 'PLAN.md'];
 const STATUS_FILE = /^(todo|status|progress|notes?|memo|handoff)\.(md|txt)$/i;
 
 // What a one-off probe or a kept-just-in-case copy is usually called.

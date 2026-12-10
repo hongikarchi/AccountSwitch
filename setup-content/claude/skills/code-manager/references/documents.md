@@ -9,6 +9,7 @@ The documents a project keeps when agents work in it, and what goes into each. A
 | `AGENTS.md` | the working notes: what the project is in one or two sentences, a table of which document to read for what, the rules, the environment. Short, because every session reads all of it | agents |
 | `CLAUDE.md` | one line, `@AGENTS.md` (below) | Claude Code |
 | `README.md` | what the project is and how to run it | people |
+| `docs/PRD.md` | why the product exists, who uses it with what problem, what success is in measurable words, what it does not do. Only in a product people use (below) | agents |
 | `docs/SPEC.md` | how it behaves | agents |
 | `docs/DESIGN.md` | how it looks: where the values come from and how they are used. Only in a project with screens | agents |
 | `docs/PLAN.md` | the order of the work, the milestones, how each is verified | agents |
@@ -19,7 +20,21 @@ The documents a project keeps when agents work in it, and what goes into each. A
 | `paseo.json`, `.worktreeinclude` | how Paseo sets up, names and backs up a worktree. Written by the `paseo-workflow` skill's setup (its section 1), not here | Paseo |
 | `SLACK.md`, `CALENDAR.md` | only in a project that uses them; their skills say what goes in | their skills |
 
-Templates: `templates/general/files/` for every project, and a template's own `files/` for what only it has (web: `docs/DESIGN.md`, a README with the run commands). `init` writes them and never writes over a file that is there.
+## PRD and SPEC
+
+A PRD is the product's promise; SPEC is its behaviour. One fact, one place: neither repeats the other.
+
+| | `docs/PRD.md` | `docs/SPEC.md` |
+|---|---|---|
+| Holds | why the product exists; who uses it and with what problem; what success is, each item measurable (a number, a time, a yes or no someone can check); what it does not do | how it behaves: screens, commands, inputs and outputs, limits, errors |
+| Never holds | behaviour, screens, how a feature works | why, for whom, success, scope |
+| Changes first when | the promise changes: who, why, success, or what is out of scope | the behaviour changes |
+
+- **When a project has one.** A product people use: a tool, an app, a service. A library, a pipeline or an analysis project has none; its working notes and SPEC say what it is for. Whether a project is a product is the user's to say.
+- `init --prd` writes it. The `web` template does not imply it: the template is a code layout, and a web tree can also be a dashboard of an analysis or a library's demo page. A project that becomes a product later adds the file with `init . --prd --add`, then copies the PRD row and rule of the template's working notes into its own by hand (`--add` leaves a file that is there as it is).
+- `check` does not ask for a PRD.
+
+Templates: `templates/general/files/` for every project, and a template's own `files/` for what only it has (web: `docs/DESIGN.md`, a README with the run commands). `docs/PRD.md` is in the general files but written only with `--prd`. `init` writes them and never writes over a file that is there.
 
 ## One set of working notes: `AGENTS.md` and `CLAUDE.md`
 
@@ -43,7 +58,7 @@ Keep the notes short. Codex stops reading project notes at 32 KiB in total, and 
 ## Rules
 
 - **Languages.** What agents and developers read is in English: the working notes, SPEC, DESIGN, PLAN, ADRs, code comments, commits. What people read is in the user's language: the README, every string a user sees, issues.
-- **Docs first.** A change of behaviour is written into SPEC before the code. Look goes to DESIGN, order and verification to PLAN, the reason for a decision to an ADR.
+- **Docs first.** A change of behaviour is written into SPEC before the code; a change of promise (who, why, success, out of scope) into PRD before SPEC and code. Look goes to DESIGN, order and verification to PLAN, the reason for a decision to an ADR.
 - **No status in files.** When the project tracks work in issues, no file holds a task list or a status (`TODO.md`, a "done so far" section): PLAN holds the order and how to verify, the issues hold what is open (global rules, "Work tracking"). The checker warns about files named like a task list.
 - **ADRs.** The next free three-digit number, never reused. A decision that is replaced keeps its file; its status line names the ADR that replaced it.
 - **A value has one home.** A command lives in the project's own manifest (`package.json` scripts, `pyproject.toml`), a version in the lockfile, an exception in `structure.json`. Documents name the place instead of repeating the value.
