@@ -249,6 +249,7 @@ def main():
         print(f"DRY RUN: no Rhino, no Blender and no generator is started.\nmodel    {src}\ncopy to  {work / 'model.3dm'}", flush=True)
         if not (work / "mesh" / "views.json").exists():
             print("mesh     " + subprocess.list2cmdline(mesh_command(project, work)), flush=True)
+            print(ortho_note(ortho, args.final, width), flush=True)
             print("The views are known after meshing; the render and generator commands follow from them.", flush=True)
             return
         meshes = work / "mesh"

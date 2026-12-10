@@ -126,6 +126,8 @@ def test_the_dry_run_says_where_the_orthophoto_goes(project):
     sidecar(project.parent / "site")
     with_ortho(project, sidecar="../site/ortho.json")
     (project / "example.3dm").write_bytes(b"x")
+    done = run_script("render_rhino_views.py", project, "--final", "--dry-run")   # before any meshing too
+    assert done.returncode == 0 and "known after meshing" in done.stdout and "only in <view>-1920-ortho.png" in done.stdout
     mesh = project / "work" / "example" / "mesh"
     mesh.mkdir(parents=True)
     (mesh / "views.json").write_text(json.dumps({"views": MODEL_VIEWS}), encoding="utf-8")

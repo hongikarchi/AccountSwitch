@@ -126,6 +126,7 @@ The site-to-rhino skill writes `ortho.json` beside its picture: which layer the 
 - **Material board.** The terrain keeps the picture. The board's textures still go on every other object of their kinds.
 - **Mask, depth and line.** The terrain keeps its kind, so it stays one material region in the mask and the line picture draws no edge from the picture.
 - **The generator.** With `to_generator: false` (the default) a final render's `<view>-<width>.png`, the picture the generator steps send, shows the terrain as the plain render, and `<view>-<width>-ortho.png` beside it, with the picture, stays on this PC; a review render carries the picture, and no generator step sends a review. `<view>-<width>.json` says which picture carries it. `gen_views_codex.py` reads that record, prints which it is (also in a dry run), and stops when the picture it would send carries the orthophoto and `to_generator` is not `true`, or when the record is missing while the project names an orthophoto. Set `to_generator: true` only when the picture's terms allow sending it out.
+- **The scene file.** `--blend` packs the picture into the `.blend`; no generator step reads that file, but `--publish-blend` copies it to the folder people upload the model to, so the picture's terms decide that too.
 
 ## Rules
 
