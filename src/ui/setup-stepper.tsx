@@ -63,15 +63,12 @@ function StepNode({ state }: { state: NodeState }) {
  */
 export function StepRow({
   view,
-  active = false,
   describe = false,
   control,
   actions,
   children,
 }: {
   view: StepView;
-  /** Reads at full strength even while pending: its panel is open. */
-  active?: boolean;
   /** Shows the description: the row is unfolded, or sits inside an unfolded row. */
   describe?: boolean;
   control?: ReactNode;
@@ -83,7 +80,6 @@ export function StepRow({
     <li
       className="step"
       data-node={view.node}
-      data-active={active ? 'true' : undefined}
       // Paseo 열기 without Paseo scrolls here (SPEC 4.1).
       data-item={view.id}
     >

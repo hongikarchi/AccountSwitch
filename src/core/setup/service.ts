@@ -1,5 +1,3 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { DomainError } from '../errors.ts';
 import {
   realCheckDeps,
@@ -16,22 +14,11 @@ import {
   type InstallOverrides,
 } from './install-deps.ts';
 import { readLogTail } from './install-log.ts';
-import { loadAiContent } from './ai-content.ts';
-import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
-import { planAiSettings, PREFS_FILE, prefsText, publicRow } from './ai-settings.ts';
 import { catalog, catalogFor } from './manifest.ts';
 import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
-import type {
-  AiSettingsMode,
-  AiSettingsPlan,
-  AiSettingsSave,
-  CheckReport,
-  RunProgress,
-  RunRequest,
-  SetupOverview,
-} from './types.ts';
+import type { CheckReport, RunProgress, RunRequest, SetupOverview } from './types.ts';
 
 // What /api/v1/setup answers from. Nothing here starts a program until a route asks.
 
@@ -96,37 +83,6 @@ export class SetupService {
       !deps.executable('claude-cli') &&
       !!stuckClaudeUpdate(deps.home, deps)
     );
-  }
-
-  /**
-   * SPEC 3.11: the saved mode and the plan for a mode, the saved one unless another is asked.
-   * Read only, Paseo's config through its CLI.
-   */
-  async aiSettingsPlan(mode?: AiSettingsMode): Promise<AiSettingsPlan> {
-    const { deps } = this;
-    const saved = readPrefs(deps);
-    const reader = await aiReader(deps, (request) =>
-      deps.run({ timeoutMs: deps.timeouts.commandMs, ...request }),
-    );
-    const rows = planAiSettings(
-      loadAiContent(),
-      reader,
-      { ...saved, mode: mode ?? saved.mode },
-      paseoHome(deps),
-    );
-    return { mode: saved.mode, rows: rows.map(publicRow) };
-  }
-
-  /** SPEC 3.11: the mode and the kept rows for the next run; what was written stays. */
-  saveAiSettings(save: AiSettingsSave) {
-    if (this.installer?.active()) throw new DomainError('SETUP_RUN_ACTIVE');
-    const saved = readPrefs(this.deps);
-    const next = { ...saved, mode: save.mode, keep: save.keep };
-    const path = join(this.directory, PREFS_FILE);
-    mkdirSync(this.directory, { recursive: true });
-    writeFileSync(`${path}.tmp`, prefsText(next));
-    renameSync(`${path}.tmp`, path);
-    return { mode: next.mode };
   }
 
   /** The existing runner; before the first run there is nothing to skip, retry or cancel. */

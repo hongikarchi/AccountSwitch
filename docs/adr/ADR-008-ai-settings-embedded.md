@@ -1,6 +1,6 @@
 # ADR-008 The AI work settings live in this repository and are applied by the engine
 
-Status: accepted, 2026-11-26 (#30). Amended by ADR-017: the content has no placeholder, and no branch prefix is asked for.
+Status: accepted, 2026-11-26 (#30). Amended by ADR-017: the content has no placeholder, and no branch prefix is asked for. Amended by ADR-024 (2026-12-10, #114): there is no 바꾸기 mode and no panel; one press applies the settings, what is missing is added and what the user changed is always kept. Where this record says "unless they choose 바꾸기", read "always".
 
 ## Context
 

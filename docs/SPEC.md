@@ -51,13 +51,13 @@ Rules for both modes:
 - An item the user has to install (`install.automatic: false`, Rhino) has no 설치 button, only its link. It is part of a run started by its group's button, by 전체 설치 or by a ticked card, and the runner reports it `needs-user`.
 - When `setup-state.json` exists, the tab skips the first screen and opens the checklist of its `mode`; 처음으로 goes back to the first screen.
 - The checklist has no checkboxes (user, 2026-11-27, #63). Every row that can install has the same **설치** button (**다시 등록** for an MCP item of another version), and pressing it starts a run at once, in the checklist's mode, after the confirmation of 3.3 when one applies. The run holds the item and every dependency it misses, followed down the `dependsOn` chain, in catalog order, so 설치 on a Python package also installs Python. When a dependency it misses can only be installed by the user, or its state is unknown, the button is off and the row says "먼저 필요해요: …", because the runner would only skip the item (3.4). A missing dependency the run brings along is named on the row: "설치하면 …도 함께 설치해요."
-- **전체 설치** in the summary bar starts one run of the recommended list, which the user's choice of programs makes (user, 2026-12-09): everything missing in the base group and in the optional groups in use, by the same rule as auto mode's 다음 and the connections below. A group is in use when it was ticked on the card screen (this session, or a run's groups after it), or when an item of it is already there (installed or of another version), so a program the user already has keeps its plugins and connections after a restart. It never installs a program the user did not choose: without GPT ticked or there, no Codex CLI and no GPT connection. Items of an unknown state are left out, and so is AI 작업 설정, which only its panel runs (3.11). It replaces nothing on its own: an item of another version (버전 다름), an MCP registration to 다시 등록 or a Blender of another version, stays out and keeps its own press and confirmation (3.3), so the run carries no `replace`. An item only the user can install (Rhino) comes along and ends `needs-user` with its link. It is disabled, not hidden, while a run is on, while the check runs, and when nothing automatic is missing from that list.
+- **전체 설치** in the summary bar starts one run of the recommended list, which the user's choice of programs makes (user, 2026-12-09): everything missing in the base group and in the optional groups in use, by the same rule as auto mode's 다음 and the connections below. A group is in use when it was ticked on the card screen (this session, or a run's groups after it), or when an item of it is already there (installed or of another version), so a program the user already has keeps its plugins and connections after a restart. It never installs a program the user did not choose: without GPT ticked or there, no Codex CLI and no GPT connection. Items of an unknown state are left out, and so is AI 작업 설정, which only its own row's 설치 runs (3.11). It replaces nothing on its own: an item of another version (버전 다름), an MCP registration to 다시 등록 or a Blender of another version, stays out and keeps its own press and confirmation (3.3), so the run carries no `replace`. An item only the user can install (Rhino) comes along and ends `needs-user` with its link. It is disabled, not hidden, while a run is on, while the check runs, and when nothing automatic is missing from that list.
 - When neither Claude Code nor GPT is in use (점검만 on a PC with neither), 전체 설치 does not guess. The summary bar says "전체 설치를 누르면 먼저 쓰는 프로그램을 골라요." and the button opens the card screen of 자동으로 설정해 주세요, whose 다음 then installs the same list.
-- The summary bar's count ("28개 중 26개 완료") speaks of the same set as 전체 설치: the base items and the items of the groups in use, so it says every item 완료 only when 전체 설치 has nothing left. 완료 means installed; an item of another version or an unknown state is counted and not done, because it waits for its own press or 다시 확인. Before a terminal program is in use the count is the base items and both terminal programs. A panel's row counts once it has been part of a run; in a catalog with no terminal program every row counts.
+- The summary bar's count ("28개 중 26개 완료") speaks of the same set as 전체 설치: the base items and the items of the groups in use, so it says every item 완료 only when 전체 설치 has nothing left. 완료 means installed; an item of another version or an unknown state is counted and not done, because it waits for its own press or 다시 확인. Before a terminal program is in use the count is the base items and both terminal programs. The AI 작업 설정 row counts once it has been part of a run; in a catalog with no terminal program every row counts.
 - A connection applies only to a terminal program in use: ticked on the card screen, or already installed. So an item whose dependency is in an optional group not in use is neither counted nor installed by a card, by a group's button or by 전체 설치: with GPT and Rhino but not Claude Code, the Rhino plugins and the GPT connections install and the Claude Code connections do not.
 - The checklist is one stepper (user, 2026-11-08). Under the base items come Claude Code and Codex CLI as ordinary rows. Under "필요하면 더 고르세요" come Paseo, Rhino, Blender and Slack, one row each: the row says how many of its items are installed ("6개 중 4개 설치됨") and its **설치** button runs what is missing, with the dependencies those items miss outside the group. Its items can be unfolded with 펼치기 and folded with 접기, the same pair of words as the fold row below (#63), each with its own row, which is where 다시 등록 and another version's warning are; a group with a failure, another version or an unknown state shows them unfolded.
-- A row in the top level of a list shows only its name, its state and its button, plus what it needs said: a failure, what it waits for, its unmet parts, its link (user, 2026-11-27, #63). The one-line description shows only on an unfolded row (a group after 펼치기, an open AI 작업 설정 panel) and on the rows inside it.
-- What is already there folds (user, 2026-11-26, #35). In each of the two lists, the rows with nothing left to say fold into one row "설치된 항목 N개", which unfolds them with 펼치기 and does not list their names until then (#63). A row with nothing left to say is an installed item with no note and no unmet part, or a Rhino, Blender or Paseo row whose items are all installed. Never folded: a row in the current run, a row of the last run (until the next check or 처음으로, so the user sees the result on the row they pressed), anything missing, failed, of another version or unknown, and AI 작업 설정 (3.11), which is a settings row too. One such row alone does not fold, because a fold row would only replace it.
+- A row in the top level of a list shows only its name, its state and its button, plus what it needs said: a failure, what it waits for, its unmet parts, its link (user, 2026-11-27, #63). The one-line description shows only on an unfolded row (a group after 펼치기) and on the rows inside it.
+- What is already there folds (user, 2026-11-26, #35). In each of the two lists, the rows with nothing left to say fold into one row "설치된 항목 N개", which unfolds them with 펼치기 and does not list their names until then (#63). A row with nothing left to say is an installed item with no note and no unmet part, or a Rhino, Blender or Paseo row whose items are all installed. Never folded: a row in the current run, a row of the last run (until the next run or 처음으로, so the user sees the result on the row they pressed; the line a finished item ended with stays on its row that long, in place of the check's own line, #114), anything missing, failed, of another version or unknown, and AI 작업 설정 (3.11), which is a settings row too. One such row alone does not fold, because a fold row would only replace it.
 - A run shows on the same checklist; there is no separate run screen (user, 2026-11-08). Each item in the run takes its run state on its own row: the running ring while it installs, 기다리는 중, 완료, or 실패 with 다시 시도, 건너뛰기 and 로그 보기 while the run waits. A Rhino or Blender row with items in the run is unfolded and its node runs too. The title says 설치하고 있어요 (설치가 멈췄어요 while waiting), 처음으로 is gone, install buttons and 전체 설치 are off, and the summary bar shows the run's count with 취소. When the run ends the same list shows the result.
 
 ### 3.3 Item catalog (setup manifest)
@@ -404,46 +404,52 @@ The content has no placeholder: the files are written as they are (user, 2026-12
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.
 
-**Screen.** The item's row unfolds a panel, the only place where the choices are made. Nothing has to be typed: 설치 can be pressed as soon as the plan is there.
+**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm and no second button.
 
-1. **방식**, two choices: **채워 넣기** (default: what is there stays, only what is missing is added) and **바꾸기** (this content's values win; what the content does not name stays).
-2. **계획**, a table with one row per target, recomputed when the mode changes, before anything is written:
+**One way: what is missing is added, and what the user changed is left alone.** It is what 채워 넣기 was; the other mode, 바꾸기 (the content's values win over the user's), is gone, and so is switching single rows to 내 것 유지 by hand. The plan has one row per target, made when the row is checked and again at the press, before anything is written:
 
 | Action | Meaning |
 |---|---|
 | 추가 | not there; written |
 | 같음 | already as the content says; nothing written |
-| 채워 넣기 | there; the row names what gets added |
-| 새 버전 | a file or skill AccountSwitch wrote earlier, unchanged by the user since, and the content has changed; replaced |
-| 내 것 유지 | there and changed by the user since AccountSwitch wrote it, or a skill AccountSwitch did not write; left alone (채워 넣기) |
-| 바꾸기 | replaced; the old one is backed up. Under 바꾸기 for what 채워 넣기 keeps, and in both modes for a rule file AccountSwitch did not write (below) |
-| 건너뜀 | the program that part needs is missing, or its file cannot be read; the row says which |
+| 채워 넣기 | there (`settings.json`, Paseo's config); the missing keys are added and every value that is there stays |
+| 새 버전 | a file or skill AccountSwitch wrote earlier, unchanged by the user since, and the content has changed; replaced, the old one backed up |
+| 내 것 유지 | there and changed by the user since AccountSwitch wrote it, or a skill AccountSwitch did not write; left alone |
+| 바꾸기 | a rule file AccountSwitch did not write (below); replaced, the old one backed up |
+| 건너뜀 | the program that part needs is missing, or its file cannot be read |
 
-Before 설치 is pressed, a row with something to do (추가, 채워 넣기, 새 버전, 바꾸기) can be switched to 내 것 유지 and back (`canKeep`). 같음, 건너뜀 and 내 것 유지 rows have nothing to switch. A saved id that the plan no longer has, because a file changed in between, is ignored.
+**What the row says** (plain Korean, from the engine; `planSummary` and `resultSummary` in `src/core/setup/ai-settings.ts`):
 
-The mode, the kept rows and what was written are kept in the data folder, `ai-settings.json`: `{ "version": 1, "mode": "fill" | "replace", "keep": ["<row id>"], "written": { "<target>": "<sha256>" } }`. Pressing 설치 saves the mode and the kept rows and starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install.
+- **Before the press**, as the check's `message`: what a press would do, counted by action, that it backs up first when it replaces anything, and what it leaves alone. "설치를 누르면: 새로 넣기 12개 · 새 버전 2개(스킬 ui-review, 스킬 print-check) · 바꾸기 1개(전체 규칙). 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요. 직접 고쳤거나 따로 넣은 1개(스킬 paseo-workflow)는 그대로 둬요." New things are only counted; everything that changes or keeps a file is named, up to three names and then "외 N개". It is a line to read, not a step: nothing waits for it.
+- **Its parts**, at most six lines instead of one per skill: 전체 규칙, GPT 규칙, Claude 설정, 스킬, GPT 스킬, Paseo 설정, each 됨 or 아직 안 됨, a part of several rows with its count ("스킬 17개 중 2개 남음"). A part whose program is missing is left out.
+- **After the run**, as the item's `done` line, which stays on the row until the next run (3.2): what was put in by the same words, where the backup is when anything was replaced ("바꾸기 전의 파일은 ~/.claude/backups/accountswitch-ai-settings-20261210-153000 에 백업했어요."), and what was left alone ("…는 그대로 뒀어요."). The log holds one line per target.
+- **Installed**, with nothing left: only what is left alone, when there is any. Otherwise the row is a plain installed row. It still never folds (3.2).
 
-**A PC that applied the settings before #83** has a `branchPrefix` in that file, and that prefix written into its rule files and its copy of the `paseo-workflow` skill. The saved `branchPrefix` is ignored when the file is read and is gone the next time the file is written. The files need no special case: what AccountSwitch wrote and the user has not changed is 새 버전 (below), so applying again replaces the old text with the content's; a copy the user changed is 내 것 유지 or 바꾸기 like any other.
+What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. Nothing else is saved: there is no choice to remember. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode still leave the item to its own button (3.2).
+
+**A PC that saved choices before #114** has `"mode"` and `"keep"` in that file. Neither is read: a saved `replace` behaves like everything else, a row once kept by hand is planned like any other row (so it shows as left to do, and the row's line says what a press would do to it before the press), and both are gone the next time the file is written. Covered by tests of the parser, of a run and of the check (`tests/ai-settings.test.mjs`, `tests/server.test.mjs`).
+
+**A PC that applied the settings before #83** has a `branchPrefix` in that file, and that prefix written into its rule files and its copy of the `paseo-workflow` skill. The saved `branchPrefix` is ignored when the file is read and is gone the next time the file is written. The files need no special case: what AccountSwitch wrote and the user has not changed is 새 버전 (below), so applying again replaces the old text with the content's; a copy the user changed is 내 것 유지 like any other.
 
 **`CLAUDE.md` and `AGENTS.md` are AccountSwitch's whole** (user, 2026-11-26): one global rule file without duplicate rules, with the old one kept in the backup. Merging by section could not do that: the user's `## 언어` and the content's `## Language` are the same rule under two names.
 - The file written is the content, then AccountSwitch's own marked blocks from the file it replaces, in their order. Today that is the Rhino note of 3.8, between `<!-- accountswitch:start -->` and `<!-- accountswitch:end -->`. So replacing the file never undoes another item.
-- A file AccountSwitch did not write is 바꾸기 in both modes.
+- A file AccountSwitch did not write is 바꾸기: it is replaced, and the old one is in the backup. This is the one case where a file of the user's own is replaced, and the row names it before the press.
 - A file AccountSwitch wrote is compared through its SHA-256, which is recorded in `written`. The hash is taken without AccountSwitch's marked blocks, so a Rhino note added later is no change by the user.
   - Same hash: the user has not changed the file. It is 같음 when it equals the content and 새 버전 otherwise.
-  - Different hash: the user changed it. It is 내 것 유지 under 채워 넣기 and 바꾸기 under 바꾸기, like a skill.
+  - Different hash: the user changed it. It is 내 것 유지, like a skill.
 - The same UTF-8 round-trip rule as 3.8 holds. A file that would not survive it is left alone, and its row says so.
 
 **`settings.json`.** Read as JSON; a file that does not parse is 건너뜀, never overwritten. Objects merge key by key, and anything else (strings, numbers, booleans, arrays) is one value.
-- 채워 넣기 adds each key the file lacks.
-- 바꾸기 also sets each key the content names to the content's value.
-- Keys the content does not name stay in both modes, so the user's permissions, hooks and plugins remain.
+- Each key the file lacks is added.
+- A key that is there keeps its value, whatever the content says.
+- Keys the content does not name stay, so the user's permissions, hooks and plugins remain.
 
 The write keeps the file's indentation (two spaces when unknown) and replaces it in one step.
 
 **Skills.** A skill folder written by AccountSwitch carries `.accountswitch-managed.json`: `{ "version": 1, "files": { "<relative path>": "<sha256 of what was written>" } }`. A folder:
 - missing: 추가.
 - with that file, and every listed file still hashing to its value: written by us and not changed since. 같음 when it equals the content, otherwise 새 버전.
-- otherwise, the user's own, changed by the user, or another tool's: 내 것 유지 under 채워 넣기, 바꾸기 under 바꾸기.
+- otherwise, the user's own, changed by the user, or another tool's: 내 것 유지.
 
 Writing replaces the folder's files with the content's and rewrites the manifest. Files in the folder that the content does not have are left alone.
 
@@ -452,27 +458,20 @@ Writing replaces the folder's files with the content's and rewrites the manifest
 - On macOS it is `/Applications/Paseo.app/Contents/Resources/bin/paseo`, or the same under `~/Applications`.
 
 `paseo daemon config get --json` reads what is configured, from its `value`. Then, for each leaf of `paseo/config.json` (an array counts as one leaf):
-- 채워 넣기 runs `paseo daemon config set <path> <JSON value>` for a path that is not set.
-- 바꾸기 also runs it for a path whose value differs.
+- a path that is not set gets `paseo daemon config set <path> <JSON value>`;
+- a path that is set keeps its value.
 
 A map with names for keys, `agents.providers`, is different (measured: "Unknown configuration path … Replace its containing object with JSON for dynamic keys"). Its current value is merged with the content's, as `settings.json` is, and it is set whole, so the user's other providers stay.
 
-Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file while it runs. The phone relay is off in the content (`daemon.relay.enabled: false`, user 2026-11-26). 채워 넣기 keeps a relay the user turned on, and 바꾸기 turns it off. `pluginsEnabled: true` is Paseo's 설정 → Plugins → Enable plugins (#44). Without it Paseo's built-in `worktree-include` plugin does not run, and that plugin is what copies the gitignored files a project lists in `.worktreeinclude` into a new worktree (measured with Paseo 0.17.4, 2026-11-26: on, a new worktree got the listed `.env`). It follows the same fill and replace rule: unset is turned on, and a `false` the user chose stays under 채워 넣기. "종료 후에도 데몬 계속 실행" is a desktop-app setting, not part of this config: the `paseo-settings` item of 3.3.
+Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file while it runs. The phone relay is off in the content (`daemon.relay.enabled: false`, user 2026-11-26). A relay the user turned on stays on. `pluginsEnabled: true` is Paseo's 설정 → Plugins → Enable plugins (#44). Without it Paseo's built-in `worktree-include` plugin does not run, and that plugin is what copies the gitignored files a project lists in `.worktreeinclude` into a new worktree (measured with Paseo 0.17.4, 2026-11-26: on, a new worktree got the listed `.env`). It follows the same rule: unset is turned on, and a `false` the user chose stays. "종료 후에도 데몬 계속 실행" is a desktop-app setting, not part of this config: the `paseo-settings` item of 3.3.
 
-**Routes** (session cookie and origin rules as every other route):
-
-| Method, path | Body | Answer |
-|---|---|---|
-| `GET /api/v1/setup/ai-settings?mode=fill\|replace` | | `{ mode, rows }`. `mode` is the saved one (`fill` before the first save). `rows` is the plan for the asked mode, or for the saved one without `mode`. Each row is `{ id, part: 'rules' \| 'settings' \| 'skill' \| 'paseo', target, action, detail?, canKeep }`. `target` is shown with `~` for the home folder. 400 `INVALID_INPUT` for another `mode`. Read only |
-| `PUT /api/v1/setup/ai-settings` | `{ mode, keep: string[] }` | saves them; `keep` lists the row ids switched to 내 것 유지 for the next run. 400 `INVALID_INPUT` for any other field. 409 `SETUP_RUN_ACTIVE` while a run is active |
-
-The page then starts the run with `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own (`check` on macOS), so applying the settings does not change how the 설치 tab opens next time.
+**Routes.** None of its own (#114). The row's lines come with the check (`POST /api/v1/setup/check`, the item's `message` and `parts`), and the press is `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own, so applying the settings does not change how the 설치 tab opens next time. `GET` and `PUT /api/v1/setup/ai-settings`, which served the panel its plan and saved its choices, are gone and answer 404 like any unknown path. The plan with what it would write never leaves the engine.
 
 **Bundling.** `setup-content/` is read from disk when the engine runs from source, and from the engine's SEA assets (`setup-content/<path>`, next to `ui/<path>`, `scripts/build-exe.mjs`) when packaged. Its files are listed at build time, so adding a skill needs no code change.
 
 **Backup.** Before a file is first written in a run, it is copied to `~/.claude/backups/accountswitch-ai-settings-<YYYYMMDD-HHMMSS>/`, under `claude/…`, `codex/…`, `agents/…` or `paseo/config.json`. A skill folder is copied whole before it is replaced. A failed backup writes nothing for that target, and the run reports it.
 
-**Check.** `installed` when every row is settled under the saved mode (채워 넣기 before the first save): 같음, 건너뜀 or 내 것 유지, or switched to 내 것 유지 by the user (kept until the next save). Otherwise `missing`, with the rows as `parts`. Read only, like every check.
+**Check.** `installed` when no row is left to write: each is 같음, 건너뜀 or 내 것 유지. Otherwise `missing`. Either way it carries the line and the parts of "What the row says". Read only, like every check.
 
 **macOS.** `ai-settings` applies there as on Windows. The programs of the 설치 tab on macOS are in 3.12.
 

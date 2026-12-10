@@ -1,30 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { ACTION_LABELS } from '../src/core/setup/ai-settings-rules.ts';
-import {
-  BACKUP_NOTE,
-  MODES,
-  actionLabel,
-  canKeepRow,
-  keepableIds,
-  keptAfter,
-  parsePlan,
-  planFailure,
-  planMatches,
-  planPath,
-  saveBody,
-  shownAction,
-} from '../src/ui/ai-settings-logic.ts';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   actionFor,
   cardGroups,
   checkSummary,
+  installAll,
+  installPlan,
+  isSettled,
   missingItems,
-  hasPanel,
+  hasOwnRow,
   hasPrograms,
   isListed,
-  isPanelGroup,
+  isOwnRowGroup,
+  stepFromCheck,
 } from '../src/ui/setup-logic.ts';
 
 // The catalog as the engine sends it on each platform (SPEC 1, 3.11). The item is added here while
@@ -47,17 +37,17 @@ const aiItem = {
   mayElevate: false,
   platforms: ['win32', 'darwin'],
 };
-const windows = catalog.items.some(hasPanel)
+const windows = catalog.items.some(hasOwnRow)
   ? catalog
   : { groups: [...catalog.groups, aiGroup], items: [...catalog.items, aiItem] };
-const panelItem = windows.items.find(hasPanel);
+const panelItem = windows.items.find(hasOwnRow);
 const mac = {
   groups: windows.groups.filter((group) => group.id === panelItem.group),
-  items: windows.items.filter(hasPanel),
+  items: windows.items.filter(hasOwnRow),
 };
 const withoutPanel = {
   groups: windows.groups.filter((group) => group.id !== panelItem.group),
-  items: windows.items.filter((item) => !hasPanel(item)),
+  items: windows.items.filter((item) => !hasOwnRow(item)),
 };
 
 function report(list, overrides = {}) {
@@ -77,23 +67,14 @@ function report(list, overrides = {}) {
 }
 const none = new Set();
 
-const row = (id, action, extra = {}) => ({
-  id,
-  part: 'skill',
-  target: `~/.claude/skills/${id}/`,
-  action,
-  canKeep: action === 'replace' || action === 'update',
-  ...extra,
-});
-
 test('the AI group is no program card, and its group is known by its item', () => {
   assert.deepEqual(
     cardGroups(windows).map((group) => group.label),
     ['Claude Code', 'GPT', 'Paseo', 'Rhino', 'Blender', 'Slack'],
   );
-  assert.equal(isPanelGroup(windows, panelItem.group), true);
-  assert.equal(isPanelGroup(windows, 'rhino'), false);
-  assert.equal(isPanelGroup(windows, 'nothing'), false);
+  assert.equal(isOwnRowGroup(windows, panelItem.group), true);
+  assert.equal(isOwnRowGroup(windows, 'rhino'), false);
+  assert.equal(isOwnRowGroup(windows, 'nothing'), false);
 });
 
 test('macOS has nothing to pick, so the tab is the checklist with every row counted', () => {
@@ -128,161 +109,99 @@ test('the AI item is never checked for an auto-mode run, even with its group ope
     [...missingItems(mac, report(mac, { [panelItem.id]: { status: 'missing' } }), none)],
     [],
   );
-  // Missing, its row offers 설치, which unfolds the panel.
+  // Missing, its row offers 설치, and 전체 설치 still leaves it to that button (SPEC 3.2).
   assert.equal(actionFor(panelItem, { id: panelItem.id, status: 'missing' }).kind, 'install');
+  assert.equal(installAll(windows, state, open).items.has(panelItem.id), false);
 });
 
-test('the two choices of 방식, 채워 넣기 first', () => {
+// --- One press, no choices (#114, SPEC 3.11, ADR-024)
+
+const BEFORE =
+  '설치를 누르면: 새로 넣기 3개 · 바꾸기 1개(전체 규칙). 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.';
+const AFTER =
+  '새로 넣기 3개 · 바꾸기 1개(전체 규칙). 바꾸기 전의 파일은 ~/.claude/backups/accountswitch-ai-settings-x 에 백업했어요.';
+const KEPT = '직접 고쳤거나 따로 넣은 1개(스킬 demo)는 그대로 둬요.';
+
+test('the row’s 설치 runs the item alone and at once: nothing to choose, nothing it waits for', () => {
+  const state = report(windows, { [panelItem.id]: { status: 'missing' } });
+  assert.deepEqual(installPlan(windows, state, [panelItem.id]), {
+    items: [panelItem.id],
+    extra: [],
+    blockedBy: [],
+  });
+  // Even on a PC with nothing else: each part that needs a program is skipped in the run.
+  const bare = report(
+    windows,
+    Object.fromEntries(windows.items.map((item) => [item.id, { status: 'missing' }])),
+  );
+  assert.deepEqual(installPlan(windows, bare, [panelItem.id]).items, [panelItem.id]);
+  assert.deepEqual(panelItem.dependsOn, []);
+});
+
+test('before the press the row says what a press would do, with its parts in a few lines', () => {
+  const result = {
+    id: panelItem.id,
+    status: 'missing',
+    message: BEFORE,
+    parts: [
+      { id: 'rules:claude', label: '전체 규칙', ok: false },
+      { id: 'settings', label: 'Claude 설정', ok: true },
+      { id: 'skills', label: '스킬 17개 중 2개 남음', ok: false },
+    ],
+  };
+  const view = stepFromCheck(windows, panelItem, result, {
+    plan: installPlan(windows, report(windows, { [panelItem.id]: result }), [panelItem.id]),
+  });
+  assert.equal(view.node, 'pending');
+  assert.equal(view.meta, '일부 없음');
+  assert.deepEqual(view.notes, [{ text: BEFORE, tone: 'muted' }]);
   assert.deepEqual(
-    MODES.map((mode) => [mode.id, mode.title, mode.detail]),
+    view.parts.map((part) => [part.label, part.ok]),
     [
-      ['fill', '채워 넣기', '이미 있는 것은 두고 없는 것만 넣어요.'],
-      ['replace', '바꾸기', '우리 설정으로 맞추고, 바꾸는 파일은 먼저 백업해요.'],
+      ['전체 규칙', false],
+      ['Claude 설정', true],
+      ['스킬 17개 중 2개 남음', false],
     ],
   );
-  assert.equal(BACKUP_NOTE, '바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.');
 });
 
-test('the plan is asked for with the mode, or with nothing on opening; never with a prefix', () => {
-  assert.equal(planPath(), '/setup/ai-settings');
-  assert.equal(planPath('fill'), '/setup/ai-settings?mode=fill');
-  assert.equal(planPath('replace'), '/setup/ai-settings?mode=replace');
-});
-
-test('only a row that can be kept, and does not keep already, offers 내 것 유지', () => {
-  const rows = [
-    row('a', 'replace'),
-    row('b', 'add'),
-    row('c', 'keep', { canKeep: true }),
-    row('d', 'update'),
-    row('e', 'same', { canKeep: false }),
-  ];
-  assert.deepEqual(keepableIds(rows), ['a', 'd']);
-  assert.equal(canKeepRow(rows[2]), false);
-  const kept = new Set(['a', 'b']);
-  assert.equal(shownAction(rows[0], kept), 'keep');
-  assert.equal(actionLabel(rows[0], kept), '내 것 유지');
-  // Not keepable, so asking for it changes nothing.
-  assert.equal(shownAction(rows[1], kept), 'add');
-  assert.equal(actionLabel(rows[3], kept), '새 버전');
-});
-
-test('every action has its word in the table', () => {
-  for (const action of ['add', 'same', 'fill', 'update', 'keep', 'replace', 'skip'])
-    assert.match(ACTION_LABELS[action], /[가-힣]/);
-});
-
-test('the kept rows reset when the plan has other rows, and stay for the same rows', () => {
-  const before = [row('a', 'replace'), row('b', 'add')];
-  const kept = new Set(['a']);
-  assert.equal(keptAfter(kept, before, [row('a', 'keep'), row('b', 'same')]), kept);
-  assert.deepEqual([...keptAfter(kept, before, [row('a', 'replace')])], []);
-  assert.deepEqual([...keptAfter(kept, before, [row('b', 'add'), row('a', 'replace')])], []);
-  assert.deepEqual([...keptAfter(kept, undefined, before)], []);
-});
-
-test('설치 saves the mode and the kept rows of this plan only, and no prefix', () => {
-  const rows = [row('a', 'replace'), row('b', 'add'), row('d', 'update')];
-  assert.deepEqual(saveBody('replace', new Set(['d', 'b', 'gone', 'a']), rows), {
-    mode: 'replace',
-    keep: ['a', 'd'],
+test('after the run the row keeps the result until the next run, then says what is left alone', () => {
+  const installed = { id: panelItem.id, status: 'installed', message: KEPT, parts: [] };
+  const done = { id: panelItem.id, status: 'done', message: `${AFTER} ${KEPT}` };
+  const after = stepFromCheck(windows, panelItem, installed, { lastRun: done });
+  assert.equal(after.node, 'done');
+  // The run's own line, once: it already says what was left alone.
+  assert.deepEqual(after.notes, [{ text: `${AFTER} ${KEPT}`, tone: 'muted' }]);
+  // Later, with no run to speak of, the check's line.
+  const later = stepFromCheck(windows, panelItem, installed);
+  assert.deepEqual(later.notes, [{ text: KEPT, tone: 'muted' }]);
+  // Nothing kept and nothing to do: a plain installed row.
+  const plain = stepFromCheck(windows, panelItem, { id: panelItem.id, status: 'installed' });
+  assert.equal(isSettled(plain), true);
+  // A run that ended without a line adds none.
+  const quiet = stepFromCheck(windows, panelItem, installed, {
+    lastRun: { id: panelItem.id, status: 'done' },
   });
-  assert.deepEqual(saveBody('fill', new Set(), rows), { mode: 'fill', keep: [] });
+  assert.deepEqual(quiet.notes, [{ text: KEPT, tone: 'muted' }]);
 });
 
-test('설치 waits for the plan of what the panel shows now', () => {
-  const loaded = { plan: { mode: 'fill', rows: [] }, mode: 'fill', stamp: 's1' };
-  assert.equal(planMatches(loaded, 'fill', 's1'), true);
-  assert.equal(planMatches(loaded, 'replace', 's1'), false);
-  // A new check since: the plan is asked again first.
-  assert.equal(planMatches(loaded, 'fill', 's2'), false);
-  assert.equal(planMatches(null, 'fill', 's1'), false);
+test('a finished run’s line shows on any installed row, and never on one that is not installed', () => {
+  const git = windows.items.find((item) => item.id === 'git');
+  const done = { id: 'git', status: 'done', message: '새 터미널에서 쓸 수 있어요.' };
+  const shown = stepFromCheck(windows, git, { id: 'git', status: 'installed' }, { lastRun: done });
+  assert.deepEqual(shown.notes, [{ text: done.message, tone: 'muted' }]);
+  const missing = stepFromCheck(windows, git, { id: 'git', status: 'missing' }, { lastRun: done });
+  assert.deepEqual(missing.notes, []);
 });
 
-test('a plan of the right shape is read as it is', () => {
-  const answer = {
-    mode: 'fill',
-    rows: [
-      {
-        id: 'rules:claude',
-        part: 'rules',
-        target: '~/.claude/CLAUDE.md',
-        action: 'replace',
-        canKeep: true,
-      },
-      {
-        id: 'paseo',
-        part: 'paseo',
-        target: 'Paseo',
-        action: 'skip',
-        detail: 'Paseo가 없어서 건너뛰어요.',
-        canKeep: false,
-        extra: 'ignored',
-      },
-    ],
-  };
-  const plan = parsePlan(answer);
-  assert.equal(plan.mode, 'fill');
-  assert.deepEqual(plan.rows[1], {
-    id: 'paseo',
-    part: 'paseo',
-    target: 'Paseo',
-    action: 'skip',
-    detail: 'Paseo가 없어서 건너뛰어요.',
-    canKeep: false,
-  });
-  assert.equal('detail' in plan.rows[0], false);
-  // An engine from before #83 also sent a prefix: it is left out, like any other extra field.
-  assert.deepEqual(Object.keys(parsePlan({ ...answer, branchPrefix: 'team', mode: 'replace' })), [
-    'mode',
-    'rows',
-  ]);
-});
-
-test('a plan of the wrong shape is an error, not a crash in a render', () => {
-  const good = {
-    id: 'settings',
-    part: 'settings',
-    target: '~/.claude/settings.json',
-    action: 'fill',
-    canKeep: true,
-  };
-  const plan = (change) => ({ mode: 'fill', rows: [good], ...change });
-  const bad = [
-    undefined,
-    null,
-    'plan',
-    [],
-    {},
-    plan({ rows: 'none' }),
-    plan({ mode: 'other' }),
-    plan({ mode: undefined }),
-    plan({ rows: [null] }),
-    plan({ rows: [{ ...good, id: '' }] }),
-    plan({ rows: [{ ...good, id: 3 }] }),
-    plan({ rows: [{ ...good, target: undefined }] }),
-    plan({ rows: [{ ...good, part: 'other' }] }),
-    plan({ rows: [{ ...good, action: 'delete' }] }),
-    plan({ rows: [{ ...good, action: 'constructor' }] }),
-    plan({ rows: [{ ...good, detail: 4 }] }),
-    plan({ rows: [{ ...good, canKeep: 'yes' }] }),
-    plan({ rows: [good, good] }),
-  ];
-  for (const answer of bad)
-    assert.throws(() => parsePlan(answer), /요청을 처리하지 못했어요/, JSON.stringify(answer));
-});
-
-test('a plan that could not be had is the page’s usual sentence', () => {
-  const coded = (code, text) => Object.assign(new Error(text), { code });
-  const known = {
-    NETWORK_UNAVAILABLE: 'AccountSwitch에 연결하지 못했습니다.',
-    INVALID_INPUT: '입력이 올바르지 않습니다.',
-  };
-  assert.equal(
-    planFailure(coded('NETWORK_UNAVAILABLE', known.NETWORK_UNAVAILABLE), known),
-    known.NETWORK_UNAVAILABLE,
+test('the page has no panel, no mode and no plan route left', () => {
+  for (const gone of ['ai-settings.tsx', 'ai-settings-logic.ts'])
+    assert.equal(existsSync(new URL(`../src/ui/${gone}`, import.meta.url)), false, gone);
+  const page = readFileSync(new URL('../src/ui/setup.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(
+    page,
+    /setup\/ai-settings|AiSettingsPanel|채워 넣기|바꾸기|내 것 유지|설정 보기/,
   );
-  const other = planFailure(coded('SETUP_RUN_ACTIVE', 'SETUP_RUN_ACTIVE'), known);
-  assert.doesNotMatch(other, /SETUP_RUN/);
-  assert.match(planFailure('what', known), /다시 시도/);
+  const server = readFileSync(new URL('../src/server/server.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(server, /setup\/ai-settings/);
 });

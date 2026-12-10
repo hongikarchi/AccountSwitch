@@ -24,7 +24,7 @@ import { hasBlenderStartupScript } from './blender-startup.ts';
 import { stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
-import { pendingRows, planAiSettings, rowLabel } from './ai-settings.ts';
+import { pendingRows, planAiSettings, planSummary, type PlannedRow } from './ai-settings.ts';
 import { catalogFor } from './manifest.ts';
 import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
 import { runsLauncher, rhinomcpLauncher } from './rhinomcp-launcher.ts';
@@ -680,10 +680,30 @@ function checkBlenderAddon(
   return { status: present && listed === true ? 'installed' : 'missing', parts };
 }
 
+/** The plan's rows as a few parts of the row, so thirty skills are one line (SPEC 3.11). */
+function aiParts(rows: PlannedRow[], pending: ReadonlySet<string>): CheckPart[] {
+  const kinds: [id: string, label: string, mine: (row: PlannedRow) => boolean][] = [
+    ['rules:claude', '전체 규칙', (row) => row.id === 'rules:claude'],
+    ['rules:codex', 'GPT 규칙', (row) => row.id === 'rules:codex'],
+    ['settings', 'Claude 설정', (row) => row.id === 'settings'],
+    ['skills', '스킬', (row) => row.id.startsWith('skill:')],
+    ['agents-skills', 'GPT 스킬', (row) => row.id.startsWith('agents-skill')],
+    ['paseo', 'Paseo 설정', (row) => row.id === 'paseo'],
+  ];
+  return kinds.flatMap(([id, label, mine]) => {
+    // A part whose program is missing is not this PC's to do.
+    const own = rows.filter((row) => mine(row) && row.action !== 'skip');
+    if (!own.length) return [];
+    const left = own.filter((row) => pending.has(row.id)).length;
+    const count = own.length > 1 ? ` ${own.length}개${left ? ` 중 ${left}개 남음` : ''}` : '';
+    return [{ id, label: label + count, ok: !left }];
+  });
+}
+
 /**
- * SPEC 3.11: installed when every row of the plan, with the saved mode, is 같음,
- * 건너뜀 or 내 것 유지, or switched to 내 것 유지 by the user. Reads only; Paseo's config through
- * Paseo's own CLI.
+ * SPEC 3.11: installed when no row of the plan is left to write: each is 같음, 건너뜀 or
+ * 내 것 유지. The message says what a press of 설치 would do and what it leaves alone. Reads only;
+ * Paseo's config through Paseo's own CLI.
  */
 async function checkAiSettings(context: Context): Promise<Outcome> {
   const { deps } = context;
@@ -696,13 +716,13 @@ async function checkAiSettings(context: Context): Promise<Outcome> {
     }),
   );
   const rows = planAiSettings(loadAiContent(), reader, prefs, paseoHome(deps));
-  const pending = new Set(pendingRows(rows, prefs.keep).map((row) => row.id));
-  const parts: CheckPart[] = rows.map((row) => ({
-    id: row.id,
-    label: rowLabel(row),
-    ok: !pending.has(row.id),
-  }));
-  return { status: pending.size ? 'missing' : 'installed', parts };
+  const pending = new Set(pendingRows(rows).map((row) => row.id));
+  const message = planSummary(rows);
+  return {
+    status: pending.size ? 'missing' : 'installed',
+    ...(message ? { message } : {}),
+    parts: aiParts(rows, pending),
+  };
 }
 
 function checkRhinoSettings(

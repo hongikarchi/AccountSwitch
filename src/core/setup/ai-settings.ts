@@ -1,10 +1,25 @@
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import type { AiContent } from './ai-content.ts';
-import type { AiSettingsAction, AiSettingsMode, AiSettingsRow } from './types.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC, and applying it. The plan only
-// reads; applying backs up what it replaces before writing it.
+// reads; applying backs up what it replaces before writing it. There is one way to apply
+// (ADR-024): what is missing is added, and what the user changed is left alone.
+
+/** What happens to one target (SPEC 3.11). */
+export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'keep' | 'replace' | 'skip';
+
+/** One row of the plan: one target on this PC. */
+export interface AiSettingsRow {
+  /** Stable: `rules:claude`, `rules:codex`, `settings`, `skill:<name>`, `agents-skill:<name>`, `paseo`. */
+  id: string;
+  part: 'rules' | 'settings' | 'skill' | 'paseo';
+  /** The place on this PC, with `~` for the home folder. */
+  target: string;
+  action: AiSettingsAction;
+  /** A plain Korean line: what gets added, or why the row is left alone. */
+  detail?: string;
+}
 
 export const PREFS_FILE = 'ai-settings.json';
 /** In a skill folder AccountSwitch wrote: what it wrote, by SHA-256. */
@@ -14,40 +29,38 @@ const OWN_BLOCK =
   /<!-- accountswitch(?::[a-z0-9-]+)?:start -->[\s\S]*?<!-- accountswitch(?::[a-z0-9-]+)?:end -->/g;
 
 export interface AiPrefs {
-  mode: AiSettingsMode;
-  /** Row ids the user switched to 내 것 유지; they stay so until the next save. */
-  keep: string[];
   /** Rule files AccountSwitch wrote, by row id, as `ruleHash` of what was written. */
   written: Record<string, string>;
 }
 
-export const DEFAULT_PREFS: AiPrefs = { mode: 'fill', keep: [], written: {} };
+export const DEFAULT_PREFS: AiPrefs = { written: {} };
 
 /**
  * `ai-settings.json` of the data folder; anything unreadable counts as nothing saved. A file saved
- * before #83 also holds a `branchPrefix`: it is not read, so the next write drops it (SPEC 3.11).
+ * by an earlier version also holds a `branchPrefix` (before #83), a `mode` and the `keep` rows
+ * (before #114): none is read, so a saved `replace` behaves like everything else, and the next
+ * write drops them (SPEC 3.11).
  */
 export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
-  if (!bytes) return { ...DEFAULT_PREFS };
+  if (!bytes) return { written: {} };
   try {
-    const value = JSON.parse(bytes.toString('utf8')) as Partial<AiPrefs>;
+    const value = JSON.parse(bytes.toString('utf8')) as Partial<AiPrefs> | null;
+    const written = value?.written;
     return {
-      mode: value.mode === 'replace' ? 'replace' : 'fill',
-      keep: Array.isArray(value.keep) ? value.keep.filter((id) => typeof id === 'string') : [],
       written:
-        value.written && typeof value.written === 'object'
+        written && typeof written === 'object' && !Array.isArray(written)
           ? Object.fromEntries(
-              Object.entries(value.written).filter(([, hash]) => typeof hash === 'string'),
+              Object.entries(written).filter(([, hash]) => typeof hash === 'string'),
             )
           : {},
     };
   } catch {
-    return { ...DEFAULT_PREFS };
+    return { written: {} };
   }
 }
 
 export const prefsText = (prefs: AiPrefs) =>
-  JSON.stringify({ version: 1, ...prefs }, null, 2) + '\n';
+  JSON.stringify({ version: 1, written: prefs.written }, null, 2) + '\n';
 
 export type PaseoState =
   | { kind: 'missing' }
@@ -86,13 +99,11 @@ export function composeRules(content: string, current: string | undefined) {
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** `ours` merged into `current`: 채워 넣기 adds what is missing, 바꾸기 also sets what differs. */
+/** `ours` merged into `current`: what is missing is added, and what is there stays. */
 export function mergeSettings(
   current: Record<string, unknown>,
   ours: Record<string, unknown>,
-  mode: AiSettingsMode,
   at = '',
 ): { result: Record<string, unknown>; changed: string[] } {
   const result: Record<string, unknown> = { ...current };
@@ -103,12 +114,9 @@ export function mergeSettings(
       result[key] = value;
       changed.push(path);
     } else if (isObject(value) && isObject(result[key])) {
-      const inner = mergeSettings(result[key], value, mode, path);
+      const inner = mergeSettings(result[key], value, path);
       result[key] = inner.result;
       changed.push(...inner.changed);
-    } else if (mode === 'replace' && !equal(result[key], value)) {
-      result[key] = value;
-      changed.push(path);
     }
   }
   return { result, changed };
@@ -180,40 +188,22 @@ function rulesRow(
   const bytes = reader.read(path);
   if (!bytes) {
     const text = composeRules(content, undefined);
-    return {
-      ...base,
-      action: 'add',
-      canKeep: true,
-      apply: { kind: 'file', path, text, hash: ruleHash(text) },
-    };
+    return { ...base, action: 'add', apply: { kind: 'file', path, text, hash: ruleHash(text) } };
   }
   if (!plainText(bytes))
-    return {
-      ...base,
-      action: 'skip',
-      canKeep: false,
-      detail: `${label}이 UTF-8 파일이 아니라서 그대로 둬요.`,
-    };
+    return { ...base, action: 'skip', detail: `${label}이 UTF-8 파일이 아니라서 그대로 둬요.` };
   const current = bytes.toString('utf8');
   const text = composeRules(content, current);
-  if (normal(current) === text) return { ...base, action: 'same', canKeep: false };
+  if (normal(current) === text) return { ...base, action: 'same' };
   const recorded = prefs.written[id];
   const apply: AiApply = { kind: 'file', path, text, hash: ruleHash(text) };
-  if (!recorded)
-    return { ...base, action: 'replace', canKeep: true, detail: '원래 파일은 백업해요.', apply };
-  if (recorded === ruleHash(current)) return { ...base, action: 'update', canKeep: true, apply };
-  return prefs.mode === 'replace'
-    ? {
-        ...base,
-        action: 'replace',
-        canKeep: true,
-        detail: '직접 고친 내용은 백업에 남아요.',
-        apply,
-      }
-    : { ...base, action: 'keep', canKeep: false, detail: '직접 고친 파일이라 그대로 둬요.' };
+  // Not written by AccountSwitch: the rule file is AccountSwitch's whole, the old one backed up.
+  if (!recorded) return { ...base, action: 'replace', detail: '원래 파일은 백업해요.', apply };
+  if (recorded === ruleHash(current)) return { ...base, action: 'update', apply };
+  return { ...base, action: 'keep', detail: '직접 고친 파일이라 그대로 둬요.' };
 }
 
-function settingsRow(reader: AiReader, places: Places, content: string, mode: AiSettingsMode) {
+function settingsRow(reader: AiReader, places: Places, content: string) {
   const path = places.settings;
   const base = { id: 'settings', part: 'settings' as const, target: places.show(path) };
   const ours = JSON.parse(content) as Record<string, unknown>;
@@ -222,7 +212,6 @@ function settingsRow(reader: AiReader, places: Places, content: string, mode: Ai
     return {
       ...base,
       action: 'add',
-      canKeep: true,
       apply: { kind: 'file', path, text: JSON.stringify(ours, null, 2) + '\n' },
     } satisfies PlannedRow;
   let current: unknown;
@@ -235,16 +224,14 @@ function settingsRow(reader: AiReader, places: Places, content: string, mode: Ai
     return {
       ...base,
       action: 'skip',
-      canKeep: false,
       detail: 'JSON으로 읽을 수 없는 파일이라 그대로 둬요.',
     } satisfies PlannedRow;
-  const { result, changed } = mergeSettings(current, ours, mode);
-  if (!changed.length) return { ...base, action: 'same', canKeep: false } satisfies PlannedRow;
+  const { result, changed } = mergeSettings(current, ours);
+  if (!changed.length) return { ...base, action: 'same' } satisfies PlannedRow;
   const indent = /^([ \t]+)"/m.exec(bytes.toString('utf8'))?.[1] ?? '  ';
   return {
     ...base,
-    action: mode === 'fill' ? 'fill' : 'replace',
-    canKeep: true,
+    action: 'fill',
     detail: listed(changed),
     apply: { kind: 'file', path, text: JSON.stringify(result, null, indent) + '\n' },
   } satisfies PlannedRow;
@@ -256,7 +243,6 @@ function skillRow(
   files: [string, string][],
   reader: AiReader,
   places: Places,
-  mode: AiSettingsMode,
 ): PlannedRow {
   const base = { id, part: 'skill' as const, target: places.show(folder) };
   const apply: AiApply = { kind: 'skill', folder, files };
@@ -265,7 +251,7 @@ function skillRow(
   const there = [SKILL_MANIFEST, ...files.map(([relative]) => relative)].some(
     (relative) => reader.read(at(relative)) !== undefined,
   );
-  if (!there) return { ...base, action: 'add', canKeep: true, apply };
+  if (!there) return { ...base, action: 'add', apply };
   let manifest: Record<string, unknown> | undefined;
   try {
     const parsed = JSON.parse(reader.read(at(SKILL_MANIFEST))?.toString('utf8') ?? '');
@@ -283,34 +269,27 @@ function skillRow(
     const same = files.every(
       ([relative, text]) => reader.read(at(relative))?.toString('utf8') === text,
     );
-    return same
-      ? { ...base, action: 'same', canKeep: false }
-      : { ...base, action: 'update', canKeep: true, apply };
+    return same ? { ...base, action: 'same' } : { ...base, action: 'update', apply };
   }
-  return mode === 'replace'
-    ? { ...base, action: 'replace', canKeep: true, detail: '원래 스킬은 백업해요.', apply }
-    : {
-        ...base,
-        action: 'keep',
-        canKeep: false,
-        detail: '직접 고쳤거나 다른 곳에서 온 스킬이라 그대로 둬요.',
-      };
+  return {
+    ...base,
+    action: 'keep',
+    detail: '직접 고쳤거나 다른 곳에서 온 스킬이라 그대로 둬요.',
+  };
 }
 
-function paseoRow(reader: AiReader, places: Places, content: string, mode: AiSettingsMode) {
+function paseoRow(reader: AiReader, places: Places, content: string) {
   const base = { id: 'paseo', part: 'paseo' as const, target: places.show(places.paseoConfig) };
   if (reader.paseo.kind === 'missing')
     return {
       ...base,
       action: 'skip',
-      canKeep: false,
       detail: 'Paseo가 없어서 건너뛰어요.',
     } satisfies PlannedRow;
   if (reader.paseo.kind === 'unreadable')
     return {
       ...base,
       action: 'skip',
-      canKeep: false,
       detail: 'Paseo 설정을 읽지 못해서 그대로 둬요.',
     } satisfies PlannedRow;
   const { config } = reader.paseo;
@@ -322,19 +301,17 @@ function paseoRow(reader: AiReader, places: Places, content: string, mode: AiSet
     const value = lookup(ours, path);
     if (!isObject(value)) continue;
     const current = lookup(config, path);
-    const { result, changed } = mergeSettings(isObject(current) ? current : {}, value, mode);
+    const { result, changed } = mergeSettings(isObject(current) ? current : {}, value);
     if (changed.length) sets.push({ path, value: result });
   }
   for (const leaf of leaves(withoutPaths(ours, PASEO_MAPS))) {
-    const current = lookup(config, leaf.path);
-    if (current === undefined || (mode === 'replace' && !equal(current, leaf.value)))
-      sets.push(leaf);
+    // A value the user set stays, a relay they turned on included.
+    if (lookup(config, leaf.path) === undefined) sets.push(leaf);
   }
-  if (!sets.length) return { ...base, action: 'same', canKeep: false } satisfies PlannedRow;
+  if (!sets.length) return { ...base, action: 'same' } satisfies PlannedRow;
   return {
     ...base,
-    action: mode === 'fill' ? 'fill' : 'replace',
-    canKeep: true,
+    action: 'fill',
     detail: listed(sets.map(({ path }) => path)),
     apply: { kind: 'paseo', sets },
   } satisfies PlannedRow;
@@ -387,23 +364,13 @@ export function planAiSettings(
           part: 'rules',
           target: places.show(places.agentsRules),
           action: 'skip',
-          canKeep: false,
           detail: 'GPT(Codex CLI)가 없어서 건너뛰어요.',
         },
   );
-  rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}', prefs.mode));
+  rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}'));
   const skills = skillsOf(content);
   for (const [name, files] of skills)
-    rows.push(
-      skillRow(
-        `skill:${name}`,
-        places.join(places.skills, name),
-        files,
-        reader,
-        places,
-        prefs.mode,
-      ),
-    );
+    rows.push(skillRow(`skill:${name}`, places.join(places.skills, name), files, reader, places));
   if (reader.codex)
     for (const [name, files] of skills)
       rows.push(
@@ -413,7 +380,6 @@ export function planAiSettings(
           files,
           reader,
           places,
-          prefs.mode,
         ),
       );
   else
@@ -422,20 +388,19 @@ export function planAiSettings(
       part: 'skill',
       target: places.show(places.agentsSkills),
       action: 'skip',
-      canKeep: false,
       detail: 'GPT(Codex CLI)가 없어서 건너뛰어요.',
     });
-  rows.push(paseoRow(reader, places, content.get('paseo/config.json') ?? '{}', prefs.mode));
+  rows.push(paseoRow(reader, places, content.get('paseo/config.json') ?? '{}'));
   return rows;
 }
 
 const SETTLED: AiSettingsAction[] = ['same', 'skip', 'keep'];
-/** Rows still to do: neither settled nor switched to 내 것 유지 by the user. */
-export const pendingRows = (rows: PlannedRow[], keep: string[]) =>
-  rows.filter((row) => !SETTLED.includes(row.action) && !keep.includes(row.id));
+/** Rows a press of 설치 writes: everything that is not 같음, 건너뜀 or 내 것 유지. */
+export const pendingRows = (rows: PlannedRow[]) =>
+  rows.filter((row) => !SETTLED.includes(row.action));
 
-/** What the check and the page call a row. */
-export function rowLabel(row: AiSettingsRow) {
+/** What the check, the row's lines and the log call a row. */
+export function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
   if (row.id === 'rules:claude') return '전체 규칙';
   if (row.id === 'rules:codex') return 'GPT 규칙';
   if (row.id === 'settings') return 'Claude 설정';
@@ -445,8 +410,58 @@ export function rowLabel(row: AiSettingsRow) {
   return kind === 'agents-skill' ? `GPT 스킬 ${name}` : `스킬 ${name}`;
 }
 
-/** The page's view of a row: what applying it would write stays in the engine. */
-export const publicRow = ({ apply: _apply, ...row }: PlannedRow): AiSettingsRow => row;
+/** Where the backups of every run go, as the page says it. */
+export const BACKUP_PLACE = '~/.claude/backups/';
+
+const named = (rows: AiSettingsRow[]) => listed(rows.map(rowLabel));
+const counted = (word: string, rows: AiSettingsRow[], names = true) =>
+  rows.length ? `${word} ${rows.length}개${names ? `(${named(rows)})` : ''}` : undefined;
+const of = (rows: AiSettingsRow[], action: AiSettingsAction) =>
+  rows.filter((row) => row.action === action);
+/** The four things a press does, in the words of SPEC 3.11; a long list of new things has no names. */
+const doing = (rows: AiSettingsRow[]) =>
+  [
+    counted('새로 넣기', of(rows, 'add'), false),
+    counted('채워 넣기', of(rows, 'fill')),
+    counted('새 버전', of(rows, 'update')),
+    counted('바꾸기', of(rows, 'replace')),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+const replaces = (rows: AiSettingsRow[]) =>
+  rows.some((row) => ['fill', 'update', 'replace'].includes(row.action));
+const keptLine = (rows: AiSettingsRow[], verb: string) => {
+  const kept = of(rows, 'keep');
+  return kept.length
+    ? `직접 고쳤거나 따로 넣은 ${kept.length}개(${named(kept)})는 그대로 ${verb}.`
+    : undefined;
+};
+
+/**
+ * What the row says before 설치 is pressed (SPEC 3.11): what a press would do, that it backs up
+ * first, and what it leaves alone. Undefined when there is nothing to say.
+ */
+export function planSummary(rows: AiSettingsRow[]) {
+  const pending = pendingRows(rows);
+  const lines = [
+    pending.length ? `설치를 누르면: ${doing(pending)}.` : undefined,
+    replaces(pending) ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업해요.` : undefined,
+    keptLine(rows, '둬요'),
+  ].filter(Boolean);
+  return lines.length ? lines.join(' ') : undefined;
+}
+
+/** What the row says after the run: what was put in, where the backup is, what was left alone. */
+export function resultSummary(rows: AiSettingsRow[], done: string[], backup: string | undefined) {
+  const written = rows.filter((row) => done.includes(row.id));
+  return [
+    written.length ? `${doing(written)}.` : undefined,
+    backup ? `바꾸기 전의 파일은 ${backup} 에 백업했어요.` : undefined,
+    keptLine(rows, '뒀어요'),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 /** Where a target goes inside the backup folder: `claude/…`, `codex/…`, `agents/…`, `paseo/…`. */
 export function backupName(home: string, path: string, paseoConfig: string, join: Places['join']) {
@@ -479,7 +494,6 @@ export interface AiOutcome {
 /** Back up, then write, every row still to do. A row whose backup fails writes nothing. */
 export async function applyAiSettings(
   rows: PlannedRow[],
-  keep: string[],
   writer: AiWriter,
   places: Places,
   home: string,
@@ -494,7 +508,7 @@ export async function applyAiSettings(
     writer.copy(path, to);
     outcome.backedUp = true;
   };
-  for (const row of pendingRows(rows, keep)) {
+  for (const row of pendingRows(rows)) {
     const { apply } = row;
     if (!apply) continue;
     try {

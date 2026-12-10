@@ -470,26 +470,6 @@ export async function startServer({
         send(200, { text: setup.log() });
         return;
       }
-      // SPEC 3.11: the AI work settings' plan (read only) and the choices for the next run.
-      if (url.pathname === '/api/v1/setup/ai-settings' && request.method === 'GET') {
-        const mode = z
-          .enum(['fill', 'replace'])
-          .optional()
-          .parse(url.searchParams.get('mode') ?? undefined);
-        send(200, await setup.aiSettingsPlan(mode));
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/ai-settings' && request.method === 'PUT') {
-        const input = z
-          .object({
-            mode: z.enum(['fill', 'replace']),
-            keep: z.array(z.string().min(1).max(200)).max(200),
-          })
-          .strict()
-          .parse(await body(request));
-        send(200, setup.saveAiSettings(input));
-        return;
-      }
       throw new DomainError('NOT_FOUND');
     } catch (error) {
       if (error instanceof DomainError) send(STATUS[error.code] ?? 409, { code: error.code });

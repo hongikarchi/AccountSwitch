@@ -14,40 +14,6 @@ export type SetupGroupId =
 /** Where an item applies; without `platforms`, Windows only (SPEC 1, 3.11). */
 export type SetupPlatform = 'win32' | 'darwin';
 
-/** SPEC 3.11: how the AI work settings meet what the PC already has. */
-export type AiSettingsMode = 'fill' | 'replace';
-
-/** One row of the AI work settings plan (SPEC 3.11). */
-export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'keep' | 'replace' | 'skip';
-
-export interface AiSettingsRow {
-  /** Stable: `rules:claude`, `rules:codex`, `settings`, `skill:<name>`, `agents-skill:<name>`, `paseo`. */
-  id: string;
-  part: 'rules' | 'settings' | 'skill' | 'paseo';
-  /** The place on this PC, with `~` for the home folder. */
-  target: string;
-  action: AiSettingsAction;
-  /** A plain Korean line: what gets added, or why the row is skipped. */
-  detail?: string;
-  /** Whether the row can be switched to 내 것 유지 (`keep`) before the run. */
-  canKeep: boolean;
-}
-
-/** GET /api/v1/setup/ai-settings */
-export interface AiSettingsPlan {
-  /** The saved mode; `fill` before the first save. */
-  mode: AiSettingsMode;
-  /** The plan for the asked mode, or for the saved one. */
-  rows: AiSettingsRow[];
-}
-
-/** PUT /api/v1/setup/ai-settings */
-export interface AiSettingsSave {
-  mode: AiSettingsMode;
-  /** Row ids switched to 내 것 유지 for the next run. */
-  keep: string[];
-}
-
 export interface SetupGroup {
   id: SetupGroupId;
   label: string;
@@ -160,7 +126,7 @@ export type CheckSpec =
   | { kind: 'blender-startup'; file: string; module: string }
   /** `file` holds exactly `rhinomcpLauncher()` (src/core/setup/rhinomcp-launcher.ts). */
   | { kind: 'launcher'; file: string }
-  /** Every row of the AI work settings plan is 같음 or 건너뜀 (SPEC 3.11). */
+  /** No row of the AI work settings plan is left to write (SPEC 3.11). */
   | { kind: 'ai-settings' }
   /** `settings.daemon.keepRunningAfterQuit` is true in Paseo's desktop settings (SPEC 3.3). */
   | { kind: 'paseo-settings'; file: string }
@@ -296,7 +262,7 @@ export type InstallStep =
   | { kind: 'blender-startup'; file: string; module: string }
   /** Write `rhinomcpLauncher()` to `file`, replacing what is there. */
   | { kind: 'launcher'; file: string }
-  /** Apply the AI work settings with the saved mode and kept rows (SPEC 3.11). */
+  /** Apply the AI work settings: add what is missing, leave what the user changed (SPEC 3.11). */
   | { kind: 'ai-settings' }
   | { kind: 'rhino-settings' }
   /** Turn on `keepRunningAfterQuit` in the check's file, only while Paseo is closed (SPEC 3.3). */

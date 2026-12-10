@@ -215,15 +215,12 @@ test('the AI work settings turn Paseo’s plugins on, unless the user turned the
     codex: false,
     paseo: { kind: 'ok', config },
   });
-  const sets = (config, mode) =>
-    planAiSettings(content, reader(config), { ...DEFAULT_PREFS, mode })
+  const sets = (config) =>
+    planAiSettings(content, reader(config), DEFAULT_PREFS)
       .find((row) => row.id === 'paseo')
       .apply.sets.filter((set) => set.path === 'pluginsEnabled');
-  assert.deepEqual(sets({}, 'fill'), [{ path: 'pluginsEnabled', value: true }]);
-  // A `false` the user chose stays under 채워 넣기, and 바꾸기 turns it on (SPEC 3.11).
-  assert.deepEqual(sets({ pluginsEnabled: false }, 'fill'), []);
-  assert.deepEqual(sets({ pluginsEnabled: false }, 'replace'), [
-    { path: 'pluginsEnabled', value: true },
-  ]);
-  assert.deepEqual(sets({ pluginsEnabled: true }, 'replace'), []);
+  assert.deepEqual(sets({}), [{ path: 'pluginsEnabled', value: true }]);
+  // A `false` the user chose stays (SPEC 3.11), and `true` is already what the content says.
+  assert.deepEqual(sets({ pluginsEnabled: false }), []);
+  assert.deepEqual(sets({ pluginsEnabled: true }), []);
 });
