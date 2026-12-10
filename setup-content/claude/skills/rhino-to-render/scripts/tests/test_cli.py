@@ -12,7 +12,7 @@ from conftest import SCRIPTS, SKILL, run_script
 
 COMMANDS = ["render_rhino_views.py", "mesh_3dm_layers.py", "render_views_3dm.py", "gen_material_board.py", "gen_views_codex.py", "gen_photo_scenes.py",
             "align_check.py", "upscale_still.py", "grade_still.py", "make_example.py"]
-MODULES = ["r2r_project.py", "codex_image.py", "render_rules.py", "render_board.py"]
+MODULES = ["r2r_project.py", "codex_image.py", "render_rules.py", "render_board.py", "ortho_sidecar.py", "render_ortho.py"]
 
 
 @pytest.mark.parametrize("name", COMMANDS)

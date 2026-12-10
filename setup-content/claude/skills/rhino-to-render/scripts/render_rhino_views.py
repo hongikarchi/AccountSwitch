@@ -17,6 +17,9 @@ Views: the model's named views, and the cameras in render_cameras.yaml (`<name>:
 millimetres; an entry named as a named view adds to it). `time: "MM-DD HH:MM"` puts the sun where it stands over the site
 then, `sun: [elevation, azimuth]` sets it by hand, and `look: <name>` gives the view one of the looks of render.yaml: its sun
 lamp, sky, exposure, contrast, fog and haze, rendered as real air.
+`ortho` in render.yaml (form: config.example/render.yaml) lays the orthophoto of a site-to-rhino sidecar on its layer's
+terrain. Review renders show it; a final render keeps it out of <view>-<width>.png, the picture a generator step sends, and
+puts it in <view>-<width>-ortho.png, unless `ortho.to_generator: true`. Each run prints which.
 --relight <take> is the second pass: the light of a look reference on a finished take, nothing rendered again.
 Out: <work>/<stem>/review or final, <view>/<view>-<width>.png, and <view>/codex/ for takes. Then pick a take and enlarge it
 with upscale_still.py.
@@ -35,6 +38,7 @@ import time
 import yaml
 
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
+from ortho_sidecar import on_layer
 from r2r_project import SCRIPTS, env_value, load_project, site_sun
 
 CLEAN = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT")}  # a child uv picks its own Python
@@ -147,7 +151,28 @@ def material_board(project, work):
     return items or None
 
 
-def render_command(project, meshes, views_file, out, names, width, samples, aspect, final, board, blend):
+def check_ortho(ortho, meshes):
+    """Stop when the sidecar's layer has no mesh: the picture would land nowhere."""
+    index = json.loads((meshes / "layers.json").read_text(encoding="utf-8"))
+    if not any(on_layer(entry["layer"], ortho["layer"]) for entry in index.values()):
+        sys.exit(f"render.yaml ortho: the picture belongs on the layer {ortho['layer']}, and the model has no visible object there. "
+                 "Bake the terrain in Rhino (site-to-rhino, 4_terrain with bake on) and save the model, or remove `ortho` from render.yaml")
+
+
+def ortho_note(ortho, final, width):
+    """One line on where the orthophoto goes, for a real run and a dry run alike."""
+    if not ortho:
+        return "ortho    none (render.yaml names no orthophoto)"
+    head = f"ortho    {pathlib.Path(ortho['image']).name} on layer {ortho['layer']}"
+    if not final:
+        return f"{head}: in the review renders (<view>-{width}.png), which no generator step sends"
+    if ortho["to_generator"]:
+        return f"{head}: IN <view>-{width}.png, the picture the generator steps send (render.yaml ortho.to_generator: true)"
+    return (f"{head}: only in <view>-{width}-ortho.png, kept on this PC; <view>-{width}.png, the picture the generator steps send, "
+            "is rendered without it (render.yaml ortho.to_generator is off)")
+
+
+def render_command(project, meshes, views_file, out, names, width, samples, aspect, final, board, blend, ortho=None):
     """Blender without a window, with its factory settings, so a person's own start-up file and add-ons play no part."""
     cmd = [project.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(SCRIPTS / "render_views_3dm.py"), "--",
            str(meshes), str(views_file), str(out), "--only", ",".join(names), "--width", str(width), "--samples", str(samples)]
@@ -159,6 +184,8 @@ def render_command(project, meshes, views_file, out, names, width, samples, aspe
         cmd += ["--board", str(board)]
     if blend:
         cmd += ["--blend", str(blend)]
+    if ortho:
+        cmd += ["--ortho", ortho["sidecar"]] + (["--ortho-send", "yes"] if ortho["to_generator"] else [])
     if project.materials.exists():
         cmd += ["--materials", str(project.materials)]
     if project.terrain.get("layers"):
@@ -210,6 +237,7 @@ def main():
     if args.gen and not args.final and not args.relight:
         sys.exit("--gen takes the final renders: add --final")
     project = load_project(args.project)
+    ortho = project.ortho()   # checked before anything starts: a missing sidecar or picture stops here
     src = pick_model(project, args.model)
     work = project.work / src.stem
     final = args.final or bool(args.relight)
@@ -226,7 +254,9 @@ def main():
         meshes = work / "mesh"
     else:
         meshes = mesh(project, work, copy_model(src, work))
-    views = all_views(project, json.loads((meshes / "views.json").read_text(encoding="utf-8"))["views"])
+    if ortho and (meshes / "layers.json").exists():
+        check_ortho(ortho, meshes)
+    views =all_views(project, json.loads((meshes / "views.json").read_text(encoding="utf-8"))["views"])
     names = args.views.split(",") if args.views else list(views)
     missing = [n for n in names if n not in views]
     if missing:
@@ -242,7 +272,8 @@ def main():
             board_file.write_text(json.dumps(board, ensure_ascii=False, indent=1), encoding="utf-8")
     if not args.relight:
         cmd = render_command(project, meshes, views_file, out, names, width, samples, args.aspect, args.final, board_file if board else None,
-                             blend if args.blend else None)
+                             blend if args.blend else None, ortho)
+        print(ortho_note(ortho, args.final, width), flush=True)
         if args.dry_run:
             print("render   " + subprocess.list2cmdline(cmd), flush=True)
         else:

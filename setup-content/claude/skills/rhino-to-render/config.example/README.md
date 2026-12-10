@@ -4,7 +4,7 @@ The files a project keeps for this skill, filled in for a made-up pavilion (no r
 
 | File | What it holds | Read by |
 |---|---|---|
-| `render.yaml` | the project's values: the switch that keeps everything on this PC, the model, Blender, the place, terrain layers, looks, where results go | every script (`r2r_project.py`) |
+| `render.yaml` | the project's values: the switch that keeps everything on this PC, the model, Blender, the place, terrain layers, the orthophoto on the terrain (commented out), looks, where results go | every script (`r2r_project.py`) |
 | `render_cameras.yaml` | suns and looks for the model's named views, and cameras fixed outside the model (optional) | `render_rhino_views.py` |
 | `render_materials.yaml` | rules from Rhino layers to material kinds (optional) | `render_views_3dm.py --materials` |
 | `material_board.yaml` | one entry a material: its text, its real size, the take picked | `gen_material_board.py`, `render_rhino_views.py` |
