@@ -333,11 +333,18 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   );
   // Not run in a real workspace yet, and it says so.
   // What ran in a real workspace and what did not is said plainly (first real run, 2026-12-10).
-  assert.match(slack, /one connected repository moved to the bot from end to end \(2026-12-10\)/);
+  assert.match(
+    slack,
+    /two connected repositories moved to the bot from end to end, one with Claude's earlier posts/,
+  );
   assert.match(bot, /\*\*What has run in a real workspace\*\*/);
-  assert.match(bot, /\*\*What has not run:\*\*[^\n]*the move of Claude's earlier posts/);
-  assert.match(bot, /Whether `app_id` really marks these posts has not been seen yet/);
-  assert.match(bot, /Unverified as a whole until it has run once in a real workspace/);
+  assert.match(bot, /\*\*What has not run:\*\*[^\n]*a project with no Slack app at all/);
+  assert.match(bot, /whether retiring a sign-in ends the permission the user gave at Slack/);
+  assert.match(
+    bot,
+    /`user` = that person's id and `app_id` = the project's app id \(seen in the real run/,
+  );
+  assert.match(bot, /It ran once in a real workspace \(2026-12-10: 11 threads, 32 posts\)/);
   // The token: never seen, never read back, and the pages that show it are never read.
   assert.match(bot, /take no snapshot and no screenshot of those two pages and read no page text/);
   assert.match(bot, /\*\*Never read the token back\.\*\*/);
@@ -379,9 +386,46 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   assert.match(bot, /anything not on it is asked again, of the user/);
   assert.match(bot, /\*\*One go-ahead, from the user, in that repository's tab\.\*\*/);
   // Moving a connected project: the old way works until the last step.
-  assert.match(bot, /The old connection keeps working until the last step/);
+  // The order of the move: the sign-in's parts leave the app before the install, so that Slack
+  // never asks the user again for a sign-in's wide permissions (second real run).
+  assert.match(bot, /\*\*The sign-in connection stops working at step 2\*\*/);
+  assert.match(bot, /\*\*the sign-in connection `<connection name>` ends with this\*\*/);
+  assert.match(
+    bot,
+    /the install will then ask again for the sign-in's wide permissions on their account/,
+  );
+  assert.match(
+    bot,
+    /`user_scope` must be empty \(or, when the user keeps the sign-in, exactly its old scopes\)/,
+  );
+  assert.match(bot, /cancel, fix the manifest, and start the install again/);
+  {
+    const steps = bot.slice(bot.indexOf('## Move a connected project to the bot'));
+    const place = (text) => {
+      const index = steps.indexOf(text);
+      assert.ok(index > 0, text);
+      return index;
+    };
+    assert.ok(
+      place('2. **Change the manifest in one save:**') < place('3. **Steps 4 to 8 of Set up**'),
+    );
+    assert.ok(place('take out the user scopes') < place('3. **Steps 4 to 8 of Set up**'));
+  }
+  // An app that carries the project's alert webhook keeps it.
+  assert.match(bot, /\*\*If they do, the scope stays\.\*\*/);
+  assert.match(
+    bot,
+    /check the page's hidden `channel=<id>` field against that channel's id before allowing/,
+  );
+  assert.match(bot, /have the project send one test alert afterwards/);
+  assert.match(bot, /`pointerdown`, `mousedown`, `pointerup`, `mouseup`, `click`, in that order/);
+  assert.match(bot, /also for pressing a button there, so that nothing of the page comes back/);
+  assert.match(bot, /thread --channel <id> --ts <ts> --for-post true/);
+  assert.match(bot, /must not be posted as it is/);
+  assert.match(bot, /the order within one thread \(verify, then delete\) is what must hold/);
+  assert.match(bot, /an archived channel remains/);
   assert.match(bot, /claude mcp remove <connection name> -s local/);
-  assert.match(bot, /The user may keep it instead/);
+  assert.match(bot, /unless the user keeps the sign-in/);
   // Moving Claude's earlier posts: the limits that must not silently disappear.
   assert.match(bot, /## Move Claude's earlier posts to the bot/);
   assert.match(bot, /never done without that go-ahead/);
@@ -439,6 +483,26 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   for (const heading of ['## 열린 주제', '## 직접 할 일', '## 정해야 할 것'])
     assert.ok(board.includes(heading), heading);
   assert.doesNotMatch(board, /요\.|습니다/); // the example is in the default wording
+  // What the tool gained from the second run, as the skill tells it.
+  assert.match(slack, /`display_name` is the name posts show/);
+  assert.match(
+    slack,
+    /No preview card is made for the addresses in a post; `--previews true` turns them on/,
+  );
+  assert.match(slack, /With `--for-post true` \(also for `read`\) each message carries `repost`/);
+  assert.match(slack, /\*\*Write the whole command every time\*\*/);
+  assert.match(slack, /works the same in zsh, bash and PowerShell/);
+  assert.match(slack, /an edited post may show "\(편집됨\)"/);
+  assert.match(slack, /\*\*Status marks with the bot: one at a time\.\*\*/);
+  assert.match(slack, /Marks: 👀 in progress, ✅ done; one at a time\./);
+  assert.match(
+    slack,
+    /\*\*Another agent never answers a tab's question dialog or permission prompt for the user\*\*/,
+  );
+  assert.match(slack, /treats it as not given and asks again, in plain text/);
+  assert.match(webApp, /`\[data-qa="delete_message"\]`/);
+  assert.match(webApp, /after taking all whitespace out of both/);
+  assert.match(webApp, /and later for deleting 32/);
   // No date line on a re-created post (user, 2026-12-10).
   assert.doesNotMatch(slack + bot, /원래 작성/);
   assert.match(
@@ -452,7 +516,7 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   assert.match(bot, /The allow lands on the "Install App" page, which shows the token/);
   assert.match(bot, /Go to another page at once/);
   assert.match(bot, /is neither kept nor dropped silently/);
-  assert.match(bot, /Drop only what the user agreed to/);
+  assert.match(bot, /dropped only when the user agreed/);
   assert.match(bot, /They must not be used after the move/);
   assert.match(bot, /\*\*Tell the coordinator to pull\*\*/);
   // Whose go-ahead counts inside Paseo, and nobody's choice is passed off as the user's.

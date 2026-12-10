@@ -36,8 +36,8 @@ Either way, make sure `[data-qa="more_message_actions"]` is really inside that m
 ## Delete a post
 
 1. Bring up the message's toolbar (above).
-2. Press `[data-qa="more_message_actions"]`, then the menu item "메시지 삭제..." (with the dots).
-3. **Check:** the confirmation is `[role=dialog][aria-label="메시지 삭제"]` and shows the sender's name and the full text of the message. Both must be the expected ones. Only then "삭제".
+2. Press `[data-qa="more_message_actions"]`, then the menu item `[data-qa="delete_message"]`, which reads "메시지 삭제..." (with the dots).
+3. **Check:** the confirmation is `[role=dialog][aria-label="메시지 삭제"]` and shows the sender's name and the full text of the message. Both must be the expected ones. Only then "삭제". In a script, compare the dialog's text with the post's first line after taking all whitespace out of both: a list changes where the lines break.
 4. Take a new snapshot before the next one.
 
 - In a thread, delete the replies before the parent.
@@ -60,6 +60,8 @@ What may be reworded, and what must stay as it is, is in SKILL.md (Rewording pos
 - Nothing is deleted or posted again: the thread, its replies and its reactions stay where they are.
 
 ## A page script for many posts
+
+This worked for editing 32 posts, and later for deleting 32 (the old posts of a project that moved to the bot, `references/bot.md`): the same loading and polling, with the delete steps above and their check of the dialog for every post.
 
 Doing the steps above by single tool calls is slow for dozens of posts, and two things stand in the way of one longer script: it is gone after every navigation, and Slack's content security policy blocks `eval`. What worked:
 

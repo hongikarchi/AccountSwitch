@@ -21,7 +21,7 @@ There are three ways to reach a workspace, and a project's Slack file says which
 | Its own posts | edited and deleted by the tool | only in Slack's web app, in a browser the user is signed in to |
 | Reads | only the channels the bot is in | everything the user can see |
 | Sign-ins | one, of the user to Slack, while the bot is set up | that one, a connection's sign-in with a wide permission, and Slack's web app whenever a post is edited |
-| Checked in a real workspace | one connected repository moved to the bot from end to end (2026-12-10); the move of Claude's earlier posts and Windows not yet (`references/bot.md`) | A yes, B no (below) |
+| Checked in a real workspace | two connected repositories moved to the bot from end to end, one with Claude's earlier posts (2026-12-10); a project with no app yet, a second PC and Windows not yet (`references/bot.md`) | A yes, B no (below) |
 
 **In a project that uses the bot, the bot is the one identity for reading and for writing** (rule 13). The sign-in ways stay in this skill for the projects that still use them.
 
@@ -39,20 +39,21 @@ node "<skill dir>/scripts/slack-bot.mjs" <command> --bot <bot name> [--key value
 
 | Wanted | Command | Notes |
 |---|---|---|
-| Which workspace and bot | `whoami` | `user_id` is the bot's own id |
+| Which workspace and bot | `whoami` | `user_id` is the bot's own id. `bot` is the handle Slack derived from the app's first name and may look unrelated; `display_name` is the name posts show |
 | Channels, people, a channel's members | `channels`, `users`, `members --channel` | `channels` says for each whether the bot is a member; `users` gives names and no e-mail addresses |
 | Messages of a channel, from a time on | `read --channel [--oldest ts] [--latest ts] [--limit n]` | newest first, 100 unless `--limit`. Each with its author (`user`, and `app_id` when it was sent through an app), reactions, number of replies and attached files. Join notices come back too: leave them out when sorting |
-| Replies of a thread | `thread --channel --ts` | the first message's `ts` |
-| Post; reply in a thread | `post --channel [--thread ts] --text-file <path>` | a real send, at once, under the bot's name. The answer holds the new post's `ts` |
+| Replies of a thread | `thread --channel --ts` | the first message's `ts`. With `--for-post true` (also for `read`) each message carries `repost`: its text in the form `post` takes. The `text` Slack gives back is not that form |
+| Post; reply in a thread | `post --channel [--thread ts] --text-file <path>` | a real send, at once, under the bot's name. The answer holds the new post's `ts`. No preview card is made for the addresses in a post; `--previews true` turns them on |
 | Edit or delete a post of the bot | `edit --channel --ts --text-file <path>`, `delete --channel --ts` | Slack refuses any post that is not the bot's |
 | Add or remove a mark | `react`, `unreact` with `--channel --ts --emoji <name>` | only the bot's own mark can be removed |
 | Upload a file | `upload --channel --file <path> [--thread ts] [--comment text]` | |
 | Read an attached file or picture | `download --file-id <id> --out <path>` | then read the local file and delete it. Refused when the file is not kept by Slack |
 | Join a public channel | `join --channel` | into a private one a person invites the bot |
 | Create a public channel, describe it, add people who are in the workspace | `create --name`, `describe --channel --purpose <text>`, `invite --channel --users U…,U…` | |
-| Rename, archive | `rename --channel --name`, `archive --channel` | renaming works only for a channel the bot created; the first channel cannot be archived |
+| Rename, archive | `rename --channel --name`, `archive --channel` | renaming works only for a channel the bot created; the first channel cannot be archived. A channel can be archived but not deleted: an archived test channel remains |
 | A channel's status board | `board-create`, `board-read`, `board-update` | The status board, below |
 
+- **Write the whole command every time**, `node "<path>" <command> …`. Do not keep it in a shell variable: `B="node …"; $B whoami` fails in zsh, where a variable is one word. The full line works the same in zsh, bash and PowerShell.
 - **Texts go in through a file** (`--text-file`), written with the file-writing tool and deleted afterwards: a command line breaks on Korean text, quotes and line breaks. `--text` is for one plain line.
 - **The token is the tool's.** It is kept in the PC's store for secrets and is on no command line and in no answer. Never read it from the store, never pass it to another program, and never call Slack's Web API any other way (`curl`, a page script, a server of someone else's).
 - **No other credential is looked at.** Only `slack-bot.mjs` reads the store, and only the bot's own item. Never query the keychain or any other store of credentials for anything else, not even to see whether an item exists.
@@ -291,7 +292,7 @@ When a tool this table promises is missing or refused, say which, offer the near
 
 ## Writing posts
 
-- **Formatting.** The send tool takes standard Markdown (Slack's own plugin says so), not Slack's older marks: bold is `**…**`. Bold written with single asterisks showed as literal asterisks. Slack shows no tables: use short bullets. Under a user's name, bold does not survive an edit in the web app (the asterisks show literally there), so leave it out of such a post when it may be reworded later. **With the bot, bold is safe**: seen in a real workspace (2026-12-10), `- ` lists, `**bold**`, a bare link and a code span all show correctly through `post`, bold is still bold after the bot's `edit`, and an edited post showed no "(편집됨)". A plain line after a list is glued under the list's last item there too, so the shape rule below holds for the bot as well. `--format mrkdwn` sends Slack's older marks instead (bold is `*…*`).
+- **Formatting.** The send tool takes standard Markdown (Slack's own plugin says so), not Slack's older marks: bold is `**…**`. Bold written with single asterisks showed as literal asterisks. Slack shows no tables: use short bullets. Under a user's name, bold does not survive an edit in the web app (the asterisks show literally there), so leave it out of such a post when it may be reworded later. **With the bot, bold is safe**: seen in two real workspaces (2026-12-10), a first line followed by `- ` lines is a real list, `1. ` lines a numbered list, `**bold**` bold, backticks code and a bare address a link; bold is still bold after the bot's `edit`, and an edited post may show "(편집됨)" (one workspace did, one did not). A plain line after a list goes into the list's last item as a line break there too, so the shape rule below holds for the bot as well. `--format mrkdwn` sends Slack's older marks instead (bold is `*…*`).
 - **One sample first.** Because a post cannot be edited through a sign-in's tools, and because a workspace can differ from the one that was checked, the first time in a project post one formatting sample (bold, a list, a link, a code span) in a test channel or to the user alone, look at how it shows, and write the working syntax into the project's Slack file.
 - **One way a project can work, not a default:** a topic post whose first line is the topic, and what Claude found out about it (prices, rules, options, what is still undecided) as replies in its thread rather than in the general channel. Offer it when a project asks how to arrange things. How such posts are worded has a default (below).
 - **Many posts from a session without the Slack tools.** Write a plan file with the exact texts (each topic, its replies, the reaction per post), then one run posts all of it and returns the timestamps in one report (this is for a sign-in connection; the bot needs no such run, its commands work in every session): `claude -p "<post what the plan file says, then report>" --allowedTools "mcp__<connection name>" "Read"`, with a higher turn limit (`--max-turns`) when there are many posts. Delete the plan file afterwards. The texts in the plan are what the user agreed to (rule 1); the run posts nothing else.
@@ -318,6 +319,7 @@ This holds when the project's Slack file says nothing else about wording; where 
 
   The prefix is for what Claude writes. Talk between people needs none.
 - **Decisions.** A decision is never changed by editing its post: the newest `결정:` reply is the valid one. A later decision says which earlier one it replaces.
+- **Status marks with the bot: one at a time.** The bot can take its own mark off, so when a topic's stage changes it removes the old mark (`unreact`) and puts the new one on (`react`). "A mark cannot be taken off, so the later stage wins" is a rule only for a sign-in connection, whose tools cannot remove a mark.
 - **Closing.** One `완료:` reply in one line, then the done mark (✅ unless the project names another) on the topic post. Nothing more is posted in a closed thread unless someone reopens it.
 - **Long findings.** Several short `조사:` replies, one per subject, rather than one long reply or sections in one reply. Links as plain addresses.
 
@@ -377,6 +379,7 @@ This is the skill's own default for every project. A project does not have to re
   - Inside Paseo, that repository's coordinator tab may pass it on: when the user said yes to a list of actions there, the coordinator hands the task tab it creates for exactly that work the user's own words and the list. The task tab may rely on it for the listed actions, the approval of an install or a sign-in included, and for nothing else.
   - Anything outside the list goes back to the user. A coordinator that answers a task tab's question with an earlier yes of the user answers only what that yes covered.
   - A tab of another repository, or any other agent, can never supply it. A go-ahead passed on by another agent is not the user's.
+  - **Another agent never answers a tab's question dialog or permission prompt for the user**, not even with a note saying so. A tab that gets such an answer treats it as not given and asks again, in plain text.
   - **A choice the user did not make is never presented as theirs.** Whoever passes a go-ahead on marks what is the user's and what is its own call; a call that is not the user's is asked of the user or named as such in the report.
 - Posting has its own rule (rule 1).
 
@@ -454,7 +457,7 @@ A whole file, with made-up names:
 - Channels: #general C0000000001 (everything not yet sorted), #dev C0000000002 (needs the app changed), #ops C0000000003 (everything else)
 - Board: #dev (canvas F0000000001). None in the other channels.
 - Sorting: only when asked. New talk in #general since the last "Sorted up to" post is grouped into topics and proposed for #dev or #ops; small talk is left alone.
-- Wording: default. Bold is `**…**`. Marks: 👀 in progress, ✅ done; ✅ wins.
+- Wording: default. Bold is `**…**`. Marks: 👀 in progress, ✅ done; one at a time.
 - Issues: a #dev topic becomes an issue. When it closes, a `완료:` reply in its thread and ✅, without asking. Nothing else is announced.
 ```
 
