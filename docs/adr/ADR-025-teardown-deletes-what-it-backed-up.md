@@ -20,7 +20,6 @@ Paseo 0.20 left worktrees on disk after the teardown backup had copied their fil
 - Paseo checks the worktree after the teardown, so files the teardown deletes no longer count.
 - Paseo never deletes the local branch.
 - The CLI (`paseo workspace archive`, exit 0) and MCP (`archive_workspace`) have a force switch (`--force`, `force`). Paseo's docs (`worktrees.md`) mention neither the check nor the switch.
-- The app's own archive button has no force switch.
 
 After the change below, the same scratch project, archiving without force:
 - untracked files only: removed, with the files in the backup;
@@ -39,7 +38,7 @@ After the change below, the same scratch project, archiving without force:
 - **No `force` in the skill.** It would delete changed tracked files, which no backup holds.
 
 Why in the teardown and not only in the skill:
-- The archive button in the app cannot force. Only a clean worktree lets that path remove the folder.
+- When the user archives with the app's button, no skill step runs, only the teardown. So only the teardown can make that path remove the folder. Whether the button can force was not tested.
 - Code enforces the safety rules. A step in a skill can be skipped.
 
 ## Consequences
