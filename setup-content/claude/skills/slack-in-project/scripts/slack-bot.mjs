@@ -123,15 +123,13 @@ const READ_INPUT = `$v = [Console]::In.ReadToEnd(); if (-not $v) { $v = ($input 
 const PROTECT = `Add-Type -AssemblyName System.Security; ${READ_INPUT} [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($v), $null, 'CurrentUser')))`;
 const UNPROTECT = `Add-Type -AssemblyName System.Security; ${READ_INPUT} [Console]::Out.Write([Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($v), $null, 'CurrentUser')))`;
 function powershell(script, input) {
+  // Windows PowerShell by its full place when Windows says where it is, else by its name.
+  const windows = process.env.SystemRoot;
   const program =
     process.env.SLACK_BOT_POWERSHELL ||
-    path.join(
-      process.env.SystemRoot || 'C:\\Windows',
-      'System32',
-      'WindowsPowerShell',
-      'v1.0',
-      'powershell.exe',
-    );
+    (windows
+      ? path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+      : 'powershell.exe');
   // An encoded command needs no quoting, so no shell and no argument can bend it.
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   return run(program, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], input);
@@ -272,6 +270,9 @@ const message = (m) => ({
   ts: m.ts,
   user: m.user,
   bot_id: m.bot_id,
+  // The app a post was sent through: this is what tells a post Claude made under a person's name
+  // from one that person typed.
+  app_id: m.app_id,
   subtype: m.subtype,
   text: m.text,
   thread_ts: m.thread_ts && m.thread_ts !== m.ts ? m.thread_ts : undefined,

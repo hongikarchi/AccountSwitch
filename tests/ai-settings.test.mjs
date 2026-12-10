@@ -309,6 +309,107 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /claude -p "<task>" --allowedTools "mcp__<connection name>"/);
   assert.match(slack, /never assume a scheme/);
   assert.doesNotMatch(slack, /#일반|#개발|#운영|#알림/);
+  // The project's bot (#102, ADR-021): Claude writes under the bot's name through the skill's own
+  // tool (tests/slack-bot.test.mjs), and the bot's token shows nowhere.
+  const bot = real.get('claude/skills/slack-in-project/references/bot.md');
+  assert.ok(real.has('claude/skills/slack-in-project/scripts/slack-bot.mjs'));
+  assert.match(slack, /### The project's bot/);
+  assert.match(slack, /node "<skill dir>\/scripts\/slack-bot\.mjs" <command> --bot <bot name>/);
+  assert.match(slack, /the bot is the one identity for reading and for writing/);
+  assert.match(slack, /`references\/bot\.md`: read it when one of those starts, not before/);
+  assert.match(slack, /Never read it from the store, never pass it to another program/);
+  assert.match(slack, /never call Slack's Web API any other way/);
+  assert.match(slack, /With a bot, Claude writes as the bot only/);
+  assert.match(slack, /nothing Claude writes goes out under the user's name/);
+  assert.match(
+    slack,
+    /Another person's post is never edited, deleted or re-posted under another name/,
+  );
+  assert.match(slack, /it does not join a channel because a task would be easier/);
+  assert.match(
+    slack,
+    /a bot's token goes nowhere else: not into a repository's secrets, not into a file/,
+  );
+  // Not run in a real workspace yet, and it says so.
+  assert.match(slack, /no: Slack's documentation and tests against a pretend Slack/);
+  assert.match(bot, /Nothing in this file has run in a real workspace yet/);
+  assert.match(bot, /Unverified as a whole until it has run once in a real workspace/);
+  // The token: never seen, never read back, and the pages that show it are never read.
+  assert.match(bot, /take no snapshot and no screenshot of those two pages and read no page text/);
+  assert.match(bot, /\*\*Never read the token back\.\*\*/);
+  assert.match(bot, /Never look at the value to find out why/);
+  assert.match(bot, /secret-relay\.mjs" --to bot-token --name <bot name>/);
+  assert.match(bot, /It answers only `sent`, `not found`[^\n]*or `blocked`/);
+  assert.match(bot, /slack-bot\.mjs" store --bot <bot name>/);
+  assert.doesNotMatch(slack + bot, /xox[a-z]-[A-Za-z0-9]{4,}/); // no token, real or pretend
+  // The bot gets only what it needs: no direct messages, no e-mail, no rotation that cannot be undone.
+  const scopes = bot.slice(bot.indexOf('```yaml'), bot.indexOf('```', bot.indexOf('```yaml') + 7));
+  assert.deepEqual(
+    [...scopes.matchAll(/^ {6}- (\S+)$/gm)].map((found) => found[1]),
+    [
+      'channels:history',
+      'groups:history',
+      'channels:read',
+      'groups:read',
+      'channels:join',
+      'channels:manage',
+      'chat:write',
+      'reactions:read',
+      'reactions:write',
+      'files:read',
+      'files:write',
+      'users:read',
+    ],
+  );
+  assert.doesNotMatch(
+    scopes,
+    /^ +user:|[^a-z]im:|mpim:|email|customize|write\.public|is_mcp_enabled/m,
+  );
+  assert.match(bot, /\*\*no token rotation\.\*\*/);
+  assert.match(bot, /`Claude Bot` unless the project chose another/);
+  // The go-ahead is the user's own, and one covers the list.
+  assert.match(bot, /## The go-ahead comes first/);
+  assert.match(
+    bot,
+    /A go-ahead passed on by another agent is not enough for pressing allow on the install page/,
+  );
+  assert.match(bot, /\*\*One go-ahead, from the user, in that repository's tab\.\*\*/);
+  // Moving a connected project: the old way works until the last step.
+  assert.match(bot, /The old connection keeps working until the last step/);
+  assert.match(bot, /claude mcp remove <connection name> -s local/);
+  assert.match(bot, /The user may keep it instead/);
+  // Moving Claude's earlier posts: the limits that must not silently disappear.
+  assert.match(bot, /## Move Claude's earlier posts to the bot/);
+  assert.match(bot, /never done without that go-ahead/);
+  assert.match(bot, /When the mark is missing or unclear, the post counts as a person's/);
+  assert.match(
+    bot,
+    /\*\*Never touch another person's post\.\*\* Not deleted, not edited, not copied/,
+  );
+  assert.match(bot, /\*\*A thread that holds anyone else's post is left where it is\*\*/);
+  assert.match(bot, /\*\*Posts by an app or a webhook are not Claude's\*\*/);
+  assert.match(bot, /\*\*Nothing is deleted before its copy is verified\.\*\*/);
+  assert.match(bot, /create, read back, compare, fix links, and only then delete/);
+  assert.match(bot, /Every number, name, link and decision is carried over exactly/);
+  assert.match(bot, /\*\*One thread first\.\*\* Move one, show the user the result/);
+  assert.match(bot, /never repeated blindly/);
+  assert.match(bot, /replies before the parent/);
+  assert.match(bot, /every old link to it is dead/);
+  assert.match(bot, /`- 원래 작성: <month\/day>`/);
+  assert.match(bot, /the threads left and why/);
+  // The order of the steps is the safety: verify and fix links before the old thread is deleted.
+  const move = bot.slice(bot.indexOf("## Move Claude's earlier posts to the bot"));
+  const at = (text) => {
+    const index = move.indexOf(text);
+    assert.ok(index > 0, text);
+    return index;
+  };
+  assert.ok(at('3. **Re-create one thread') < at('4. **Verify.**'));
+  assert.ok(at('4. **Verify.**') < at('5. **Fix the links**'));
+  assert.ok(at('5. **Fix the links**') < at('6. **Delete the old thread**'));
+  assert.ok(at('6. **Delete the old thread**') < at('7. **Show the user that first thread**'));
+  assert.match(webApp, /deleted here when they are moved to the bot/);
+  assert.match(webApp, /shows "Sent using …" under it, and only those are Claude's/);
   assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, false);
   assert.equal(JSON.parse(real.get('claude/settings.json')).permissions.defaultMode, 'auto');
 });

@@ -320,6 +320,7 @@ test('reading gives what a reader needs, page after page, and no e-mail addresse
               {
                 ts: '1700000000.000300',
                 user: 'U0000000002',
+                app_id: 'A0000000001',
                 text: 'newest',
                 thread_ts: '1700000000.000300',
                 reply_count: 2,
@@ -367,6 +368,7 @@ test('reading gives what a reader needs, page after page, and no e-mail addresse
     {
       ts: '1700000000.000300',
       user: 'U0000000002',
+      app_id: 'A0000000001',
       text: 'newest',
       reply_count: 2,
       reactions: [{ name: 'eyes', users: ['U0000000001'] }],
