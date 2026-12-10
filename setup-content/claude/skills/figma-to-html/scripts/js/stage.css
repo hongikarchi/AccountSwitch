@@ -1,0 +1,24 @@
+/* Figma to HTML, document path: the fixed stage (rules.md section 4). Each page is a <main class="fth-page"> holding
+   one .fth-stage the size of its Figma frame; stage.js scales the stage as a whole to the window, so nothing reflows.
+   The reset inside the stage is the one Figma's code export assumes (Tailwind's preflight). */
+html, body { margin: 0; height: 100%; background: #111; }
+body.fth-doc { overflow: hidden; }
+.fth-page { position: fixed; inset: 0; overflow: hidden; display: block; }
+.fth-page[hidden] { display: none; }
+.fth-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #fff; }
+.fth-stage *, .fth-stage ::before, .fth-stage ::after { box-sizing: border-box; border: 0 solid; margin: 0; padding: 0; }
+.fth-stage img, .fth-stage svg, .fth-stage video { display: block; max-width: none; }
+.fth-stage h1, .fth-stage h2, .fth-stage h3, .fth-stage h4, .fth-stage h5, .fth-stage h6 { font-size: inherit; font-weight: inherit; }
+.fth-stage ul, .fth-stage ol { list-style: none; }
+.fth-stage a { color: inherit; text-decoration: none; }
+.fth-stage button { background: none; font: inherit; color: inherit; text-align: inherit; letter-spacing: inherit; cursor: pointer; appearance: none; }
+.fth-stage a:focus-visible, .fth-stage button:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
+.fth-stage.fth-zoomed { cursor: grab; user-select: none; -webkit-user-select: none; }
+.fth-stage.fth-zoomed * { cursor: grab !important; }
+body.fth-zoom .fth-page { touch-action: none; }
+@media print {
+  html, body { height: auto; background: #fff; }
+  body.fth-doc { overflow: visible; }
+  .fth-page, .fth-page[hidden] { display: block; position: relative; inset: auto; break-after: page; }
+  .fth-stage { position: relative; transform: none !important; }
+}

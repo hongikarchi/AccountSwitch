@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "figma-map.json",
+  "description": "Which Figma layer is which element of the built pages. Written by the Figma to HTML build; read by HTML to Figma and Link Figma and HTML. Version 1 grows only by optional keys, so a reader ignores keys it does not know.",
+  "type": "object",
+  "required": ["version", "figma", "widths", "pages"],
+  "properties": {
+    "version": { "const": 1 },
+    "figma": {
+      "type": "object",
+      "required": ["fileKey", "page"],
+      "properties": {
+        "fileKey": { "type": "string", "description": "The Figma file's key; empty when the project has not named it." },
+        "page": { "type": "string", "description": "The Figma page's name." }
+      }
+    },
+    "widths": {
+      "type": "object",
+      "description": "The capture width of each width class, in px.",
+      "required": ["phone", "pad", "pc"],
+      "properties": {
+        "phone": { "type": "integer", "minimum": 1 },
+        "pad": { "type": "integer", "minimum": 1 },
+        "pc": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/page" }
+    }
+  },
+  "$defs": {
+    "nodeId": {
+      "type": "string",
+      "description": "A Figma node id, such as 12:34, or I12:34;5:6 for a layer inside an instance.",
+      "pattern": "^I?[0-9]+:[0-9]+(;[0-9]+:[0-9]+)*$"
+    },
+    "nodeIdOrNull": {
+      "anyOf": [{ "$ref": "#/$defs/nodeId" }, { "type": "null" }]
+    },
+    "box": {
+      "description": "[x, y, width, height], or null when the element has no box at that width.",
+      "anyOf": [
+        { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+        { "type": "null" }
+      ]
+    },
+    "page": {
+      "type": "object",
+      "required": ["name", "kind", "html", "frames", "elements"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "The page's name: the <name> of its page: frame." },
+        "kind": { "enum": ["document", "screen"] },
+        "html": { "type": "string", "description": "The page's HTML file, as a path relative to this file." },
+        "frames": {
+          "type": "object",
+          "description": "The top-level frame drawn for each width; null where none was drawn.",
+          "required": ["pc", "pad", "phone"],
+          "properties": {
+            "pc": { "$ref": "#/$defs/nodeIdOrNull" },
+            "pad": { "$ref": "#/$defs/nodeIdOrNull" },
+            "phone": { "$ref": "#/$defs/nodeIdOrNull" }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/element" }
+        },
+        "anchor": {
+          "type": "string",
+          "description": "Optional. The id of the page's own element when several pages share one HTML file (a deck): the page shows at <html>#<anchor>."
+        },
+        "size": {
+          "description": "Optional. [width, height] of a document page's stage, in Figma units.",
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "units": {
+          "enum": ["stage", "px"],
+          "description": "Optional. What the elements' boxes are measured in: stage (a document page: Figma units from the frame's top left) or px (a screen: CSS px of the built page at that width, from the page's top left)."
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": ["id", "role", "name", "node", "href", "alt", "box"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "description": "The element's id attribute in the HTML." },
+        "role": {
+          "description": "A role of rules.md section 2.",
+          "enum": [
+            "page", "header", "nav", "footer", "section",
+            "h1", "h2", "h3", "h4", "h5", "h6", "text",
+            "link", "button", "img", "drawing", "video",
+            "list", "list-ordered", "item", "table",
+            "field", "field-area", "slot"
+          ]
+        },
+        "name": { "type": "string", "description": "The <name> of the layer's <role>:<name>." },
+        "node": { "$ref": "#/$defs/nodeId" },
+        "href": { "type": ["string", "null"], "description": "Where a link goes, as written in the HTML; null for anything else." },
+        "alt": { "type": ["string", "null"], "description": "A picture's description; an empty string for a decorative picture; null for anything else." },
+        "box": {
+          "type": "object",
+          "required": ["pc", "pad", "phone"],
+          "properties": {
+            "pc": { "$ref": "#/$defs/box" },
+            "pad": { "$ref": "#/$defs/box" },
+            "phone": { "$ref": "#/$defs/box" }
+          }
+        }
+      }
+    }
+  }
+}

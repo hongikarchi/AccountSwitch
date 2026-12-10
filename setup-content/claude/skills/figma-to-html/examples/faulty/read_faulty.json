@@ -1,0 +1,153 @@
+{
+ "version": 1,
+ "page": "Faulty",
+ "fileKey": null,
+ "separator": ":",
+ "tops": [
+  {
+   "id": "9:2",
+   "name": "page:trap",
+   "w": 1920,
+   "h": 1080
+  }
+ ],
+ "frames": [
+  {
+   "id": "9:2",
+   "name": "page:trap",
+   "type": "FRAME",
+   "box": [
+    0,
+    0,
+    1920,
+    1080
+   ],
+   "fills": [
+    {
+     "t": "SOLID",
+     "a": 1,
+     "c": "#ffffff"
+    }
+   ],
+   "kids": 2,
+   "clip": true,
+   "lm": "NONE",
+   "w": 1920,
+   "h": 1080,
+   "hidden": 0,
+   "layers": [
+    {
+     "id": "9:3",
+     "name": "link:everything",
+     "type": "FRAME",
+     "p": "9:2",
+     "box": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#f4f1ea"
+      }
+     ],
+     "kids": 2,
+     "lm": "NONE",
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "URL",
+         "url": "https://example.com/everything"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "9:4",
+     "name": "h1:trap-title",
+     "type": "TEXT",
+     "p": "9:3",
+     "box": [
+      120,
+      120,
+      900,
+      90
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "잘못 만든 쪽",
+      "n": 7,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 72,
+      "max": 72,
+      "vars": []
+     }
+    },
+    {
+     "id": "9:5",
+     "name": "Rectangle 7",
+     "type": "RECTANGLE",
+     "p": "9:3",
+     "box": [
+      1080,
+      200,
+      640,
+      480
+     ],
+     "fills": [
+      {
+       "t": "IMAGE",
+       "a": 1,
+       "hash": "hash-photo",
+       "mode": "FILL"
+      }
+     ]
+    },
+    {
+     "id": "9:6",
+     "name": "link:ghost",
+     "type": "RECTANGLE",
+     "p": "9:2",
+     "box": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "fills": [],
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "URL",
+         "url": "https://example.com/ghost"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "sizes": {
+  "hash-photo": [
+   1280,
+   960
+  ]
+ }
+}

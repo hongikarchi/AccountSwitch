@@ -1,0 +1,19 @@
+# The example's planted faults: one page with a link that covers the whole page, a second, invisible link over it,
+# and a picture whose layer has no name. Preflight must list all three (F2, F3, F5).
+# The exceptions below accept them on purpose, so the page converts anyway and the post-build check must then catch
+# what reached the HTML: the page-wide link (P1, P11) and the unnamed picture (P3). The invisible link never reaches
+# the HTML: the converter makes no click area for a layer that does not show, exception or not.
+figma:
+  file_key: null
+  page: Faulty
+pages:
+  - { name: trap, frame: 'page:trap', kind: document }
+out: site
+work: work
+fonts:
+  families: [Noto Sans KR]
+exceptions:
+  - { rule: F3, page: trap, layer: 'link:everything', reason: 'planted for the example' }
+  - { rule: F2, page: trap, layer: 'link:ghost', reason: 'planted for the example' }
+  - { rule: F3, page: trap, layer: 'link:ghost', reason: 'planted for the example' }
+  - { rule: F5, page: trap, layer: 'Rectangle 7', reason: 'planted for the example' }
