@@ -1,0 +1,191 @@
+/* The example page: three columns on a PC, two on a pad, one on a phone (rules section 6). */
+:root {
+  --color-text-primary: #111111;
+  --color-text-muted: #555555;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f2f2f0;
+  --color-line: #d9d9d6;
+  --space-page: 64px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  font-family: Inter, Arial, sans-serif;
+  font-size: 18px;
+  line-height: 28px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 var(--space-page);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.brand {
+  margin: 0;
+  font-weight: 700;
+}
+
+nav {
+  display: flex;
+  gap: 8px;
+}
+
+nav a,
+.plain a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: inherit;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 1fr 640px;
+  gap: 48px;
+  align-items: center;
+  padding: 64px var(--space-page);
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 56px;
+  line-height: 64px;
+}
+
+h2 {
+  margin: 0 0 24px;
+  font-size: 32px;
+  line-height: 40px;
+}
+
+.hero p {
+  margin: 0 0 24px;
+  color: var(--color-text-muted);
+}
+
+button {
+  height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-surface);
+  background: var(--color-text-primary);
+  font: inherit;
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+#hours {
+  padding: 0 var(--space-page) 64px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--color-surface-soft);
+}
+
+footer {
+  padding: 24px var(--space-page);
+  border-top: 1px solid var(--color-line);
+  color: var(--color-text-muted);
+}
+
+footer p {
+  margin: 0;
+}
+
+.plain {
+  max-width: 720px;
+  padding: 64px var(--space-page);
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --space-page: 32px;
+  }
+
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 48px var(--space-page);
+  }
+
+  h1 {
+    font-size: 44px;
+    line-height: 52px;
+  }
+
+  .cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  :root {
+    --space-page: 16px;
+  }
+
+  body {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  #nav-about {
+    display: none;
+  }
+
+  .hero {
+    padding: 32px var(--space-page);
+  }
+
+  h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+
+  h2 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  nav {
+    display: none;
+  }
+}

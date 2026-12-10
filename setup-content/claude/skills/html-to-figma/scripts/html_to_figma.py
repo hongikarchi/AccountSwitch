@@ -1,0 +1,914 @@
+"""HTML to Figma: put built screens on the Figma canvas at phone, pad and PC widths, with layers named by the role
+scheme of ../figma-to-html/references/rules.md (sections 2, 3 and 6), from the build's figma-map.json.
+
+Run:
+  uv run --no-project --with beautifulsoup4 python -X utf8 "<skill dir>/scripts/html_to_figma.py" <cmd> --map <figma-map.json> --out <folder>
+  (prepare --browser also needs --with playwright and an installed Edge or Chrome)
+
+Commands, in the order of a run:
+  prepare    write one self-contained HTML document per page and width (<out>/<page>@<width>.html) and prepare.json:
+             sizes against Figma's limits, fonts, pictures, map elements whose id is not in the page.
+             --page NAME (repeat), --widths phone,pad,pc (default: the widths with no frame in the map),
+             --base-url URL (the page is served locally), --browser (render it: needed when scripts build the page;
+             also measures each element's box), --fill-boxes (write measured boxes into the map's empty box places),
+             --fetch-external (also inline files from other hosts)
+  uploaded   record the frame Figma made from one document: --page NAME --width pc --node 12:34 [--derived yes|no]
+  read-js    write <out>/read.js for use_figma: the page's top-level layers (a hash each) and every layer of the
+             uploaded frames. --from N continues a read that stopped at the size limit (its return says `next`)
+  name-js    --read <saved return> [more parts]: find each map element's layer, then write <out>/name.js for use_figma
+             (frames named and placed beside what is there, role layers renamed, alt text as annotation, prototype links
+             from href) and plan.json. --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand
+  verify     --before <read> --after <read taken after name.js>: every element has its layer, name, box, alt text and
+             link; nothing else on the page changed. Writes <out>/verify/review.html and result.json
+  record     after a passing verify: write the new frame ids and layer ids into the map's empty places
+             (--replace also overwrites ids already there)
+
+The map is read as fixed by the build (version 1); keys this tool does not know are kept. Outputs go to --out, in the
+project, never into the skill folder. Nothing here calls Figma: the agent runs the Figma tools between the commands
+(SKILL.md says which). The final check of a page put on the canvas is Figma to HTML's preflight (rules section 5).
+"""
+import argparse
+import html
+import json
+import os
+import pathlib
+import posixpath
+import re
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import prepare_page as pp  # noqa: E402
+
+SKILL = pathlib.Path(__file__).resolve().parent.parent
+WIDTHS = ("phone", "pad", "pc")
+DEFAULT_PX = {"phone": 390, "pad": 820, "pc": 1440}
+TEXT_ROLES = {"h1", "h2", "h3", "h4", "h5", "h6", "text"}
+PICTURE_ROLES = {"img", "drawing", "video"}
+ROLES = TEXT_ROLES | PICTURE_ROLES | {"page", "header", "nav", "footer", "section", "link", "button", "list",
+                                      "list-ordered", "item", "table", "field", "field-area", "slot"}
+NAME = re.compile(r"^[a-z0-9-]+$")
+# What Figma's documentation states (references/figma-tools.md): none of these was measured against live Figma.
+HTML_MAX_BYTES = 50 * 1024 * 1024      # html_to_figma: one document
+ASSET_MAX_BYTES = 10 * 1024 * 1024     # upload_assets: one file
+RETURN_MAX_BYTES = 48000               # use_figma: one return
+READ_BUDGET = 40000
+SCRIPT_CHARS = 40000                   # a precaution, not a documented limit: longer name scripts are split
+
+
+# --- files ----------------------------------------------------------------------------------------------------------
+def dump(data):
+    """JSON with two-space indents; a short array or object, and one that holds no object (a box, a layer of a read),
+    stays on one line."""
+    def plain(v):
+        return not isinstance(v, (dict, list)) or (isinstance(v, list) and all(plain(x) for x in v))
+
+    def one(v, ind):
+        flat = json.dumps(v, ensure_ascii=False, separators=(", ", ": "))
+        leaf = isinstance(v, dict) and all(plain(x) for x in v.values()) and len(flat) <= 400
+        if not isinstance(v, (dict, list)) or not v or len(flat) + ind <= 100 or leaf:
+            if isinstance(v, dict) and v:
+                return "{ " + flat[1:-1] + " }"
+            return flat
+        pad = " " * (ind + 2)
+        if isinstance(v, dict):
+            rows = [f"{pad}{json.dumps(k, ensure_ascii=False)}: {one(x, ind + 2)}" for k, x in v.items()]
+            return "{\n" + ",\n".join(rows) + "\n" + " " * ind + "}"
+        return "[\n" + ",\n".join(pad + one(x, ind + 2) for x in v) + "\n" + " " * ind + "]"
+    return one(data, 0) + "\n"
+
+
+def write(path, text):
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
+def read_json(path, what):
+    p = pathlib.Path(path)
+    if not p.is_file():
+        sys.exit(f"no {what} at {p}")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def out_dir(a):
+    if not a.out:
+        sys.exit("give --out <folder>, a folder in the project")
+    d = pathlib.Path(a.out).resolve()
+    if d == SKILL or SKILL in d.parents:
+        sys.exit(f"--out {d} is inside the skill folder; name a folder in the project instead")
+    return d
+
+
+def load_map(path):
+    """The build's figma-map.json, checked for what this tool reads. Unknown keys are left alone."""
+    if not path:
+        sys.exit("give --map <figma-map.json>")
+    m = read_json(path, "map")
+    if m.get("version") != 1:
+        sys.exit(f"{path}: version {m.get('version')!r}; this tool reads version 1")
+    if not isinstance((m.get("figma") or {}).get("page"), str) or not m["figma"]["page"]:
+        sys.exit(f"{path}: figma.page (the Figma page the frames go on) is missing")
+    def three(d, default=None):
+        """The dict with a place for each width, its own key order kept."""
+        d = d if isinstance(d, dict) else {}
+        for w in WIDTHS:
+            d.setdefault(w, default[w] if default else None)
+        return d
+    m["widths"] = three(m.get("widths"), DEFAULT_PX)
+    bad, names = [], set()
+    for pg in m.get("pages") or []:
+        n = pg.get("name") or ""
+        if not NAME.match(n) or n in names:
+            bad.append(f"page name {n!r}: lowercase letters, digits and hyphens, once")
+        names.add(n)
+        if not pg.get("html"):
+            bad.append(f"page {n}: no html path")
+        pg["frames"] = three(pg.get("frames"))
+        seen = set()
+        for el in pg.get("elements") or []:
+            if el.get("role") not in ROLES:
+                bad.append(f"page {n}, element {el.get('id')!r}: role {el.get('role')!r} is not a role of rules section 2")
+            if not NAME.match(el.get("name") or "") or el.get("name") in seen:
+                bad.append(f"page {n}, element {el.get('id')!r}: name {el.get('name')!r} must be lowercase letters, "
+                           "digits and hyphens, once per page")
+            seen.add(el.get("name"))
+            el["box"] = three(el.get("box"))
+            for k in ("node", "href", "alt"):
+                el.setdefault(k, None)
+    if not m.get("pages"):
+        bad.append("no pages")
+    if bad:
+        sys.exit(f"{path} cannot be used:\n  " + "\n  ".join(bad))
+    return m
+
+
+def page_of(m, name):
+    for pg in m["pages"]:
+        if pg["name"] == name:
+            return pg
+    sys.exit(f"no page {name!r} in the map ({', '.join(p['name'] for p in m['pages'])})")
+
+
+def node_id(v):
+    v = (v or "").strip().replace("-", ":")
+    if not re.fullmatch(r"I?\d+:\d+(;\d+:\d+)*", v):
+        sys.exit(f"{v!r} is not a Figma node id (like 12:34)")
+    return v
+
+
+def load_uploads(out):
+    f = out / "uploads.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {"version": 1, "frames": []}
+
+
+def is_derived(pg, width, entry):
+    """A derived frame shows a layout nobody drew: the page has a frame in Figma, but none at this width (rules 6)."""
+    if entry.get("derived") is not None:
+        return bool(entry["derived"])
+    return pg["frames"][width] is None and any(pg["frames"][w] for w in WIDTHS)
+
+
+def frame_name(pg, width, derived):
+    return f"{pg['name']}@{width}" + (" (derived)" if derived else "")
+
+
+def load_read(paths):
+    """One read of Figma from the saved returns of read.js (several when it stopped at the size limit)."""
+    merged = None
+    for p in paths:
+        r = read_json(p, "Figma read")
+        if isinstance(r, dict) and "result" in r and "layers" not in r:   # a saved tool envelope
+            r = r["result"]
+        if isinstance(r, str):
+            r = json.loads(r)
+        if r.get("error"):
+            sys.exit(f"the Figma read failed: {r['error']}" + (f" (pages: {', '.join(r['pages'])})" if r.get("pages") else ""))
+        if merged is None:
+            merged = r
+        else:
+            merged["layers"] += r["layers"]
+            merged["tops"] = merged.get("tops") or r.get("tops")
+            merged["next"] = r.get("next")
+    if merged is None:
+        sys.exit("name the saved return of read.js")
+    if merged.get("next") is not None:
+        sys.exit(f"the read stopped at layer {merged['next']} of {merged.get('total')}: run `read-js --from {merged['next']}`, "
+                 "run that read.js too, and pass every saved part")
+    if merged.get("tops") is None:
+        sys.exit("the first part of the read (the one made without --from) is missing")
+    return merged
+
+
+# --- prepare --------------------------------------------------------------------------------------------------------
+def cmd_prepare(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    mapdir = pathlib.Path(a.map).resolve().parent
+    src = pp.Source(mapdir, a.base_url, a.fetch_external)
+    pages = [page_of(m, n) for n in a.page] if a.page else m["pages"]
+    docs, bad, filled = [], 0, 0
+    ctx = pp.browser() if a.browser else None
+    b = ctx.__enter__() if ctx else None
+    try:
+        for pg in pages:
+            widths = [w.strip() for w in a.widths.split(",")] if a.widths else [w for w in WIDTHS if pg["frames"][w] is None]
+            for w in widths:
+                if w not in WIDTHS:
+                    sys.exit(f"--widths takes {', '.join(WIDTHS)}")
+            if not widths:
+                print(f"{pg['name']}: every width has a frame in the map; name --widths to put a new build beside them")
+            loc = src.page(pg["html"])
+            for w in WIDTHS:
+                if w not in widths:
+                    continue
+                px = m["widths"][w]
+                shot = None
+                if b:
+                    shot = pp.capture(b, loc, px, [el["id"] for el in pg["elements"]])
+                    text = shot["html"]
+                else:
+                    try:
+                        text = src.read(loc).decode("utf-8", "replace")
+                    except pp.Missing:
+                        sys.exit(f"page {pg['name']}: nothing at {loc}")
+                doc, rep, hints = pp.build_document(text, loc, px, pg["elements"], src, shot["sheets"] if shot else None)
+                for el in pg["elements"]:
+                    if shot and el["id"] in shot["boxes"] and el["id"] in hints:
+                        hints[el["id"]]["box"] = shot["boxes"][el["id"]]
+                        if a.fill_boxes and el["box"][w] is None and shot["boxes"][el["id"]] is not None:
+                            el["box"][w] = shot["boxes"][el["id"]]
+                            filled += 1
+                name = f"{pg['name']}@{w}.html"
+                write(out / name, doc)
+                size = len(doc.encode("utf-8"))
+                if size > HTML_MAX_BYTES:
+                    rep["notes"].append(f"the document is {size / 1e6:.1f} MB: over the 50 MB html_to_figma takes")
+                for p in rep["pictures"]:
+                    if p["bytes"] > ASSET_MAX_BYTES:
+                        rep["notes"].append(f"{p['src']} is {p['bytes'] / 1e6:.1f} MB: over the 10 MB upload_assets takes")
+                errors = len(rep["missing"]) + len(rep["duplicate"]) + len(rep["missing_files"]) + (size > HTML_MAX_BYTES)
+                bad += errors
+                docs.append({"page": pg["name"], "width": w, "px": px, "file": name, "bytes": size,
+                             "height": shot["height"] if shot else None, "browser": bool(shot), **rep, "elements": hints})
+                print(f"{name}: {size / 1024:.0f} KB, {len(rep['pictures'])} pictures inlined, fonts: {', '.join(rep['fonts']) or '-'}")
+                for label, key in (("no element with this id in the page", "missing"), ("id used twice in the page", "duplicate"),
+                                   ("file not found", "missing_files"), ("on another host, not inlined (Figma loads no outside link)", "external")):
+                    if rep[key]:
+                        print(f"  {label}: {', '.join(rep[key])}")
+                for n in rep["notes"]:
+                    print(f"  note: {n}")
+    finally:
+        if ctx:
+            ctx.__exit__(None, None, None)
+    write(out / "prepare.json", dump({"version": 1, "map": pathlib.Path(a.map).resolve().name, "docs": docs}))
+    if filled:
+        write(a.map, dump(m))
+        print(f"{filled} measured boxes written into the empty box places of {a.map}")
+    print(f"{len(docs)} documents -> {out}; next: put each on the canvas (SKILL.md, step 2), then `uploaded` per frame")
+    if bad:
+        sys.exit(f"{bad} problems above must be fixed in the page or the map before the upload")
+
+
+# --- uploaded -------------------------------------------------------------------------------------------------------
+def cmd_uploaded(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    if not a.page or a.width not in WIDTHS or not a.node:
+        sys.exit("uploaded needs --page NAME --width phone|pad|pc --node <frame id>")
+    pg = page_of(m, a.page[0])
+    up = load_uploads(out)
+    entry = {"page": pg["name"], "width": a.width, "node": node_id(a.node),
+             "derived": None if a.derived is None else a.derived == "yes"}
+    up["frames"] = [f for f in up["frames"] if (f["page"], f["width"]) != (pg["name"], a.width)] + [entry]
+    write(out / "uploads.json", dump(up))
+    print(f"{frame_name(pg, a.width, is_derived(pg, a.width, entry))} <- {entry['node']} ({len(up['frames'])} frames recorded)")
+
+
+# --- the Figma read -------------------------------------------------------------------------------------------------
+# One read, used before and after naming. `tops`: every top-level layer of the page with a hash over its whole subtree
+# (ids, names, kinds, boxes, text, pictures, links, annotations), so a change to anything a person made shows.
+# `layers`: every layer of the uploaded frames, with the fields rules section 5 names that this tool compares; boxes are
+# relative to the frame. The return stops at BUDGET bytes and says where to go on (`next`).
+READ = r"""const C=__CFG__;
+const pg=figma.root.children.find(p=>p.name===C.page);
+if(!pg)return {error:'no page named '+C.page,pages:figma.root.children.map(p=>p.name)};
+await pg.loadAsync();
+const h=s=>{let x=0x811c9dc5;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,0x01000193)>>>0;}return x.toString(36);};
+const r1=v=>Math.round(v*10)/10;
+const u8=s=>{let b=0;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);b+=c<128?1:c<2048?2:3;}return b;};
+const imgs=n=>('fills' in n&&Array.isArray(n.fills))?n.fills.filter(f=>f.type==='IMAGE'&&f.visible!==false).map(f=>f.imageHash):[];
+const acts=n=>{const o=[];if('reactions' in n)for(const r of n.reactions||[])for(const a of (r.actions||(r.action?[r.action]:[])))
+  if(a)o.push([r.trigger?r.trigger.type:null,a.type,a.type==='URL'?a.url:(a.destinationId||null),a.navigation||null]);return o;};
+const notes=n=>('annotations' in n)?(n.annotations||[]).map(a=>a.label||a.labelMarkdown||''):[];
+const origin=n=>n.absoluteBoundingBox||{x:n.x,y:n.y};
+const rel=(n,o)=>{const b=n.absoluteBoundingBox;return b?[r1(b.x-o.x),r1(b.y-o.y),r1(b.width),r1(b.height)]:null;};
+const sig=(n,o)=>[n.id,n.name,n.type,rel(n,o),n.visible===false?'h':'',n.type==='TEXT'?h(n.characters):'',imgs(n).join('+'),JSON.stringify(acts(n)),notes(n).join('|')].join('~');
+const flat=n=>[r1(n.x),r1(n.y),r1(n.width),r1(n.height)];
+const out={page:C.page,pageId:pg.id,from:C.from,tops:null,frames:[],layers:[],missing:[],total:0,next:null};
+if(C.from===0){out.tops=[];for(const t of pg.children){const o=origin(t);let c=0,s=h(sig(t,o));
+  if('findAll' in t)for(const n of t.findAll(()=>true)){c++;s=h(s+sig(n,o));}
+  out.tops.push({id:t.id,name:t.name,type:t.type,box:flat(t),count:c,hash:s});}}
+const all=[];
+for(const id of C.frames){const f=await figma.getNodeByIdAsync(id);
+  if(!f||f.type==='PAGE'||f.type==='DOCUMENT'){out.missing.push(id);continue;}
+  let p=f.parent;while(p&&p.type!=='PAGE')p=p.parent;
+  if(p&&p.id!==pg.id)await p.loadAsync();
+  const o=origin(f),kids='findAll' in f?f.findAll(()=>true):[];
+  out.frames.push({id:f.id,name:f.name,type:f.type,page:p?p.name:null,top:!!(f.parent&&f.parent.type==='PAGE'),box:flat(f),count:kids.length});
+  for(const n of kids)all.push([f.id,n,o]);}
+out.total=all.length;
+let bytes=u8(JSON.stringify(out));
+for(let i=C.from;i<all.length;i++){const fid=all[i][0],n=all[i][1],o=all[i][2];
+  const L={frame:fid,id:n.id,parent:n.parent.id,name:n.name,type:n.type,box:rel(n,o)};
+  if(n.visible===false)L.visible=false;
+  if('opacity' in n&&n.opacity<.999)L.opacity=+n.opacity.toFixed(2);
+  if(n.type==='TEXT')L.text=n.characters.slice(0,200);
+  const im=imgs(n);if(im.length)L.images=im;
+  const a=acts(n);if(a.length)L.reactions=a;
+  const an=notes(n);if(an.length)L.annotations=an;
+  if('layoutMode' in n&&n.layoutMode&&n.layoutMode!=='NONE')L.layout=n.layoutMode;
+  const s=u8(JSON.stringify(L))+1;
+  if(bytes+s>C.budget&&out.layers.length){out.next=i;break;}
+  bytes+=s;out.layers.push(L);}
+return out;"""
+
+
+def read_js(m, uploads, start=0, budget=READ_BUDGET):
+    cfg = {"page": m["figma"]["page"], "frames": [f["node"] for f in uploads["frames"]], "from": start, "budget": budget}
+    return READ.replace("__CFG__", json.dumps(cfg, ensure_ascii=False))
+
+
+def cmd_read_js(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    up = load_uploads(out)
+    if not up["frames"]:
+        sys.exit(f"no frame recorded in {out / 'uploads.json'}: run `uploaded` for each frame Figma made")
+    f = out / ("read.js" if not a.start else f"read.from{a.start}.js")
+    write(f, read_js(m, up, a.start, a.budget))
+    print(f"{f}: run with use_figma on the Figma file, save its return as it is (for example {out / 'before.json'}; "
+          f"after name.js, {out / 'after.json'}). A return with `next` set stopped at the size limit: "
+          "run `read-js --from <next>` and save that part too")
+
+
+# --- the plan: which layer is which element -------------------------------------------------------------------------
+def close(a, b, tol):
+    return all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def inside(a, b, tol):
+    return a[0] >= b[0] - tol and a[1] >= b[1] - tol and a[0] + a[2] <= b[0] + b[2] + tol and a[1] + a[3] <= b[1] + b[3] + tol
+
+
+def nospace(s):
+    return re.sub(r"\s+", "", s or "")[:150]
+
+
+def match_layer(el, box, hint, layers, tol):
+    """The layer of one map element among a frame's layers: (layer, how) or (None, why, candidates). The order is what
+    the layer's name says, then for text its words, then its box. More than one answer is never settled by a guess."""
+    target = f"{el['role']}:{el['name']}"
+    vis = [L for L in layers if L.get("visible", True) is not False]
+    # A name counts when it is the role name or #id; the bare id counts only where the box agrees, because an importer
+    # may name a layer by its tag, and a tag can be another element's id (`main`).
+    if box:
+        named = [L for L in vis if L["name"] in (el["id"], "#" + el["id"], target) and L.get("box")
+                 and (close(L["box"], box, tol) or (L["type"] == "TEXT" and inside(L["box"], box, tol)))]
+    else:
+        named = [L for L in vis if L["name"] in ("#" + el["id"], target)]
+    if len(named) == 1:
+        return named[0], "name"
+    if len(named) > 1:
+        return None, f"{len(named)} layers carry its name", named
+    if el["role"] in TEXT_ROLES:
+        texts = [L for L in vis if L["type"] == "TEXT" and L.get("box")]
+        want = nospace((hint or {}).get("text"))
+        if want:
+            same = [L for L in texts if nospace(L.get("text")) == want]
+            if len(same) > 1 and box:
+                same = [L for L in same if inside(L["box"], box, tol)] or same
+            if len(same) == 1:
+                return same[0], "text"
+            if len(same) > 1:
+                return None, f"{len(same)} text layers hold its words", same
+        if box:
+            near = [L for L in texts if close(L["box"], box, tol)]
+            if len(near) == 1:
+                return near[0], "box"
+            within = [L for L in texts if inside(L["box"], box, tol)]
+            if len(within) == 1:
+                return within[0], "the one text layer in its box"
+            if len(within) > 1:
+                return None, f"{len(within)} text layers lie in its box", within
+        return None, "no text layer found for it", []
+    if not box:
+        return None, "no box known at this width and no layer carries its id", []
+    near = [L for L in vis if L.get("box") and close(L["box"], box, tol)]
+    if el["role"] in PICTURE_ROLES:
+        pics = [L for L in near if L.get("images")]
+        if len(pics) == 1:
+            return pics[0], "box, picture"
+    if not near:
+        return None, "no layer at its box", []
+    if len(near) == 1:
+        return near[0], "box"
+    parent = {L["id"]: L["parent"] for L in layers}
+
+    def depth(L):
+        d, p = 0, parent.get(L["id"])
+        while p in parent:
+            d, p = d + 1, parent[p]
+        return d
+
+    def above(a, b):
+        p = parent.get(b["id"])
+        while p is not None:
+            if p == a["id"]:
+                return True
+            p = parent.get(p)
+        return False
+    chain = sorted(near, key=depth)
+    if all(above(chain[i], chain[i + 1]) for i in range(len(chain) - 1)):
+        return chain[0], f"box (the outermost of {len(chain)} layers with one box)"
+    return None, f"{len(near)} layers share its box", near
+
+
+def page_forms(pg):
+    """The ways a link can name a page: its file, the file without .html, its folder when the file is index.html."""
+    p = posixpath.normpath(pg["html"].replace("\\", "/"))
+    forms = {p, re.sub(r"\.html?$", "", p)}
+    if posixpath.basename(p) in ("index.html", "index.htm"):
+        forms.add(posixpath.dirname(p))
+    return forms
+
+
+def resolve_link(m, pg, width, href, new_frames):
+    """An href as a Figma prototype action (rules F4): ({'frame': id, 'page': name} | {'url': href} | None, note)."""
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", href) or href.startswith("//"):
+        return {"url": href}, None
+    path, _, frag = href.partition("#")
+    path = path.split("?")[0]
+    if path:
+        here = posixpath.dirname(pg["html"].replace("\\", "/"))
+        t = posixpath.normpath(path.lstrip("/") if path.startswith("/") else posixpath.join(here, path)).strip("/")
+        t = "" if t == "." else t
+        for other in m["pages"]:
+            if t in page_forms(other):
+                fid = (new_frames.get((other["name"], width)) or other["frames"][width]
+                       or next((other["frames"][w] for w in ("pc", "pad", "phone") if other["frames"][w]), None)
+                       or next((new_frames[(other["name"], w)] for w in ("pc", "pad", "phone") if (other["name"], w) in new_frames), None))
+                if not fid:
+                    return None, f"its target page {other['name']} has no frame in Figma yet"
+                return {"frame": fid, "page": other["name"]}, (f"#{frag} has no place in a prototype link" if frag else None)
+    return {"url": href}, None
+
+
+def make_plan(m, uploads, read, prep, tol, picks=None):
+    """What name.js will do: the frames (name, the frame to stand beside) and one job per element whose layer was found."""
+    picks = picks or {}
+    hints = {(d["page"], d["width"]): d.get("elements") or {} for d in (prep or {}).get("docs", [])}
+    read_frames = {f["id"]: f for f in read["frames"]}
+    new_frames = {(f["page"], f["width"]): f["node"] for f in uploads["frames"]}
+    ours = set(new_frames.values())
+    plan = {"version": 1, "page": m["figma"]["page"], "tolerance": tol, "frames": [], "jobs": [], "unmatched": [], "notes": []}
+    order = {w: i for i, w in enumerate(("pc", "pad", "phone"))}
+    for up in sorted(uploads["frames"], key=lambda f: ([p["name"] for p in m["pages"]].index(f["page"]), order[f["width"]])):
+        pg, w = page_of(m, up["page"]), up["width"]
+        derived = is_derived(pg, w, up)
+        ref = next((pg["frames"][x] for x in ("pc", "pad", "phone") if pg["frames"][x] and pg["frames"][x] not in ours), None)
+        fr = {"id": up["node"], "page": pg["name"], "width": w, "px": m["widths"][w], "name": frame_name(pg, w, derived),
+              "derived": derived, "ref": ref}
+        plan["frames"].append(fr)
+        if up["node"] not in read_frames:
+            plan["notes"].append(f"{fr['name']}: frame {up['node']} is not in the Figma read; nothing in it is named")
+            continue
+        layers = [L for L in read["layers"] if L["frame"] == up["node"]]
+        by_id = {L["id"]: L for L in layers}
+        found = []
+        measured = any(e["box"][w] for e in pg["elements"])   # the map holds boxes for this width
+        for el in pg["elements"]:
+            hint = hints.get((pg["name"], w), {}).get(el["id"])
+            box = el["box"][w] or (hint or {}).get("box")
+            if box is None and (measured or (hint is not None and "box" in hint)):
+                continue   # boxes were measured at this width and it has none: the element is not shown there
+            key = f"{pg['name']}/{w}/{el['id']}"
+            if key in picks:
+                res = (by_id[picks[key]], "picked by hand") if picks[key] in by_id else (None, f"picked layer {picks[key]} is not in the frame", [])
+            else:
+                res = match_layer(el, box, hint, layers, tol)
+            found.append((el, box, res))
+        claimed = {}
+        for el, box, res in found:
+            if res[0]:
+                claimed.setdefault(res[0]["id"], []).append(el["id"])
+        for el, box, res in found:
+            name = f"{el['role']}:{el['name']}"
+            if res[0] and len(claimed[res[0]["id"]]) > 1:
+                res = (None, f"one layer answers for {len(claimed[res[0]['id']])} elements ({', '.join(claimed[res[0]['id']])})", [res[0]])
+            if not res[0]:
+                plan["unmatched"].append({"page": pg["name"], "width": w, "frame": up["node"], "element": el["id"], "name": name,
+                                          "expect": box, "why": res[1],
+                                          "candidates": [[c["id"], c["name"], c.get("box")] for c in res[2][:6]]})
+                continue
+            link, link_note = (None, None)
+            if el["href"] is not None:
+                link, link_note = resolve_link(m, pg, w, el["href"], new_frames)
+            alt = None if el["alt"] is None else (el["alt"].strip() or "decorative")
+            job = {"frame": up["node"], "page": pg["name"], "width": w, "element": el["id"], "id": res[0]["id"],
+                   "was": res[0]["name"], "name": name, "how": res[1], "expect": box, "alt": alt, "href": el["href"],
+                   "link": link}
+            if link_note:
+                job["link_note"] = link_note
+            if el["role"] in PICTURE_ROLES and (hint or {}).get("src"):
+                stem = posixpath.basename(re.split(r"[?#]", hint["src"])[0]).split(".")[0]
+                if stem != el["name"]:
+                    job["file_note"] = f"the picture's file is {stem}, the layer is named {el['name']} (rules F5: one name)"
+            plan["jobs"].append(job)
+    return plan
+
+
+# name.js: frames first (moved onto the page if Figma put them elsewhere, placed beside the reference frame or to the
+# right of everything, never over anything; whatever is not one of our frames is only read), then the jobs. A job is
+# skipped when its layer is gone, lies outside its frame, or was renamed since the read. An annotation or a prototype
+# link that is already on a layer and differs is kept and reported.
+NAMEJS = r"""const C=__CFG__;
+const pg=figma.root.children.find(p=>p.name===C.page);
+if(!pg)return {error:'no page named '+C.page,pages:figma.root.children.map(p=>p.name)};
+await pg.loadAsync();
+const res={page:C.page,part:C.part,frames:[],named:[],kept:[],annotated:[],linked:[],skipped:[],errors:[]};
+const box=n=>({x:n.x,y:n.y,w:n.width,h:n.height});
+const hit=(a,b,g)=>a.x<b.x+b.w+g&&b.x<a.x+a.w+g&&a.y<b.y+b.h+g&&b.y<a.y+a.h+g;
+const ours=new Set(C.frames.map(f=>f.id)),G=C.gap;
+const obst=pg.children.filter(n=>!ours.has(n.id)).map(box);
+const F={},last={};
+for(const f of C.frames){const n=await figma.getNodeByIdAsync(f.id);
+  if(!n){res.errors.push([f.id,f.name,'frame not found']);continue;}
+  if(!n.parent||n.parent.type!=='PAGE'){res.errors.push([f.id,f.name,'not a top-level frame: inside '+(n.parent?n.parent.name:'nothing')]);continue;}
+  const from=n.parent.name,was=n.name;let moved=false;
+  if(n.parent.id!==pg.id){pg.appendChild(n);moved=true;}
+  const b=box(n);
+  if(moved||n.name!==f.name||obst.some(o=>hit(b,o,0))){
+    const ref=f.ref?await figma.getNodeByIdAsync(f.ref):null,prev=last[f.page];let x,y;
+    if(prev){x=prev.x+prev.w+G;y=prev.y;}
+    else if(ref&&ref.parent&&ref.parent.id===pg.id){x=ref.x+ref.width+G;y=ref.y;}
+    else if(obst.length){x=Math.max.apply(null,obst.map(o=>o.x+o.w))+G;y=Math.min.apply(null,obst.map(o=>o.y));}
+    else{x=0;y=0;}
+    for(let i=0;i<10000;i++){const o=obst.find(o=>hit({x:x,y:y,w:b.w,h:b.h},o,G));if(!o)break;x=o.x+o.w+G;}
+    if(n.x!==x||n.y!==y){n.x=x;n.y=y;moved=true;}}
+  if(n.name!==f.name)n.name=f.name;
+  const nb=box(n);obst.push(nb);last[f.page]=nb;F[f.id]=n;
+  res.frames.push({id:n.id,name:n.name,was:was,from:from,moved:moved,box:[nb.x,nb.y,nb.w,nb.h]});}
+const within=(n,f)=>{for(let p=n.parent;p;p=p.parent)if(p.id===f.id)return true;return false;};
+for(const j of C.jobs){const f=F[j.frame];
+  if(!f){res.skipped.push([j.id,j.name,'its frame was not placed']);continue;}
+  const n=await figma.getNodeByIdAsync(j.id);
+  if(!n){res.skipped.push([j.id,j.name,'layer gone']);continue;}
+  if(!within(n,f)){res.skipped.push([j.id,j.name,'layer is outside its frame']);continue;}
+  if(n.name!==j.was&&n.name!==j.name){res.skipped.push([j.id,j.name,'renamed since the read: '+n.name]);continue;}
+  if(n.name!==j.name){n.name=j.name;res.named.push(n.id);}else res.kept.push(n.id);
+  if(j.alt!==null){
+    if(!('annotations' in n))res.errors.push([n.id,j.name,'this kind of layer ('+n.type+') takes no annotation']);
+    else{const cur=(n.annotations||[]).map(a=>a.label||a.labelMarkdown||'');
+      if(cur.includes(j.alt)){}
+      else if(cur.length)res.skipped.push([n.id,j.name,'another annotation is on it, kept: '+cur[0].slice(0,60)]);
+      else try{n.annotations=[{label:j.alt}];res.annotated.push(n.id);}catch(e){res.errors.push([n.id,j.name,'annotation: '+e.message]);}}}
+  if(j.link){
+    const want=j.link.url!==undefined?{type:'URL',url:j.link.url}:{type:'NODE',destinationId:j.link.frame,navigation:'NAVIGATE',transition:null};
+    if(!('reactions' in n))res.errors.push([n.id,j.name,'this kind of layer ('+n.type+') takes no prototype link']);
+    else{const cur=[];for(const r of n.reactions||[])for(const a of (r.actions||(r.action?[r.action]:[])))if(a)cur.push(a);
+      if(cur.some(a=>a.type===want.type&&(a.type==='URL'?a.url===want.url:a.destinationId===want.destinationId))){}
+      else if(cur.length)res.skipped.push([n.id,j.name,'another prototype link is on it, kept']);
+      else try{await n.setReactionsAsync([{trigger:{type:'ON_CLICK'},actions:[want]}]);res.linked.push(n.id);}catch(e){res.errors.push([n.id,j.name,'link: '+e.message]);}}}}
+return res;"""
+
+
+def name_scripts(plan, gap, max_chars=SCRIPT_CHARS):
+    """The text of name.js, split when the jobs make it long. Every part carries the frames (placing them is settled
+    after the first part) and a share of the jobs."""
+    frames = [{"id": f["id"], "name": f["name"], "page": f["page"], "ref": f["ref"]} for f in plan["frames"]]
+    jobs = [{"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]}
+            for j in plan["jobs"]]
+
+    def text(part, share):
+        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": frames, "jobs": share}
+        return NAMEJS.replace("__CFG__", json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
+    parts, share = [], []
+    for j in jobs:
+        if share and len(text(0, share + [j])) > max_chars:
+            parts.append(share)
+            share = []
+        share.append(j)
+    parts.append(share)
+    return [text(i + 1, s) for i, s in enumerate(parts)]
+
+
+def cmd_name_js(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    up = load_uploads(out)
+    if not up["frames"]:
+        sys.exit("no frame recorded: run `uploaded` first")
+    if not a.read:
+        sys.exit("name-js needs --read <the saved return of read.js>")
+    read = load_read(a.read)
+    prep = json.loads((out / "prepare.json").read_text(encoding="utf-8")) if (out / "prepare.json").is_file() else None
+    picks = {}
+    for p in a.pick or []:
+        k, _, v = p.partition("=")
+        picks[k.strip()] = node_id(v)
+    plan = make_plan(m, up, read, prep, a.match_tolerance, picks)
+    write(out / "plan.json", dump(plan))
+    scripts = name_scripts(plan, a.gap)
+    for old in out.glob("name*.js"):
+        old.unlink()
+    files = []
+    for i, s in enumerate(scripts):
+        f = out / ("name.js" if len(scripts) == 1 else f"name.{i + 1}.js")
+        write(f, s)
+        files.append(f.name)
+    for f in plan["frames"]:
+        n = sum(1 for j in plan["jobs"] if j["frame"] == f["id"])
+        print(f"{f['name']} <- {f['id']}: {n} layers to name" + (f", beside {f['ref']}" if f["ref"] else ""))
+    for u in plan["unmatched"]:
+        print(f"  not found: {u['page']}@{u['width']} {u['name']}: {u['why']}"
+              + (f" (candidates: {', '.join(c[0] + ' ' + c[1] for c in u['candidates'])})" if u["candidates"] else ""))
+    for n in plan["notes"]:
+        print(f"  note: {n}")
+    print(f"{len(plan['jobs'])} layers found, {len(plan['unmatched'])} not found -> {out / 'plan.json'}")
+    print(f"run {', '.join(files)} with use_figma on the Figma file (in order), save each return, read the page again "
+          f"(read.js -> after.json), then `verify --before ... --after ...`"
+          + ("; settle a layer by hand with --pick PAGE/WIDTH/ELEMENT=NODE and run name-js again" if plan["unmatched"] else ""))
+
+
+# --- verify ---------------------------------------------------------------------------------------------------------
+def finding(level, frame, what, detail="", box=None, got=None):
+    """level: 'fix' (고칠 것), 'check' (확인) or 'info' (참고); frame: the frame's name or '' for the page."""
+    return {"level": level, "frame": frame, "what": what, "detail": detail, "box": box, "got": got}
+
+
+def fmt_box(b):
+    return "(없음)" if not b else "[" + ", ".join(f"{v:g}" for v in b) + "]"
+
+
+def overlap(a, b):
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def check(m, plan, before, after, tol):
+    """Every finding of one run, and what `record` may write into the map."""
+    out, matched = [], []
+    page = m["figma"]["page"]
+    ours = {f["id"] for f in plan["frames"]}
+    a_frames = {f["id"]: f for f in after["frames"]}
+    a_layers = {L["id"]: L for L in after["layers"]}
+    b_layers = {L["id"]: L for L in before["layers"]}
+    jobs = {j["id"]: j for j in plan["jobs"]}
+
+    # 1. what people made: the page's other top-level layers are the same before and after
+    b_tops = {t["id"]: t for t in before["tops"] if t["id"] not in ours}
+    a_tops = {t["id"]: t for t in after["tops"] if t["id"] not in ours}
+    for i, t in b_tops.items():
+        n = a_tops.get(i)
+        if n is None:
+            out.append(finding("fix", "", f"원래 있던 층이 없어졌습니다: {t['name']}", f"id {i}"))
+        elif n["box"] != t["box"]:
+            out.append(finding("fix", "", f"원래 있던 층의 위치나 크기가 바뀌었습니다: {t['name']}", f"{fmt_box(t['box'])} → {fmt_box(n['box'])}"))
+        elif (n["name"], n["hash"], n["count"]) != (t["name"], t["hash"], t["count"]):
+            out.append(finding("fix", "", f"원래 있던 층의 안쪽이 바뀌었습니다: {t['name']}",
+                               f"id {i}" + (f", 층 {t['count']}개 → {n['count']}개" if n["count"] != t["count"] else ", 이름·자리·글자·그림·링크·주석 중 하나")))
+    for i, t in a_tops.items():
+        if i not in b_tops:
+            out.append(finding("check", "", f"확인하는 사이 새 층이 생겼습니다: {t['name']}", f"id {i} (이 도구가 만든 것이 아닙니다)"))
+
+    # 2. the frames: on the page, named, the right width, over nothing
+    for f in plan["frames"]:
+        n = a_frames.get(f["id"])
+        if n is None:
+            out.append(finding("fix", f["name"], "화면을 Figma에서 찾지 못했습니다", f"id {f['id']}"))
+            continue
+        if not n["top"] or n["page"] != page:
+            out.append(finding("fix", f["name"], f"화면이 '{page}' 쪽의 맨 위 층이 아닙니다", f"지금 있는 곳: {n['page']}"))
+        if n["name"] != f["name"]:
+            out.append(finding("fix", f["name"], "화면 이름이 다릅니다", f"기대 {f['name']}, 실제 {n['name']}"))
+        if abs(n["box"][2] - f["px"]) > tol:
+            out.append(finding("fix", f["name"], "화면 폭이 다릅니다", f"기대 {f['px']}px, 실제 {n['box'][2]:g}px"))
+        for t in after["tops"]:
+            if t["id"] != f["id"] and overlap(n["box"], t["box"]):
+                out.append(finding("fix", f["name"], f"다른 층과 겹쳐 있습니다: {t['name']}", f"{fmt_box(n['box'])} / {fmt_box(t['box'])}"))
+            if t["id"] != f["id"] and t["name"] == f["name"]:
+                out.append(finding("check", f["name"], "같은 이름의 화면이 하나 더 있습니다", f"id {t['id']}: 어느 쪽을 남길지 정해 주세요"))
+
+    # 3. the elements: found, named, in place, with alt text and link
+    for u in plan["unmatched"]:
+        fname = next(f["name"] for f in plan["frames"] if f["id"] == u["frame"])
+        out.append(finding("fix", fname, f"{u['name']}: 층을 찾지 못했습니다", u["why"], box=u["expect"]))
+    for n in plan["notes"]:
+        out.append(finding("fix", "", n))
+    for j in plan["jobs"]:
+        fname = next(f["name"] for f in plan["frames"] if f["id"] == j["frame"])
+        L = a_layers.get(j["id"])
+        if L is None:
+            out.append(finding("fix", fname, f"{j['name']}: 층이 없어졌습니다", f"id {j['id']}", box=j["expect"]))
+            continue
+        ok = True
+        if L["name"] != j["name"]:
+            ok = False
+            out.append(finding("fix", fname, f"{j['name']}: 이름이 붙지 않았습니다", f"실제 이름 {L['name']}", box=j["expect"], got=L.get("box")))
+        # a text layer may be narrower than its element (it hugs its words): inside the element's box is in place
+        in_place = close(L["box"], j["expect"], tol) or (j["name"].split(":")[0] in TEXT_ROLES and inside(L["box"], j["expect"], tol)) \
+            if j["expect"] and L.get("box") else True
+        if not in_place:
+            out.append(finding("check", fname, f"{j['name']}: 위치나 크기가 다릅니다",
+                               f"기대 {fmt_box(j['expect'])}, 실제 {fmt_box(L['box'])}, 허용 {tol:g}px", box=j["expect"], got=L["box"]))
+        if j["alt"] is not None and j["alt"] not in (L.get("annotations") or []):
+            ok = False
+            out.append(finding("fix", fname, f"{j['name']}: 그림 설명이 주석에 없습니다",
+                               f"기대 '{j['alt']}', 실제 {L.get('annotations') or '없음'}", box=j["expect"], got=L.get("box")))
+        if j["name"].split(":")[0] in ("img", "drawing") and j["alt"] is None:
+            out.append(finding("fix", fname, f"{j['name']}: 연결 표에 그림 설명(alt)이 없습니다", "꾸밈용이면 빈 글자로 적어 주세요", box=j["expect"]))
+        if j["link"]:
+            want = ["ON_CLICK", "URL", j["link"]["url"], None] if "url" in j["link"] else ["ON_CLICK", "NODE", j["link"]["frame"], "NAVIGATE"]
+            if want not in (L.get("reactions") or []):
+                ok = False
+                out.append(finding("fix", fname, f"{j['name']}: 링크가 걸리지 않았습니다",
+                                   f"기대 {want[2]}, 실제 {L.get('reactions') or '없음'}", box=j["expect"], got=L.get("box")))
+        elif j["href"] is not None:
+            out.append(finding("fix", fname, f"{j['name']}: 링크를 걸 수 없었습니다", j.get("link_note", ""), box=j["expect"]))
+        if j.get("link_note") and j["link"]:
+            out.append(finding("info", fname, f"{j['name']}: {j['link_note']}"))
+        if j.get("file_note"):
+            out.append(finding("check", fname, f"{j['name']}: 그림 파일 이름과 층 이름이 다릅니다", j["file_note"]))
+        if "outermost" in j["how"]:
+            out.append(finding("info", fname, f"{j['name']}: 같은 상자의 층이 여럿이라 가장 바깥 층에 이름을 붙였습니다", j["how"]))
+        if ok:
+            matched.append({"page": j["page"], "width": j["width"], "element": j["element"], "node": j["id"]})
+
+    # 4. inside our frames: no layer added or removed, and only the planned names changed
+    for f in plan["frames"]:
+        b_ids = {i for i, L in b_layers.items() if L["frame"] == f["id"]}
+        a_ids = {i for i, L in a_layers.items() if L["frame"] == f["id"]}
+        if f["id"] not in a_frames or not b_ids:
+            continue
+        if a_ids != b_ids:
+            out.append(finding("check", f["name"], "화면 안의 층 수가 달라졌습니다", f"없어진 층 {len(b_ids - a_ids)}개, 새 층 {len(a_ids - b_ids)}개"))
+        for i in sorted(a_ids & b_ids):
+            B, A = b_layers[i], a_layers[i]
+            if A["name"] != B["name"] and i not in jobs:
+                out.append(finding("fix", f["name"], f"연결 표에 없는 층의 이름이 바뀌었습니다: {B['name']} → {A['name']}", f"id {i}"))
+            if A.get("box") != B.get("box") or A.get("text") != B.get("text"):
+                out.append(finding("fix", f["name"], f"층의 위치·크기나 글자가 바뀌었습니다: {A['name']}", f"id {i}, {fmt_box(B.get('box'))} → {fmt_box(A.get('box'))}"))
+    return out, matched
+
+
+def schematic(frame, box, items):
+    """A small drawing of one frame: each finding's expected box as an outline, what was found filled."""
+    w, h = box[2] or 1, box[3] or 1
+    k = 320 / w
+    rects = [f'<rect x="0" y="0" width="{w * k:.1f}" height="{h * k:.1f}" class="fr"/>']
+    for it in items:
+        if it["got"]:
+            g = it["got"]
+            rects.append(f'<rect x="{g[0] * k:.1f}" y="{g[1] * k:.1f}" width="{g[2] * k:.1f}" height="{g[3] * k:.1f}" class="got"/>')
+        if it["box"]:
+            e = it["box"]
+            rects.append(f'<rect x="{e[0] * k:.1f}" y="{e[1] * k:.1f}" width="{e[2] * k:.1f}" height="{e[3] * k:.1f}" class="exp"/>')
+    return f'<svg viewBox="-2 -2 {w * k + 4:.1f} {h * k + 4:.1f}" width="{w * k + 4:.0f}" role="img" aria-label="{html.escape(frame)}">{"".join(rects)}</svg>'
+
+
+LEVELS = (("fix", "고칠 것"), ("check", "확인"), ("info", "참고"))
+
+
+def review_html(plan, after, findings, counts):
+    boxes = {f["id"]: f["box"] for f in after["frames"]}
+    parts = []
+    groups = [("", "쪽 전체")] + [(f["name"], f["name"]) for f in plan["frames"]]
+    for key, title in groups:
+        items = [x for x in findings if x["frame"] == key]
+        fid = next((f["id"] for f in plan["frames"] if f["name"] == key), None)
+        n_jobs = sum(1 for j in plan["jobs"] if j["frame"] == fid)
+        head = f"<h2>{html.escape(title)}" + (f" <small>이름 붙인 층 {n_jobs}개</small>" if fid else "") + "</h2>"
+        if not items:
+            parts.append(head + "<p class=ok>통과</p>")
+            continue
+        rows = "".join(
+            f"<tr class={x['level']}><td>{dict(LEVELS)[x['level']]}</td><td>{html.escape(x['what'])}</td><td>{html.escape(x['detail'])}</td></tr>"
+            for lv, _ in LEVELS for x in items if x["level"] == lv)
+        pic = schematic(key, boxes[fid], [x for x in items if x["box"] or x["got"]]) if fid in boxes else ""
+        parts.append(f"{head}<div class=row><table>{rows}</table>{pic}</div>")
+    verdict = "통과: 모든 요소가 제 층을 찾았고, 다른 것은 바뀌지 않았습니다." if not counts["fix"] else f"고칠 것 {counts['fix']}건이 있습니다."
+    return ("<!doctype html><html lang=ko><meta charset=utf-8><title>HTML to Figma 확인</title><style>"
+            "body{font:15px/1.6 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:22px}h2{font-size:17px;margin-top:32px}"
+            "small{font-weight:400;color:#666}table{border-collapse:collapse}td{border-top:1px solid #ddd;padding:6px 12px 6px 0;vertical-align:top}"
+            "td:first-child{white-space:nowrap}.fix td:first-child{font-weight:700}.info{color:#666}.ok{color:#666}.row{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}"
+            "svg .fr{fill:#fafafa;stroke:#bbb}svg .exp{fill:none;stroke:#111;stroke-dasharray:4 3}svg .got{fill:#d33;fill-opacity:.25;stroke:#d33}"
+            "</style>"
+            f"<h1>HTML to Figma 확인 · {html.escape(plan['page'])}</h1><p><b>{verdict}</b> 확인 {counts['check']}건, 참고 {counts['info']}건. "
+            f"화면 {len(plan['frames'])}개, 이름 붙인 층 {len(plan['jobs'])}개.</p>"
+            "<p>그림에서 점선은 연결 표가 말하는 자리, 붉은 상자는 Figma에서 실제로 읽은 자리입니다. "
+            "이 확인은 이름·자리·그림 설명·링크만 봅니다. 규칙 전체는 Figma to HTML의 변환 전 검사가 봅니다.</p>"
+            + "".join(parts) + "</html>\n")
+
+
+def cmd_verify(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    plan = read_json(out / "plan.json", "plan (run name-js first)")
+    if not a.before or not a.after:
+        sys.exit("verify needs --before <read saved before name.js> and --after <read saved after it>")
+    before, after = load_read(a.before), load_read(a.after)
+    findings, matched = check(m, plan, before, after, a.tolerance)
+    counts = {lv: sum(1 for x in findings if x["level"] == lv) for lv, _ in LEVELS}
+    result = {"version": 1, "ok": counts["fix"] == 0, "counts": counts, "tolerance": a.tolerance,
+              "frames": [{k: f[k] for k in ("id", "page", "width", "name", "derived")} for f in plan["frames"]],
+              "matched": matched, "findings": findings}
+    write(out / "verify" / "result.json", dump(result))
+    write(out / "verify" / "review.html", review_html(plan, after, findings, counts))
+    for lv, label in LEVELS:
+        for x in findings:
+            if x["level"] == lv:
+                print(f"{label}  {x['frame'] or '쪽 전체'}: {x['what']}" + (f" ({x['detail']})" if x["detail"] else ""))
+    print(f"{len(matched)} of {len(plan['jobs']) + len(plan['unmatched'])} elements verified; "
+          f"fix {counts['fix']}, check {counts['check']}, info {counts['info']} -> {out / 'verify' / 'review.html'}")
+    print("the full check of the new frames is Figma to HTML's preflight (rules section 5); run it on them next")
+    if counts["fix"]:
+        sys.exit(1)
+
+
+# --- record ---------------------------------------------------------------------------------------------------------
+def cmd_record(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    res = read_json(out / "verify" / "result.json", "verify result (run verify first)")
+    if not res["ok"] and not a.force:
+        sys.exit("the last verify has things to fix; fix them and verify again (or --force to record what did match)")
+    wrote, kept = [], []
+    for f in res["frames"]:
+        pg = page_of(m, f["page"])
+        if f["derived"]:
+            kept.append(f"{f['name']}: a derived frame is a review copy, not written to the map")
+            continue
+        cur = pg["frames"][f["width"]]
+        if cur is None or (a.replace and cur != f["id"]):
+            pg["frames"][f["width"]] = f["id"]
+            wrote.append(f"{f['name']}: frame {f['id']}")
+        elif cur != f["id"]:
+            kept.append(f"{f['name']}: the map already names frame {cur}; --replace points it at {f['id']}")
+    ours = {(f["page"], f["width"]): f["id"] for f in res["frames"] if not f["derived"]}
+    n = 0
+    for pg in m["pages"]:
+        main = next((w for w in ("pc", "pad", "phone") if pg["frames"][w]), None)   # `node` is the layer in the widest frame
+        if main is None or ours.get((pg["name"], main)) != pg["frames"][main]:
+            continue
+        nodes = {x["element"]: x["node"] for x in res["matched"] if (x["page"], x["width"]) == (pg["name"], main)}
+        for el in pg["elements"]:
+            if el["id"] in nodes and (el["node"] is None or a.replace):
+                n += el["node"] != nodes[el["id"]]
+                el["node"] = nodes[el["id"]]
+    if wrote or n:
+        write(a.map, dump(m))
+    for line in wrote + kept:
+        print(line)
+    print(f"{len(wrote)} frames and {n} layer ids written to {a.map}" if wrote or n else "nothing to write: the map already holds these ids")
+
+
+# --- main -----------------------------------------------------------------------------------------------------------
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=__doc__.split("\n\n", 1)[1],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", nargs="?", choices=["prepare", "uploaded", "read-js", "name-js", "verify", "record"])
+    ap.add_argument("--map", help="the build's figma-map.json")
+    ap.add_argument("--out", help="the run's folder, in the project")
+    ap.add_argument("--page", action="append", help="prepare, uploaded: a page of the map")
+    ap.add_argument("--widths", help="prepare: phone,pad,pc")
+    ap.add_argument("--base-url", help="prepare: the address a local server serves the pages at")
+    ap.add_argument("--browser", action="store_true", help="prepare: render the page in Edge or Chrome and measure")
+    ap.add_argument("--fill-boxes", action="store_true", help="prepare --browser: write measured boxes into the map")
+    ap.add_argument("--fetch-external", action="store_true", help="prepare: also inline files from other hosts")
+    ap.add_argument("--width", help="uploaded: phone, pad or pc")
+    ap.add_argument("--node", help="uploaded: the id of the frame Figma made")
+    ap.add_argument("--derived", choices=["yes", "no"], help="uploaded: overrule whether the frame is a derived layout")
+    ap.add_argument("--from", dest="start", type=int, default=0, help="read-js: continue from this layer")
+    ap.add_argument("--budget", type=int, default=READ_BUDGET, help=f"read-js: bytes per return (use_figma returns up to {RETURN_MAX_BYTES})")
+    ap.add_argument("--read", nargs="+", help="name-js: the saved return(s) of read.js")
+    ap.add_argument("--pick", action="append", help="name-js: PAGE/WIDTH/ELEMENT=NODE")
+    ap.add_argument("--match-tolerance", type=float, default=4.0, help="name-js: px a layer's box may differ to be found (default 4)")
+    ap.add_argument("--gap", type=int, default=200, help="name-js: px between frames on the canvas (default 200)")
+    ap.add_argument("--before", nargs="+", help="verify: the read saved before name.js")
+    ap.add_argument("--after", nargs="+", help="verify: the read saved after name.js")
+    ap.add_argument("--tolerance", type=float, default=2.0, help="verify: px a box may differ (default 2, rules section 4)")
+    ap.add_argument("--replace", action="store_true", help="record: overwrite ids already in the map")
+    ap.add_argument("--force", action="store_true", help="record: write what matched although verify has things to fix")
+    a = ap.parse_args(argv)
+    if not a.cmd:
+        ap.print_help()
+        return
+    {"prepare": cmd_prepare, "uploaded": cmd_uploaded, "read-js": cmd_read_js, "name-js": cmd_name_js,
+     "verify": cmd_verify, "record": cmd_record}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
