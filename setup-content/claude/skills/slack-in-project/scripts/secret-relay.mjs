@@ -10,16 +10,19 @@
 //   node secret-relay.mjs --to gh-secret --secret-name <NAME> [--expect webhook|client-secret]
 //                         [--cwd <repository folder>]
 //   node secret-relay.mjs --to env-file --file <path> --key <NAME> [--expect webhook|client-secret]
+//   node secret-relay.mjs --to bot-token --name <bot name>
 //
 //   connection  `claude mcp add … --client-secret …` for Slack's MCP server, local scope, with the
 //               value as MCP_CLIENT_SECRET in that one command's environment. Expects a Client Secret.
 //   gh-secret   `gh secret set <NAME>` in the repository of --cwd, the value through its stdin.
 //   env-file    the line `<NAME>=<value>` in --file, replacing only a line of that name. Only when
 //               git ignores the file; a new file is made readable by its owner alone.
+//   bot-token   the skill's own `slack-bot.mjs store --bot <bot name>`, the value through its stdin;
+//               that program keeps it in the PC's store for secrets. Expects a bot's token.
 //   --expect    what the value must look like; anything else is refused. Default for gh-secret and
 //               env-file: webhook, an https://hooks.slack.com/services/… address.
 //   --timeout   seconds to wait for the POST. Default 120.
-//   --claude, --gh, --git   the programs to run. A .mjs or .js file runs with this Node.
+//   --claude, --gh, --git, --bot-tool   the programs to run. A .mjs or .js file runs with this Node.
 //
 // It prints two lines of JSON and nothing else:
 //   {"url":"http://127.0.0.1:<port>/<token>"}     where the page posts the value
@@ -31,6 +34,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SLACK_MCP = 'https://mcp.slack.com/mcp';
 /** Slack's own pages; a page of any other site cannot post here from a browser. */
@@ -41,6 +45,7 @@ const MAX_WRONG = 5;
 const SHAPES = {
   'client-secret': /^[\x21-\x7e]{8,200}$/,
   webhook: /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{10,200}$/,
+  'bot-token': /^xoxb-[A-Za-z0-9-]{20,250}$/,
 };
 const KEYS = [
   'to',
@@ -56,6 +61,7 @@ const KEYS = [
   'claude',
   'gh',
   'git',
+  'bot-tool',
 ];
 const VARIABLE = /^[A-Z][A-Z0-9_]{0,99}$/;
 
@@ -69,6 +75,7 @@ function parse(argv) {
     claude: 'claude',
     gh: 'gh',
     git: 'git',
+    'bot-tool': fileURLToPath(new URL('./slack-bot.mjs', import.meta.url)),
   };
   for (let index = 0; index < argv.length; index += 2) {
     const key = argv[index]?.replace(/^--/, '');
@@ -88,7 +95,15 @@ function parse(argv) {
     if (options.expect && options.expect !== 'client-secret') return undefined;
     return { ...options, port, timeout, expect: 'client-secret' };
   }
+  if (options.to === 'bot-token') {
+    // The bot's store takes a bot's token and nothing else.
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(options.name ?? '')) return undefined;
+    if (options.expect && options.expect !== 'bot-token') return undefined;
+    return { ...options, timeout, expect: 'bot-token' };
+  }
   const expect = options.expect ?? 'webhook';
+  // A bot's token belongs in the bot's store, never in a repository's secrets or a file.
+  if (expect === 'bot-token') return undefined;
   if (!Object.hasOwn(SHAPES, expect)) return undefined;
   if (options.to === 'gh-secret')
     return VARIABLE.test(options['secret-name'] ?? '')
@@ -220,6 +235,12 @@ const targets = {
     return ended(
       'gh',
       await run(options.gh, ['secret', 'set', options['secret-name']], { input: value }),
+    );
+  },
+  async 'bot-token'(value) {
+    return ended(
+      'slack-bot',
+      await run(options['bot-tool'], ['store', '--bot', options.name], { input: value }),
     );
   },
   async 'env-file'(value) {
