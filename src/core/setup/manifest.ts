@@ -862,7 +862,8 @@ const items: SetupItem[] = [
     dependsOn: [],
     check: { kind: 'ai-settings' },
     install: {
-      summary: '없는 것을 넣고, 직접 고친 것은 그대로 둬요. 바꾸는 파일은 먼저 백업해요.',
+      summary:
+        '규칙과 스킬을 최신으로 맞추고, 설정은 없는 것만 채워요. 바꾸는 파일은 먼저 백업해요.',
       automatic: true,
       steps: [{ kind: 'ai-settings' }],
     },

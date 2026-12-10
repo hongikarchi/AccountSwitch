@@ -117,10 +117,9 @@ test('the AI item is never checked for an auto-mode run, even with its group ope
 // --- One press, no choices (#114, SPEC 3.11, ADR-024)
 
 const BEFORE =
-  '설치를 누르면: 새로 넣기 3개 · 바꾸기 1개(전체 규칙). 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.';
+  '설치를 누르면: 새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요. 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.';
 const AFTER =
-  '새로 넣기 3개 · 바꾸기 1개(전체 규칙). 바꾸기 전의 파일은 ~/.claude/backups/accountswitch-ai-settings-x 에 백업했어요.';
-const KEPT = '직접 고쳤거나 따로 넣은 1개(스킬 demo)는 그대로 둬요.';
+  '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿨어요. 백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있어요.';
 
 test('the row’s 설치 runs the item alone and at once: nothing to choose, nothing it waits for', () => {
   const state = report(windows, { [panelItem.id]: { status: 'missing' } });
@@ -165,24 +164,21 @@ test('before the press the row says what a press would do, with its parts in a f
   );
 });
 
-test('after the run the row keeps the result until the next run, then says what is left alone', () => {
-  const installed = { id: panelItem.id, status: 'installed', message: KEPT, parts: [] };
-  const done = { id: panelItem.id, status: 'done', message: `${AFTER} ${KEPT}` };
+test('after the run the row keeps the result until the next run, then is a plain installed row', () => {
+  const installed = { id: panelItem.id, status: 'installed', parts: [] };
+  const done = { id: panelItem.id, status: 'done', message: AFTER };
   const after = stepFromCheck(windows, panelItem, installed, { lastRun: done });
   assert.equal(after.node, 'done');
-  // The run's own line, once: it already says what was left alone.
-  assert.deepEqual(after.notes, [{ text: `${AFTER} ${KEPT}`, tone: 'muted' }]);
-  // Later, with no run to speak of, the check's line.
+  assert.deepEqual(after.notes, [{ text: AFTER, tone: 'muted' }]);
+  // Later, with no run to speak of: nothing is left to say.
   const later = stepFromCheck(windows, panelItem, installed);
-  assert.deepEqual(later.notes, [{ text: KEPT, tone: 'muted' }]);
-  // Nothing kept and nothing to do: a plain installed row.
-  const plain = stepFromCheck(windows, panelItem, { id: panelItem.id, status: 'installed' });
-  assert.equal(isSettled(plain), true);
+  assert.deepEqual(later.notes, []);
+  assert.equal(isSettled(later), true);
   // A run that ended without a line adds none.
   const quiet = stepFromCheck(windows, panelItem, installed, {
     lastRun: { id: panelItem.id, status: 'done' },
   });
-  assert.deepEqual(quiet.notes, [{ text: KEPT, tone: 'muted' }]);
+  assert.deepEqual(quiet.notes, []);
 });
 
 test('a finished run’s line shows on any installed row, and never on one that is not installed', () => {

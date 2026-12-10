@@ -14,9 +14,9 @@ import {
 } from './ai-settings.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 
-// SPEC 3.11: apply the AI work settings. One way only (ADR-024): what is missing is added, and
-// what the user changed is left alone. Each file is backed up before it is replaced; the plan is
-// made here, at the press, so it is never stale.
+// SPEC 3.11: apply the AI work settings. One way only (ADR-024): rule files and shipped skills
+// become the shipped version, settings files get the keys they lack. Each file is backed up
+// before it is replaced; the plan is made here, at the press, so it is never stale.
 
 const stamp = (date: Date) =>
   date
@@ -57,7 +57,6 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
       const bytes = files.read(from);
       if (bytes) files.write(to, bytes);
     },
-    exists: check.exists,
     filesUnder,
     paseo: async (args) => (cli ? exec(cli(args)) : { code: 1 }),
     log: (line) => context.log.line(line),
@@ -75,7 +74,7 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
     };
   return {
     ran: true,
-    // The result the row shows (SPEC 3.11): what was put in, the backup, what was left alone.
+    // The result the row shows (SPEC 3.11): what was put in, what was replaced, the backup.
     note: resultSummary(
       rows,
       outcome.done,

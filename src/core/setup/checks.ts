@@ -701,8 +701,8 @@ function aiParts(rows: PlannedRow[], pending: ReadonlySet<string>): CheckPart[] 
 }
 
 /**
- * SPEC 3.11: installed when no row of the plan is left to write: each is 같음, 건너뜀 or
- * 내 것 유지. The message says what a press of 설치 would do and what it leaves alone. Reads only;
+ * SPEC 3.11: installed when no row of the plan is left to write: each is 같음 or 건너뜀. The
+ * message says what a press of 설치 would do, the files it would back up and replace first. Reads only;
  * Paseo's config through Paseo's own CLI.
  */
 async function checkAiSettings(context: Context): Promise<Outcome> {

@@ -404,39 +404,44 @@ The content has no placeholder: the files are written as they are (user, 2026-12
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.
 
-**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm and no second button.
+**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm, no switch to keep a row and no second button.
 
-**One way: what is missing is added, and what the user changed is left alone.** It is what 채워 넣기 was; the other mode, 바꾸기 (the content's values win over the user's), is gone, and so is switching single rows to 내 것 유지 by hand. The plan has one row per target, made when the row is checked and again at the press, before anything is written:
+**One way to apply** (user, 2026-12-10). The two modes, 채워 넣기 and 바꾸기, and switching single rows to 내 것 유지 are gone. What replaces them differs by kind of target, and nothing is asked:
+
+- **Rule files and shipped skills: the shipped version always wins, with a backup.** Their source is this repository: a change belongs here and reaches PCs by a release. So a rule file, or a skill whose name is one of the shipped skills, that differs from the content is replaced, whoever changed it (the user, or any session), and whether or not AccountSwitch wrote it. What was found is backed up first, and the row says which targets were found changed, that they were backed up, where, and that they were replaced. A local edit never leaves a PC on old rules without anyone noticing.
+- **A skill AccountSwitch does not ship is never touched.** Only the folders named like a shipped skill are planned. Any other folder under `~/.claude/skills/` or `~/.agents/skills/` (the user's own skill, another tool's) is not read, not listed, not backed up and not written.
+- **The two settings files are filled in.** `settings.json` and Paseo's config get only the keys they lack; a value that is set is never overwritten.
+
+The plan has one row per target, made when the row is checked and again at the press, before anything is written:
 
 | Action | Meaning |
 |---|---|
 | 추가 | not there; written |
 | 같음 | already as the content says; nothing written |
 | 채워 넣기 | there (`settings.json`, Paseo's config); the missing keys are added and every value that is there stays |
-| 새 버전 | a file or skill AccountSwitch wrote earlier, unchanged by the user since, and the content has changed; replaced, the old one backed up |
-| 내 것 유지 | there and changed by the user since AccountSwitch wrote it, or a skill AccountSwitch did not write; left alone |
-| 바꾸기 | a rule file AccountSwitch did not write (below); replaced, the old one backed up |
+| 새 버전 | a rule file or skill AccountSwitch wrote earlier, not changed since, and the content has changed; replaced, the old one backed up |
+| 바꾸기 (백업하고 바꾸기) | a rule file or shipped-name skill that AccountSwitch did not write, or that was changed since it did; replaced by the shipped version, what was found backed up |
 | 건너뜀 | the program that part needs is missing, or its file cannot be read |
 
 **What the row says** (plain Korean, from the engine; `planSummary` and `resultSummary` in `src/core/setup/ai-settings.ts`):
 
-- **Before the press**, as the check's `message`: what a press would do, counted by action, that it backs up first when it replaces anything, and what it leaves alone. "설치를 누르면: 새로 넣기 12개 · 새 버전 2개(스킬 ui-review, 스킬 print-check) · 바꾸기 1개(전체 규칙). 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요. 직접 고쳤거나 따로 넣은 1개(스킬 paseo-workflow)는 그대로 둬요." New things are only counted; everything that changes or keeps a file is named, up to three names and then "외 N개". It is a line to read, not a step: nothing waits for it.
+- **Before the press**, as the check's `message`: what a press would do, counted by action, then the targets found changed, by name, since that is the one thing a user may want to know first, then that replaced files are backed up. "설치를 누르면: 새로 넣기 12개 · 새 버전 2개(스킬 ui-review, 스킬 print-check). 고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿔요. 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요." New things are only counted; every other target is named, up to three names and then "외 N개". It is a line to read, not a step: nothing waits for it.
 - **Its parts**, at most six lines instead of one per skill: 전체 규칙, GPT 규칙, Claude 설정, 스킬, GPT 스킬, Paseo 설정, each 됨 or 아직 안 됨, a part of several rows with its count ("스킬 17개 중 2개 남음"). A part whose program is missing is left out.
-- **After the run**, as the item's `done` line, which stays on the row until the next run (3.2): what was put in by the same words, where the backup is when anything was replaced ("바꾸기 전의 파일은 ~/.claude/backups/accountswitch-ai-settings-20261210-153000 에 백업했어요."), and what was left alone ("…는 그대로 뒀어요."). The log holds one line per target.
-- **Installed**, with nothing left: only what is left alone, when there is any. Otherwise the row is a plain installed row. It still never folds (3.2).
+- **After the run**, as the item's `done` line, which stays on the row until the next run (3.2): what was put in by the same words, which targets were found changed and were backed up and replaced ("고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿨어요."), and where the backup is ("백업은 ~/.claude/backups/accountswitch-ai-settings-20261210-153000 에 있어요."). The log holds one line per target.
+- **Installed**, with nothing left: a plain installed row with no line. It still never folds (3.2).
 
 What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. Nothing else is saved: there is no choice to remember. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode still leave the item to its own button (3.2).
 
-**A PC that saved choices before #114** has `"mode"` and `"keep"` in that file. Neither is read: a saved `replace` behaves like everything else, a row once kept by hand is planned like any other row (so it shows as left to do, and the row's line says what a press would do to it before the press), and both are gone the next time the file is written. Covered by tests of the parser, of a run and of the check (`tests/ai-settings.test.mjs`, `tests/server.test.mjs`).
+**A PC that saved choices before #114** has `"mode"` and `"keep"` in that file. Neither is read, whatever its value: a row once kept by hand is planned like any other row (so it shows as left to do, and the row names it before the press), and both are gone the next time the file is written. Covered by tests of the parser, of a run and of the check (`tests/ai-settings.test.mjs`, `tests/server.test.mjs`).
 
-**A PC that applied the settings before #83** has a `branchPrefix` in that file, and that prefix written into its rule files and its copy of the `paseo-workflow` skill. The saved `branchPrefix` is ignored when the file is read and is gone the next time the file is written. The files need no special case: what AccountSwitch wrote and the user has not changed is 새 버전 (below), so applying again replaces the old text with the content's; a copy the user changed is 내 것 유지 like any other.
+**A PC that applied the settings before #83** has a `branchPrefix` in that file, and that prefix written into its rule files and its copy of the `paseo-workflow` skill. The saved `branchPrefix` is ignored when the file is read and is gone the next time the file is written. The files need no special case: what AccountSwitch wrote and the user has not changed is 새 버전 (below), so applying again replaces the old text with the content's; a copy that was changed is backed up and replaced like any other.
 
 **`CLAUDE.md` and `AGENTS.md` are AccountSwitch's whole** (user, 2026-11-26): one global rule file without duplicate rules, with the old one kept in the backup. Merging by section could not do that: the user's `## 언어` and the content's `## Language` are the same rule under two names.
 - The file written is the content, then AccountSwitch's own marked blocks from the file it replaces, in their order. Today that is the Rhino note of 3.8, between `<!-- accountswitch:start -->` and `<!-- accountswitch:end -->`. So replacing the file never undoes another item.
-- A file AccountSwitch did not write is 바꾸기: it is replaced, and the old one is in the backup. This is the one case where a file of the user's own is replaced, and the row names it before the press.
+- A file AccountSwitch did not write is 바꾸기: it is replaced, and the old one is in the backup.
 - A file AccountSwitch wrote is compared through its SHA-256, which is recorded in `written`. The hash is taken without AccountSwitch's marked blocks, so a Rhino note added later is no change by the user.
   - Same hash: the user has not changed the file. It is 같음 when it equals the content and 새 버전 otherwise.
-  - Different hash: the user changed it. It is 내 것 유지, like a skill.
+  - Different hash: it was changed since. It is 바꾸기, like a skill: backed up and replaced, and named on the row.
 - The same UTF-8 round-trip rule as 3.8 holds. A file that would not survive it is left alone, and its row says so.
 
 **`settings.json`.** Read as JSON; a file that does not parse is 건너뜀, never overwritten. Objects merge key by key, and anything else (strings, numbers, booleans, arrays) is one value.
@@ -449,7 +454,9 @@ The write keeps the file's indentation (two spaces when unknown) and replaces it
 **Skills.** A skill folder written by AccountSwitch carries `.accountswitch-managed.json`: `{ "version": 1, "files": { "<relative path>": "<sha256 of what was written>" } }`. A folder:
 - missing: 추가.
 - with that file, and every listed file still hashing to its value: written by us and not changed since. 같음 when it equals the content, otherwise 새 버전.
-- otherwise, the user's own, changed by the user, or another tool's: 내 것 유지.
+- otherwise (a folder of a shipped skill's name that AccountSwitch did not write, or one changed since): 바꾸기, the whole folder backed up first.
+
+A folder whose name is not a shipped skill's is never a row (above).
 
 Writing replaces the folder's files with the content's and rewrites the manifest. Files in the folder that the content does not have are left alone.
 
@@ -471,7 +478,7 @@ Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file
 
 **Backup.** Before a file is first written in a run, it is copied to `~/.claude/backups/accountswitch-ai-settings-<YYYYMMDD-HHMMSS>/`, under `claude/…`, `codex/…`, `agents/…` or `paseo/config.json`. A skill folder is copied whole before it is replaced. A failed backup writes nothing for that target, and the run reports it.
 
-**Check.** `installed` when no row is left to write: each is 같음, 건너뜀 or 내 것 유지. Otherwise `missing`. Either way it carries the line and the parts of "What the row says". Read only, like every check.
+**Check.** `installed` when no row is left to write: each is 같음 or 건너뜀. Otherwise `missing`. Either way it carries the line and the parts of "What the row says". Read only, like every check.
 
 **macOS.** `ai-settings` applies there as on Windows. The programs of the 설치 tab on macOS are in 3.12.
 

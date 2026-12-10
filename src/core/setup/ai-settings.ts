@@ -4,10 +4,11 @@ import type { AiContent } from './ai-content.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC, and applying it. The plan only
 // reads; applying backs up what it replaces before writing it. There is one way to apply
-// (ADR-024): what is missing is added, and what the user changed is left alone.
+// (ADR-024): rule files and shipped skills are always the shipped version, a changed one backed up
+// first; the two settings files only get the keys they lack.
 
 /** What happens to one target (SPEC 3.11). */
-export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'keep' | 'replace' | 'skip';
+export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'replace' | 'skip';
 
 /** One row of the plan: one target on this PC. */
 export interface AiSettingsRow {
@@ -197,10 +198,16 @@ function rulesRow(
   if (normal(current) === text) return { ...base, action: 'same' };
   const recorded = prefs.written[id];
   const apply: AiApply = { kind: 'file', path, text, hash: ruleHash(text) };
-  // Not written by AccountSwitch: the rule file is AccountSwitch's whole, the old one backed up.
-  if (!recorded) return { ...base, action: 'replace', detail: '원래 파일은 백업해요.', apply };
+  // Written by AccountSwitch and not changed since: only the content moved on.
   if (recorded === ruleHash(current)) return { ...base, action: 'update', apply };
-  return { ...base, action: 'keep', detail: '직접 고친 파일이라 그대로 둬요.' };
+  // Not written by AccountSwitch, or changed since by anyone: the shipped file still wins, and
+  // the one found goes to the backup (ADR-024).
+  return {
+    ...base,
+    action: 'replace',
+    detail: recorded ? '고쳐져 있어서 백업한 뒤 바꿔요.' : '원래 파일은 백업한 뒤 바꿔요.',
+    apply,
+  };
 }
 
 function settingsRow(reader: AiReader, places: Places, content: string) {
@@ -271,11 +278,9 @@ function skillRow(
     );
     return same ? { ...base, action: 'same' } : { ...base, action: 'update', apply };
   }
-  return {
-    ...base,
-    action: 'keep',
-    detail: '직접 고쳤거나 다른 곳에서 온 스킬이라 그대로 둬요.',
-  };
+  // A folder with a shipped skill's name that AccountSwitch did not write, or one changed since:
+  // replaced, the folder found backed up first. A folder of any other name is never planned.
+  return { ...base, action: 'replace', detail: '고쳐져 있어서 백업한 뒤 바꿔요.', apply };
 }
 
 function paseoRow(reader: AiReader, places: Places, content: string) {
@@ -394,8 +399,8 @@ export function planAiSettings(
   return rows;
 }
 
-const SETTLED: AiSettingsAction[] = ['same', 'skip', 'keep'];
-/** Rows a press of 설치 writes: everything that is not 같음, 건너뜀 or 내 것 유지. */
+const SETTLED: AiSettingsAction[] = ['same', 'skip'];
+/** Rows a press of 설치 writes: everything that is not 같음 or 건너뜀. */
 export const pendingRows = (rows: PlannedRow[]) =>
   rows.filter((row) => !SETTLED.includes(row.action));
 
@@ -418,46 +423,48 @@ const counted = (word: string, rows: AiSettingsRow[], names = true) =>
   rows.length ? `${word} ${rows.length}개${names ? `(${named(rows)})` : ''}` : undefined;
 const of = (rows: AiSettingsRow[], action: AiSettingsAction) =>
   rows.filter((row) => row.action === action);
-/** The four things a press does, in the words of SPEC 3.11; a long list of new things has no names. */
+/** What a press adds or updates, in the words of SPEC 3.11; a long list of new things has no names. */
 const doing = (rows: AiSettingsRow[]) =>
   [
     counted('새로 넣기', of(rows, 'add'), false),
     counted('채워 넣기', of(rows, 'fill')),
     counted('새 버전', of(rows, 'update')),
-    counted('바꾸기', of(rows, 'replace')),
   ]
     .filter(Boolean)
     .join(' · ');
-const replaces = (rows: AiSettingsRow[]) =>
+const backsUp = (rows: AiSettingsRow[]) =>
   rows.some((row) => ['fill', 'update', 'replace'].includes(row.action));
-const keptLine = (rows: AiSettingsRow[], verb: string) => {
-  const kept = of(rows, 'keep');
-  return kept.length
-    ? `직접 고쳤거나 따로 넣은 ${kept.length}개(${named(kept)})는 그대로 ${verb}.`
+/** The rows found changed, or not AccountSwitch's: the one thing to know before pressing. */
+const changedLine = (rows: AiSettingsRow[], verb: string) => {
+  const changed = of(rows, 'replace');
+  return changed.length
+    ? `고쳐져 있거나 따로 있던 ${changed.length}개(${named(changed)})는 백업한 뒤 새 버전으로 ${verb}.`
     : undefined;
 };
+const sentence = (text: string) => (text ? `${text}.` : undefined);
 
 /**
- * What the row says before 설치 is pressed (SPEC 3.11): what a press would do, that it backs up
- * first, and what it leaves alone. Undefined when there is nothing to say.
+ * What the row says before 설치 is pressed (SPEC 3.11): what a press would do, which files it
+ * found changed and will back up and replace, and where backups go. Undefined with nothing to do.
  */
 export function planSummary(rows: AiSettingsRow[]) {
   const pending = pendingRows(rows);
+  if (!pending.length) return undefined;
   const lines = [
-    pending.length ? `설치를 누르면: ${doing(pending)}.` : undefined,
-    replaces(pending) ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업해요.` : undefined,
-    keptLine(rows, '둬요'),
+    sentence(doing(pending)),
+    changedLine(pending, '바꿔요'),
+    backsUp(pending) ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업해요.` : undefined,
   ].filter(Boolean);
-  return lines.length ? lines.join(' ') : undefined;
+  return `설치를 누르면: ${lines.join(' ')}`;
 }
 
-/** What the row says after the run: what was put in, where the backup is, what was left alone. */
+/** What the row says after the run: what was put in, what was found changed and replaced, where the backup is. */
 export function resultSummary(rows: AiSettingsRow[], done: string[], backup: string | undefined) {
   const written = rows.filter((row) => done.includes(row.id));
   return [
-    written.length ? `${doing(written)}.` : undefined,
-    backup ? `바꾸기 전의 파일은 ${backup} 에 백업했어요.` : undefined,
-    keptLine(rows, '뒀어요'),
+    sentence(doing(written)),
+    changedLine(written, '바꿨어요'),
+    backup ? `백업은 ${backup} 에 있어요.` : undefined,
   ]
     .filter(Boolean)
     .join(' ');
@@ -475,7 +482,6 @@ export interface AiWriter {
   read: (path: string) => Buffer | undefined;
   write: (path: string, data: string) => void;
   copy: (from: string, to: string) => void;
-  exists: (path: string) => boolean;
   /** Every file under a folder, by its path relative to it with `/`. */
   filesUnder: (folder: string) => string[];
   /** Runs Paseo's CLI with these arguments; the exit code tells. */
@@ -517,9 +523,9 @@ export async function applyAiSettings(
         writer.write(apply.path, apply.text);
         if (apply.hash) outcome.written[row.id] = apply.hash;
       } else if (apply.kind === 'skill') {
-        if (writer.exists(apply.folder))
-          for (const relative of writer.filesUnder(apply.folder))
-            backup(places.join(apply.folder, ...relative.split('/')));
+        // Every file found in the folder, the user's own included; none when it is not there.
+        for (const relative of writer.filesUnder(apply.folder))
+          backup(places.join(apply.folder, ...relative.split('/')));
         const hashes: Record<string, string> = {};
         for (const [relative, text] of apply.files) {
           writer.write(places.join(apply.folder, ...relative.split('/')), text);

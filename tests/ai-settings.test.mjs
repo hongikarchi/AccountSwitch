@@ -621,11 +621,16 @@ test('a rule file AccountSwitch wrote: same, a new version, or the user changed 
   const other = planNewer(pc({ files: { [RULES]: withNote } }), { written: record });
   assert.equal(rowOf(other, 'rules:claude').action, 'update');
   assert.ok(rowOf(other, 'rules:claude').apply.text.includes(RHINO_NOTE));
-  // Changed by the user: left alone, with nothing to write.
-  const edited = pc({ files: { [RULES]: `${written}\n## Mine\n` } });
-  const kept = rowOf(planNewer(edited, { written: record }), 'rules:claude');
-  assert.equal(kept.action, 'keep');
-  assert.equal(kept.apply, undefined);
+  // Changed since by anyone: the shipped file still wins, and the row says it backs up first.
+  // That holds whether or not the content moved on, so a local edit never stays unnoticed.
+  for (const planOf of [planNewer, (machine, over) => plan(machine, over)]) {
+    const edited = pc({ files: { [RULES]: `${written}\n## Mine\n\n${RHINO_NOTE}\n` } });
+    const row = rowOf(planOf(edited, { written: record }), 'rules:claude');
+    assert.equal(row.action, 'replace');
+    assert.match(row.detail, /고쳐져 있어서 백업한 뒤 바꿔요/);
+    assert.doesNotMatch(row.apply.text, /## Mine/);
+    assert.ok(row.apply.text.includes(RHINO_NOTE), 'the Rhino note is carried over');
+  }
 });
 
 test('a rule file that is not plain UTF-8 is left alone', () => {
@@ -687,7 +692,7 @@ test('a skill AccountSwitch wrote and nobody changed: the same, or a new version
   assert.equal(rowOf(plan(pc({ files: skillOnDisk(older) })), 'skill:demo').action, 'update');
 });
 
-test('a skill the user changed, or one of the same name from elsewhere, is left alone', () => {
+test('a shipped skill that was changed, or one of its name from elsewhere, is backed up and replaced', () => {
   const edited = skillOnDisk({
     'SKILL.md': 'base <prefix>_develop\n',
     'references/notes.md': 'notes\n',
@@ -696,9 +701,35 @@ test('a skill the user changed, or one of the same name from elsewhere, is left 
   const foreign = skillOnDisk({ 'SKILL.md': 'someone else\n' }, false);
   for (const files of [edited, foreign]) {
     const row = rowOf(plan(pc({ files })), 'skill:demo');
-    assert.equal(row.action, 'keep');
-    assert.equal(row.apply, undefined);
+    assert.equal(row.action, 'replace');
+    assert.match(row.detail, /백업한 뒤 바꿔요/);
+    assert.deepEqual(
+      row.apply.files.map(([relative]) => relative),
+      ['SKILL.md', 'references/notes.md'],
+    );
   }
+});
+
+test('a skill folder whose name is not a shipped skill is never planned, read or written', async () => {
+  const mine = `${SKILLS}\\my-own\\SKILL.md`;
+  const theirs = `${SKILLS}\\another-tool\\${SKILL_MANIFEST}`;
+  const machine = pc({ files: { [mine]: 'my own skill\n', [theirs]: '{"version":1,"files":{}}' } });
+  const read = [];
+  const reader = { ...machine.reader, read: (path) => (read.push(path), machine.store.get(path)) };
+  const rows = planAiSettings(content, reader, prefs());
+  // Only the shipped names are rows: nothing lists the other folders, as changed or otherwise.
+  assert.deepEqual(
+    rows.filter((row) => row.part === 'skill').map((row) => row.id),
+    ['skill:demo', 'agents-skills'],
+  );
+  assert.ok(!read.some((path) => /my-own|another-tool/.test(path)), read.join('\n'));
+  assert.doesNotMatch(planSummary(rows), /my-own|another-tool/);
+  const out = writer(machine);
+  await applyAiSettings(rows, out, placesOf('win32', HOME), HOME, {});
+  assert.equal(machine.store.get(mine).toString(), 'my own skill\n');
+  assert.equal(machine.store.get(theirs).toString(), '{"version":1,"files":{}}');
+  const touched = [...machine.store.keys()].filter((path) => /my-own|another-tool/.test(path));
+  assert.deepEqual(touched, [mine, theirs], 'not even a backup copy');
 });
 
 // --- Paseo
@@ -829,45 +860,65 @@ test('a row whose backup fails writes nothing, and the others still go ahead', a
   assert.ok(outcome.done.includes('settings'));
 });
 
-test('what the user changed is never written, and the row says so before and after the press', async () => {
+test('what was changed is backed up and replaced, and the row says which before and after the press', async () => {
   const written = composeRules(content.get('claude/CLAUDE.md'), undefined);
   const record = { 'rules:claude': ruleHash(written) };
   const mine = `${written}\n## Mine\n`;
-  const files = { [RULES]: mine, [SETTINGS]: '{"theme":"dark"}' };
+  const files = { [RULES]: mine, [SETTINGS]: '{"theme":"dark","model":"sonnet"}' };
   files[`${SKILLS}\\demo\\SKILL.md`] = 'someone else\n';
+  files[`${SKILLS}\\demo\\extra.md`] = 'a file of their own\n';
   const machine = pc({ files });
   const rows = plan(machine, { written: record });
   assert.deepEqual(
-    rows.filter((row) => row.action === 'keep').map((row) => row.id),
+    rows.filter((row) => row.action === 'replace').map((row) => row.id),
     ['rules:claude', 'skill:demo'],
   );
-  // Before the press: what it would do, that it backs up first, what it leaves alone.
+  // Before the press: the rows found changed are named, with the backup.
   assert.equal(
     planSummary(rows),
-    '설치를 누르면: 채워 넣기 1개(Claude 설정). 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요. ' +
-      '직접 고쳤거나 따로 넣은 2개(전체 규칙, 스킬 demo)는 그대로 둬요.',
+    '설치를 누르면: 채워 넣기 1개(Claude 설정). ' +
+      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿔요. ' +
+      '바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.',
   );
   const out = writer(machine);
   const outcome = await applyAiSettings(rows, out, placesOf('win32', HOME), HOME, record);
-  assert.deepEqual(outcome.done, ['settings']);
-  assert.equal(machine.store.get(RULES).toString(), mine);
-  assert.equal(machine.store.get(`${SKILLS}\\demo\\SKILL.md`).toString(), 'someone else\n');
-  // After it: what was put in, where the backup is, what was left alone.
+  assert.deepEqual(outcome.done, ['rules:claude', 'settings', 'skill:demo']);
+  // The shipped version is in place, and what was found is whole in the backup.
+  assert.equal(machine.store.get(RULES).toString(), written);
+  assert.equal(
+    machine.store.get(`${SKILLS}\\demo\\SKILL.md`).toString(),
+    'base <prefix>_develop\n',
+  );
+  const backup = out.backupFolder;
+  assert.equal(machine.store.get(`${backup}\\claude\\CLAUDE.md`).toString(), mine);
+  assert.equal(
+    machine.store.get(`${backup}\\claude\\skills\\demo\\SKILL.md`).toString(),
+    'someone else\n',
+  );
+  assert.equal(
+    machine.store.get(`${backup}\\claude\\skills\\demo\\extra.md`).toString(),
+    'a file of their own\n',
+  );
+  // A file of the folder that the content does not have stays where it was.
+  assert.equal(machine.store.get(`${SKILLS}\\demo\\extra.md`).toString(), 'a file of their own\n');
+  // The settings file only got what it lacked: a value that was set is never overwritten.
+  const settings = JSON.parse(machine.store.get(SETTINGS).toString());
+  assert.deepEqual([settings.theme, settings.model], ['dark', 'sonnet']);
+  assert.equal(settings.permissions.defaultMode, 'auto');
+  // After it: which were found changed, that they were backed up and replaced, and where.
   assert.equal(
     resultSummary(rows, outcome.done, '~/.claude/backups/accountswitch-ai-settings-x'),
-    '채워 넣기 1개(Claude 설정). 바꾸기 전의 파일은 ~/.claude/backups/accountswitch-ai-settings-x 에 백업했어요. ' +
-      '직접 고쳤거나 따로 넣은 2개(전체 규칙, 스킬 demo)는 그대로 뒀어요.',
+    '채워 넣기 1개(Claude 설정). ' +
+      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿨어요. ' +
+      '백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있어요.',
   );
-  // Settled: a kept row leaves nothing to press, and the row still names it.
+  // Settled: nothing is left to press and nothing to say.
   const after = plan(machine, { written: outcome.written });
   assert.deepEqual(pendingRows(after), []);
-  assert.equal(
-    planSummary(after),
-    '직접 고쳤거나 따로 넣은 2개(전체 규칙, 스킬 demo)는 그대로 둬요.',
-  );
+  assert.equal(planSummary(after), undefined);
 });
 
-test('the summaries: a new PC names no file, a replaced rule file is named, nothing to do says nothing', () => {
+test('the summaries: a new PC names no file, a rule file of the user’s own is named, nothing to do says nothing', () => {
   const fresh = plan(pc());
   // New things replace nothing, so no backup is promised and no name is listed.
   assert.equal(planSummary(fresh), '설치를 누르면: 새로 넣기 3개.');
@@ -878,7 +929,7 @@ test('the summaries: a new PC names no file, a replaced rule file is named, noth
   const own = plan(pc({ files: { [RULES]: 'mine\n' } }));
   assert.equal(
     planSummary(own),
-    '설치를 누르면: 새로 넣기 2개 · 바꾸기 1개(전체 규칙). 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.',
+    '설치를 누르면: 새로 넣기 2개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요. 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.',
   );
   assert.equal(planSummary(fresh.map((row) => ({ ...row, action: 'same' }))), undefined);
   assert.equal(resultSummary(fresh, [], undefined), '');
@@ -951,10 +1002,13 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     const item = itemOf(runner.progress(), 'ai-settings');
     assert.equal(item.status, 'done', JSON.stringify(item));
     // The result on the row: what went in, what was replaced, and where its backup is.
-    assert.match(item.message, /^새로 넣기 \d+개 · 바꾸기 1개\(전체 규칙\)\. /);
     assert.match(
       item.message,
-      /바꾸기 전의 파일은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 백업했어요\.$/,
+      /^새로 넣기 \d+개\. 고쳐져 있거나 따로 있던 1개\(전체 규칙\)는 백업한 뒤 새 버전으로 바꿨어요\. /,
+    );
+    assert.match(
+      item.message,
+      /백업은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 있어요\.$/,
     );
     const rules = pc.files.store.get(RULES).toString();
     assert.match(rules, /<prefix>_develop/);
@@ -990,44 +1044,53 @@ test('with nothing saved one run does it all: nothing is chosen or typed first',
     assert.deepEqual(Object.keys(saved), ['version', 'written']);
   }));
 
-test('a PC that saved 바꾸기 and kept rows runs like any other: its own changes stay (#114)', () =>
-  withRunner({}, async ({ runner, pc, directory }) => {
-    pc.check.dataDirectory = directory;
-    const prefsPath = join(directory, 'ai-settings.json');
-    const written = composeRules(loadAiContent().get('claude/CLAUDE.md'), undefined);
-    const mine = `${written}\n## Mine\n`;
-    pc.files.store.set(RULES, Buffer.from(mine));
-    pc.files.store.set(`${SKILLS}\\paseo-workflow\\SKILL.md`, Buffer.from('my own skill\n'));
-    pc.files.store.set(
-      prefsPath,
-      Buffer.from(
-        JSON.stringify({
-          version: 1,
-          mode: 'replace',
-          // A row kept by hand under the earlier version: no longer a thing, so it installs.
-          keep: ['skill:progress-report'],
-          written: { 'rules:claude': ruleHash(written) },
-        }),
-      ),
-    );
-    runner.start({ items: ['ai-settings'], mode: 'check' });
-    await runner.settled();
-    const item = itemOf(runner.progress(), 'ai-settings');
-    assert.equal(item.status, 'done', JSON.stringify(item));
-    // 바꾸기 would have replaced both; they are left alone, and the row says so.
-    assert.equal(pc.files.store.get(RULES).toString(), mine);
-    assert.equal(
-      pc.files.store.get(`${SKILLS}\\paseo-workflow\\SKILL.md`).toString(),
-      'my own skill\n',
-    );
-    assert.match(
-      item.message,
-      /직접 고쳤거나 따로 넣은 2개\(전체 규칙, 스킬 paseo-workflow\)는 그대로 뒀어요\.$/,
-    );
-    assert.ok(pc.files.store.has(`${SKILLS}\\progress-report\\SKILL.md`));
-    const saved = JSON.parse(pc.files.store.get(prefsPath).toString());
-    assert.deepEqual(Object.keys(saved), ['version', 'written']);
-  }));
+test('a PC that saved a mode and kept rows runs like any other, and the saved choices are gone (#114)', () =>
+  withRunner(
+    { present: [`${SKILLS}\\paseo-workflow\\SKILL.md`] },
+    async ({ runner, pc, directory }) => {
+      pc.check.dataDirectory = directory;
+      const prefsPath = join(directory, 'ai-settings.json');
+      const written = composeRules(loadAiContent().get('claude/CLAUDE.md'), undefined);
+      const mine = `${written}\n## Mine\n`;
+      pc.files.store.set(RULES, Buffer.from(mine));
+      pc.files.store.set(`${SKILLS}\\paseo-workflow\\SKILL.md`, Buffer.from('my own skill\n'));
+      pc.files.store.set(
+        prefsPath,
+        Buffer.from(
+          JSON.stringify({
+            version: 1,
+            mode: 'fill',
+            // A row kept by hand under the earlier version: no longer a thing, so it installs.
+            keep: ['skill:progress-report'],
+            written: { 'rules:claude': ruleHash(written) },
+          }),
+        ),
+      );
+      runner.start({ items: ['ai-settings'], mode: 'check' });
+      await runner.settled();
+      const item = itemOf(runner.progress(), 'ai-settings');
+      assert.equal(item.status, 'done', JSON.stringify(item));
+      // Both were found changed: replaced by the shipped version, and the row says so with the backup.
+      assert.equal(pc.files.store.get(RULES).toString(), written);
+      assert.notEqual(
+        pc.files.store.get(`${SKILLS}\\paseo-workflow\\SKILL.md`).toString(),
+        'my own skill\n',
+      );
+      assert.match(
+        item.message,
+        /고쳐져 있거나 따로 있던 2개\(전체 규칙, 스킬 paseo-workflow\)는 백업한 뒤 새 버전으로 바꿨어요\. 백업은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 있어요\.$/,
+      );
+      const backups = [...pc.files.store.keys()].filter((path) =>
+        path.includes('accountswitch-ai-settings-'),
+      );
+      const of = (end) => pc.files.store.get(backups.find((path) => path.endsWith(end))).toString();
+      assert.equal(of('\\claude\\CLAUDE.md'), mine);
+      assert.equal(of('\\paseo-workflow\\SKILL.md'), 'my own skill\n');
+      assert.ok(pc.files.store.has(`${SKILLS}\\progress-report\\SKILL.md`));
+      const saved = JSON.parse(pc.files.store.get(prefsPath).toString());
+      assert.deepEqual(Object.keys(saved), ['version', 'written']);
+    },
+  ));
 
 // --- A PC that applied the settings before #83, with a prefix
 
@@ -1106,12 +1169,12 @@ test('applying again after #83 replaces the old prefix text and drops the saved 
   assert.doesNotMatch(prefsText(next), /branchPrefix|team/);
 });
 
-test('after #83 a copy the user changed is still left alone, whatever mode was saved', () => {
+test('after #83 a copy that was changed is backed up and replaced, whatever mode was saved', () => {
   const machine = oldPc({ rules: `${OLD_RULES}\n## Mine\n`, skill: `${OLD_SKILL}mine\n` });
   for (const mode of ['fill', 'replace']) {
     const rows = planAiSettings(content, machine.reader, { ...oldPrefs(), mode });
-    assert.equal(rowOf(rows, 'rules:claude').action, 'keep', mode);
-    assert.equal(rowOf(rows, 'skill:demo').action, 'keep', mode);
+    assert.equal(rowOf(rows, 'rules:claude').action, 'replace', mode);
+    assert.equal(rowOf(rows, 'skill:demo').action, 'replace', mode);
   }
 });
 

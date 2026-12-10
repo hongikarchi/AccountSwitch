@@ -145,9 +145,9 @@ Vertical, after the reference stepper, in black and white:
 AI 작업 설정 (SPEC 3.11) is the last row under "필요하면 더 고르세요", after Rhino, Blender and Slack. Its one item is the row itself, with no 펼치기 level, because a group of one would only unfold into the same row. It is no card on the program screen, and 전체 설치 leaves it out.
 
 - It is an ordinary row, with nothing to choose (user, 2026-12-10, #114, ADR-024): meta, title, and while something is left to write the same secondary 설치 at its right as every row. One press starts the run. There is no panel, no radio, no table and no second button.
-- Under the title, the row's lines in the usual places, all Small and `--muted`: first one note that says what a press would do ("설치를 누르면: …", SPEC 3.11), then the parts list, at most six lines (전체 규칙, GPT 규칙, Claude 설정, 스킬 17개 중 2개 남음, GPT 스킬, Paseo 설정) with 됨 or 아직 안 됨 at the right. The note is text only: nothing in it can be pressed, and 설치 never waits for it.
-- During the run the row shows the running ring like any row. When the run ends, the note is the result (what was put in, where the backup is, what was left alone), and it stays until the next run.
-- Once installed, the row is a plain done row; when something of the user's own was left alone, one note says which. It never folds into "설치된 항목 N개".
+- Under the title, the row's lines in the usual places, all Small and `--muted`: first one note that says what a press would do and names what it found changed and will back up and replace ("설치를 누르면: …", SPEC 3.11), then the parts list, at most six lines (전체 규칙, GPT 규칙, Claude 설정, 스킬 17개 중 2개 남음, GPT 스킬, Paseo 설정) with 됨 or 아직 안 됨 at the right. The note is text only: nothing in it can be pressed, and 설치 never waits for it.
+- During the run the row shows the running ring like any row. When the run ends, the note is the result (what was put in, which files were found changed and were backed up and replaced, where the backup is), and it stays until the next run.
+- Once installed, the row is a plain done row. It never folds into "설치된 항목 N개".
 - A catalog with no terminal program to pick (none today) shows the same row, with no first screen.
 
 The first screen of the wizard: Display title "이 PC를 준비할게요" ("이 Mac을 준비할게요" on macOS), two large choice rows (이미 세팅했어요 — 점검만 / 자동으로 설정해 주세요), each with one line of explanation.

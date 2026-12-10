@@ -262,7 +262,7 @@ export type InstallStep =
   | { kind: 'blender-startup'; file: string; module: string }
   /** Write `rhinomcpLauncher()` to `file`, replacing what is there. */
   | { kind: 'launcher'; file: string }
-  /** Apply the AI work settings: add what is missing, leave what the user changed (SPEC 3.11). */
+  /** Apply the AI work settings, backing up whatever is replaced (SPEC 3.11). */
   | { kind: 'ai-settings' }
   | { kind: 'rhino-settings' }
   /** Turn on `keepRunningAfterQuit` in the check's file, only while Paseo is closed (SPEC 3.3). */
