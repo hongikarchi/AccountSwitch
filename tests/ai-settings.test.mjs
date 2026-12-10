@@ -41,7 +41,7 @@ const content = new Map([
   [
     'paseo/config.json',
     JSON.stringify({
-      daemon: { relay: { enabled: false }, browserTools: { enabled: true } },
+      daemon: { relay: { enabled: true }, browserTools: { enabled: true } },
       agents: { providers: { muse: { enabled: false } }, resumeOnStartup: true },
     }),
   ],
@@ -559,7 +559,7 @@ test('the bundled content has the rules, settings, nineteen skills and Paseo, an
   assert.ok(at('6. **Delete the old thread**') < at('7. **Show the user that first thread**'));
   assert.match(webApp, /deleted here when they are moved to the bot/);
   assert.match(webApp, /shows "Sent using …" under it, and only those are Claude's/);
-  assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, false);
+  assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, true);
   assert.equal(JSON.parse(real.get('claude/settings.json')).permissions.defaultMode, 'auto');
 });
 
@@ -739,7 +739,7 @@ test('a skill folder whose name is not a shipped skill is never planned, read or
 
 test('Paseo: only what is not set, and its providers map merged and set whole', () => {
   const config = {
-    daemon: { relay: { enabled: true } },
+    daemon: { relay: { enabled: false } },
     agents: { providers: { mine: { enabled: true } } },
   };
   const fill = rowOf(plan(pc({ paseo: { kind: 'ok', config } })), 'paseo');
@@ -750,7 +750,7 @@ test('Paseo: only what is not set, and its providers map merged and set whole', 
     { path: 'daemon.browserTools.enabled', value: true },
     { path: 'agents.resumeOnStartup', value: true },
   ]);
-  // A relay the user turned on stays on.
+  // A relay set to off (by the user or an earlier version) stays off.
   assert.ok(!fill.apply.sets.some((set) => set.path === 'daemon.relay.enabled'));
   assert.equal(rowOf(plan(pc({ paseo: { kind: 'unreadable' } })), 'paseo').action, 'skip');
 });
@@ -841,7 +841,7 @@ test('applying backs up what it replaces, writes, records the rule hash and the 
   // Paseo: each set as JSON, then a reload.
   assert.deepEqual(out.calls.at(-1), ['reload']);
   assert.ok(
-    out.calls.some((args) => args.join(' ') === 'daemon config set daemon.relay.enabled false'),
+    out.calls.some((args) => args.join(' ') === 'daemon config set daemon.relay.enabled true'),
   );
   assert.deepEqual(outcome.failed, []);
   assert.ok(outcome.backedUp);
