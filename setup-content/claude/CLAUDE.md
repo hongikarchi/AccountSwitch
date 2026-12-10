@@ -72,7 +72,8 @@ Getting a finished change merged should take minutes. One change gets one full c
 - Dropping or narrowing a check is the user's decision: say what would no longer be checked, and write the decision into the project's CLAUDE.md so the next session keeps it.
 
 ## Project folders
-Each project decides its own folder layout; there is no fixed template.
+- Work files (models, drawings, renders) are laid out per project.
+- Code of any kind follows the `code-manager` skill: its general rules, plus its template's tree where one exists, otherwise the language's usual convention under the same general rules. The rules live in the skill; do not copy them here. Use it when starting a code project, before a pull request, and when asked to tidy code.
 - Code, scripts, and text docs go in git. Heavy or binary outputs (Rhino `.3dm`, `.dwg`, renders, large images, videos) stay out of git through `.gitignore`.
 - When asked to tidy a folder, propose a layout that fits this project, and show a table of what moves where before moving anything.
 - Never move, rename, or delete the user's files without approval.

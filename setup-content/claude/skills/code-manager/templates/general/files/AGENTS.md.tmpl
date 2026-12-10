@@ -1,0 +1,29 @@
+# Working notes
+
+__PROJECT_NAME__: not described yet. Replace this line with what the project is and who uses it, in one or two sentences.
+
+| Need | Read |
+|---|---|
+| How it behaves | `docs/SPEC.md` |
+__READ_ROWS__
+| Order, milestones, how to verify | `docs/PLAN.md` |
+| Why a decision was made | `docs/adr/` |
+| Which common skills the project uses, and their values | `SKILLS.md` |
+| What it is, for people | `README.md` |
+
+## Language
+
+- Agent-facing documents (these notes, SPEC, PLAN, ADRs), code comments and commits are in English.
+- People-facing text (README, every string a user sees, issues) is in the user's language.
+
+## Rules
+
+- The user's current request comes first.
+- **Docs first.** A behaviour change updates SPEC before code. Order and verification go to PLAN, reasons to `docs/adr/`.
+- **Structure.** Folders, file names and where tests live follow the `code-manager` skill (`references/structure.md`); this project's parts and exceptions are in `structure.json`. __CHECK__ checks it before a pull request.
+- Throwaway probes and notes go into `.scratch/` and are deleted when the task ends.
+__RULES__
+
+## Environment
+
+__ENVIRONMENT__
