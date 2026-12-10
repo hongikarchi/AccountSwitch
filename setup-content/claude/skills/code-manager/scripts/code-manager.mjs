@@ -6,11 +6,11 @@
 // needs npm and the network once.
 //
 //   node code-manager.mjs init <folder> [--template <name>] [--lang <code>] [--name <name>]
-//                                       [--add] [--offline] [--dry-run]
+//                                       [--prd] [--add] [--offline] [--dry-run]
 //       The document set, `structure.json`, the scratch folder's ignore line and the checker;
-//       with --template also that template's tree (`web`). Never overwrites a file. In a folder
-//       that is not empty it only lists what it would add and what is in the way; --add then
-//       adds the missing files. --offline leaves the package versions unchosen.
+//       with --template also that template's tree (`web`); with --prd also `docs/PRD.md`, for a
+//       product people use. Never overwrites a file. In a folder that is not empty it only lists
+//       what it would add and what is in the way; --add then adds the missing files. --offline leaves the package versions unchosen.
 //   node code-manager.mjs deps <folder> [--template <name>]
 //       Chooses the newest versions of the template's packages now and writes the lockfile.
 //   node code-manager.mjs check <folder> [--json] [--all]
@@ -103,8 +103,10 @@ function readTemplate(name) {
 
 // --- init
 
+const PRD = 'docs/PRD.md';
+
 /** The files `init` would write, by their path in the project. */
-function scaffold({ template, name, lang }) {
+function scaffold({ template, name, lang, prd = false }) {
   const rules = template ? readTemplate(template) : null;
   const notes = rules?.init?.notes ?? {};
   const structureCheck = `\`node scripts/${CHECKER}\``;
@@ -122,6 +124,12 @@ function scaffold({ template, name, lang }) {
     __CHECK__: notes.checkStructure ?? structureCheck,
     __CHECK_ALL__: notes.checkAll ?? structureCheck,
     __SKILL_VALUES__: notes.skillValues ?? '',
+    __PRD_ROW__: prd
+      ? '| Why it exists, for whom, what success is, what it does not do | `docs/PRD.md` |'
+      : '',
+    __PRD_RULE__: prd
+      ? '- **Promise.** A change of who the product is for, why it exists, what success is or what it does not do updates `docs/PRD.md` before SPEC and code. Behaviour stays in SPEC; neither repeats the other.'
+      : '',
     __TEMPLATE_CLAUSE__: template ? `, with the tree of its \`${template}\` template` : '',
   };
   const fill = (text) =>
@@ -143,6 +151,8 @@ function scaffold({ template, name, lang }) {
       const inLang = file.replace(/\.md\.tmpl$/, `.${lang}.md.tmpl`);
       if (!other && inLang !== file && all.includes(inLang)) continue;
       const dest = other ? `${other[1]}.md` : file.replace(/\.tmpl$/, '');
+      // PRD only for a product people use, and only when asked (references/documents.md).
+      if (dest === PRD && !prd) continue;
       files.set(dest, fill(fs.readFileSync(path.join(folder, file), 'utf8')));
     }
   }
@@ -166,7 +176,7 @@ function scaffold({ template, name, lang }) {
 
 function init(argv) {
   const args = parse(argv, {
-    flags: ['add', 'offline', 'dry-run'],
+    flags: ['add', 'offline', 'dry-run', 'prd'],
     values: ['template', 'lang', 'name'],
   });
   if (args._.length !== 1) throw new Stop(2, 'init needs one folder');
@@ -177,6 +187,7 @@ function init(argv) {
     template: args.template ?? null,
     name: args.name ?? path.basename(target),
     lang,
+    prd: Boolean(args.prd),
   });
 
   const present = fs.existsSync(target) ? fs.readdirSync(target).filter((n) => n !== '.git') : [];
@@ -194,6 +205,7 @@ function init(argv) {
   console.log(
     `  template: ${args.template ?? 'none (documents, structure.json and the checker only)'}`,
   );
+  console.log(`  PRD: ${args.prd ? PRD : 'none (--prd adds it, for a product people use)'}`);
   for (const row of of('add')) console.log(`  ${writes ? 'added     ' : 'would add '} ${row.dest}`);
   for (const row of of('in the way'))
     console.log(`  in the way ${row.dest} (it exists with other content and stays as it is)`);

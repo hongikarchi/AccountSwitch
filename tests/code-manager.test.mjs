@@ -201,6 +201,39 @@ test('init without a template makes the documents and the checker for any code p
   ]);
 });
 
+test('init writes a PRD only with --prd, and the working notes point to it only then', (t) => {
+  const read = (root, file) => fs.readFileSync(path.join(root, file), 'utf8');
+  const without = path.join(scratch(t), 'rain-stats');
+  assert.equal(run(os.tmpdir(), 'init', without).code, 0);
+  assert.ok(!fs.existsSync(path.join(without, 'docs/PRD.md')));
+  assert.doesNotMatch(read(without, 'AGENTS.md'), /PRD|__PRD/);
+  assert.match(read(without, 'AGENTS.md'), /\|---\|---\|\n\| How it behaves \|/);
+  // A web tree is a code layout, not a product: it does not imply a PRD.
+  const web = path.join(scratch(t), 'site');
+  assert.equal(run(os.tmpdir(), 'init', web, '--template', 'web', '--offline').code, 0);
+  assert.ok(!fs.existsSync(path.join(web, 'docs/PRD.md')));
+
+  const product = path.join(scratch(t), 'field-notes');
+  const made = run(os.tmpdir(), 'init', product, '--prd');
+  assert.equal(made.code, 0, made.out + made.err);
+  assert.match(made.out, /added {6}docs\/PRD\.md/);
+  const prd = read(product, 'docs/PRD.md');
+  assert.match(prd, /^# field-notes product requirements$/m);
+  for (const heading of ['Why', 'Who, with what problem', 'Success', 'Not in scope'])
+    assert.match(prd, new RegExp(`^## ${heading}$`, 'm'), heading);
+  assert.ok(prd.includes('`docs/SPEC.md`'));
+  const notes = read(product, 'AGENTS.md');
+  assert.match(
+    notes,
+    /\| Why it exists, for whom, what success is, what it does not do \| `docs\/PRD\.md` \|/,
+  );
+  assert.match(notes, /\*\*Promise\.\*\*.*`docs\/PRD\.md` before SPEC/);
+  assert.doesNotMatch(notes, /__[A-Z_]+__/);
+  assert.deepEqual(checker.checkStructure(product).findings, []);
+  // The check does not ask for one: the project without it passes the same way.
+  assert.deepEqual(checker.checkStructure(without).findings, []);
+});
+
 test('init never overwrites: a file that is there stays, and is named as in the way', (t) => {
   const root = path.join(scratch(t), 'shop');
   write(root, 'README.md', '# mine\n');
@@ -1463,6 +1496,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     'CLAUDE.md',
     'AGENTS.md',
     'README.md',
+    'docs/PRD.md',
     'docs/SPEC.md',
     'docs/DESIGN.md',
     'docs/PLAN.md',
