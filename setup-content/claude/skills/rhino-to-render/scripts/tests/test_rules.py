@@ -1,0 +1,66 @@
+"""The render's rules that need no Blender: a layer's material kind, the mask groups, the picture's size and lens fit."""
+import pytest
+
+import render_rules as rr
+
+
+def test_a_layer_gets_its_kind_from_its_own_material_then_rules_then_names_then_words():
+    rules = [("site::court", "stonepave"), ("site", "rough")]
+    assert rr.kind_for("building::skin@dark roof", rules)[0] == "roof"            # the object's own Rhino material name, by its last word
+    assert rr.kind_for("site::court", rules)[0] == "stonepave"                     # the first rule whose text is in the path
+    assert rr.kind_for("site::lawn", rules)[0] == "rough"                          # ... even where a later name would match
+    assert rr.kind_for("building::glass")[0] == "glass"                            # a last name that is a kind
+    assert rr.kind_for("building::wall")[0] == "wall"
+    assert rr.kind_for("건물::세로 석재::목재")[0] == "timber"                         # words, from the last part up
+    assert rr.kind_for("슬레이트 지붕 하부 목구조")[0] == "roof"                         # roof words before timber words
+    assert rr.kind_for("외부::진입도로")[0] == "paving"                               # asphalt's material key
+    assert rr.kind_for("외부::보도")[0] == "stonepave"
+
+
+def test_a_layer_nothing_names_is_forest_under_terrain_else_a_plain_mass_and_is_reported():
+    missed = []
+    assert rr.kind_for("terrain::north", defaulted=missed) is rr.FOREST
+    assert rr.kind_for("annex::part 3", defaulted=missed) is rr.MASS
+    assert rr.kind_for("land::far", terrain=rr.TERRAIN + ("land",), defaulted=missed) is rr.FOREST   # the project's own terrain text
+    assert missed == ["terrain::north", "annex::part 3", "land::far"]
+    assert rr.kind_for("building::roof", defaulted=missed)[0] == "roof" and len(missed) == 3
+
+
+def test_every_kind_has_a_material_and_every_material_but_three_a_mask_group():
+    keys = {entry[0] for entry in rr.KINDS.values()}
+    for kind, (key, colour, rough, metal, trans) in rr.KINDS.items():
+        assert len(colour) == 3 and all(0 <= c <= 1 for c in colour) and 0 <= rough <= 1, kind
+    # garden_top is two-tone in the mask; lamp, furniture, fabric and skip fall to the unnamed group (concrete) or are left out
+    assert keys - set(rr.GROUP_OF) == {"garden_top", "lamp", "furniture", "fabric", "skip"}
+    assert set(rr.GROUP_OF.values()) <= set(rr.GROUPS) and set(rr.BUILT) <= set(rr.GROUPS)
+    colours = [rgb for _, rgb, _ in rr.GROUPS.values()]
+    assert len(set(colours)) == len(colours)                                       # one flat colour a group
+    for _, kind in rr.WORDS:
+        assert kind in rr.KINDS
+    for kind in rr.BY_MATERIAL.values():
+        assert kind in rr.KINDS
+
+
+def test_rules_are_read_line_by_line_and_an_unknown_kind_stops(project, tmp_path):
+    rules = rr.read_rules(project / "render_materials.yaml")                      # the example: commented patterns are not rules
+    assert rules == [("site::court", "stonepave"), ("site::trees", "tree"), ("site::figures", "skip"), ("terrain", "rough")]
+    assert rr.kind_for("site::figures", rules)[0] == "skip" and rr.kind_for("terrain", rules)[0] == "rough"
+    odd = tmp_path / "rules.yaml"
+    odd.write_text("- ['지붕 판', roof]\n  - [\"frame::rafters\", timber_frame]\nnot a rule\n", encoding="utf-8")
+    assert rr.read_rules(odd) == [("지붕 판", "roof"), ("frame::rafters", "timber_frame")]
+    odd.write_text('- ["roof", marble]\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="unknown kind marble"):
+        rr.read_rules(odd)
+
+
+def test_picture_size_and_rhinos_lens_rule():
+    assert rr.picture_size(1920, 1.5) == (1920, 1280) and rr.picture_size(960, 16 / 9) == (960, 540)
+    assert rr.picture_size(1, 100) == (1, 1)
+    # The 24 mm side of the 35 mm frame lies on the picture's shorter side: a landscape picture fits the sensor's height.
+    assert rr.sensor_fit(1.5) == "VERTICAL" and rr.sensor_fit(1.0) == "VERTICAL" and rr.sensor_fit(2 / 3) == "HORIZONTAL"
+
+
+def test_mask_colours_are_given_to_the_shader_as_linear_values():
+    assert rr.linear((0, 255, 255)) == pytest.approx((0.0, 1.0, 1.0))
+    assert rr.linear((128, 128, 128))[0] == pytest.approx(0.2158, abs=1e-3)
+    assert rr.linear((10, 10, 10))[0] == pytest.approx(10 / 255 / 12.92)

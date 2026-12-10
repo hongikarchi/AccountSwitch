@@ -1,0 +1,30 @@
+# The project's rules from Rhino layers to material kinds. Read by scripts/render_views_3dm.py (--materials), before its built-in
+# layer words. The rules below belong to the made-up example model; replace every line.
+#
+# One line a rule, exactly in this form (the file is read line by line inside Blender, which has no YAML reader):
+#   - ["<text found in the layer's full path>", <kind>]
+# The first rule whose text is in the layer path wins, so put the narrower text first. A layer's full path joins its parents
+# with "::" (parent::child), and an object with its own Rhino material is "<layer path>@<material name>".
+#
+# Kinds (KINDS in scripts/render_rules.py): roof, glass, timber, timber_frame, wall, concrete, mass, stone, stone_wall,
+# stone_boulder, stonepave, paving, asphalt, gravel, metal, water, sand, turf, lawn, rough, meadow, planting, garden, garden_top,
+# forest, tree, lamp, furniture, fabric, skip. An unknown kind stops the run with the list.
+#
+# Write a rule only for a layer the built-in words miss or read wrongly. A review render prints every layer that fell to a
+# default ("no word for these layers"): terrain becomes forest ground, anything else a plain light mass.
+
+# Paving named by its place.
+- ["site::court", stonepave]
+# The model's stand-in trees.
+- ["site::trees", tree]
+# Scale figures in the model: left out of every picture, people come from the generator.
+- ["site::figures", skip]
+# The open ground around the building: rough grass, not forest.
+- ["terrain", rough]
+
+# Other rules a project often needs, as a pattern (they match nothing in the example model):
+#   a deck whose top is a garden, upward faces planted and the rest stone      - ["deck::planted", garden_top]
+#   structure and cladding the words do not tell apart                         - ["frame::rafters", timber_frame]
+#   the same material word in two places: dressed stone on the building,       - ["building::stone", stone]
+#   another stone on base and retaining walls                                  - ["base::stone", stone_wall]
+#   parts added for pictures only, on a copy of the model                      - ["detail::lamp", lamp]

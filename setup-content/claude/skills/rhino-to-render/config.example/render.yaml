@@ -1,0 +1,53 @@
+# The project's values for the rhino-to-render skill. Copy this folder into the project (any folder; the project's SKILLS.md
+# names it) and replace every value: these are a made-up pavilion, not a real place.
+# Every script takes this folder as its first argument. The other files here sit beside this one, the view texts in prompts/.
+# Paths are from this folder unless they start at a drive or root.
+
+# true: nothing of this project leaves this PC. Every step that calls an image generator stops. Only the user sets it back.
+confidential: false
+
+# The Rhino model, or the folder people upload it to (its newest .3dm is taken). It is copied and read only as a copy.
+# A path that must stay off a shared repository (a file server) goes into a file `.env` beside this one, kept out of git,
+# as a line RENDER_MODEL=<path>; that line wins over this key, and --model on the command wins over both.
+model: example.3dm
+
+# Blender's program (it is not on PATH), and Rhino 8's System folder when it is not the default one.
+blender: C:/Program Files/Blender Foundation/Blender 5.2/blender.exe
+# rhino_system: C:/Program Files/Rhino 8/System
+
+# The place, for a view's sun by date and hour (`time` or `look` in render_cameras.yaml). The model's frame has north up.
+site:
+  lat: 37.0          # degrees north
+  lon: 128.0         # degrees east
+  tz_hours: 9        # the clock's zone, hours ahead of UTC
+  year: 2026         # for a `time` written without a year
+  day: "10-20"       # the day (MM-DD) of a view that has a look and no time of its own
+  ground_z_m: 0.0    # the model's zero height in metres: a look's fog height is counted from it
+
+# Layers that are terrain. A layer whose path starts with one of `layers` is meshed coarsely (enough for a picture, many times
+# faster on a large surface) and, when no material word names it, rendered as forest ground. One whose path also ends with
+# one of `far` is meshed more coarsely still. Leave `layers` empty and every layer is meshed fine.
+terrain:
+  layers: [terrain]
+  far: [far]
+
+# Looks: light and air a view can ask for by name (`look: low_sun` in render_cameras.yaml). Starting values, not tuned for
+# any place. sun.time is the look's hour, used with site.day when the view names no time.
+looks:
+  low_sun:          # one low sun, so the light has a visible direction
+    sun: {time: "17:00"}
+    sky: {air: 1.0, aerosols: 1.5, ozone: 1.0}
+    sun_energy: 10.0
+    sun_color: [1.0, 0.70, 0.46]
+    sky_strength: 0.13
+    exposure: 0.3
+    look: AgX - High Contrast
+    fog: null                                             # or {low_z_m: 0, height_m: 30, density: 0.004}: thick below, gone above
+    haze: {color: [0.84, 0.72, 0.68], distance_m: 3500}   # the distance at which things fade
+
+# Where results go. Defaults: `work` and `ledger.csv` beside this file. Keep the work folder out of git.
+# work: work
+# ledger: ledger.csv
+
+# The image generator's program. Default: `codex` on PATH (the Codex CLI, signed in, with its image generation tool).
+# generator: {command: codex}

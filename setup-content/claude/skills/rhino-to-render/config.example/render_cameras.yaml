@@ -1,0 +1,31 @@
+# The project's cameras: suns and looks for the model's named views, and cameras fixed outside the model.
+# Read by scripts/render_rhino_views.py. The file is optional: without it the model's own named views are rendered under the
+# default sun. The values below belong to the made-up example model; replace every entry.
+#
+# One entry a view: `<view name>: {keys}`.
+#   - A name that is a named view of the Rhino model adds keys to that view (its eye, target and lens stay the model's).
+#   - A name the model does not have is a camera fixed outside the model and needs eye, target and lens.
+#   - The name is the view's id everywhere after: the render folder, the view text prompts/<view name>.md, the takes.
+#     Any name the file system takes works, Korean included.
+#
+# Keys:
+#   eye, target   [x, y, z] in the Rhino file's millimetres (the script divides by 1000)
+#   lens          Rhino's 35 mm lens length
+#   aspect        width over height; left out, the view's own ratio, or the run's --aspect (default 3:2)
+#   time          "MM-DD HH:MM" (or "YYYY-MM-DD HH:MM"): the sun where it stands over the site then (render.yaml, site)
+#   sun           [elevation, azimuth from north clockwise] in degrees, set by hand instead of `time`
+#   look          a name under `looks` in render.yaml: sun lamp, sky, exposure, contrast look, fog and haze rendered as real air
+#   exposure      stops; a covered space or dusk needs more than open air
+#   sky           world strength
+#   dusk          true: glass glows, the sky is stronger
+#   ground_eye    metres above the first surface one stands on under the eye (the eye's z is then ignored: give 0)
+#   lamps         emission strength of lamp parts in rooms (default 12: faint by day; about 130 lights a blue-hour picture)
+
+# A named view of the model, given a sun by date and hour.
+approach: {time: "10-20 15:30"}
+
+# An aerial fixed outside the model: far, low, a longer lens, the building small in the land, with a look.
+aerial: {eye: [-60000, -90000, 35000], target: [0, 0, 2000], lens: 70, look: low_sun}
+
+# A view from standing height: the eye's z comes from the ground under it.
+court: {eye: [3000, -9000, 0], ground_eye: 1.6, target: [0, -3000, 1800], lens: 28, sun: [35, 220]}

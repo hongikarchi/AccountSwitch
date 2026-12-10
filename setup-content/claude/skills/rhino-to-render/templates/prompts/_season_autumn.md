@@ -1,0 +1,1 @@
+Late autumn, late afternoon. Deciduous trees in russet, amber and deep red among dark green pines, some leaves down. Grasses tawny and seeded, perennials brown and standing; lawns still green. One light event: the wider scene sits in shade and the building alone takes the low warm sun. Haze fills the valleys and the ridges fade one behind another.

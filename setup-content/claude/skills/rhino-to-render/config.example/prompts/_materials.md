@@ -1,0 +1,1 @@
+In this project WHITE is board-formed concrete as on its sample, TEAL is honed grey granite paving as on its sample, CYAN is a flat roof of dark metal sheet with a thin edge, and OLIVE is rough unmown grass with seed heads.

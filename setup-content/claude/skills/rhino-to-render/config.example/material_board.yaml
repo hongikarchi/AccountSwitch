@@ -1,0 +1,47 @@
+# The project's material board. Read by scripts/gen_material_board.py (makes one square tileable texture a material and the page
+# a person agrees on) and by scripts/render_rhino_views.py (lays each picked texture on the model and hands the board to the
+# generator as samples). The board is agreed before any final render: a material is then the same in every picture.
+# The entries below belong to the made-up example model; replace every one.
+#
+# Keys of an entry:
+#   id       file name of the texture: <work>/materials/<id>-<take>.png
+#   name     shown on the board page, in the readers' language
+#   use      where the material is used, shown on the board page
+#   en       the sample's label for the generator, English, short (36 characters fit under a sample)
+#   kinds    the render's materials this texture covers: material keys of scripts/render_rules.py (the first value of a KINDS
+#            entry: concrete, mass, wall, stone, stone_wall, stonepave, timber, timber_frame, roof, gravel ...). An empty list
+#            keeps the entry on the board as a candidate only.
+#   size_m   the real width one picture covers, in metres: the texture is laid at this size
+#   relief   strength of the bump made from the picture's own light and dark (default 0.35; 0.15 for a smooth face,
+#            0.7 to 0.8 for rough stone)
+#   refs     optional: pictures a person gave for this material, paths from this folder; they are attached to the request
+#            for the kind of material and its build, not for light or view. They leave this PC with the request.
+#   pick     the take in use (default a); a new round is made with --tag b and picked here
+#   prompt   what the surface is, in plain words: pieces and their sizes, joints, colour, wear. The tool adds how a texture
+#            is photographed (straight on, evenly lit, edge to edge, nothing else in it). No brand, place or project names.
+materials:
+  - id: wall_concrete
+    name: 노출 콘크리트
+    use: 건물 벽
+    en: board-formed concrete
+    kinds: [wall, concrete, mass]
+    size_m: 3.0
+    prompt: "board-formed fair-faced concrete, the imprint of horizontal timber boards 150 mm wide with fine grain, light grey, faint pour lines, a few small air holes, slight staining"
+
+  - id: court_granite
+    name: 화강석 판석
+    use: 앞마당 바닥
+    en: honed grey granite pavers
+    kinds: [stonepave]
+    size_m: 3.0
+    prompt: "a floor of honed grey granite pavers, rectangular slabs about 0.6 by 0.9 m in a staggered bond, thin joints, faint wear and a few darker slabs, seen from straight above"
+
+  # An alternative for the same place: on the board, not on the model (kinds empty).
+  - id: court_gravel
+    name: 쇄석 깔기
+    use: 앞마당 바닥 (대안)
+    en: compacted pale gravel
+    kinds: []
+    size_m: 2.0
+    relief: 0.7
+    prompt: "compacted pale grey gravel, angular stones 10 to 25 mm, a few darker stones, fine dust between them, seen from straight above"
