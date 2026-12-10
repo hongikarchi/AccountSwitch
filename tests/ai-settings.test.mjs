@@ -1260,6 +1260,10 @@ test('figma-to-html ships its tool, its Figma scripts, the map schema and an exa
     'examples/config.yaml',
     'examples/read_pavilion.json',
     'examples/faulty/read_faulty.json',
+    'examples/live-screen/config.yaml',
+    'examples/live-screen/read_f2h-screen.json',
+    'examples/live-screen/read_f2h-screen.from80.json',
+    'examples/live-screen/export/home.jsx',
   ])
     assert.ok(real.has(base + file), file);
   const skill = real.get(base + 'SKILL.md');
@@ -1289,6 +1293,14 @@ test('figma-to-html ships its tool, its Figma scripts, the map schema and an exa
     );
   // The example carries no real Figma file.
   assert.match(real.get(base + 'examples/config.yaml'), /file_key: null/);
+  // The answers saved from live Figma carry neither the file's key nor the address of its pictures.
+  assert.match(real.get(base + 'examples/live-screen/config.yaml'), /file_key: null/);
+  for (const name of ['read_f2h-screen.json', 'read_f2h-screen.from80.json'])
+    assert.equal(JSON.parse(real.get(base + 'examples/live-screen/' + name)).fileKey, null, name);
+  assert.match(
+    real.get(base + 'examples/live-screen/export/home.jsx'),
+    /asset\/00000000-0000-0000-0000-000000000000"/,
+  );
   const schema = JSON.parse(real.get(base + 'references/figma-map.schema.json'));
   assert.deepEqual(schema.required, ['version', 'figma', 'widths', 'pages']);
 });

@@ -1,0 +1,16 @@
+# The screen of the first live run (2026-12-10): a made-up product page, "달빛 노트", drawn on a test page of a Figma
+# file by the rules, and beside it a copy with five planted faults. Everything saved in this folder came out of
+# Figma's tools on that day; only the file's key and the address of its pictures were replaced. See ../README.md.
+figma:
+  file_key: null                # the real key was taken out
+  page: f2h-screen
+pages:
+  - { name: home, frame: 'page:home', kind: screen, html: index.html }
+  # The faulty copy has a kind, so preflight judges it as a screen; `map` then refuses it, and it is never built.
+  - { name: home-faulty, frame: 'page:home-faulty', kind: screen, html: faulty.html }
+out: site
+work: work
+shape: html
+token_prefix: dn                # --dn-color-text-primary
+fonts:
+  families: [Noto Sans KR]
