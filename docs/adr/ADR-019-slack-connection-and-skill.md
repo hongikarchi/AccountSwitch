@@ -1,6 +1,6 @@
 # ADR-019 Slack: AccountSwitch connects it and ships the shared rules; each project decides its own scheme
 
-Status: accepted, 2026-12-10 (#87, SPEC 3.3 and 3.11). Revised the same day after the user connected one repository to its own workspace (Decision, "A repository's own connection").
+Status: accepted, 2026-12-10 (#87, SPEC 3.3 and 3.11). ADR-021 adds the project's bot, which is the first choice for a repository with its own workspace; the sign-in ways below stay for the projects that use them. Revised the same day after the user connected one repository to its own workspace (Decision, "A repository's own connection").
 
 ## Context
 

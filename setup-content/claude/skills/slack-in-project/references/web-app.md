@@ -1,4 +1,6 @@
-# Slack's web app: the steps the connection's tools cannot do
+# Slack's web app: the steps the tools cannot do
+
+In a project that uses the bot, the bot edits and deletes its own posts and manages its own channels by itself (SKILL.md, The project's bot). This file is then needed only for what is left: a channel the bot did not create, a leftover app, and the posts Claude made earlier under the user's name, which are deleted here when they are moved to the bot (`references/bot.md`).
 
 Read this only when a tidy-up, a deletion or one of the changes below is being done (SKILL.md, Keep it cheap). Editing posts is one of them. It adds the clicks; what may be done, and what is asked first, stays in SKILL.md.
 
@@ -17,7 +19,7 @@ Another repository then edited 32 of its own posts in place this way (11 topic p
 
 ## Find Claude's posts
 
-Claude's posts are the signed-in user's posts. A search for `from:<the signed-in user>`, together with reading the project's channels, was enough to list them. Search lags by some seconds, so read the channel for the newest ones.
+This is about posts made through a sign-in connection: they are the signed-in user's posts. (The bot's posts carry the bot's name and are never handled here.) The user also types posts of their own under the same name: a post Claude sent shows "Sent using …" under it, and only those are Claude's. A search for `from:<the signed-in user>`, together with reading the project's channels, was enough to list them. Search lags by some seconds, so read the channel for the newest ones.
 
 A test post sent by an app or a webhook (an alert channel's test alert) is not among them and is not Claude's to delete (rule 12): list it for the user.
 
