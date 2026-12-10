@@ -2,15 +2,15 @@
 
 Read this only when a bot is being set up, when a bot command answers `no token`, when a project that is connected by a sign-in is being moved to the bot, or when a bot command fails in a way SKILL.md does not explain. Daily use of the bot is in SKILL.md (The project's bot).
 
-**What has run in a real workspace** (2026-12-10, macOS, a free workspace, Paseo's browser): one repository that was connected by a sign-in was moved to the bot from end to end. The app's manifest was extended, the app installed again, the token relayed, `whoami` answered, the bot joined the project's public channels, a formatting sample was posted, edited and deleted, the sign-in connection was retired and the project's Slack file written. What that run showed is written into the steps below.
+**What has run in a real workspace** (2026-12-10, macOS, free workspaces, Paseo's browser): two repositories that were connected by a sign-in were moved to the bot from end to end. In both: the app's manifest changed, the app installed again, the token relayed on the first try, `whoami`, the bot joining the project's channels, a formatting sample, the sign-in connection retired, the project's Slack file written. In one of them Claude's earlier posts were moved as well: 11 threads, 32 posts, written again by the bot, compared, and the old ones deleted in the web app. What those runs showed is written into the steps below.
 
-**What has not run:** setting up a bot for a project with no Slack app yet (steps 2 and 3 reuse what worked for the sign-in connection); the move of Claude's earlier posts (that repository had none); the by-hand way for the token; a second PC; and anything on Windows. When a page is not as described, read it, find the step by its meaning, and say what differed.
+**What has not run:** setting up a bot for a project with no Slack app at all (steps 2 and 3 reuse what worked for the sign-in connection); the by-hand way for the token; moving the token to a second PC; anything on Windows from end to end; and whether retiring a sign-in ends the permission the user gave at Slack. When a page is not as described, read it, find the step by its meaning, and say what differed.
 
 ## The token never shows
 
 A bot's token starts with `xoxb-` and does not expire. Whoever holds it can read every channel the bot is in and post as the bot. Its value must never appear in chat, in a tool result, a file of a repository, an issue, a commit, a log, an environment variable or the text of a command.
 
-- **Once the app is installed, its "OAuth & Permissions" and "Install App" pages show the token**, possibly unmasked, and the install itself lands on the second one (`api.slack.com/apps/<app>/install-on-team`). From that moment take no snapshot and no screenshot of those two pages and read no page text there: only small scripts run in the page that answer a fixed word. Leave the page as soon as the token is delivered. Check the manifest before installing, or afterwards on the "App Manifest" page.
+- **Once the app is installed, its "OAuth & Permissions" and "Install App" pages show the token**, possibly unmasked, and the install itself lands on the second one (`api.slack.com/apps/<app>/install-on-team`). From that moment take no snapshot and no screenshot of those two pages and read no page text there: only small scripts run in the page that answer a fixed word, also for pressing a button there, so that nothing of the page comes back. Leave the page as soon as the token is delivered. Check the manifest before installing, or afterwards on the "App Manifest" page.
 - The value travels one way only: from Slack's page through the relay into the bot tool's store (step 5). Never write another carrier.
 - **Never read the token back.** No `security find-generic-password`, no reading or decrypting the token file, no printing it "to check". Whether it is there and works is what `whoami` answers.
 - **No other credential is looked at, ever.** The skill's programs read one thing, the bot's own item, and only `slack-bot.mjs` does that. Never query the keychain or any other store of credentials for anything else (Claude Code's own login, another app's item), not even to see whether an item exists and not even with the output thrown away. Nothing in this skill needs it.
@@ -41,7 +41,7 @@ Whose yes counts is in SKILL.md (Whose go-ahead counts): the user's, in a tab of
 
 **2. Create the app**, as in SKILL.md, way A, step 2. It comes out as "Demo App"; step 3 puts the real content in.
 
-**3. Save the manifest** on the app's "App Manifest" page, and check that it took (name, bot user, bot scopes). The editor is a code editor (CodeMirror 5): set its content through the editor's own object, not by typing. A "Save Changes" pressed by script sometimes does nothing: press again, then reload the page and read the manifest to be sure.
+**3. Save the manifest** on the app's "App Manifest" page, and check that it took (name, bot user, bot scopes). The editor is a code editor (CodeMirror 5): set its content through the editor's own object, not by typing. "Save Changes" pressed with a plain `.click()` saved nothing and showed no error. Press it with the whole sequence of events, `pointerdown`, `mousedown`, `pointerup`, `mouseup`, `click`, in that order: the page then says "Changes saved". Reload the page and read the manifest to be sure.
 
 ```yaml
 display_information:
@@ -87,7 +87,7 @@ Then allow. This is the approval the go-ahead was given for. If Slack says the a
 4. If it was not delivered, stop the relay if it still runs and use the by-hand way. Never look at the value to find out why.
 5. Go to another page at once (the "App Manifest" page, or away from the app).
 
-In the real run the script found exactly one such value and the relay delivered it on the first try.
+In both real runs the script found exactly one such value and the relay delivered it on the first try, answering only its length.
 
 By hand: the user runs `node "<skill dir>/scripts/slack-bot.mjs" store --bot <bot name>` in a terminal of their own, copies the token on Slack's page, pastes it at the prompt (it is not shown) and presses Enter.
 
@@ -135,6 +135,7 @@ The token is kept per PC and per user, not per folder. Every session on the PC c
 | `edit_window_closed` | the workspace limits how long a post may be edited: a correction is a reply |
 | `not_authorized` on `rename` | the bot did not create that channel: the web app (`references/web-app.md`), after a yes |
 | `cant_archive_general` | the workspace's first channel cannot be archived |
+| a test channel is still listed | a channel can be archived, not deleted, by the bot: an archived channel remains, out of the way. Say so in the report |
 | `restricted_action` | a workspace setting keeps this for people: name it to the user |
 | `ratelimited` | the tool already waited three times: slow down, about one post a second per channel |
 | `not a bot token` at `store` | another value was taken from the page: step 5 again |
@@ -142,36 +143,39 @@ The token is kept per PC and per user, not per folder. Every session on the PC c
 
 ## Move a connected project to the bot
 
-For a repository that is connected by a sign-in (SKILL.md, way A). The old connection keeps working until the last step, so the move can stop anywhere.
+For a repository that is connected by a sign-in (SKILL.md, way A). **The sign-in connection stops working at step 2**, when its parts leave the app, not at the end: from then on the bot does the reading and the writing. Say so in the go-ahead list. Why it is in this order: with the user scopes still in the app, the install asked the user again for the whole wide set of a sign-in (direct messages, e-mail addresses and more, 32 items), which is the opposite of what the bot is for.
 
 **One go-ahead, from the user, in that repository's tab.** The list:
 - the project's existing Slack app `<app name>` gets a bot user named `<bot display name>` and is installed to the workspace; Claude presses allow. What the bot may do, as in the list above;
+- **the sign-in connection `<connection name>` ends with this**: the app loses what that sign-in needed, and the connection is removed from this PC. What goes with it: searching Slack;
+- if the user wants to keep the sign-in instead, say plainly what that means: the install will then ask again for the sign-in's wide permissions on their account (direct messages, e-mail addresses and the rest), next to the bot's;
 - the token is kept on this PC under `<bot name>`;
 - the bot joins these channels: …;
 - **Claude's earlier posts in those channels, made under the user's name, are re-created by the bot and the old ones deleted** (next section): how many threads, and that a thread with anyone else's post in it is left where it is;
 - links to the old threads, in the repository and its issues, are changed to the new ones;
-- afterwards the sign-in connection `<connection name>` is removed from this PC, and the app loses what that sign-in needed. Say what goes with it: searching Slack. The user may keep it instead.
+- anything the app already has that is not on the bot's list, each named, with what happens to it (step 1).
 
 **The steps:**
-1. **Extend the app.** One app carries both, and a free workspace has room for 10 apps. On the app's "App Manifest" page add `features.bot_user` and `oauth_config.scopes.bot` from the manifest above, and leave everything else as it is. Check that it took.
-   - **A bot scope the app already has and the list above does not** (an `incoming-webhook` left from an earlier alert setup, for example) is neither kept nor dropped silently. Read the manifest before the go-ahead, name each such scope in the go-ahead list, and say what dropping it would stop (a webhook of this app would no longer post). Drop only what the user agreed to; keep the rest. In the real run one was dropped, rightly, because the alerts came from a separate app.
-2. **Steps 4 to 8 of Set up**: install, token, `whoami`, channels, sample.
-3. **Move Claude's earlier posts** (next section).
-4. **The project's Slack file:** the connection line becomes the bot's; the ids of re-created posts the file points at (a "handled up to here" mark, for example) are updated. A project that still had its Slack details in CLAUDE.md gets `SLACK.md` and the pointer line now (SKILL.md, Project rules). **Tell the coordinator to pull**: a main checkout that has not pulled this change still reads the old CLAUDE.md, which names a connection that is about to be removed.
-5. **Retire the sign-in connection**, unless the user keeps it:
-   - `claude mcp remove <connection name> -s local` in the repository's main checkout, on each PC that had it;
-   - take `redirect_urls`, the user scopes and `is_mcp_enabled` out of the manifest, so that the wide permission cannot be given again. Reload and read the manifest to see that it saved. In the real run this needed no reinstall and no second allow, and `whoami` still answered;
-   - **a session that was already running still lists the old connection's tools. They must not be used after the move** (SKILL.md, rule 13);
-   - whether the permission the user gave at the earlier sign-in ends with this is not known. Say so, and name the place where a person can look: Slack's app management page for that app.
-6. **Report** in one table: what was set up, what was moved and left, what was retired, what is the user's to do.
+1. **Read the app's manifest before the go-ahead**, on its "App Manifest" page, and find what is there beyond the sign-in's parts:
+   - **An incoming webhook on this same app** (a bot user and the bot scope `incoming-webhook`, from an alert setup made before alerts had an app of their own). First find out whether the project's alerts still use this app's webhook: from the project's files (its Slack file, where its secrets are kept, the code that sends alerts), or by asking. **If they do, the scope stays.** If the alerts come from a separate app, name the scope in the go-ahead list, say that dropping it stops any webhook of this app, and drop it only with the user's yes.
+   - **Any other bot scope that is not on the list above** is neither kept nor dropped silently: named in the go-ahead list with what dropping it would stop, and dropped only when the user agreed.
+2. **Change the manifest in one save:** add `features.bot_user` and `oauth_config.scopes.bot` from the manifest above; and, unless the user keeps the sign-in, take out the user scopes, the optional user scopes and `redirect_urls`, and set `is_mcp_enabled` to false. Save with the full event sequence (Set up, step 3), reload and check. **The sign-in connection no longer works from here.**
+3. **Steps 4 to 8 of Set up**: install, token, `whoami`, channels, sample. On Slack's permission page the check of the address is what protects the user: `scope` must hold exactly the approved bot scopes, and `user_scope` must be empty (or, when the user keeps the sign-in, exactly its old scopes). If the page asks for anything about the user ("나에 관한 콘텐츠와 정보", "내 작업 수행" in a Korean Slack) that the go-ahead list did not name, cancel, fix the manifest, and start the install again.
+   - **With an incoming webhook that stays**, the permission page also asks for a channel for the webhook. Choose the project's alert channel, and check the page's hidden `channel=<id>` field against that channel's id before allowing. A second webhook may come out of this. Whether the earlier webhook address keeps working was not checked: say so, and have the project send one test alert afterwards.
+4. **Move Claude's earlier posts** (next section).
+5. **The project's Slack file:** the connection line becomes the bot's; the ids of re-created posts the file points at (a "handled up to here" mark, for example) are updated. A project that still had its Slack details in CLAUDE.md gets `SLACK.md` and the pointer line now (SKILL.md, Project rules). **Tell the coordinator to pull**: a main checkout that has not pulled this change still reads the old CLAUDE.md, which names a connection that is gone.
+6. **Remove the connection from the PC**, unless the user keeps the sign-in: `claude mcp remove <connection name> -s local` in the repository's main checkout, on each PC that had it. `claude mcp get <connection name>` then answers "No MCP server named …".
+   - **A session that was already running still lists the old connection's tools. They must not be used after the move** (SKILL.md, rule 13).
+   - Whether the permission the user gave at the earlier sign-in ends with this is not known. Say so, and name the place where a person can look: Slack's app management page for that app.
+7. **Report** in one table: what was set up, what was moved and left, what was retired, what is the user's to do.
 
 From then on what Claude writes in that workspace is written by the bot only (SKILL.md, rule 13).
 
 ## Move Claude's earlier posts to the bot
 
-Part of the move above, and never done without that go-ahead. A post cannot change its author, so each thread is written again by the bot and the old one deleted. **Unverified as a whole until it has run once in a real workspace.**
+Part of the move above, and never done without that go-ahead. A post cannot change its author, so each thread is written again by the bot and the old one deleted. It ran once in a real workspace (2026-12-10: 11 threads, 32 posts); what that run showed is in the steps.
 
-**What is Claude's.** Whether `app_id` really marks these posts has not been seen yet: the one real run had none. A post under the signed-in user's name that Claude sent through the project's Slack app: `read` and `thread` show it with that user's id and the app's `app_id`, and the web app shows "Sent using …" under it. A post the user typed has no such mark and is a person's post. When the mark is missing or unclear, the post counts as a person's. System rows under the user's name are no posts at all and are not moved: joining a channel, a changed description, an archive notice, "added an integration". A search for the user's posts returns them too.
+**What is Claude's.** A post under the signed-in user's name that Claude sent through the project's Slack app. The bot's `read` and `thread` show it with `user` = that person's id and `app_id` = the project's app id (seen in the real run; a post that was edited in the web app keeps its `app_id`), and the web app shows "Sent using …" under it. Who put each reaction is in `reactions[].users`. With these two the split is mechanical. A post the user typed has no such mark and is a person's post. When the mark is missing or unclear, the post counts as a person's. System rows under the user's name are no posts at all and are not moved: joining a channel, a changed description, an archive notice, "added an integration". A search for the user's posts returns them too.
 
 **The limits. They hold whatever else is asked:**
 - **Never touch another person's post.** Not deleted, not edited, not copied under the bot's name.
@@ -186,14 +190,15 @@ Part of the move above, and never done without that go-ahead. A post cannot chan
 1. **List.** For each of the project's channels, `read` it and `thread` every post that has replies. Make one table of threads: the topic post, who wrote each post and through what, reactions and who put them, attached files. Sort every thread into *moved* (every post in it is Claude's and no one else reacted) or *left*, with the reason. On a free workspace only the last 90 days are there.
 2. **Find the links.** Search the repository's files and its issues for addresses of the old threads (`…/archives/<channel id>/p<digits>`), and note each place.
 3. **Re-create one thread, oldest thread first**, so the channel keeps its order:
-   - the topic post with `post`, then its replies in their order with `--thread`, each from a text file (`--text-file`);
+   - read the old thread with `thread --channel <id> --ts <ts> --for-post true`: each message then carries `repost`, its text in the form `post` takes. What Slack gives back as `text` is not that form (bullets as "•", links in angle brackets, `&amp;` and its like, an empty line after the title) and must not be posted as it is;
+   - the topic post with `post`, then its replies in their order with `--thread`, each from a text file (`--text-file`) that holds the `repost` text, reworded only as the limits allow;
    - the status marks the old posts carried, with `react`, on the same posts;
    - an attached file: `download` it, `upload` it with the post it belonged to, delete the local copy;
    - **no date line.** A re-created post carries no note of when the original was written, and no date is added to a reply for that purpose (user, 2026-12-10). A date that was part of the original text stays, like every other fact in it;
    - the topic post's first line takes the current title shape (SKILL.md, Thread title): the issue number first when the topic has an issue.
 4. **Verify.** `thread` the new topic post and compare it with what was intended: the number of replies, their order, every number, name, link and decision, the marks, the files. Fix with `edit` what came out wrong.
 5. **Fix the links** found in step 2 to the new thread's address (`<workspace address>/archives/<channel id>/p<the new ts without its dot>`). A re-created thread is a new thread: every old link to it is dead after step 6.
-6. **Delete the old thread** in Slack's web app, in Paseo's browser, by the steps in `references/web-app.md` (Delete a post): replies before the parent, and the confirmation dialog's text must show the post that was meant. The user is signed in there from the setup. Read the channel again with the bot: the old posts are gone, the new ones are there.
+6. **Delete the old thread** in Slack's web app, in Paseo's browser, by the steps in `references/web-app.md` (Delete a post; for many posts, A page script for many posts, which worked for deleting too): replies before the parent, and the confirmation dialog must show the post that was meant. The user is signed in there from the setup. Read the channel again with the bot: the old posts are gone, the new ones are there. Re-creating the next thread while these deletions ran caused no problem; the order within one thread (verify, then delete) is what must hold.
 7. **Show the user that first thread**, old and new, and wait for a yes. Then the same six steps for each remaining thread, one thread at a time.
 8. **The threads that were left.** Nothing is done to them. If the project's Slack file asks for it, the bot adds one closing reply saying that Claude writes as the bot from now on; otherwise not even that.
 9. **Report** in one short table: the threads moved (channel, first line), the threads left and why, the links changed, and anything that could not be done.

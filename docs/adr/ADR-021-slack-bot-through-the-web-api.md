@@ -1,6 +1,6 @@
 # ADR-021 Slack: Claude writes as the project's bot, through a tool that calls Slack's Web API
 
-Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decided the direction (a bot, an English default name, the bot reads too, in release 0.3.16, and Claude's earlier posts moved to it); the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. A first real run moved one connected repository to the bot from end to end (2026-12-10); the move of earlier posts has not run yet.
+Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decided the direction (a bot, an English default name, the bot reads too, in release 0.3.16, and Claude's earlier posts moved to it); the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Two connected repositories were moved to the bot from end to end (2026-12-10), one with its earlier posts (11 threads, 32 posts).
 
 ## Context
 
@@ -25,7 +25,7 @@ Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decide
 - **The least permission that does the work** (agent): twelve bot scopes (fourteen with the two for the status board, ADR-022), none for direct messages, e-mail addresses, posting where the bot is not a member, or posting under other names. No token rotation.
 - **One app per project.** A connected project's app is extended with the bot user rather than joined by a second app, because a free workspace has room for 10. The alert webhook keeps its own app, so alerts do not arrive under the name Claude writes with.
 - **The default name is `Claude Bot`** (user). Names are Latin letters: Slack derives the bot's handle from the display name and keeps only `a-z`, `0-9`, `-`, `_`, `.`.
-- **Moving a connected project retires its sign-in** (agent), after the bot is verified and unless the user keeps it: the connection is removed from the PC and the app loses its user scopes, redirect URL and MCP switch, so the wide permission of that sign-in cannot be given again. What is lost is search.
+- **Moving a connected project retires its sign-in** (agent), before the bot is installed and unless the user keeps it (corrected by the second real run: with the user scopes still in the app, the install asked for the sign-in's wide permissions again): the connection is removed from the PC and the app loses its user scopes, redirect URL and MCP switch, so the wide permission of that sign-in cannot be given again. What is lost is search.
 - **Claude's earlier posts are moved to the bot once** (user), thread by thread: written again by the bot, read back and compared, links fixed, and only then the old thread deleted in the web app. A thread with anyone else's post or reaction stays where it is. The limits are in the shipped text and held by a test.
 - **Not the wizard.** The setup wizard still handles no credential and offers nothing for the bot; the skill does it in a session. Account switching is untouched: the tool reads and writes neither `~/.claude.json` nor Claude Code's credentials.
 
@@ -49,5 +49,6 @@ Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decide
 - The token is per PC: a second PC needs the user's sign-in and the relay once more.
 - On Windows every call starts Windows PowerShell once to decrypt the token, which costs some hundred milliseconds.
 - Posts made by a webhook cannot be edited or deleted by anyone's tool; that is unchanged.
+- While a connected project is moved, its sign-in stops working when its parts leave the app, before the bot is installed; the move no longer has a point up to which the old way still works.
 - The web-app recipe shrinks to channels the bot did not create, leftover apps, and the one-time deletion of Claude's earlier posts.
-- After the first real run the install page, the page script that finds the token and the look of a bot's post are measured; the move of earlier posts is not. SPEC 3.11 lists both.
+- After two real runs the install page, the page script that finds the token, the look of a bot's post and the move of earlier posts are measured. A project with no app at all, a second PC and Windows from end to end are not. SPEC 3.11 lists both.

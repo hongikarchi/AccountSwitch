@@ -19,6 +19,8 @@ const pretend = (kind) => [kind, '000000000000', 'pretend'.repeat(3)].join('-');
 const TOKEN = pretend('xoxb');
 const USER_TOKEN = pretend('xoxp');
 const BOT = 'slack-bot-example';
+/** What every post and edit carries unless previews were asked for. */
+const QUIET = { unfurl_links: 'false', unfurl_media: 'false' };
 
 function scratch(t) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'slack-bot-'));
@@ -273,7 +275,7 @@ test('posting, replying, editing, deleting and reactions go out as Slack documen
   await bot('unreact', ...at, '--emoji', 'eyes');
 
   const [post, reply, old, edit, del, react, unreact] = slack.requests;
-  assert.deepEqual(post.form, { channel: 'C0000000001', markdown_text: korean });
+  assert.deepEqual(post.form, { channel: 'C0000000001', markdown_text: korean, ...QUIET });
   assert.equal(post.method, 'chat.postMessage');
   assert.equal(post.verb, 'POST');
   assert.equal(post.authorization, `Bearer ${TOKEN}`);
@@ -282,13 +284,15 @@ test('posting, replying, editing, deleting and reactions go out as Slack documen
     channel: 'C0000000001',
     thread_ts: '1700000000.000100',
     markdown_text: '조사: 후보 둘',
+    ...QUIET,
   });
-  assert.deepEqual(old.form, { channel: 'C0000000001', text: '*old form*' });
+  assert.deepEqual(old.form, { channel: 'C0000000001', text: '*old form*', ...QUIET });
   assert.equal(edit.method, 'chat.update');
   assert.deepEqual(edit.form, {
     channel: 'C0000000001',
     ts: '1700000000.000100',
     markdown_text: '결정: 상단 오른쪽',
+    ...QUIET,
   });
   assert.equal(del.method, 'chat.delete');
   assert.deepEqual(del.form, { channel: 'C0000000001', ts: '1700000000.000100' });
@@ -712,6 +716,105 @@ test('a board update replaces only its own sections and leaves people’s parts 
   );
   assert.deepEqual(twice.json, { ok: false, error: 'heading twice', heading: '직접 할 일' });
   assert.equal(edits(), 2);
+});
+
+test('a post makes no preview cards unless asked, and whoami gives the name posts show', async (t) => {
+  const slack = await pretendSlack(t, {
+    'auth.test': {
+      ok: true,
+      team: 'Example',
+      user: 'demo_app',
+      user_id: 'U0000000009',
+      bot_id: 'B0000000001',
+    },
+    'users.info': (seen) =>
+      seen.form.user === 'U0000000009'
+        ? {
+            ok: true,
+            user: {
+              profile: { display_name: '', real_name: 'Claude Bot', email: 'x@example.com' },
+            },
+          }
+        : { ok: false, error: 'user_not_found' },
+  });
+  const { bot } = await pc(t, slack);
+  await bot(
+    'post',
+    '--channel',
+    'C0000000001',
+    '--text',
+    'https://example.com',
+    '--previews',
+    'true',
+  );
+  assert.deepEqual(slack.requests[0].form, {
+    channel: 'C0000000001',
+    markdown_text: 'https://example.com',
+  });
+  await bot(
+    'edit',
+    '--channel',
+    'C0000000001',
+    '--ts',
+    '1700000000.000100',
+    '--text',
+    'x',
+    '--previews',
+    'false',
+  );
+  assert.equal(slack.requests[1].form.unfurl_links, 'false');
+  assert.equal(slack.requests[1].form.unfurl_media, 'false');
+
+  const who = await bot('whoami');
+  assert.equal(who.json.bot, 'demo_app');
+  assert.equal(who.json.display_name, 'Claude Bot');
+  assert.ok(!who.out.includes('example.com'));
+});
+
+test('text read from Slack comes back ready to be posted again, with nothing lost', async (t) => {
+  const asSlackGivesIt = [
+    '#120 예약 취소 버튼 - 찾기 쉬운 위치로',
+    '',
+    '• 현재: 예약 상세 화면 맨 아래 &amp; 스크롤 필요',
+    '• 참고: <https://example.com/a?b=1&amp;c=2>',
+    '    ◦ 안쪽 줄 <https://example.com/doc|문서>',
+    '• 채널 <#C0000000002> 담당 <@U0000000001> 3 &lt; 5 &gt; 1',
+  ].join('\n');
+  const slack = await pretendSlack(t, {
+    'conversations.replies': {
+      ok: true,
+      messages: [
+        {
+          ts: '1700000000.000100',
+          user: 'U0000000001',
+          app_id: 'A0000000001',
+          text: asSlackGivesIt,
+        },
+        { ts: '1700000000.000200', user: 'U0000000001', text: '결정: 상단 오른쪽\n\n다음 문단' },
+      ],
+    },
+  });
+  const { bot } = await pc(t, slack);
+  const at = ['--channel', 'C0000000001', '--ts', '1700000000.000100'];
+  const plain = await bot('thread', ...at);
+  assert.equal(plain.json.messages[0].repost, undefined);
+  assert.equal(plain.json.messages[0].text, asSlackGivesIt);
+
+  const ready = await bot('thread', ...at, '--for-post', 'true');
+  assert.equal(ready.json.messages[0].text, asSlackGivesIt);
+  assert.equal(
+    ready.json.messages[0].repost,
+    [
+      '#120 예약 취소 버튼 - 찾기 쉬운 위치로',
+      '- 현재: 예약 상세 화면 맨 아래 & 스크롤 필요',
+      '- 참고: https://example.com/a?b=1&c=2',
+      '    - 안쪽 줄 [문서](https://example.com/doc)',
+      '- 채널 <#C0000000002> 담당 <@U0000000001> 3 < 5 > 1',
+    ].join('\n'),
+  );
+  // Only the empty line between a first line and a list is dropped; paragraphs stay apart.
+  assert.equal(ready.json.messages[1].repost, '결정: 상단 오른쪽\n\n다음 문단');
+  assert.equal(ready.json.messages[0].app_id, 'A0000000001');
 });
 
 /** Starts the relay and posts one value to it, as a Slack page would. */
