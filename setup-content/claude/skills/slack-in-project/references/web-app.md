@@ -11,7 +11,7 @@ Another repository then edited 32 of its own posts in place this way (11 topic p
 ## For every step
 
 - **Stay with what the page shows** (rule 11): press, type and read like a person. No page script reads the session's token or cookies or calls Slack's Web API.
-- **Look again before every confirmation.** After a deletion or any change of the list, element references from an older snapshot still resolve, but to fixed places on the screen, so they can point at a different post. Take a new snapshot, and read the confirmation dialog's own text: it must name the post or the channel that was meant, and nothing more. If it does not, cancel.
+- **Look again before every confirmation.** After a deletion or any change of the list, an element reference from an older snapshot is no longer good. Paseo's browser refuses it (`browser_stale_ref`, seen 2026-12-10); in an earlier run such references still resolved, to fixed places on the screen, and so could point at a different post, and another browser tool may still do that. Either way: take a new snapshot each time, and read the confirmation dialog's own text: it must name the post or the channel that was meant, and nothing more. If it does not, cancel.
 - **Check the result somewhere other than the sidebar.** The sidebar can keep showing a channel that was just archived. Channels: the connection's channel list with archived channels left out. Posts: read the channel again.
 - A plain click sometimes does nothing here too: read the page after every step and make sure it happened.
 - Paseo's page-script tool stops after 15 seconds. For anything longer, the script starts the work as a promise it does not wait for, writes the result into a variable on `window`, and a second short call reads that variable until it is there.
@@ -27,21 +27,22 @@ A test post sent by an app or a webhook (an alert channel's test alert) is not a
 
 Deleting and editing start from the toolbar that shows over a message under the pointer. Two ways brought it up, each in one run:
 
-1. Hover the message's timestamp link with the browser's hover tool. Try this first. In the run that used it, a `mouseover` event alone, dispatched by a page script, did not bring the toolbar up.
+1. Hover the message's timestamp link with the browser's hover tool. Try this first; it worked in two runs with Paseo's browser. A `mouseover` event alone, dispatched by a page script, did not bring the toolbar up.
 2. Or dispatch the whole sequence on the message's row from a page script: `pointerover`, `mouseover`, `mousemove`. This worked in the run that edited many posts.
+3. **A follow-on message grouped under the one before it has no timestamp link**, so there is nothing to hover by reference. What worked there: a page script that dispatches `pointerover`, `pointerenter`, `mouseover`, `mouseenter`, `pointermove` and `mousemove`, each with the real `clientX` and `clientY` of the element, on the row and on the elements inside it: `[data-qa="message_container"]`, `.c-message_kit__background` and `.c-message_kit__hover`. Dispatching on the row alone, without coordinates, did not work.
 
 Either way, make sure `[data-qa="more_message_actions"]` is really inside that message's row before pressing anything. If it is not, use the other way.
 
 ## Delete a post
 
 1. Bring up the message's toolbar (above).
-2. Press `[data-qa="more_message_actions"]`, then the menu item "메시지 삭제".
-3. **Check:** the confirmation dialog shows the message. Its text must contain the expected post. Only then "삭제".
+2. Press `[data-qa="more_message_actions"]`, then the menu item "메시지 삭제..." (with the dots).
+3. **Check:** the confirmation is `[role=dialog][aria-label="메시지 삭제"]` and shows the sender's name and the full text of the message. Both must be the expected ones. Only then "삭제".
 4. Take a new snapshot before the next one.
 
 - In a thread, delete the replies before the parent.
 - A file attached to a post goes away with the post (seen in the channel's "파일 및 링크" tab).
-- Only the signed-in user's own posts. Never another person's, never an app's.
+- Only the signed-in user's own posts. Never another person's. An app's or a webhook's post only when the user asked for exactly that post to go (SKILL.md, rule 12): the bot cannot delete it, and here it worked with the user's own right (2026-12-10).
 
 ## Edit a post
 
