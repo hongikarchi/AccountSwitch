@@ -31,7 +31,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | Blender | Blender 5.2.3, 애드온, Claude Code·GPT 연결(blender-mcp) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
 | Slack (Windows·Mac) | Slack 프로그램(사람이 슬랙을 보는 데스크톱 프로그램. 이미 있으면 그대로 둡니다) |
-| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 19개(아래), Paseo 설정 |
+| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 20개(아래), Paseo 설정 |
 
 - **Mac에서는** 같은 항목을 Mac 방식으로 설치합니다. Homebrew를 쓰지 않고 각 프로그램의 공식 배포처에서 바로 받아, 관리자 암호 없이 내 계정 폴더에만 넣습니다. Apple 칩 Mac, macOS 13 이상에서 됩니다.
 
@@ -70,6 +70,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
     - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
     - 도면과 연결: dwg-to-figma(CAD 도면을 Figma 칸에), link-to-figma(공유 폴더 그림을 Figma에 연결), link-figma-and-html(Figma와 웹 페이지 맞추기)
     - Figma와 코드: figma-to-html(Figma를 HTML로 바꾸기. 바꾸기 전에 Figma 쪽을 검사해 고칠 곳을 그림과 함께 보여 주고, 발표 자료·포스터는 위치 그대로 옮기고, 만든 뒤 휴대폰·패드·PC 폭으로 열어 링크와 그림을 검사. 웹·앱 화면은 AI가 고치도록 순서와 도구 제공. 실제 Figma에서는 2026-12-10에 시험용 발표 자료 3쪽과 웹 화면 1개로 확인), html-to-figma(만든 화면을 휴대폰·패드·PC 폭으로 Figma에 올릴 파일로 만들고, 올린 뒤 층 이름·그림 설명·링크를 붙이고 확인. 실제 Figma에서는 2026-12-10에 확인)
+    - Rhino와 렌더: rhino-to-render(Rhino 모델에 저장해 둔 뷰마다 사진 같은 그림을 만듭니다. Blender로 기본 렌더를 뽑고, 재질 보드(재질마다 견본 그림 한 장)를 먼저 확인받은 뒤, 그림 생성 AI로 한 번 다듬고, 인쇄 크기로 키우고, 색을 한 번에 맞춥니다. 모델은 복사본만 읽고 고치지 않습니다. 그림 생성 AI에 그림을 보내는 단계는 사용자가 그때마다 허락해야 실행하고, 실행 전에 무엇을 보낼지 먼저 보여 줍니다. 대외비로 적어 둔 프로젝트는 아무것도 PC 밖으로 보내지 않습니다. 모델 위치·뷰·재질 같은 값은 프로젝트 폴더의 설정 파일에 적습니다. Rhino 8, Blender, uv가 필요합니다. 2026-12-10에 지어낸 작은 모델로 렌더·키우기·색 맞추기까지 확인했고, 그림 생성 AI 단계는 아직 실제로 돌려 보지 않았습니다)
     - 그 밖: media-to-web(웹용 그림·영상 가볍게), code-to-kakao(바뀐 내용을 카톡 메모로), output-to-server(결과물을 날짜 이름으로 서버에)
     - print-check, link-to-figma, dwg-to-figma, link-figma-and-html, talk-to-figma, prompt-in-figma의 Figma 쪽 스크립트는 아직 실제 Figma 파일에서 돌려 보지 않았습니다.
   - 스킬은 새 버전이 나오면 바꿉니다. 고쳐져 있거나 다른 곳에서 온 같은 이름의 스킬은 폴더째 백업한 뒤 바꿉니다.

@@ -1,0 +1,21 @@
+# The project's grade. Set the numbers on the first finished picture of a set.
+# Read by scripts/grade_still.py: the script's DEFAULTS, then `default` here, then the set named with --set, then key=value
+# given on the command. One file a project, so every picture of a set gets the same hand. The grade is the last step, after
+# enlarging: a generator re-reads colour, so nothing graded earlier survives it.
+#
+# Keys (grade_still.py DEFAULTS):
+#   keep_black   share of the picture's own black level that stays; 0 sets the darkest 1 % to true black
+#   min_white    the white point stays at least here, so a dark picture's small highlights do not blow out
+#   curve        share of the S-curve: deeper shadows, brighter lights
+#   fine         local contrast at about a pixel of a 1920 px picture
+#   broad        local contrast at about 18 pixels of a 1920 px picture
+#   saturation   added to the mid tones
+#   warm         + warms the lights and cools the shadows a little, - the reverse
+#   vignette     lens falloff toward the corners
+# No grain.
+
+# The set every picture gets. These numbers are a starting point, not a rule.
+default: {keep_black: 0.35, curve: 0.28, fine: 0.25, broad: 0.10, saturation: 0.06, warm: 0.5, vignette: 0.10}
+
+# A named set overrides `default` for the pictures that ask for it (--set snow): a snow picture stays cool and quiet.
+snow: {curve: 0.2, saturation: 0.0, warm: -0.3}

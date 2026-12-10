@@ -1,0 +1,1 @@
+High summer, late morning. Every deciduous tree in full deep green leaf, dense crowns; pines dark green. Grasses and perennials at full height and in flower, greens with restrained colour; lawns rich green. Strong clear sun from high up, short crisp shadows, a deep blue sky with a few small clouds. No mist near the ground; only a light haze softens the farthest ridges.

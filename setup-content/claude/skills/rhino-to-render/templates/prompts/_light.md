@@ -1,0 +1,1 @@
+One light event: the wider scene sits in shade and the building alone takes the low sun, warm on its materials. Shadows go truly dark. Real air gives the depth: haze in the valleys, ridges fading layer by layer, the far hills large behind the building. A dark natural foreground. Natural colour as a camera records it, no glow, no oversaturation.
