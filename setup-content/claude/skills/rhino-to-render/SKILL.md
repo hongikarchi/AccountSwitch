@@ -42,7 +42,7 @@ A project keeps one folder for this skill, anywhere in it, and names it in its `
 
 | In `P` | What |
 |---|---|
-| `render.yaml` | `confidential`, `model`, `blender`, `site` (latitude, longitude, time zone, year, day, zero height), `terrain` layers, `looks`, and optionally `work`, `ledger`, `rhino_system`, `generator` |
+| `render.yaml` | `confidential`, `model`, `blender`, `site` (latitude, longitude, time zone, year, day, zero height), `terrain` layers, `looks`, and optionally `ortho` (The orthophoto on the terrain), `work`, `ledger`, `rhino_system`, `generator` |
 | `render_cameras.yaml` | suns, looks and exposure for the model's named views, and cameras fixed outside the model |
 | `render_materials.yaml` | rules from layer paths to material kinds |
 | `material_board.yaml` | the material board |
@@ -74,7 +74,7 @@ A project keeps one folder for this skill, anywhere in it, and names it in its `
 
 A place nobody has modelled yet (a room, a terrace, an event) is a concept picture made from one of the team's own site photographs: `RUN "S\scripts\gen_photo_scenes.py" P <jobs.yaml>`. It is never evidence of building form. The jobs file's form is in `config.example/README.md`.
 
-**Dry runs.** `render_rhino_views.py --dry-run` starts no Rhino, no Blender and no generator and prints the model it would take and the commands it would run. `gen_material_board.py`, `gen_views_codex.py` and `gen_photo_scenes.py` take `--dry-run` too: they lay out the folder as a real run would, print for every picture the program, the folder, each attached picture with its size and hash and the whole text, save the same as `<take>.dry-run.json`, and send nothing and write no ledger row. Show the user that before asking for a real run.
+**Dry runs.** `render_rhino_views.py --dry-run` starts no Rhino, no Blender and no generator and prints the model it would take, the commands it would run, and where the orthophoto goes. `gen_material_board.py`, `gen_views_codex.py` and `gen_photo_scenes.py` take `--dry-run` too: they lay out the folder as a real run would, print for every picture the program, the folder, each attached picture with its size and hash and the whole text, save the same as `<take>.dry-run.json`, and send nothing and write no ledger row. Show the user that before asking for a real run.
 
 ## The scripts
 
@@ -82,8 +82,9 @@ A place nobody has modelled yet (a room, a terrace, an event) is a concept pictu
 |---|---|---|---|
 | `render_rhino_views.py` | host Python | `--model`, `RENDER_MODEL` or `model`; `render.yaml`, `render_cameras.yaml`, `render_materials.yaml`, `material_board.yaml`; `prompts\<view>.md` | `work\<model name>\`: `model.3dm`, `source.json`, `mesh\`, `views_all.json`, `material_board.json`, `mesh.log`, `render.log`, `review\` or `final\`; starts the three below |
 | `mesh_3dm_layers.py` | Python 3.12 with `rhinoinside` (Rhino 8, windowless) | the local copy of the model | `mesh\<n>.npz` a layer (metres), `layers.json`, `views.json` (eye, target, lens, aspect of every perspective named view) |
-| `render_views_3dm.py` | Blender, without a window | the mesh folder, a views JSON, `--materials`, `--board` | `<out>\<view>\<view>-<width>.png`, `views_resolved.json`; with `--passes all` also `-mask.png`, `-depth.png`, `-line.png`, `-inputs.json`; with `--blend` the scene as a file |
-| `render_rules.py`, `render_board.py` | imported by the render | | the material kinds, layer words and mask colours; the board's textures on the scene |
+| `render_views_3dm.py` | Blender, without a window | the mesh folder, a views JSON, `--materials`, `--board`, `--ortho` | `<out>\<view>\<view>-<width>.png` with `<view>-<width>.json` (which picture carries the orthophoto) and, for a final kept from the generator, `<view>-<width>-ortho.png`; `views_resolved.json`; with `--passes all` also `-mask.png`, `-depth.png`, `-line.png`, `-inputs.json`; with `--blend` the scene as a file |
+| `render_rules.py`, `render_board.py`, `render_ortho.py` | imported by the render | | the material kinds, layer words and mask colours; the board's textures on the scene; the orthophoto on its layer |
+| `ortho_sidecar.py` | imported by the render and the host scripts | a site-to-rhino `ortho.json` | the sidecar checked, or a plain reason it cannot be used |
 | `gen_views_codex.py` | host Python, Codex CLI | a renders folder, view texts, `_photo.md`, `_materials.md`, `--board` or `--sheet` | `<view>\codex\<view>-<tag><n>.png` with `.log`, `.prompt.txt`, `.align.json`, the pictures sent, `<view>-sheet.png`; one ledger row a picture |
 | `codex_image.py` | imported by the three generator scripts | a folder, a one-line request, the pictures to attach | the one call to the generator, and its dry run |
 | `align_check.py` | host Python | the line picture and a take | a JSON line: pass, scale, shift, score |
@@ -94,7 +95,7 @@ A place nobody has modelled yet (a room, a terrace, an event) is a concept pictu
 | `r2r_project.py` | imported by every host script | `render.yaml`, `.env` | the project's paths, the confidential check, the sun, the ledger's rows |
 | `make_example.py` | host Python with `rhino3dm` | `config.example/` | a made-up project folder with a tiny model |
 
-Tests of everything that needs no Rhino, Blender or generator: `uv run --no-project --with pillow --with numpy --with pyyaml --with scipy --with rhino3dm --with pytest python -X utf8 -B -m pytest -q -p no:cacheprovider "S\scripts\tests"`.
+Tests of everything that needs no Rhino, Blender or generator: `uv run --no-project --with pillow --with numpy --with pyyaml --with scipy --with rhino3dm --with pytest python -X utf8 -B -m pytest -q -p no:cacheprovider "S\scripts\tests"`. The orthophoto's place in real renders is proved by Blender with `scripts/tests/blender_ortho_check.py` (made-up data; how to run it is at its top).
 
 ## From Rhino to Blender: what is kept
 
@@ -110,10 +111,22 @@ The meshing step opens a local copy of the model in windowless Rhino and writes 
 | texture coordinates (UVs) | no |
 | vertex normals and vertex colours | no |
 | Rhino materials | only the name of an object's own material, as a hint for the kind; no colour, no texture, nothing from a layer's material |
-| image textures, such as an aerial photograph draped on a terrain mesh | no |
+| image textures, such as an aerial photograph draped on a terrain mesh | no; the site-to-rhino orthophoto is laid again from its sidecar (below) |
 | lights, sun, environment, curves, points, annotations, parallel views | no |
 
-So a terrain mesh that carries a draped picture in Rhino arrives as its shape only and is rendered in the flat colour of its kind (forest ground, rough grass, lawn). The board's textures are tileable pictures laid by box projection in metres, which needs no UVs; they are not draped pictures. This is on purpose for this route: a generator reads the render's colours as they are (Lessons), so ground stays light and plainly green, and a map or aerial picture laid on the model would go to the generator with the render, which that picture's licence may not allow. Carrying a draped picture would need three additions that are not written: the UVs in each `<n>.npz`, the picture's path in `layers.json`, and a material in `render_views_3dm.py` that reads both.
+So a terrain mesh that carries a draped picture in Rhino arrives as its shape only and is rendered in the flat colour of its kind (forest ground, rough grass, lawn). The board's textures are tileable pictures laid by box projection in metres, which needs no UVs; they are not draped pictures. The one exception is the orthophoto that the site-to-rhino skill drapes on its terrain.
+
+## The orthophoto on the terrain
+
+The site-to-rhino skill writes `ortho.json` beside its picture: which layer the picture belongs on, and six numbers that place it by a point's model X and Y in metres. Its format (`site-to-rhino/ortho`, version 1) is stated in that skill's `references/orthophoto.md`, section The sidecar; `ortho_sidecar.py` reads it and refuses another format, another version or lengths not in metres.
+
+- **Config.** `ortho: {sidecar: <path of ortho.json>, to_generator: false}` in `render.yaml`; the commented example is in `config.example/render.yaml`. Without `ortho` nothing changes.
+- **What it does.** Every mesh of the sidecar's layer (also `<layer>@<material>`, as site-to-rhino bakes it) gets a material that takes the picture at `u = a*x + b*y + c`, `v = d*x + e*y + f` from the point's object coordinates; outside the picture it keeps its kind's colour. The six numbers are used, not the picture's extent: the extent alone puts a turned picture off (site-to-rhino measured 1.27 m on 245 m).
+- **Stops.** The run stops, before Rhino or Blender starts, when the sidecar or its picture is missing or not readable, and after meshing when no visible object lies on the layer; each message says what to do.
+- **Material board.** The terrain keeps the picture. The board's textures still go on every other object of their kinds.
+- **Mask, depth and line.** The terrain keeps its kind, so it stays one material region in the mask and the line picture draws no edge from the picture.
+- **The generator.** With `to_generator: false` (the default) a final render's `<view>-<width>.png`, the picture the generator steps send, shows the terrain as the plain render, and `<view>-<width>-ortho.png` beside it, with the picture, stays on this PC; a review render carries the picture, and no generator step sends a review. `<view>-<width>.json` says which picture carries it. `gen_views_codex.py` reads that record, prints which it is (also in a dry run), and stops when the picture it would send carries the orthophoto and `to_generator` is not `true`, or when the record is missing while the project names an orthophoto. Set `to_generator: true` only when the picture's terms allow sending it out.
+- **The scene file.** `--blend` packs the picture into the `.blend`; no generator step reads that file, but `--publish-blend` copies it to the folder people upload the model to, so the picture's terms decide that too.
 
 ## Rules
 
@@ -181,6 +194,7 @@ On 2026-12-10, on one Windows 11 PC (Rhino 8, Blender 5.2.3 LTS, uv 0.11.7), wit
 | Meshing with windowless Rhino (Breps, an extrusion, meshes, nested layers, one named view) | yes |
 | Review render of one view; final render of three views with line, depth and mask pictures, a look with haze, a camera on `ground_eye`, the board's textures and `--blend` | yes, at small sizes; the board's textures were stand-in pictures drawn on the PC |
 | Enlargement and grade of one render | yes, at a small size |
+| The orthophoto on a made-up 240 m terrain, a picture of coloured blocks turned 3 degrees, review and final of a straight-down and an oblique view (`scripts/tests/blender_ortho_check.py`) | yes, 2026-12-10: at every sampled point (1 m and 3 m inside a block's edge, 1,631 in four pictures, 232 of them 1 m inside at two pixels or more in the straight-down final) the render showed the block the six numbers give, none wrong; the extent alone would have put 407 in the wrong block. The final's picture for the generator showed the terrain plain, the mask one region |
 | Every generator step as a dry run, and against a stand-in program that writes a picture where the Codex CLI would | yes (the tests) |
 | A real call to the generator: the material board, the takes of a view, a second pass, a scene from a site photo | no. Not run from this skill; it waits for the user's word |
 | A real hand-made model: blocks, SubDs, a plug-in loaded with the file, a large terrain, Korean layer names | no, not from this skill |

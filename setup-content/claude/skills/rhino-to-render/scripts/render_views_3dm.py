@@ -3,7 +3,7 @@ generator (SKILL.md, steps 2 and 5). render_rhino_views.py starts it; it runs on
 
     "<blender.exe>" -b --factory-startup --python-exit-code 1 --python render_views_3dm.py -- <mesh folder> <views.json> <out folder>
         [--only <id>,<id>] [--width 1920] [--samples 64] [--materials <yaml>] [--terrain <text>,<text>] [--aspect 3:2] [--passes all]
-        [--el <lo>,<hi>] [--board <json>] [--blend <file.blend>]
+        [--el <lo>,<hi>] [--board <json>] [--blend <file.blend>] [--ortho <ortho.json> [--ortho-send yes]]
 
 views.json is the mesh folder's own (the file's named views) or one written by hand. The picture keeps a view's aspect and Rhino's lens
 rule (the 35 mm frame's 24 mm side on the shorter side); --aspect puts every view at one ratio (the one asked of the generator), the
@@ -14,6 +14,10 @@ mass, and is printed. Kinds and words: render_rules.py. Sky is Nishita with the 
 What reaches the scene from the Rhino model: one mesh object a layer (positions and triangles in metres) and the layer's path.
 No texture coordinates and no image textures come from Rhino; the material board's pictures (--board) are laid by box
 projection in metres (render_board.py).
+--ortho lays the orthophoto of a site-to-rhino sidecar on every object of the sidecar's layer, placed by its six numbers
+(render_ortho.py); the object keeps its kind, so the mask, depth and line pictures see one terrain. With --passes all and
+without --ortho-send yes, <id>-<width>.png (the picture the generator steps send) is rendered without it and
+<id>-<width>-ortho.png with it. <id>-<width>.json says which picture carries it.
 Writes <out>/<id>/<id>-<width>.png and <out>/views_resolved.json (eye z after ground_eye; camera in metres and in the Rhino file's mm).
 --passes all adds, from the same camera: <id>-mask.png (one flat colour a material group), <id>-depth.png (red = nearness, green =
 elevation), <id>-line.png (black edges on white, from depth, normals and material borders) and <id>-inputs.json (the colours in the
@@ -48,6 +52,8 @@ PASSES = opts.get("--passes") == "all"
 BLEND = opts.get("--blend")   # save the scene as rendered: meshes, materials, air, and one camera a view, pictures packed
 BOARD = opts.get("--board")   # the project's agreed material board as JSON: [{kinds, image, size_m}], laid on the materials
 EL = [float(v) for v in opts["--el"].split(",")] if "--el" in opts else None  # elevation range of the depth picture's green, metres
+ORTHO = opts.get("--ortho")   # a site-to-rhino sidecar: its picture on the objects of its layer
+ORTHO_SEND = opts.get("--ortho-send") == "yes"   # render.yaml allows the picture into what the generator steps send
 SUN = [25, 200]  # [elevation, azimuth from north clockwise] for a view that names none
 MATS = {}
 KIND_OF = {}  # material key per object name, for ground_z
@@ -274,13 +280,44 @@ def load_meshes():
         me.validate()
         if kind_for(info["layer"], RULES, TERRAIN_WORDS)[0] == "skip":   # a layer the project leaves out of pictures (scale figures, guides)
             continue
-        ob = bpy.data.objects.new(info["layer"], me)  # Blender cuts names at 63 bytes; the kind is kept on the object
+        ob = bpy.data.objects.new(info["layer"], me)  # Blender cuts names at 63 bytes; the kind and the full path are kept on the object
         mat = material_for(info["layer"])
         ob.data.materials.append(mat)
         ob["kind"] = mat.name
+        ob["layer"] = info["layer"]
         bpy.context.scene.collection.objects.link(ob)
     if DEFAULTED:
         print("no word for these layers (terrain: forest, else plain mass):", "; ".join(DEFAULTED), flush=True)
+
+
+def lay_ortho(path):
+    """The sidecar's picture on every object of its layer, each keeping its kind. Returns {object name: picture material}."""
+    from ortho_sidecar import SidecarError, on_layer, read_sidecar
+    from render_ortho import ortho_material
+    try:
+        side = read_sidecar(path)
+    except SidecarError as error:
+        sys.exit(f"orthophoto: {error}")
+    made, carried = {}, {}
+    for ob in bpy.context.scene.collection.objects:
+        if ob.type != "MESH" or "kind" not in ob or not on_layer(ob.get("layer", ""), side["layer"]):
+            continue
+        key, color, rough = kind_for(ob["layer"], RULES, TERRAIN_WORDS)[:3]
+        if key not in made:
+            made[key] = ortho_material(side, color, rough)
+        ob.data.materials[0] = made[key]
+        carried[ob.name] = made[key]
+    if not carried:
+        sys.exit(f"orthophoto: no object to carry it on layer {side['layer']} (the layer is empty, hidden, or left out of pictures)")
+    print("ortho:", pathlib.Path(side["image"]).name, "on", ", ".join(sorted(carried)), flush=True)
+    return carried
+
+
+def ortho_shown(carried, on):
+    """The picture on its objects, or each object's plain kind material in its place."""
+    for name, mat in carried.items():
+        ob = bpy.data.objects[name]
+        ob.data.materials[0] = mat if on else MATS[ob["kind"]]
 
 
 OVERHEAD = ("roof", "tree", "timber", "glass")  # material kinds one sees through or stands under
@@ -463,6 +500,8 @@ def main():
     if BOARD:
         from render_board import board_textures
         board_textures(json.loads(pathlib.Path(BOARD).read_text(encoding="utf-8")), MATS, material_for)
+    carried = lay_ortho(ORTHO) if ORTHO else {}
+    apart = bool(carried) and PASSES and not ORTHO_SEND   # the picture a generator step sends is rendered without the orthophoto
     resolved = {}
     for vid, v in views.items():
         x, y, z = v["eye"]
@@ -497,8 +536,19 @@ def main():
             MATS["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = v.get("lamps", 12.0)
         folder = OUT / vid
         folder.mkdir(parents=True, exist_ok=True)
-        sc.render.filepath = str(folder / f"{vid}-{WIDTH}.png")
+        record = {"picture": f"{vid}-{WIDTH}.png", "orthophoto": bool(carried) and not apart, "orthophoto_picture": None}
+        if apart:
+            ortho_shown(carried, False)
+        sc.render.filepath = str(folder / record["picture"])
         bpy.ops.render.render(write_still=True)
+        if apart:
+            ortho_shown(carried, True)
+            record["orthophoto_picture"] = f"{vid}-{WIDTH}-ortho.png"
+            sc.render.filepath = str(folder / record["orthophoto_picture"])
+            bpy.ops.render.render(write_still=True)
+        elif carried:
+            record["orthophoto_picture"] = record["picture"]
+        (folder / f"{vid}-{WIDTH}.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         print("rendered", vid, flush=True)
         if PASSES:
             passes(sc, folder, vid)

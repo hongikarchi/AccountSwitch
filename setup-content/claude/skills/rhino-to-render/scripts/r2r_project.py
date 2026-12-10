@@ -15,6 +15,8 @@ import sys
 
 import yaml
 
+from ortho_sidecar import SidecarError, read_sidecar
+
 SKILL = pathlib.Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL / "scripts"
 CONFIG = "render.yaml"
@@ -61,6 +63,30 @@ class Project:
     @property
     def blender(self):
         return str(self.config.get("blender") or BLENDER)
+
+    def ortho(self):
+        """The orthophoto for the terrain (`ortho` of render.yaml), or None. The sidecar is read and checked here, so a run stops
+        before Rhino or Blender starts when it or its picture is missing; `to_generator` is True only when the config says
+        exactly `true`."""
+        value = self.config.get("ortho")
+        if value is None:
+            return None
+        if not isinstance(value, dict) or not value.get("sidecar"):
+            sys.exit(f"{self.file.name}: ortho needs `sidecar: <path of ortho.json>` (form: config.example/render.yaml)")
+        send = value.get("to_generator", False)
+        if not isinstance(send, bool):
+            sys.exit(f"{self.file.name}: ortho.to_generator is true or false, not {send!r}")
+        try:
+            side = read_sidecar(self.path(value["sidecar"]))
+        except SidecarError as error:
+            sys.exit(f"{self.file.name}: ortho: {error}. Give the path of the ortho.json that site-to-rhino wrote, with its picture beside it, "
+                     "or remove `ortho`")
+        return dict(side, to_generator=send)
+
+    def ortho_to_generator(self):
+        """Whether render.yaml lets the orthophoto into the pictures the generator steps send. Reads only the switch."""
+        value = self.config.get("ortho")
+        return isinstance(value, dict) and value.get("to_generator") is True
 
     def codex(self):
         """The generator's command as a list: `generator.command` of render.yaml (the program's path, or a list of the program

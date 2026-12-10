@@ -31,6 +31,16 @@ terrain:
   layers: [terrain]
   far: [far]
 
+# The orthophoto on the terrain (optional): the ortho.json the site-to-rhino skill wrote, with its picture beside it. Its
+# picture goes on the objects of the layer it names, placed by its six numbers, in the review and the final renders. A run
+# stops when the file, its picture or an object on that layer is missing. to_generator: false (the default) keeps the
+# picture out of everything a generator step sends: a final render's <view>-<width>.png shows the terrain plain, and
+# <view>-<width>-ortho.png, kept on this PC, shows it with the picture. Set it to true only when the picture's terms allow
+# sending it out.
+# ortho:
+#   sidecar: ../site/ortho/ortho.json
+#   to_generator: false
+
 # Looks: light and air a view can ask for by name (`look: low_sun` in render_cameras.yaml). Starting values, not tuned for
 # any place. sun.time is the look's hour, used with site.day when the view names no time.
 looks:

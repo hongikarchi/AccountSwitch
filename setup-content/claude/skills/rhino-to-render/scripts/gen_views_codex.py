@@ -142,6 +142,25 @@ def take_name(vid, tag, n):
     return f"{vid}-{tag}{n}"
 
 
+def ortho_guard(project, record_file):
+    """Whether the base render carries the orthophoto, from the record the render wrote beside it. Stops when it does and
+    render.yaml does not allow it, or when the project has an orthophoto and the render's record is missing. Returns the line to print."""
+    record = json.loads(record_file.read_text(encoding="utf-8")) if record_file.exists() else None
+    named = project.config.get("ortho") is not None
+    if record is None:
+        if named:
+            sys.exit(f"{record_file.name} is missing, so whether the base render carries the orthophoto is unknown: render again "
+                     "(render_rhino_views.py --final), then run this again")
+        return "orthophoto not in input.png (the project names none)"
+    if record.get("orthophoto"):
+        if not project.ortho_to_generator():
+            sys.exit(f"{record['picture']} carries the orthophoto and render.yaml does not let it go to the generator: render again with --final "
+                     "(the picture sent is then rendered without it), or set ortho.to_generator: true if the picture's terms allow it")
+        return "orthophoto IN input.png: it is sent (render.yaml ortho.to_generator: true)"
+    return "orthophoto not in input.png: the terrain is the plain render" + (
+        f"; the picture with it, {record['orthophoto_picture']}, stays on this PC" if record.get("orthophoto_picture") else "")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("project", help="the project's render folder (with render.yaml)")
@@ -176,6 +195,8 @@ def main():
             sys.exit(f"{vid}: no base render {source}")
         if not (project.prompts / f"{vid}.md").exists():
             sys.exit(f"{vid}: no view text {project.prompts / (vid + '.md')}")
+        if not args.relight:
+            print(f"{vid}: " + ortho_guard(project, view / f"{vid}-{args.width}.json"), flush=True)
         place, light, reference = read_view(project, vid)
         reference = pathlib.Path(args.reference) if args.reference else reference
         if reference and not reference.exists():
