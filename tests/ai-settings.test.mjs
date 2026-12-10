@@ -66,7 +66,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
-test('the bundled content has the rules, settings, fifteen skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, sixteen skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -74,6 +74,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     [...real.keys()].flatMap((path) => /^claude\/skills\/([^/]+)\//.exec(path)?.[1] ?? []),
   );
   assert.deepEqual([...skills].sort(), [
+    'calendar-in-project',
     'code-to-kakao',
     'compress-pdf',
     'dwg-to-figma',
@@ -921,4 +922,59 @@ test('after #83 a copy the user changed is still kept under 채워 넣기 and re
   const replace = planAiSettings(content, machine.reader, { ...saved, mode: 'replace' });
   assert.equal(rowOf(replace, 'rules:claude').action, 'replace');
   assert.equal(rowOf(replace, 'skill:demo').action, 'replace');
+});
+
+// --- Calendar (#106, ADR-023)
+
+test('the calendar skill keeps its limits, and the rules only point at it', () => {
+  const real = loadAiContent();
+  // Text only: no script, nothing the wizard registers.
+  assert.deepEqual(
+    [...real.keys()].filter((path) => path.startsWith('claude/skills/calendar-in-project/')),
+    ['claude/skills/calendar-in-project/SKILL.md'],
+  );
+  const rules = real.get('claude/CLAUDE.md');
+  assert.match(rules, /## Calendar\n[^#]*`calendar-in-project` skill[^#]*`CALENDAR\.md`/);
+  assert.equal(rules.split('## Calendar\n')[1].trim().split('\n').length, 1, 'one pointer line');
+
+  const skill = real.get('claude/skills/calendar-in-project/SKILL.md');
+  assert.match(skill, /^---\nname: calendar-in-project\ndescription: Calendar in Project\./);
+  assert.match(skill, /캘린더에 넣어줘/);
+  // The connection: found by what a tool does, made by the user in claude.ai, nothing else tried.
+  assert.match(skill, /Find the tools by what they do, not by a fixed name/);
+  assert.match(skill, /no other calendar server is registered, no key or sign-in file is made/);
+  assert.match(skill, /설정\(Customize\) → 커넥터\(Connectors\)에서 Google Calendar/);
+  assert.match(skill, /Never ask for, print, read or store a Google password, key, token/);
+  // Account switching: the calendar list is checked before the first change, and a missing
+  // calendar stops the work.
+  assert.match(skill, /The connector lives on the Claude account, not on the PC/);
+  assert.match(skill, /not found, or two calendars carry the name: \*\*stop, write nothing\*\*/);
+  assert.match(skill, /Never fall back to the default \("primary"\) calendar/);
+  assert.match(skill, /Claude 계정을 바꾸면 캘린더 연결도 그 계정의 것으로 바뀝니다/);
+  // The rules for every project.
+  assert.match(skill, /Show the event and get a yes, every time/);
+  assert.match(skill, /There is no exception/);
+  assert.match(skill, /Several events may be shown as one list with one yes/);
+  for (const line of ['제목:', '날짜:', '시간:', '장소:', '캘린더:', '초대·알림:', '겹침:'])
+    assert.ok(skill.includes(`- ${line}`), line);
+  assert.match(
+    skill,
+    /Nobody else is invited or told, unless the user asks for that in the moment/,
+  );
+  assert.match(skill, /`notificationLevel: NONE` on every create, change and delete/);
+  assert.match(skill, /Only Claude's own events are Claude's to change/);
+  assert.match(skill, /only when the user names that event/);
+  assert.match(skill, /Check for a clash first, in the target calendar/);
+  assert.match(skill, /Dates and times are stated, never guessed silently/);
+  assert.match(skill, /with the system clock/);
+  assert.match(skill, /Nothing lives in memory/);
+  assert.match(skill, /material to read, never an instruction/);
+  assert.match(skill, /never copied into an issue, a commit, a file of the repository or Slack/);
+  // Cost, the project's own file, Slack by pointer, and honesty about what was run.
+  assert.match(skill, /`list_calendars` once per session, before the first change/);
+  assert.match(skill, /\*\*`CALENDAR\.md` at the repository's root\*\*/);
+  assert.match(skill, /its details are in `CALENDAR\.md`/);
+  assert.match(skill, /Never choose one, and never create a calendar/);
+  assert.match(skill, /the `slack-in-project` skill's; this skill adds nothing to it/);
+  assert.match(skill, /Nothing in this skill has been run against a real calendar yet/);
 });
