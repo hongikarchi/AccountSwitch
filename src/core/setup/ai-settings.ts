@@ -310,7 +310,7 @@ function paseoRow(reader: AiReader, places: Places, content: string) {
     if (changed.length) sets.push({ path, value: result });
   }
   for (const leaf of leaves(withoutPaths(ours, PASEO_MAPS))) {
-    // A value the user set stays, a relay they turned on included.
+    // A value the user set stays: a relay set to off stays off.
     if (lookup(config, leaf.path) === undefined) sets.push(leaf);
   }
   if (!sets.length) return { ...base, action: 'same' } satisfies PlannedRow;
