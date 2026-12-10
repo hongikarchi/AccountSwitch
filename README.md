@@ -31,7 +31,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | Blender | Blender 5.2.3, 애드온, Claude Code·GPT 연결(blender-mcp) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
 | Slack (Windows·Mac) | Slack 프로그램(사람이 슬랙을 보는 데스크톱 프로그램. 이미 있으면 그대로 둡니다), Claude Code에 슬랙 연결(Slack 공식 플러그인). PC 전체에서 워크스페이스 하나를 쓸 때 맞습니다. 슬랙 로그인은 직접 한 번 합니다(아래) |
-| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 15개(아래), Paseo 설정 |
+| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 16개(아래), Paseo 설정 |
 
 - **Mac에서는** 같은 항목을 Mac 방식으로 설치합니다. Homebrew를 쓰지 않고 각 프로그램의 공식 배포처에서 바로 받아, 관리자 암호 없이 내 계정 폴더에만 넣습니다. Apple 칩 Mac, macOS 13 이상에서 됩니다.
 
@@ -60,6 +60,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   - 들어가는 스킬은 다음과 같습니다.
     - 일하는 방식: paseo-workflow(작업마다 탭 나누기), progress-report(진행 상황 표), ui-review(화면 점검)
     - 슬랙: slack-in-project(프로젝트의 슬랙 봇 만들기와 연결 순서, 슬랙에서 할 수 있는 일과 꼭 지킬 것, 알림 채널 만들기. 채널과 정리 방식은 프로젝트마다 그 저장소의 `SLACK.md` 파일에 적습니다)
+    - 캘린더: calendar-in-project(구글 캘린더에 일정 넣기와 읽기. 넣기 전에 일정 내용과 넣을 캘린더를 보여 주고 확인받습니다. 다른 사람에게 초대나 알림을 보내지 않습니다. 연결은 claude.ai 설정의 커넥터에서 사용자가 한 번 하고, 넣을 캘린더는 프로젝트마다 그 저장소의 `CALENDAR.md` 파일에 적습니다)
     - Figma와 PDF: figma-to-pdf(Figma 페이지를 PDF 하나로), compress-pdf(PDF 가볍게), print-check(인쇄 전 점검)
     - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
     - 도면과 연결: dwg-to-figma(CAD 도면을 Figma 칸에), link-to-figma(공유 폴더 그림을 Figma에 연결), link-figma-and-html(Figma와 웹 페이지 맞추기)
