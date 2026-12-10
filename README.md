@@ -73,7 +73,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
     - 그 밖: media-to-web(웹용 그림·영상 가볍게), code-to-kakao(바뀐 내용을 카톡 메모로), output-to-server(결과물을 날짜 이름으로 서버에)
     - print-check, link-to-figma, dwg-to-figma, link-figma-and-html, talk-to-figma, prompt-in-figma의 Figma 쪽 스크립트는 아직 실제 Figma 파일에서 돌려 보지 않았습니다.
   - 스킬은 새 버전이 나오면 바꿉니다. 고쳐져 있거나 다른 곳에서 온 같은 이름의 스킬은 폴더째 백업한 뒤 바꿉니다.
-  - Paseo 설정은 Paseo 명령으로 넣고, 휴대폰 연결은 꺼진 채로 넣습니다. 이미 정해 둔 값(켜 둔 휴대폰 연결 포함)은 바꾸지 않습니다.
+  - Paseo 설정은 Paseo 명령으로 넣고, 휴대폰 연결(다른 기기에서 이 PC의 Paseo에 접속하는 기능)은 켜진 채로 넣습니다. 이미 정해 둔 값은 바꾸지 않습니다. 그래서 휴대폰 연결이 이미 꺼져 있는 PC(직접 껐거나 예전 버전이 꺼진 채로 넣은 PC)는 꺼진 채로 남습니다. 켜려면 Paseo의 설정에서 직접 켜세요.
   - 바꾸는 파일은 모두 먼저 `~/.claude/backups/accountswitch-ai-settings-<시각>/`에 백업합니다.
 - **기본은 최신 버전입니다.** 새 버전이 무언가를 깨뜨린다고 알려진 경우에만 버전을 고정합니다. 지금 고정된 것은 Python 3.13과 Blender 묶음뿐입니다. Node.js는 최신 LTS를 받고, 이미 22 이상이 있으면 그대로 둡니다. winget이 안 될 때 받는 Git·GitHub CLI·Node.js 설치 파일도, 설치하는 그때 공식 사이트에서 최신 버전과 그 공식 해시를 읽어 확인한 뒤 실행합니다.
 - **rhinomcp는 Rhino 플러그인 버전을 저절로 따라갑니다.** 플러그인과 Claude Code·GPT 연결은 서로 같은 버전이어야 하는데, Rhino는 플러그인을 스스로 업데이트합니다. 그래서 연결에는 버전을 적지 않고, 켜질 때마다 PC에 깔린 플러그인 버전을 읽어 그 버전으로 실행하는 작은 실행기(`%LOCALAPPDATA%\AccountSwitch\mcp\rhinomcp-launch.py`)를 등록합니다. 그 버전이 아직 PyPI에 없으면 받을 수 있는 가장 새 버전으로 실행합니다. 0.3.5까지 버전을 적어 등록한 PC는 점검에서 "버전 다름"으로 보이니, 한 번 눌러서 다시 등록하면 됩니다.

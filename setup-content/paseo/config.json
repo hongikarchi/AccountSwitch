@@ -30,7 +30,7 @@
       }
     ],
     "relay": {
-      "enabled": false
+      "enabled": true
     }
   },
   "agents": {
