@@ -131,10 +131,12 @@ No separate skill. Checked 2026-12-10 against the `rhino-to-render` skill (its S
 Blender: what is kept"): Blender does not read the `.3dm`. That skill writes, per layer, the vertices and
 faces of each mesh (in metres, in the file's own frame, a mesh object as it is) and Blender gives materials
 anew by layer name, laid by box projection. **Texture coordinates and image textures are not carried**, on
-purpose, so the terrain arrives as its shape and is rendered as plain ground. The shape survives when the
-project's `render.yaml` names the layer (`terrain.layers: ["site-to-rhino::terrain"]`).
+purpose, so the terrain arrives as its shape. The shape survives when the project's `render.yaml` names the
+layer (`terrain.layers: ["site-to-rhino::terrain"]`).
 
-**So today the terrain keeps its picture in Rhino and arrives bare in Blender on that route.**
+**The picture reaches the render through the sidecar, not through the mesh.** `rhino-to-render` reads the
+sidecar when the project's `render.yaml` names it (its `ortho` setting; that skill says how) and lays the
+picture on the terrain again in Blender. Without that setting the terrain is rendered as plain ground.
 
 What this skill hands over so that a reader can lay the picture again is the sidecar `ortho.json` beside
 `ortho.jpg` (format `site-to-rhino/ortho`, version 1, in `references/orthophoto.md`): the picture's file, the
@@ -151,14 +153,15 @@ to survive on any path into Blender, these must hold:
    `picture_material()` in `scripts/blender_check.py` is that material; a reader needs nothing else.
 5. **The picture's terms allow where the render goes.** A render that shows the picture is a published
    image of it, and a render handed to an image generator sends the picture off the PC. `rhino-to-render`
-   leaves draped pictures out for this reason among others. Use the textured terrain for views inside the
-   office unless the source's line in `references/orthophoto.md` allows more.
+   keeps the picture out of what it sends to a generator unless the project turns that on, for this reason.
+   Use the textured terrain for views inside the office unless the source's line in
+   `references/orthophoto.md` allows more.
 
 A path that carries texture coordinates (OBJ, FBX, glTF, USD of the terrain alone) needs 3 and 5 only: part A
 of the same script. Both ways were run in Blender without a window on the made-up terrain, the second on a
 mesh of bare vertices and faces named after its layer, with the sidecar as the only other input: the two
-renders are the same picture, pixel for pixel to one shade of 255. `rhino-to-render` itself does not read the
-sidecar today: that is a change to that skill, not something to patch in from here.
+renders are the same picture, pixel for pixel to one shade of 255. `rhino-to-render` reads the sidecar the
+second way.
 
 ## What was run, and what was not
 
