@@ -553,59 +553,6 @@ async function checkMcp(
   return mcpOutcome(context, spec, server);
 }
 
-export const PLUGIN_SIGN_IN_UNKNOWN =
-  '설치되어 있어요. 로그인했는지는 여기서 알 수 없어요. Claude Code에서 /mcp 로 확인하세요.';
-export const PLUGIN_OFF = '설치되어 있지만 꺼져 있어요. Claude Code에서 /plugin 으로 켜 주세요.';
-
-/** JSON of a file under ~/.claude. Undefined: no file. Null: it cannot be understood. */
-function claudeJson(context: Context, ...parts: string[]) {
-  const file = context.deps.readFile(
-    pathsOf(context.deps).join(context.deps.home, '.claude', ...parts),
-  );
-  if (!file) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(file.toString('utf8').replace(/^\uFEFF/, ''));
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * SPEC 3.3, Slack: the plugin is there for the user, and not turned off. Two files Claude Code
- * writes and an account switch never touches, so no lock. Neither holds a credential.
- */
-function checkClaudePlugin(
-  context: Context,
-  spec: Extract<CheckSpec, { kind: 'claude-plugin' }>,
-): Outcome {
-  if (!context.deps.executable('claude-cli')) return { status: 'missing' };
-  const installed = claudeJson(context, 'plugins', 'installed_plugins.json');
-  if (installed === null)
-    return { status: 'error', message: 'Claude Code의 플러그인 목록을 읽지 못했어요.' };
-  const plugins = installed?.plugins;
-  const records =
-    plugins && typeof plugins === 'object' ? (plugins as Record<string, unknown>) : {};
-  const forUser = (id: string) => {
-    const entries = Object.hasOwn(records, id) ? records[id] : undefined;
-    return (
-      Array.isArray(entries) &&
-      entries.some((entry) => (entry as { scope?: unknown } | null)?.scope === 'user')
-    );
-  };
-  const id = [spec.id, ...(spec.orIds ?? [])].find(forUser);
-  if (!id) return { status: 'missing' };
-  const enabled = claudeJson(context, 'settings.json')?.enabledPlugins;
-  const off =
-    !!enabled &&
-    typeof enabled === 'object' &&
-    Object.hasOwn(enabled, id) &&
-    (enabled as Record<string, unknown>)[id] === false;
-  return off
-    ? { status: 'version-mismatch', message: PLUGIN_OFF }
-    : { status: 'installed', message: PLUGIN_SIGN_IN_UNKNOWN };
-}
-
 /** What a registered server is, against what the catalog expects of it. */
 function mcpOutcome(
   context: Context,
@@ -822,8 +769,6 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkVersionedFolder(context, check);
     case 'mcp':
       return checkMcp(context, check);
-    case 'claude-plugin':
-      return checkClaudePlugin(context, check);
     case 'blender':
       return checkBlender(context, check, item.pinnedVersion);
     case 'blender-addon':
@@ -935,9 +880,7 @@ export async function runChecks(
           ? item.check.client === 'codex'
             ? 'codex'
             : 'claude'
-          : item.check.kind === 'claude-plugin'
-            ? 'claude'
-            : '';
+          : '';
       if (needs && waitingFor.includes(needs))
         return {
           ...base,

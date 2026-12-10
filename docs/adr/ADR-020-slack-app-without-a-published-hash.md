@@ -14,12 +14,12 @@ Status: accepted, 2026-12-10 (#92, SPEC 3.3 and 3.12). Follows ADR-002 and ADR-0
 
 ## Decision
 
-- **One item, `slack-app`, "Slack 프로그램"**, first in the Slack group, depending on nothing. `slack-plugin` does not depend on it.
+- **One item, `slack-app`, "Slack 프로그램"**, first in the Slack group, depending on nothing. `slack-plugin` does not depend on it. (Since #113 it is the group's only item: the plugin item was withdrawn, ADR-019.)
 - **An existing Slack is left alone**, whatever its version or source. The check only looks for it: two program paths and the MSIX package's per-user folder on Windows, `Slack.app` in either applications folder on macOS.
 - **Windows: winget only.** `SlackTechnologies.Slack --scope user`, no elevation. There is no installer of our own behind it, because there is no hash to hold it to. When winget is missing or fails, the item ends `needs-user` with the link to Slack's download page.
 - **macOS: Slack's own disk image, held to its signature instead of a hash.** The address comes from Slack's release lookup and must have the one expected shape on `downloads.slack-edge.com`. Before the image is attached, `/usr/bin/codesign` must accept it under a requirement that names Apple's Developer ID chain, Slack's team id and notarization. Then it is handled as Paseo's image: `Slack.app` goes to `~/Applications`, no password. Slack's own deployment article says a Slack there updates itself without special permissions.
 - **Never started, never stopped.** A Slack that runs while the check found none ends the item `needs-user`.
-- **Its being there does not put the Slack group in use.** Otherwise every PC with Slack would get the Claude Code plugin from 전체 설치, and the plugin is a choice of its own (ADR-019).
+- **Its being there does not put the Slack group in use.** Otherwise every PC with Slack would get the Claude Code plugin from 전체 설치, and the plugin is a choice of its own (ADR-019). **Withdrawn with the plugin item (2026-12-10, #113):** with one item in the group the rule had no purpose, and the group follows SPEC 3.2 like any other.
 
 ## Consequences
 

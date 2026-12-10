@@ -117,3 +117,30 @@ test('recording a check keeps a result per item, with its version when there is 
       },
     });
   }));
+
+test('a result saved for an item the catalog no longer has is read and carried along (#113)', () =>
+  withFolder((directory) => {
+    // A PC that ran the withdrawn Slack plugin item under 0.3.16.
+    const old = { status: 'needs-user', at: AT };
+    writeSetupState(directory, {
+      version: 1,
+      mode: 'auto',
+      finishedAt: AT,
+      items: { 'slack-plugin': old, git: { status: 'done', at: AT } },
+    });
+    assert.equal(readSetupState(directory).file, 'ok');
+    recordSetupItem(directory, 'auto', 'slack-app', { status: 'done', at: AT });
+    finishSetupState(directory, 'auto', AT);
+    recordCheck(directory, {
+      platform: 'win32',
+      supported: true,
+      startedAt: AT,
+      finishedAt: AT,
+      pathSource: 'registry',
+      results: [{ id: 'git', status: 'installed', pinnedVersion: 'latest' }],
+    });
+    const { file, state } = readSetupState(directory);
+    assert.equal(file, 'ok');
+    assert.deepEqual(state.items['slack-plugin'], old);
+    assert.equal(state.items.git.status, 'installed');
+  }));

@@ -37,9 +37,9 @@ Whose yes counts is in SKILL.md (Whose go-ahead counts): the user's, in a tab of
 - the app's name and the bot's display name: `Claude Bot` unless the project chose another. Use Latin letters. Slack derives the bot's handle from the display name by keeping only `a-z`, `0-9`, `-`, `_` and `.`, and refuses the name when what is left is reserved; a name with no such letter leaves nothing, which is the likely reason a Korean name was refused once. The app name may be 35 characters, the display name 80;
 - the bot name under which this PC keeps the token: `slack-bot-<repository name>`, lowercase letters, digits and hyphens. Two repositories never share one.
 
-**1. The user signs in to Slack, in Paseo's browser**, as in SKILL.md, way A, step 1. This is the only thing that is the user's, and it is needed during setup only.
+**1. The user signs in to Slack, in Paseo's browser**, as in SKILL.md, Set up a repository's own sign-in connection, step 1. This is the only thing that is the user's, and it is needed during setup only.
 
-**2. Create the app**, as in SKILL.md, way A, step 2. It comes out as "Demo App"; step 3 puts the real content in.
+**2. Create the app**, as in SKILL.md, Set up a repository's own sign-in connection, step 2. It comes out as "Demo App"; step 3 puts the real content in.
 
 **3. Save the manifest** on the app's "App Manifest" page, and check that it took (name, bot user, bot scopes). The editor is a code editor (CodeMirror 5): set its content through the editor's own object, not by typing. "Save Changes" pressed with a plain `.click()` saved nothing and showed no error. Press it with the whole sequence of events, `pointerdown`, `mousedown`, `pointerup`, `mouseup`, `click`, in that order: the page then says "Changes saved". Reload the page and read the manifest to be sure.
 
@@ -154,7 +154,7 @@ For a project whose bot got `canvases:write` and `canvases:read` during the test
 
 ## Move a connected project to the bot
 
-For a repository that is connected by a sign-in (SKILL.md, way A). **The sign-in connection stops working at step 2**, when its parts leave the app, not at the end: from then on the bot does the reading and the writing. Say so in the go-ahead list. Why it is in this order: with the user scopes still in the app, the install asked the user again for the whole wide set of a sign-in (direct messages, e-mail addresses and more, 32 items), which is the opposite of what the bot is for.
+For a repository that is connected by a sign-in (SKILL.md, Set up a repository's own sign-in connection). **The sign-in connection stops working at step 2**, when its parts leave the app, not at the end: from then on the bot does the reading and the writing. Say so in the go-ahead list. Why it is in this order: with the user scopes still in the app, the install asked the user again for the whole wide set of a sign-in (direct messages, e-mail addresses and more, 32 items), which is the opposite of what the bot is for.
 
 **One go-ahead, from the user, in that repository's tab.** The list:
 - the project's existing Slack app `<app name>` gets a bot user named `<bot display name>` and is installed to the workspace; Claude presses allow. What the bot may do, as in the list above;

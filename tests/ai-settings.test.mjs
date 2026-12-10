@@ -176,7 +176,10 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   assert.match(slack, /No personal data into an issue/);
   assert.match(slack, /Public repository, summary only/);
   assert.match(slack, /Nothing lives in memory/);
-  assert.match(slack, /Never post before this passes/);
+  // #113: Slack's plugin is no way the skill offers; it only says how to remove one that is there.
+  assert.doesNotMatch(slack, /way B|Never post before this passes|\/plugin install/);
+  assert.match(slack, /Slack's official plugin for Claude Code is not used with this skill/);
+  assert.match(slack, /claude plugin uninstall slack@claude-plugins-official/);
   // Defaults live in the skill, project details in a file only the skill reads, and nothing is
   // checked on every use (user, 2026-12-10).
   assert.match(slack, /## What Claude does without asking, and what it asks first/);

@@ -142,13 +142,6 @@ export type CheckSpec =
       url?: string;
     }
   /**
-   * A Claude Code plugin installed for the user: `id` (`<plugin>@<marketplace>`), or one of `orIds`
-   * (the same plugin from another marketplace), in `~/.claude/plugins/installed_plugins.json` with
-   * scope `user`, and not turned off in `~/.claude/settings.json` (SPEC 3.3, Slack). It says nothing
-   * about a sign-in: that lives with Claude Code's credentials, which no check reads.
-   */
-  | { kind: 'claude-plugin'; id: string; orIds?: string[] }
-  /**
    * Blender only ever runs from its known folder, `--version` only. One elsewhere is only read about
    * in the registry's Uninstall keys, by a `DisplayName` matching `uninstallNamePattern` (SPEC 3.3).
    */
@@ -276,18 +269,6 @@ export type InstallStep =
   | { kind: 'claude-mcp-add'; args: string[] }
   /** `codex <args>`; it replaces an entry of the same name in place (SPEC 3.7). */
   | { kind: 'codex-mcp-add'; args: string[] }
-  /**
-   * `claude plugin install <plugin>@<marketplace> --scope user` inside DefaultLogin.exclusive, and
-   * when the marketplace is not known yet, the same with `--marketplace <source>`. The item then
-   * ends `needs-user` with `signIn`: only the user can sign in (SPEC 3.3, Slack).
-   */
-  | {
-      kind: 'claude-plugin-install';
-      plugin: string;
-      marketplace: string;
-      source: string;
-      signIn: string;
-    }
   | {
       kind: 'environment';
       userPathFolder: string;
@@ -369,11 +350,6 @@ export interface SetupItem {
   /** `latest`, a series such as `24.x`, an exact version, or null when versions do not apply. */
   pinnedVersion: string | null;
   mayElevate: boolean;
-  /**
-   * Being there does not put its group in use (SPEC 3.3, Slack app): a program many PCs have, whose
-   * group holds a connection that is a choice of its own.
-   */
-  presenceIsNoChoice?: boolean;
   /** Without it, Windows only. The engine sends the page only the items of its own platform. */
   platforms?: SetupPlatform[];
 }

@@ -380,13 +380,6 @@ export class SetupRunner {
             reason: 'REPLACE_NOT_CONFIRMED',
             message: `${precheck.message ?? '다른 설정으로 등록되어 있어요.'} 바꾸려면 확인해 주세요.`,
           };
-    // Turned off by the user in Claude Code: theirs to turn on again (SPEC 3.3, Slack).
-    if (item.check.kind === 'claude-plugin')
-      return {
-        status: 'needs-user',
-        reason: 'PLUGIN_OFF',
-        message: precheck.message ?? '꺼져 있어요.',
-      };
     if (run.progress.mode !== 'auto') return undefined;
     return {
       status: 'skipped',
@@ -426,8 +419,6 @@ export class SetupRunner {
         if (after.status === 'installed') {
           this.unconfirmed.delete(item.id);
           await this.fixPath(context, item);
-          // Installed, and still not usable until the user does their part (SPEC 3.3, Slack).
-          if (outcome.userNext) return { status: 'needs-user', ...outcome.userNext };
           const message = [outcome.note, await this.restartNote(context, item)]
             .filter(Boolean)
             .join(' ');

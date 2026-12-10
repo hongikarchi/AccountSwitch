@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -108,3 +108,32 @@ test('a failed check does not stay stuck: the next one starts fresh', () => {
     },
   );
 });
+
+test('a state file naming a withdrawn item opens the tab as before (#113)', () =>
+  withService({}, async ({ service, directory }) => {
+    const at = '2026-12-10T00:00:00.000Z';
+    writeFileSync(
+      join(directory, 'setup-state.json'),
+      JSON.stringify({
+        version: 1,
+        mode: 'auto',
+        finishedAt: at,
+        items: { 'slack-plugin': { status: 'needs-user', at } },
+      }),
+    );
+    const overview = await service.overview();
+    assert.equal(overview.stateFile, 'ok');
+    assert.equal(overview.state.mode, 'auto');
+    assert.equal(overview.autoOpen.open, false);
+    assert.equal(
+      overview.catalog.items.some((item) => item.id === 'slack-plugin'),
+      false,
+    );
+    // A check answers without it, and recording it keeps the file readable.
+    const report = await service.check({ record: true });
+    assert.equal(
+      report.results.some((result) => result.id === 'slack-plugin'),
+      false,
+    );
+    assert.equal((await service.overview()).stateFile, 'ok');
+  }));

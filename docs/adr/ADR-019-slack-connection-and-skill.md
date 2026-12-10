@@ -1,6 +1,6 @@
 # ADR-019 Slack: AccountSwitch connects it and ships the shared rules; each project decides its own scheme
 
-Status: accepted, 2026-12-10 (#87, SPEC 3.3 and 3.11). ADR-021 adds the project's bot, which is the first choice for a repository with its own workspace; the sign-in ways below stay for the projects that use them. Revised the same day after the user connected one repository to its own workspace (Decision, "A repository's own connection").
+Status: accepted, 2026-12-10 (#87, SPEC 3.3 and 3.11). ADR-021 adds the project's bot, which is the first choice for a repository with its own workspace; the sign-in ways below stay for the projects that use them. **The plugin item was withdrawn on 2026-12-10 (#113): see "Withdrawn: the plugin item" at the end; what this record says about `slack-plugin` is history.** Revised the same day after the user connected one repository to its own workspace (Decision, "A repository's own connection").
 
 ## Context
 
@@ -80,3 +80,13 @@ Left to each project, with a seam and no code here: moving a service's own notif
 - Switching accounts in AccountSwitch leaves every Slack sign-in in place: a switch moves only `claudeAiOauth` and the account keys of `~/.claude.json`, and `mcpOAuth` and the per-folder `mcpServers` stay (`partsOf` in `src/core/default-login.ts`, asserted in `tests/default-login.test.mjs`). Nothing had to change.
 - Each workspace with its own connection has one more Slack app, which counts toward the 10 apps of a free workspace.
 - A project gets nothing usable from the skill until it writes its `## Slack` section; the first run asks for it.
+
+## Withdrawn: the plugin item (2026-12-10, #113)
+
+The user decided that Slack is used only through each project's bot (ADR-021), and the `slack-plugin` item was removed from the 설치 tab the day after it shipped in 0.3.16.
+
+- **Why.** After 0.3.16, 전체 설치 put the plugin on the user's Mac. It added fourteen `slack:*` skills to every session, whether or not the session touched Slack, and a connection that was never signed in. Its skills overlap `slack-in-project`, so a session could not tell which to follow. The reason this record gave for keeping the item, "the user asked for a button", no longer holds: the user asked for it to go.
+- **What was removed.** The item with its check (`claude-plugin`), its install step (`claude-plugin-install`), the reasons `PLUGIN_FAILED`, `PLUGIN_OFF` and `SIGN_IN_NEEDED`, their strings and tests, and the rule of ADR-020 that a Slack app that is there does not put its group in use, which existed only to keep 전체 설치 from pulling the plugin in. The Slack group keeps one item, `slack-app`.
+- **In the skill.** The plugin is no longer a way `slack-in-project` offers (its "way B"), and the check of the signed-in workspace that existed only for the plugin's shared sign-in is gone. The skill says in three lines that the plugin is not used with it, that its skills and connection are separate and may confuse when it is installed, and how to remove it when the user agrees. The repository's own sign-in connection stays documented for projects not yet moved to the bot.
+- **PCs that installed it.** AccountSwitch never uninstalls a plugin by itself: it is the user's Claude Code, and the item was installed on their press. `claude plugin uninstall slack@claude-plugins-official` removes it. A result saved under `slack-plugin` in `setup-state.json` is carried along and read by nothing.
+- **Rejected:** keeping the item but leaving it out of 전체 설치. The overlap with the skill would remain for whoever pressed it, and two ways to reach Slack are what the user decided against.
