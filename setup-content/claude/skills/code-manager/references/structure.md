@@ -32,6 +32,8 @@ A part's **language** is read from a marker file at its root (table under Root).
 
 Without `structure.json` the checker detects: the root is a part, and so is every folder up to two levels down that holds a language's marker; a template is taken when its packages are in the part's `package.json`. The first lines of its output say what it assumed, part by part. Write the file to state it instead.
 
+A part without a language's marker can still be of a kind a template knows by its files: a web page without a build holds `.html` with `.css` or `.js` files and no `package.json`. The general rules have no place for such a part's code, so the checker says that it looks like that template's part and that stating the template in `structure.json` makes `plan` propose the move into the template's tree. It never takes the template on its own.
+
 ### Root (`root`, `tree`)
 
 Only these files lie at the root of a part. Everything else there is a loose file.
@@ -42,8 +44,9 @@ Only these files lie at the root of a part. Everything else there is a loose fil
 | Node (marker `package.json`) | `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `tsconfig.json` and `tsconfig.<name>.json`, `<tool>.config.js` (also `.cjs`, `.mjs`, `.ts`), `.npmrc`, `.nvmrc`, `.node-version`, `.prettierrc.json`, `.prettierignore` |
 | Python (marker `pyproject.toml`, `setup.py` or `requirements.txt`) | `pyproject.toml`, `uv.lock`, `poetry.lock`, `requirements.txt` and `requirements-<name>.txt`, `setup.py`, `setup.cfg`, `conftest.py`, `noxfile.py`, `tox.ini`, `pytest.ini`, `MANIFEST.in`, `.python-version` |
 | the part's template | its own list (below) |
+| a conventional name | any file of the list under Names: `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md` |
 
-Folders: `src`, `scripts`, `tests`, `docs`, `.github` and `.claude` belong to every project. A template fixes the rest of the tree, and a folder outside it is an error. Without a template other folders are the project's own (`notebooks`, `data`), unless their name marks a leftover.
+Folders: `src`, `scripts`, `tests`, `docs`, `LICENSES`, `.github` and `.claude` belong to every project. A template fixes the rest of the tree, and a folder outside it is an error. Without a template other folders are the project's own (`notebooks`, `data`), unless their name marks a leftover.
 
 ### Scratch folder (`scratch`)
 
@@ -53,7 +56,7 @@ Throwaway work goes into `.scratch/` at the project's root: probes, one-off scri
 
 - A duplicate is the same bytes at two paths. Files under 100 bytes are not compared: a one-line file can equal another by chance.
 - Keep one and make every user point at it. A copy "to be safe" is what git is for.
-- Fonts live in one folder. A template names it; without one, fonts in two folders are an error.
+- Fonts live in one folder. A template names it; without one, fonts in two folders are an error. A `fonts` folder with one folder per family inside is one folder.
 
 ### Names (`name`)
 
@@ -66,10 +69,15 @@ A file or folder name is lowercase letters, digits and hyphens, with dots betwee
 | the listed root files | as listed |
 | source in a language that names with underscores (`.py`, `.pyi`, `.ipynb`, `.rs`, `.rb`, `.go`, `.c`, `.h`, `.cpp`, `.hpp`, `.sql`, `.r`, `.rmd`) | lowercase, digits and underscores (`load_rows.py`, `__init__.py`); so are the folders on the way to it |
 | source in a language that names with capitals (`.cs`, `.java`, `.kt`, `.swift`, `.vb`, `.fs`) | letters and digits; so are the folders on the way to it |
-| a font, and the licence beside it | the name its publisher gave it |
+| a file known by a conventional name | one of `README`, `LICENSE`, `LICENCE`, `UNLICENSE`, `COPYING`, `COPYRIGHT`, `NOTICE`, `PATENTS`, `OFL`, `UFL`, `FONTLOG`, `THIRD_PARTY_NOTICES`, `AUTHORS`, `CONTRIBUTORS`, `MAINTAINERS`, `CREDITS`, `CODEOWNERS`, `CHANGELOG`, `CHANGES`, `HISTORY`, `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `SUPPORT`, in capitals, alone or with more after a `-`, `_` or `.` (`LICENSE`, `LICENSE-MIT`, `OFL.txt`, `CHANGELOG.md`). It passes wherever it lies, also at a part's root. The licences among them (`LICENSE` to `UFL` in the list) also pass in any other case when they are text: no ending, `.md`, `.txt` or `.rst` (`License.txt`) |
+| a folder of licence texts | `LICENSES` (also `LICENCES`, `LICENSE`, in any case), wherever it lies; the files and folders in it keep their names (`OFL-1.1.txt`) |
+| a font | the name its publisher gave it |
+| data | the name it came with: received data is not renamed. Data is a file with an ending only data has (`.csv`, `.tsv`, `.xlsx`, `.xls`, `.ods`, `.parquet`, `.feather`, `.arrow`, `.jsonl`, `.ndjson`, `.geojson`, `.shp`, `.shx`, `.dbf`, `.prj`, `.cpg`, `.sbn`, `.sbx`, `.qpj`, `.gpkg`, `.kml`, `.kmz`, `.gpx`, `.sqlite`, `.nc`, `.h5`, `.hdf5`, and a shapefile's `.shp.xml`), wherever it lies; and any file in a data folder that is not source code (`.json`, `.xml`, `.txt`, `.pdf`), with the folders it came in. A data folder is a folder named `data` at any depth, or one the part states under `rules.dataFolders`. Outside a data folder a `.json` or `.yaml` file is settings or source and follows the rule; source code follows it everywhere. A file in a data folder is not taken for a leftover by its name either |
 | a picture for a denser screen | the density at the end: `logo@2x.png` |
 | what a tool names itself | not checked: everything under a folder that starts with a dot (`.github`, `.claude`), and `__snapshots__` |
 | a template's own | below |
+
+A file with a conventional name is never renamed and never moved on its own: `plan` sends it where the files it lies with go (a font family's `LICENSE` goes with the fonts), and leaves it when they stay or go different ways. A folder of licence texts moves as one, with the folder it lies in.
 
 ### Scripts
 
@@ -134,6 +142,16 @@ A web app: Vite, React and TypeScript in strict mode. Rules file: `templates/web
 
 Where `plan` puts what it finds under another name: `components`, `ui` to `src/components`; `pages`, `views`, `screens`, `routes` to `src/pages`; `lib`, `utils`, `helpers`, `hooks`, `services`, `api`, `store`, `types` to `src/lib`; `assets`, `static`, `images`, `img` to `public`; `fonts` to `public/fonts`; a stylesheet named for values (`tokens`, `variables`, `colors`, `theme`, `typography`, `spacing`) to `src/tokens`. Any other stylesheet is the person's to place beside its component or page.
 
+| What `plan` finds | Where it goes |
+|---|---|
+| a flat file in a components folder (`components/card.css`, `components/card.js`) | a folder of its own name, `src/components/card/`. It keeps its lowercase name unless a component file of that name (`.tsx`, `.jsx`) lies beside it; the folder then still lacks its `Card.tsx`, and the plan says so: the move places files, it does not convert them |
+| a folder inside it that is another name for the same place (`components/ui/`) | passed through: `components/ui/card.css` goes to `src/components/card/` |
+| a folder inside it with a file named after it (`card/card.css`) | one component: the folder moves as it is |
+| any other folder inside it (`forms/` with several components, `card/` with only an `index.js`) | a guess: proposed under "Yours to decide", not moved |
+| a font | `public/fonts`, keeping what follows its `fonts` folder (`fonts/inter/Inter.woff2` to `public/fonts/inter/Inter.woff2`), with the licence beside it |
+| a picture in a components folder | `public/images` |
+| the page's own code loose at the root (`.html`, `.css`, `.scss`, `.js`, `.jsx`, `.ts`, `.tsx`) | the person's to decide: it is not a tool for `scripts/`, and which of `src/main.tsx`, `src/pages`, `src/components` or `src/lib` it becomes cannot be told from its name |
+
 ## Adding a template
 
 A template is a folder `templates/<name>/` with a rules file and the files to scaffold; the core (`scripts/`) is not touched.
@@ -147,11 +165,14 @@ A template is a folder `templates/<name>/` with a rules file and the files to sc
 | Key of `rules.json` | Meaning |
 |---|---|
 | `detect.dependencies` | packages whose presence in `package.json` means this template, when nothing is stated |
+| `detect.looksLike` | endings that make a part without a language's marker look like this template's (`all` of them and `any` of the others), with the words to `say` it. The checker then names the template; it does not apply it |
+| `looseCode` | endings of the part's own code: such a file loose at the root is not proposed for `scripts/`, the `say` text tells the person where it can go, and `choices` is what the plan offers them |
 | `rootFiles`, `rootFolders`, `rootPatterns` | additions to the root lists; `strictRoot: true` makes any other folder an error |
 | `folders` | for a folder, the only folders and files allowed directly inside it |
 | `units` | for a folder, one folder per unit, with the unit's own file and test (`{Pascal}`, `{kebab}`) |
 | `naming.capitals`, `naming.asPublished` | where component files are named in capitals; folders whose files keep their publisher's name |
 | `places`, `mediaOutside`, `loose` | the one place for fonts and for pictures; folders that hold no picture; where a loose file of an ending goes |
+| `dataFolders` | folders, from the part's root, that hold data besides those named `data` |
 | `discouraged` | kinds of file that draw a warning under a folder |
 | `aliases`, `aliasRoots`, `sorted` | other projects' folder names and where their files belong, for `plan` |
 | `notes` | a line of a document that the checker repeats while it stands |

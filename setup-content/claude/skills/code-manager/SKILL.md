@@ -43,13 +43,14 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 `check` before every pull request, and in CI. A project made by `init` has its own copy, `scripts/check-structure.mjs` (with `check-structure.<template>.json` beside it), so `npm run check:structure`, or `node scripts/check-structure.mjs` in a project without npm, works on any PC without this skill.
 
 - The first lines say which parts it found and whether that was stated in `structure.json` or detected. When it detected wrongly, write `structure.json` (`references/structure.md`, Parts).
+- A part with no build can still be web: `.html` with `.css` or `.js` files and no `package.json`. The first lines then say that it looks like a `web` part. Ask the user whether it is to follow the web template; with a yes, state the template in `structure.json` and run `plan` again, which then proposes the move into the template's tree.
 - Fix an error by moving, renaming or deleting. An exception goes into `structure.json` under `allow` with its reason, and only when the user agrees: an exception is the user's decision.
 - When this skill's checker is newer than the project's copy, replace the copy and the rules file beside it together, in a change of its own.
 
 ## Tidying an untidy repository
 
 1. `plan <folder>` writes `structure-plan.md` and `structure-plan.json` into the project's `.scratch/` and prints the table. Nothing is moved.
-2. **Show the user the three lists** and wait for a yes: what would move where, what looks like a leftover, what is theirs to decide. Take out of the JSON's `moves` every row the user does not want.
+2. **Show the user the three lists** and wait for a yes: what would move where, what looks like a leftover, what is theirs to decide. Every error of `check` is in one of them. A row of "Yours to decide" says what the choices are, and carries a proposed place when the tool has a guess it will not act on; ask the user about each. Take out of the JSON's `moves` every row the user does not want, and add a proposed row as `{ "from", "to" }` only with their yes.
 3. `apply .scratch/structure-plan.json` on a clean, committed repository. It moves only the listed files with `git mv`, so each move can be undone, and stops without moving anything when the plan no longer fits.
 4. **It never deletes.** Leftovers and duplicates stay a list for the person; delete one only when the user says so for that file or folder.
 5. Fix what the moves broke: imports and links that named the old places (the plan's "Named in" column says where to look), then the project's checks, then `check` again. What remains is listed with the rule's own words.
@@ -75,9 +76,11 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 - A leftover is told by its name, so a real tool called `probe.mjs` is caught. Give it a name that says what it does.
 - `plan` proposes places from folder and file names. It does not read the code: a file in `utils` goes to `src/lib` whatever it holds. Read the table before showing it.
 - Moving a component changes its imports. `apply` does not rewrite code.
+- A move puts a file in its place; it does not convert it. A flat `components/card.css` and `card.js` go to `src/components/card/` under their own names, and the check then still asks for `Card.tsx`. The plan says how many such folders there will be.
+- A licence, a readme or a changelog is never moved alone and never renamed, and received data keeps its name (`references/structure.md`, Names).
 - A component brought by `design-system add` without a test draws a warning, not an error.
 - A project in another language keeps a Node script as its checker. It needs Node 22 on the PC and in CI, nothing else.
-- Measured 2026-12-10 on Windows: `init --template web` with the versions chosen took about 6 seconds and `npm install` about 2 with a warm npm cache; types, tests, build, format and structure passed on the result. `check` and `plan` were run on a web project made untidy on purpose, on a small Python project and on a mixed one. Not run yet: a real untidy repository, `init` on macOS, and a design system from a real repository.
+- Measured 2026-12-10 on Windows: `init --template web` with the versions chosen took about 6 seconds and `npm install` about 2 with a warm npm cache; types, tests, build, format and structure passed on the result. `check` and `plan` were run on a web project made untidy on purpose, on a small Python project, on a mixed one, and on a made-up web page without a build (with and without the template stated). Not run yet: a real untidy repository, `init` on macOS, and a design system from a real repository.
 
 ## Never
 
