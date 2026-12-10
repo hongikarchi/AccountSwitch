@@ -47,7 +47,86 @@ export const ROOT_FILES = [
   '.env.example',
 ];
 /** Folders any project may have at its root, also where a template fixes the tree. */
-export const ROOT_FOLDERS = ['src', 'scripts', 'tests', 'docs', '.github', '.claude'];
+export const ROOT_FOLDERS = ['src', 'scripts', 'tests', 'docs', 'LICENSES', '.github', '.claude'];
+
+/**
+ * Files known everywhere by a name in capitals, with or without an ending (`LICENSE`, `OFL.txt`,
+ * `CHANGELOG.md`, `LICENSE-MIT`). Such a file passes the naming rule wherever it lies, may lie at
+ * a part's root, and is never moved on its own: it goes where the files beside it go.
+ */
+export const CONVENTIONAL_NAMES = [
+  'README',
+  'LICENSE',
+  'LICENCE',
+  'UNLICENSE',
+  'COPYING',
+  'COPYRIGHT',
+  'NOTICE',
+  'PATENTS',
+  'OFL',
+  'UFL',
+  'FONTLOG',
+  'THIRD_PARTY_NOTICES',
+  'AUTHORS',
+  'CONTRIBUTORS',
+  'MAINTAINERS',
+  'CREDITS',
+  'CODEOWNERS',
+  'CHANGELOG',
+  'CHANGES',
+  'HISTORY',
+  'CONTRIBUTING',
+  'CODE_OF_CONDUCT',
+  'SECURITY',
+  'SUPPORT',
+];
+/** Of those, the licences. As text (no ending, `.md`, `.txt`, `.rst`) they count in any case. */
+export const LICENCE_NAMES = [
+  'LICENSE',
+  'LICENCE',
+  'UNLICENSE',
+  'COPYING',
+  'COPYRIGHT',
+  'NOTICE',
+  'PATENTS',
+  'OFL',
+  'UFL',
+];
+/** A folder of licence texts. Either spelling, singular or plural, any case. */
+export const LICENCE_FOLDER = 'LICENSES';
+
+/** Endings that only data has: such a file keeps the name it came with, wherever it lies. */
+export const DATA_ENDINGS = [
+  '.csv',
+  '.tsv',
+  '.xlsx',
+  '.xls',
+  '.ods',
+  '.parquet',
+  '.feather',
+  '.arrow',
+  '.jsonl',
+  '.ndjson',
+  '.geojson',
+  '.shp',
+  '.shx',
+  '.dbf',
+  '.prj',
+  '.cpg',
+  '.sbn',
+  '.sbx',
+  '.qpj',
+  '.gpkg',
+  '.kml',
+  '.kmz',
+  '.gpx',
+  '.sqlite',
+  '.nc',
+  '.h5',
+  '.hdf5',
+];
+/** A folder of this name holds data: what is not source code in it keeps its name too. */
+export const DATA_FOLDER = 'data';
 
 /** What a language's own tools expect at the root. Found by a marker file. */
 export const LANGUAGES = {
@@ -113,6 +192,20 @@ const SCRIPT_EXT = new Set(['.mjs', '.js', '.cjs', '.ts', '.py', '.sh', '.ps1', 
 // Source files whose language names them otherwise: with underscores, or with capitals.
 const SNAKE_EXT = new Set('.py .pyi .ipynb .rs .rb .go .c .h .cpp .hpp .sql .r .rmd'.split(' '));
 const CAPITAL_EXT = new Set('.cs .java .kt .swift .vb .fs'.split(' '));
+// What is source code also inside a data folder, and so follows the naming rule there.
+const SOURCE_EXT = new Set([
+  ...SCRIPT_EXT,
+  ...SNAKE_EXT,
+  ...CAPITAL_EXT,
+  ...'.mts .cts .tsx .jsx .css .scss .html .vue .svelte'.split(' '),
+]);
+const DATA_EXT = new Set(DATA_ENDINGS);
+const FONT_FOLDER = /^fonts?$/i;
+const NAME_TAIL = '([-_.][A-Za-z0-9]+)*$';
+const CONVENTIONAL = new RegExp(`^(${CONVENTIONAL_NAMES.join('|')})${NAME_TAIL}`);
+const LICENCE = new RegExp(`^(${LICENCE_NAMES.join('|')})${NAME_TAIL}`, 'i');
+const LICENCE_TEXT = new Set(['', '.md', '.txt', '.rst']);
+const LICENCE_DIR = /^licen[sc]es?$/i;
 
 // What an install or a build makes again: never looked at, and an error when git tracks it.
 const BUILT = new Set(
@@ -170,6 +263,38 @@ const ext = (name) => path.posix.extname(name).toLowerCase();
 const stemOf = (name) => name.replace(/^\./, '').split('.')[0];
 const tailOf = (name) => name.replace(/^\./, '').split('.').slice(1);
 const under = (file, folder) => file === folder || file.startsWith(folder + '/');
+const dirOf = (file) => path.posix.dirname(file);
+const baseOf = (file) => path.posix.basename(file);
+
+/** A file known by a conventional name: a licence, a changelog, a readme. */
+function isPaper(name) {
+  return CONVENTIONAL.test(name) || (LICENCE.test(name) && LICENCE_TEXT.has(ext(name)));
+}
+
+/** The folders of a path, from a part's root, that lead into a folder of licence texts. */
+function licenceFolderAt(rel) {
+  const folders = rel.split('/').slice(0, -1);
+  const at = folders.findIndex((folder) => LICENCE_DIR.test(folder));
+  return at < 0 ? null : folders.slice(0, at + 1).join('/');
+}
+
+/** The data folder a path lies in: one named `data`, or one the part states. */
+function dataFolderAt(part, rel) {
+  const folders = rel.split('/').slice(0, -1);
+  const at = folders.indexOf(DATA_FOLDER);
+  if (at >= 0) return folders.slice(0, at + 1).join('/');
+  return (
+    part.rules.dataFolders.find((folder) => rel.startsWith(folder.replace(/\/+$/, '') + '/')) ??
+    null
+  );
+}
+
+/** Whether a file is data: by an ending only data has, or by lying in a data folder. */
+function isData(part, rel) {
+  const name = baseOf(rel);
+  if (DATA_EXT.has(ext(name)) || tailOf(name).some((p) => p.toLowerCase() === 'shp')) return true;
+  return dataFolderAt(part, rel) !== null && !SOURCE_EXT.has(ext(name));
+}
 
 /** `fooBar_baz Qux` to `foo-bar-baz-qux`. Empty when the name has no Latin letter or digit. */
 export function kebab(text) {
@@ -237,6 +362,22 @@ export function leftoverReason(file, has = () => false) {
   if (!isTest && parts[0] !== 'src' && LOOSE_TEST.test(stem))
     return { key, why: 'it is named like a one-off test' };
   return null;
+}
+
+/**
+ * `leftoverReason` for a file of a project. Received data in a data folder is not taken for a
+ * leftover by its name or by the folders it came in; a data folder inside `tmp/` still is one.
+ */
+export function leftoverOf(project, file) {
+  const reason = leftoverReason(file, project.has);
+  if (!reason) return null;
+  const part = project.partOf(file);
+  const rel = part.rel(file);
+  const folder = dataFolderAt(part, rel);
+  if (!folder || !isData(part, rel)) return reason;
+  return reason.key.endsWith('/') && under(part.at(folder), reason.key.slice(0, -1))
+    ? reason
+    : null;
 }
 
 // --- Reading the project
@@ -329,6 +470,8 @@ function mergeRules(languages, sources) {
     asPublished: [],
     places: {},
     loose: {},
+    looseCode: [],
+    dataFolders: [],
     mediaOutside: [],
     discouraged: [],
     sorted: [],
@@ -347,6 +490,8 @@ function mergeRules(languages, sources) {
     rules.asPublished.push(...(source.naming?.asPublished ?? []));
     Object.assign(rules.places, source.places);
     Object.assign(rules.loose, source.loose);
+    rules.looseCode.push(...(source.looseCode ?? []));
+    rules.dataFolders.push(...(source.dataFolders ?? []));
     rules.mediaOutside.push(...(source.mediaOutside ?? []));
     rules.discouraged.push(...(source.discouraged ?? []));
     rules.sorted.push(...(source.sorted ?? []));
@@ -423,9 +568,6 @@ export function readProject(root) {
     ]
       .filter(Boolean)
       .join(', ');
-    assumed.push(
-      `part \`${partRoot}\`: ${kind || 'no language found'} (${how})${template ? '' : '; no template, so the general rules' + (languages.length ? " and the language's usual files" : '')}`,
-    );
     parts.push({
       root: partRoot,
       template,
@@ -433,8 +575,12 @@ export function readProject(root) {
       rules: mergeRules(languages, [template && templates.get(template), entry.rules]),
       at: (file) => at(partRoot, file),
       rel: (file) => (partRoot === '.' ? file : file.slice(partRoot.length + 1)),
+      says: `part \`${partRoot}\`: ${kind || 'no language found'} (${how})${template ? '' : '; no template, so the general rules' + (languages.length ? " and the language's usual files" : '')}`,
+      // Only a part nobody stated is looked at for what it resembles.
+      guessed: !config || !Array.isArray(config.parts),
     });
   }
+  const described = [...parts];
   if (!parts.some((part) => part.root === '.'))
     parts.push({
       root: '.',
@@ -444,11 +590,37 @@ export function readProject(root) {
       at: (file) => file,
       rel: (file) => file,
     });
-  if (!config)
-    assumed.push(`no \`${CONFIG}\`: write one to state the parts instead of having them detected`);
   // The deepest part that holds a file is the file's part.
   parts.sort((a, b) => b.root.length - a.root.length);
   const partOf = (file) => parts.find((part) => part.root === '.' || under(file, part.root));
+
+  // A part without a language's marker can still be of a kind a template knows by its files (a
+  // web page without a build). Say so: under the general rules alone its code has no place.
+  for (const part of described) {
+    assumed.push(part.says);
+    if (!part.guessed || part.template || part.languages.length) continue;
+    const endings = new Set(all.filter((file) => partOf(file) === part).map(ext));
+    for (const [name, rules] of templates) {
+      const like = rules.detect?.looksLike;
+      if (!like?.all?.every((x) => endings.has(x)) || !like.any?.some((x) => endings.has(x)))
+        continue;
+      part.looksLike = name;
+      // Its own code lying loose is then not a tool for `scripts/`, whatever its ending.
+      part.rules.looseCode.push(
+        ...(rules.looseCode ?? []).map((rule) => ({
+          ...rule,
+          say: `The part looks like a \`${name}\` part, so this is its own code and not a tool. With the template stated (see the first lines) \`plan\` says where it goes.`,
+          choices: `State the \`${name}\` template in \`${CONFIG}\` and make the plan again. Or, to stay with the general rules, state the file under \`rules.rootFiles\` of its part.`,
+        })),
+      );
+      assumed.push(
+        `part \`${part.root}\`: looks like a \`${name}\` part without a build (${like.say}). The general rules have no place for its code. To have \`plan\` propose the move into the \`${name}\` template's tree, state the template: add { "root": "${part.root}", "template": "${name}" } to \`parts\` in \`${CONFIG}\``,
+      );
+      break;
+    }
+  }
+  if (!config)
+    assumed.push(`no \`${CONFIG}\`: write one to state the parts instead of having them detected`);
 
   const allowed = [];
   for (const entry of Array.isArray(config?.allow) ? config.allow : []) {
@@ -485,8 +657,10 @@ function nameOk(project, file) {
   const rel = part.rel(file);
   const dir = path.posix.dirname(rel);
   const name = path.posix.basename(rel);
-  if (CAPITAL_DOC.test(name)) return true;
+  if (CAPITAL_DOC.test(name) || isPaper(name)) return true;
   if (dir === '.') return true; // the root rule decides about a part's root files
+  // Received data is not renamed, and a licence text keeps the name its publisher gave it.
+  if (isData(part, rel) || licenceFolderAt(rel)) return true;
   // A font keeps the name its publisher gave it; the font rule decides about its place.
   if (FONT_EXT.has(ext(name))) return /^[A-Za-z0-9._-]+$/.test(name);
   if (dir === 'docs' && DOC_FILES.includes(name)) return true;
@@ -527,8 +701,52 @@ function folderCases(files) {
 // --- Where a misplaced file belongs
 
 /**
+ * A licence, a readme or a changelog is never moved on its own: it goes where the files it lies
+ * with go, under its own name, and stays when they stay or go different ways. A folder of licence
+ * texts moves as one, with the folder it lies in.
+ */
+function paperPlace(project, file) {
+  const part = project.partOf(file);
+  const rel = part.rel(file);
+  const anchor = dirOf(licenceFolderAt(rel) ?? rel);
+  if (anchor === '.') return null; // at the part's root it is in its place
+  const home = part.at(anchor);
+  const tail = rel.slice(anchor.length + 1);
+  const others = project.files.filter(
+    (f) =>
+      f.startsWith(home + '/') &&
+      project.partOf(f) === part &&
+      !isPaper(baseOf(f)) &&
+      !licenceFolderAt(part.rel(f)),
+  );
+  const beside = others.filter((f) => dirOf(f) === home);
+  const group = beside.length ? beside : others;
+  // Where the folder's files go, each seen from the folder: fonts decide when they disagree.
+  for (const set of [group, group.filter((f) => FONT_EXT.has(ext(f)))]) {
+    if (!set.length) continue;
+    const places = set.map((f) => {
+      const place = suggestPlace(project, f);
+      const depth = f.slice(home.length + 1).split('/').length;
+      const folder = (place?.to ?? f).split('/').slice(0, -depth).join('/');
+      return { folder, unsure: place?.unsure };
+    });
+    if (new Set(places.map((p) => p.folder)).size !== 1) continue;
+    const { folder } = places[0];
+    if (folder === home) return null;
+    const unsure = places.find((p) => p.unsure)?.unsure;
+    return {
+      to: folder ? `${folder}/${tail}` : tail,
+      why: 'it stays with the files it came with',
+      ...(unsure ? { unsure } : {}),
+    };
+  }
+  return null;
+}
+
+/**
  * The place for a file that is somewhere else, as `{ to, why }` with `to` from the project's
- * root, or null when the rules cannot tell (the person decides).
+ * root, or null when the rules cannot tell (the person decides). A place that is a guess carries
+ * `unsure`, the reason: it is proposed to the person and never moved on its own.
  */
 export function suggestPlace(project, file) {
   const part = project.partOf(file);
@@ -538,15 +756,41 @@ export function suggestPlace(project, file) {
   const name = parts.at(-1);
   const e = ext(name);
   const stem = stemOf(name);
-  const plain = fixedName(name) ?? name;
+  // Received data keeps its name wherever it goes.
+  const plain = isData(part, rel) ? name : (fixedName(name) ?? name);
   const to = (place, why) => ({ to: part.at(place), why });
 
+  if (isPaper(name) || licenceFolderAt(rel)) return paperPlace(project, file);
   if (FONT_EXT.has(e)) {
     const place = rules.places.fonts;
-    return place && !under(rel, place)
-      ? to(`${place}/${name}`, `fonts live in one place, ${place}`)
-      : null;
+    if (!place || under(rel, place)) return null;
+    // A family's folder stays: what follows a `fonts` folder, or the folder a licence shares.
+    const folders = parts.slice(0, -1);
+    const at = folders.findLastIndex((folder) => FONT_FOLDER.test(folder));
+    const dir = dirOf(file);
+    const family =
+      at >= 0
+        ? folders.slice(at + 1)
+        : folders.length && project.files.some((f) => dirOf(f) === dir && isPaper(baseOf(f)))
+          ? [folders.at(-1)]
+          : [];
+    return to([place, ...family, name].join('/'), `fonts live in one place, ${place}`);
   }
+  // A component file is named in capitals, and so are the files named after it beside it; a
+  // stylesheet or a script without one keeps its lowercase name.
+  const unitFile = () => {
+    const capitals = rules.capitals;
+    const dir = dirOf(file);
+    const bears =
+      capitals &&
+      project.files.some(
+        (f) =>
+          dirOf(f) === dir &&
+          capitals.extensions.includes(ext(f)) &&
+          kebab(stemOf(baseOf(f))) === kebab(stem),
+      );
+    return (bears && pascalName(name)) || plain;
+  };
   const sorted = rules.sorted.find(
     (rule) => rule.extensions.includes(e) && new RegExp(rule.match, 'i').test(stem),
   );
@@ -562,6 +806,8 @@ export function suggestPlace(project, file) {
     if (rules.loose[e])
       return to(`${rules.loose[e]}/${plain}`, `files of this kind live in ${rules.loose[e]}`);
     if (sorted) return to(`${sorted.to}/${plain}`, sorted.why);
+    // The part's own code lying loose is not a tool: which place it gets is the person's call.
+    if (rules.looseCode.some((rule) => rule.extensions.includes(e))) return null;
     if (/\.config\.[a-z]+$/.test(name) || /^\..*rc(\.[a-z]+)?$/.test(name)) return null; // a tool's settings
     if (SCRIPT_EXT.has(e))
       return to(`scripts/${plain}`, 'tools that are used again live in scripts');
@@ -583,7 +829,7 @@ export function suggestPlace(project, file) {
   for (const folder of Object.keys(rules.units)) {
     if (path.posix.dirname(rel) !== folder || name === '.gitkeep' || !kebab(stem)) continue;
     return to(
-      `${folder}/${kebab(stem)}/${pascalName(name)}`,
+      `${folder}/${kebab(stem)}/${unitFile()}`,
       `each one has its own folder under ${folder}`,
     );
   }
@@ -603,26 +849,52 @@ export function suggestPlace(project, file) {
     const folders = rest.slice(0, -1).map((p) => kebab(p) || p);
     if (sorted) return to(`${sorted.to}/${plain}`, sorted.why);
     if (!target) return null;
-    if (MEDIA_EXT.has(e) && rules.places.media && under(rules.places.media, target))
+    if (
+      MEDIA_EXT.has(e) &&
+      rules.places.media &&
+      (under(rules.places.media, target) || rules.mediaOutside.some((f) => under(target, f)))
+    )
       return to(
         [rules.places.media, ...folders, plain].join('/'),
         `pictures and videos live in ${rules.places.media}`,
       );
     const unit = rules.units[target];
     if (unit) {
-      // One folder per unit: a flat file goes into a folder of its own name.
-      if (rest.length === 1) {
-        if (!kebab(stem)) return null;
-        return to(
-          `${target}/${kebab(stem)}/${pascalName(name)}`,
-          `each one has its own folder under ${target}`,
-        );
+      // One folder per unit. On the way down: a folder under another name for the same place
+      // (`components/ui/`) is passed through; a folder with a file named after it is a unit; any
+      // other folder is a guess, and a guess is proposed, never moved.
+      const why = `each one has its own folder under ${target}`;
+      const here = (count) => part.at([...parts.slice(0, depth + 1 + count)].join('/'));
+      const filesIn = (dir) => project.files.filter((f) => dirOf(f) === dir);
+      const groups = [];
+      let unsure = null;
+      let at = 0;
+      for (; at < rest.length - 1; at += 1) {
+        const folder = rest[at];
+        if (rules.aliases[folder.toLowerCase()] === target) continue;
+        const stems = filesIn(here(at + 1)).map((f) => kebab(stemOf(baseOf(f))));
+        if (stems.includes(kebab(folder))) break;
+        if (stems.includes('index')) {
+          unsure = `no file in \`${folder}/\` is named after it, so it is not certain that it is one of them`;
+          break;
+        }
+        groups.push(folder);
       }
-      const same = kebab(stem) === folders[0];
-      return to(
-        [target, ...folders, same ? pascalName(name, folders[0]) : name].join('/'),
-        `each one has its own folder under ${target}`,
-      );
+      if (groups.length)
+        unsure = `\`${groups.join('/')}/\` holds several of them and is not one itself: each would get its own folder, and the grouping would go`;
+      const inside = rest.slice(at);
+      let place;
+      if (inside.length === 1) {
+        // A flat file goes into a folder of its own name.
+        if (!kebab(stem)) return null;
+        place = to(`${target}/${kebab(stem)}/${unitFile()}`, why);
+      } else {
+        const own = kebab(inside[0]) || inside[0];
+        const between = inside.slice(1, -1).map((p) => kebab(p) || p);
+        const same = inside.length === 2 && kebab(stem) === own;
+        place = to([target, own, ...between, same ? unitFile() : name].join('/'), why);
+      }
+      return unsure ? { ...place, unsure } : place;
     }
     const capitals = rules.capitals;
     if (capitals?.rename?.includes(target)) {
@@ -646,7 +918,7 @@ export function suggestPlace(project, file) {
 
 /**
  * Checks a project folder against the rules. Returns the project with `findings` (each
- * `{ level, rule, path, message }`), `notes` and `duplicates` (groups of paths with one content).
+ * `{ level, rule, path, message }`, a few with `choices`: what the person can do about it), `notes` and `duplicates` (groups of paths with one content).
  */
 export function checkStructure(root) {
   const project = readProject(root);
@@ -656,7 +928,10 @@ export function checkStructure(root) {
   const add = (level, rule, where, message) => findings.push({ level, rule, path: where, message });
   const hint = (file) => {
     const place = suggestPlace(project, file);
-    return place ? ` It belongs at \`${place.to}\`: ${place.why}.` : '';
+    if (!place) return '';
+    return place.unsure
+      ? ` It may belong at \`${place.to}\` (${place.unsure}).`
+      : ` It belongs at \`${place.to}\`: ${place.why}.`;
   };
   const seen = new Set();
   const once = (key) => (seen.has(key) ? false : Boolean(seen.add(key)));
@@ -668,7 +943,7 @@ export function checkStructure(root) {
     perFolder.set(dir, (perFolder.get(dir) ?? 0) + 1);
   }
   const partRoots = project.parts.map((part) => part.root).filter((r) => r !== '.');
-  const fontFolders = new Map();
+  const fontHomes = new Set();
 
   for (const file of files) {
     const part = project.partOf(file);
@@ -679,7 +954,7 @@ export function checkStructure(root) {
     const e = ext(name);
 
     // Leftovers first: a probe is not asked to move, it is asked to go.
-    const leftover = leftoverReason(file, has);
+    const leftover = leftoverOf(project, file);
     if (leftover) {
       leftovers.add(file);
       if (once('leftover:' + leftover.key))
@@ -694,19 +969,28 @@ export function checkStructure(root) {
 
     // The root and the tree.
     if (parts.length === 1) {
-      if (!rules.rootFiles.has(name) && !rules.rootPatterns.some((p) => p.test(name)))
-        add(
-          'error',
-          'root',
-          file,
-          `A loose file at the root${part.root === '.' ? '' : ` of \`${part.root}\``}. The root holds only its listed files.${hint(file)}`,
-        );
+      if (
+        !rules.rootFiles.has(name) &&
+        !rules.rootPatterns.some((p) => p.test(name)) &&
+        !isPaper(name)
+      ) {
+        const own = rules.looseCode.find((rule) => rule.extensions.includes(e));
+        findings.push({
+          level: 'error',
+          rule: 'root',
+          path: file,
+          message: `A loose file at the root${part.root === '.' ? '' : ` of \`${part.root}\``}. The root holds only its listed files.${hint(file) || (own ? ` ${own.say}` : '')}`,
+          // What the person can do about it, where the rule knows better than the general answer.
+          ...(own?.choices && !hint(file) ? { choices: own.choices } : {}),
+        });
+      }
     } else {
       const top = parts[0];
       const holdsPart = partRoots.some((r) => under(r, part.at(top)));
       if (
         rules.strictRoot &&
         !rules.rootFolders.has(top) &&
+        !LICENCE_DIR.test(top) &&
         !holdsPart &&
         once('tree:' + part.at(top))
       ) {
@@ -722,7 +1006,7 @@ export function checkStructure(root) {
         if (!under(rel, folder) || rel === folder) continue;
         const inside = rel.slice(folder.length + 1).split('/');
         if (inside.length === 1) {
-          if (!(only.files ?? []).includes(inside[0]))
+          if (!(only.files ?? []).includes(inside[0]) && !isPaper(inside[0]))
             add(
               'error',
               'tree',
@@ -731,6 +1015,7 @@ export function checkStructure(root) {
             );
         } else if (
           !(only.folders ?? []).includes(inside[0]) &&
+          !LICENCE_DIR.test(inside[0]) &&
           once(`tree:${part.at(folder)}/${inside[0]}`)
         ) {
           const target = rules.aliases[inside[0].toLowerCase()];
@@ -754,7 +1039,12 @@ export function checkStructure(root) {
           file,
           `A font outside \`${part.at(place)}/\`. Fonts live in that one place.`,
         );
-      else if (!place) fontFolders.set(path.posix.dirname(file), file);
+      else if (!place) {
+        // Without a stated place: one `fonts` folder with a folder per family is one place.
+        const folders = file.split('/').slice(0, -1);
+        const at = folders.findLastIndex((folder) => FONT_FOLDER.test(folder));
+        fontHomes.add((at >= 0 ? folders.slice(0, at + 1) : folders).join('/') || '.');
+      }
     }
     if (MEDIA_EXT.has(e) && rules.mediaOutside.some((folder) => under(rel, folder)))
       add('error', 'picture', file, `A picture or video inside the code.${hint(file)}`);
@@ -783,6 +1073,11 @@ export function checkStructure(root) {
           )
         )
           return;
+        // Folders that came with received data or with licence texts keep their names too.
+        const inside = partOfKey.rel(key + '/x');
+        if (dataFolderAt(partOfKey, inside) && dataFolderAt(partOfKey, inside) !== dirOf(inside))
+          return;
+        if (licenceFolderAt(inside)) return;
         const ok =
           WORD.test(folder) ||
           folder.startsWith('.') ||
@@ -832,11 +1127,11 @@ export function checkStructure(root) {
       add('warning', 'leftover', file, 'The folder has files now: delete this placeholder.');
   }
 
-  if (fontFolders.size > 1)
+  if (fontHomes.size > 1)
     add(
       'error',
       'font',
-      [...fontFolders.keys()].sort().join('/, ') + '/',
+      [...fontHomes].sort().join('/, ') + '/',
       'Fonts in more than one folder. Fonts live in one place.',
     );
 
@@ -849,8 +1144,9 @@ export function checkStructure(root) {
         if (!file.startsWith(base) || leftovers.has(file) || project.partOf(file) !== part)
           continue;
         const rest = file.slice(base.length).split('/');
-        if (rest.length > 1) units.add(rest[0]);
-        else if (rest[0] !== '.gitkeep')
+        if (rest.length > 1) {
+          if (!LICENCE_DIR.test(rest[0])) units.add(rest[0]);
+        } else if (rest[0] !== '.gitkeep' && !isPaper(rest[0]))
           add(
             'error',
             'unit',

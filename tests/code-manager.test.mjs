@@ -555,6 +555,360 @@ test('apply moves nothing when the plan no longer fits, and nothing outside a gi
   assert.ok(fs.existsSync(path.join(plain, 'a.sh')));
 });
 
+// --- The review of 2026-12-10: kept names, errors in the plan, a web page without a build
+
+test('a conventional name passes wherever it lies, and a licence stays with what it came with', (t) => {
+  const root = webProject(t);
+  fs.rmSync(path.join(root, 'public/fonts/.gitkeep'));
+  fs.rmSync(path.join(root, 'src/lib/.gitkeep'));
+  write(root, 'public/fonts/inter/Inter-Regular.woff2', FONT + 'inter');
+  write(root, 'public/fonts/inter/LICENSE', 'Open Font License\n');
+  write(root, 'public/fonts/inter/OFL.txt', 'Open Font License\n');
+  write(root, 'public/fonts/inter/FONTLOG.txt', 'log\n');
+  write(root, 'src/components/button/README.md', '# Button\n');
+  write(root, 'src/components/NOTICE', 'notice\n');
+  write(root, 'src/COPYING', 'copying\n');
+  write(root, 'src/lib/License.txt', 'licence of a copied helper\n');
+  write(root, 'CHANGELOG.md', '# Changelog\n');
+  write(root, 'CONTRIBUTING.md', '# Contributing\n');
+  write(root, 'LICENSE-MIT', 'MIT\n');
+  write(root, 'LICENSES/OFL-1.1.txt', 'Open Font License 1.1\n');
+  write(root, 'src/lib/LICENSES/Apache-2.0.txt', 'Apache\n');
+  assert.deepEqual(rulesOf(root), []);
+
+  // Only the listed names: any other name in capitals is still off the rule.
+  write(root, 'src/lib/Licensing.ts', 'export const licensing = 1;\n');
+  write(root, 'src/lib/GUIDE.txt', 'guide\n');
+  assert.deepEqual(rulesOf(root), ['name:src/lib/GUIDE.txt', 'name:src/lib/Licensing.ts']);
+  fs.rmSync(path.join(root, 'src/lib/Licensing.ts'));
+  fs.rmSync(path.join(root, 'src/lib/GUIDE.txt'));
+
+  // A vendored family outside the font place: its licence goes with the fonts, under its name.
+  write(root, 'vendor/fonts/mono/Mono-Regular.woff2', FONT + 'mono');
+  write(root, 'vendor/fonts/mono/LICENSE', 'Open Font License\n');
+  write(root, 'vendor/fonts/LICENSES/OFL-1.1.txt', 'Open Font License 1.1\n');
+  const result = checker.checkStructure(root);
+  const place = (file) => checker.suggestPlace(result, file)?.to ?? null;
+  assert.equal(
+    place('vendor/fonts/mono/Mono-Regular.woff2'),
+    'public/fonts/mono/Mono-Regular.woff2',
+  );
+  assert.equal(place('vendor/fonts/mono/LICENSE'), 'public/fonts/mono/LICENSE');
+  assert.equal(place('vendor/fonts/LICENSES/OFL-1.1.txt'), 'public/fonts/LICENSES/OFL-1.1.txt');
+  // Where the files beside it stay, it stays; at the root it is in its place.
+  assert.equal(place('public/fonts/inter/LICENSE'), null);
+  assert.equal(place('src/lib/License.txt'), null);
+  assert.equal(place('CHANGELOG.md'), null);
+  assert.equal(place('LICENSES/OFL-1.1.txt'), null);
+
+  const plan = checker.checkStructure(root) && JSON.parse(planOf(root));
+  const moves = plan.moves.map((move) => `${move.from} -> ${move.to}`);
+  assert.ok(
+    moves.includes('vendor/fonts/mono/LICENSE -> public/fonts/mono/LICENSE'),
+    moves.join('\n'),
+  );
+  for (const move of plan.moves)
+    assert.equal(
+      path.posix.basename(move.to),
+      path.posix.basename(move.from),
+      'none of these is renamed',
+    );
+});
+
+/** The plan of a folder, as the JSON `plan` writes. */
+function planOf(root) {
+  const made = run(root, 'plan', '.');
+  assert.equal(made.code, 0, made.out + made.err);
+  return fs.readFileSync(path.join(root, '.scratch/structure-plan.json'), 'utf8');
+}
+
+/** Whether a row of the plan answers an error of the check. */
+function answered(plan, finding) {
+  const names = (file) =>
+    finding.path
+      .split(', ')
+      .some((where) => where === file || (where.endsWith('/') && file.startsWith(where)));
+  return (
+    plan.undecided.some((row) => row.path === finding.path || names(row.path)) ||
+    plan.moves.some((move) => names(move.from)) ||
+    plan.deletes.some(
+      (row) => names(row.path) || finding.path.startsWith(row.path) || row.path === finding.path,
+    )
+  );
+}
+
+/** A web page without a build: flat components, fonts with their licences in two folders. */
+function pageWithoutBuild(t) {
+  const root = repo(path.join(scratch(t), 'tea-shop'));
+  write(root, 'README.md', '# Tea shop page\n');
+  write(root, 'AGENTS.md', '# Working notes\n');
+  write(root, '.gitignore', '.scratch/\n');
+  write(
+    root,
+    'index.html',
+    '<link rel="stylesheet" href="styles.css">\n<link rel="stylesheet" href="components/tokens.css">\n<script type="module" src="app.js"></script>\n',
+  );
+  write(root, 'styles.css', 'body { margin: 0; }\n');
+  write(root, 'app.js', "import './components/button.js';\nimport './components/ui/card.js';\n");
+  write(root, 'components/tokens.css', ':root { --ink: #111111; }\n');
+  write(root, 'components/button.css', '.button { padding: 8px; }\n');
+  write(root, 'components/button.js', 'export const button = 1;\n');
+  write(root, 'components/button.html', '<link rel="stylesheet" href="button.css">\n');
+  write(root, 'components/ui/card.css', '.card { border: 0; }\n');
+  write(root, 'components/ui/card.js', 'export const card = 1;\n');
+  write(root, 'components/menu/menu.css', '.menu { display: flex; }\n');
+  write(root, 'components/menu/menu.js', 'export const menu = 1;\n');
+  write(root, 'components/tabs/index.js', 'export const tabs = 1;\n');
+  write(root, 'components/forms/field.css', '.field { display: block; }\n');
+  write(root, 'components/forms/select.css', '.select { display: block; }\n');
+  write(
+    root,
+    'components/ui/fonts/fonts.css',
+    "@font-face { src: url('inter/Inter-Regular.woff2'); }\n@font-face { src: url('../../../assets/fonts/mono/Mono-Regular.woff2'); }\n",
+  );
+  write(root, 'components/ui/fonts/inter/Inter-Regular.woff2', FONT + 'regular');
+  write(root, 'components/ui/fonts/inter/Inter-Bold.woff2', FONT + 'bold');
+  write(root, 'components/ui/fonts/inter/LICENSE', 'Open Font License, the Inter family\n');
+  write(root, 'assets/fonts/mono/Mono-Regular.woff2', FONT + 'mono');
+  write(root, 'assets/fonts/mono/OFL.txt', 'Open Font License, the Mono family\n');
+  write(root, 'LICENSES/MIT.txt', 'MIT License\n');
+  write(root, 'CHANGELOG.md', '# Changelog\n');
+  commit(root, 'page');
+  return root;
+}
+
+test('a web page without a build is told as one, and every error of the check is in the plan', (t) => {
+  const root = pageWithoutBuild(t);
+  const result = checker.checkStructure(root);
+  assert.deepEqual(result.assumed, [
+    'part `.`: no language found (detected); no template, so the general rules',
+    'part `.`: looks like a `web` part without a build (it holds .html with .css or .js files and no package.json). The general rules have no place for its code. To have `plan` propose the move into the `web` template\'s tree, state the template: add { "root": ".", "template": "web" } to `parts` in `structure.json`',
+    'no `structure.json`: write one to state the parts instead of having them detected',
+  ]);
+  // The licences, the changelog and the licence folder draw nothing; a `fonts` folder with a
+  // folder per family is one place, and two such folders are two.
+  assert.deepEqual(
+    result.findings.map((f) => `${f.rule}:${f.path}`),
+    [
+      'font:assets/fonts/, components/ui/fonts/',
+      'root:app.js',
+      'root:index.html',
+      'root:styles.css',
+    ],
+  );
+  assert.match(result.findings[1].message, /looks like a `web` part.*not a tool/);
+
+  // Nothing can be moved by the general rules, and nothing is silently dropped: the page's own
+  // code is not sent to `scripts/`, and the fonts' error comes with its choices.
+  const plan = JSON.parse(planOf(root));
+  assert.deepEqual(plan.moves, []);
+  assert.deepEqual(
+    plan.undecided.map((row) => row.path),
+    ['app.js', 'assets/fonts/, components/ui/fonts/', 'index.html', 'styles.css'],
+  );
+  const fonts = plan.undecided[1];
+  assert.equal(fonts.why, 'Fonts in more than one folder. Fonts live in one place.');
+  assert.match(
+    fonts.choices,
+    /Choose the folder that keeps the fonts: `assets\/fonts\/` \(1 font\) or `components\/ui\/fonts\/` \(2 fonts\)\. .*each with the licence beside it.*change the files that name them: `components\/ui\/fonts\/fonts\.css`\./,
+  );
+  assert.match(plan.undecided[0].choices, /State the `web` template in `structure\.json`/);
+  for (const finding of result.findings) assert.ok(answered(plan, finding), finding.path);
+  const markdown = fs.readFileSync(path.join(root, '.scratch/structure-plan.md'), 'utf8');
+  assert.match(
+    markdown,
+    /## Yours to decide \(4\)\n\n\| Path \| What the check says \| Your choices \|/,
+  );
+  assert.equal(git(root, 'status', '--porcelain').trim(), '', 'nothing moved');
+});
+
+test('with the web template stated, plan proposes the move of a page without a build into its tree', (t) => {
+  const root = pageWithoutBuild(t);
+  write(
+    root,
+    'structure.json',
+    JSON.stringify({ version: 1, parts: [{ root: '.', template: 'web' }] }) + '\n',
+  );
+  commit(root, 'state the template');
+  const result = checker.checkStructure(root);
+  assert.deepEqual(result.assumed, ['part `.`: the `web` template (stated in structure.json)']);
+  const plan = JSON.parse(planOf(root));
+  assert.deepEqual(
+    plan.moves.map((move) => `${move.from} -> ${move.to}`),
+    [
+      'assets/fonts/mono/Mono-Regular.woff2 -> public/fonts/mono/Mono-Regular.woff2',
+      'assets/fonts/mono/OFL.txt -> public/fonts/mono/OFL.txt',
+      'components/button.css -> src/components/button/button.css',
+      'components/button.html -> src/components/button/button.html',
+      'components/button.js -> src/components/button/button.js',
+      'components/menu/menu.css -> src/components/menu/menu.css',
+      'components/menu/menu.js -> src/components/menu/menu.js',
+      'components/tokens.css -> src/tokens/tokens.css',
+      'components/ui/card.css -> src/components/card/card.css',
+      'components/ui/card.js -> src/components/card/card.js',
+      'components/ui/fonts/fonts.css -> src/tokens/fonts.css',
+      'components/ui/fonts/inter/Inter-Bold.woff2 -> public/fonts/inter/Inter-Bold.woff2',
+      'components/ui/fonts/inter/Inter-Regular.woff2 -> public/fonts/inter/Inter-Regular.woff2',
+      'components/ui/fonts/inter/LICENSE -> public/fonts/inter/LICENSE',
+    ],
+  );
+  // The files that name a moved file, by its whole name or as an import writes it.
+  const named = Object.fromEntries(plan.moves.map((move) => [move.from, move.mentionedIn]));
+  assert.deepEqual(named['components/button.js'], ['app.js']);
+  assert.deepEqual(named['components/button.css'], ['components/button.html']);
+  assert.deepEqual(named['components/tokens.css'], ['index.html']);
+  assert.deepEqual(named['components/ui/fonts/inter/Inter-Regular.woff2'], [
+    'components/ui/fonts/fonts.css',
+  ]);
+  // A move places a file; it does not make a component of it. The plan says so.
+  assert.equal(plan.notes.length, 1);
+  assert.match(
+    plan.notes[0],
+    /3 folders under `src\/components\/` will still lack their own file \(such as `src\/components\/button\/Button\.tsx`\)/,
+  );
+
+  // A guess is proposed, not moved; the page's own code is not a tool for `scripts/`.
+  const rows = Object.fromEntries(plan.undecided.map((row) => [row.path, row]));
+  assert.deepEqual(Object.keys(rows), [
+    'app.js',
+    'components/forms/field.css',
+    'components/forms/select.css',
+    'components/tabs/index.js',
+    'styles.css',
+  ]);
+  assert.equal(rows['components/forms/field.css'].proposed, 'src/components/field/field.css');
+  assert.match(rows['components/forms/field.css'].why, /`forms\/` holds several of them/);
+  assert.equal(rows['components/tabs/index.js'].proposed, 'src/components/tabs/index.js');
+  assert.match(rows['components/tabs/index.js'].why, /no file in `tabs\/` is named after it/);
+  assert.match(rows['app.js'].why, /the page's own code, not a tool/);
+  assert.match(rows['app.js'].choices, /the entry, a page, a component or a helper/);
+  for (const finding of result.findings.filter((f) => f.level === 'error'))
+    assert.ok(answered(plan, finding), `${finding.rule}:${finding.path}`);
+  const markdown = fs.readFileSync(path.join(root, '.scratch/structure-plan.md'), 'utf8');
+  assert.match(
+    markdown,
+    /Proposed: `src\/components\/field\/field\.css`\. Take the proposed place/,
+  );
+
+  // Applied: the licences went with their fonts under their own names, and what is left is
+  // what the plan said was the person's.
+  const applied = run(root, 'apply', '.scratch/structure-plan.json');
+  assert.equal(applied.code, 0, applied.out + applied.err);
+  assert.match(applied.out, /apply: 14 file\(s\) moved\. Nothing was deleted\./);
+  for (const kept of [
+    'public/fonts/inter/LICENSE',
+    'public/fonts/mono/OFL.txt',
+    'LICENSES/MIT.txt',
+  ])
+    assert.ok(fs.existsSync(path.join(root, kept)), kept);
+  const after = rulesOf(root);
+  assert.deepEqual(
+    after.filter((f) => /^(font|name|duplicate|leftover):/.test(f)),
+    [],
+  );
+  for (const expected of [
+    'root:app.js',
+    'root:styles.css',
+    'tree:components/',
+    'unit:src/components/button/',
+    'unit:src/components/card/',
+    'unit:src/components/menu/',
+  ])
+    assert.ok(after.includes(expected), `${expected}\n${after.join('\n')}`);
+});
+
+test("an error that no move settles is the person's to decide, with the choices", (t) => {
+  const root = untidyWeb(t);
+  write(root, 'model.3dm', '3DM');
+  write(root, 'src/lib/orphan.test.ts', 'export {};\n');
+  write(root, 'src/components/date-picker/index.ts', 'export {};\n');
+  write(root, 'src/lib/메모.ts', 'export {};\n');
+  fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules/\ndist/\n');
+  fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Notes\n\nA second copy.\n');
+  const result = checker.checkStructure(root);
+  const plan = JSON.parse(planOf(root));
+  const errors = result.findings.filter((f) => f.level === 'error');
+  for (const rule of ['heavy', 'test', 'unit', 'name', 'scratch', 'document', 'tree', 'font'])
+    assert.ok(
+      errors.some((f) => f.rule === rule),
+      rule,
+    );
+  for (const finding of errors)
+    assert.ok(answered(plan, finding), `${finding.rule}:${finding.path}`);
+  // A file with two errors has a row for each.
+  const choices = Object.fromEntries(
+    [...new Set(plan.undecided.map((row) => row.path))].map((where) => [
+      where,
+      plan.undecided
+        .filter((row) => row.path === where)
+        .map((row) => row.choices)
+        .join('\n'),
+    ]),
+  );
+  assert.match(choices['model.3dm'], /Add it to `\.gitignore` and take it out of git/);
+  assert.match(choices['.scratch/'], /Add the scratch folder to `\.gitignore`/);
+  assert.match(choices['CLAUDE.md'], /make `CLAUDE\.md` the one line `@AGENTS\.md`/);
+  assert.match(choices['src/lib/orphan.test.ts'], /beside the file it tests or under `tests\/`/);
+  assert.match(choices['src/components/date-picker/'], /Add the folder's own file/);
+  assert.match(choices['src/lib/메모.ts'], /Rename it by hand/);
+  for (const row of plan.undecided) assert.ok(row.choices, row.path);
+});
+
+// --- Data
+
+test('received data keeps the name it came with; settings and source do not', (t) => {
+  const root = scratch(t);
+  write(root, 'README.md', '# rain\n');
+  write(root, 'AGENTS.md', '# notes\n');
+  write(root, 'pyproject.toml', '[project]\nname = "rain"\n');
+  write(root, 'src/rain/__init__.py', '');
+  // By an ending only data has, wherever it lies.
+  write(root, 'exports/Monthly Totals (v2).xlsx', 'xlsx');
+  write(root, 'maps/Parcels_2024.shp', 'shp');
+  write(root, 'maps/Parcels_2024.shp.xml', '<metadata/>\n');
+  write(root, 'maps/Parcels_2024.dbf', 'dbf');
+  write(root, 'maps/Boundary Lines.geojson', '{}\n');
+  // In a data folder: everything that is not source code, with the folders it came in.
+  write(root, 'data/Station List.json', '[]\n');
+  write(root, 'data/2024 Survey/Field Notes_final.txt', 'received\n');
+  write(root, 'data/2024 Survey/old/Readings.csv', 'day,mm\n');
+  write(root, 'data/2024 Survey/Codebook v2.pdf', 'PDF');
+  write(root, 'data/측량 결과.csv', 'day,mm\n');
+  write(root, 'src/rain/data/Lookup Table.json', '{}\n');
+  assert.deepEqual(rulesOf(root), []);
+
+  // Source code follows the rule also in a data folder, and settings outside one do too.
+  write(root, 'data/Load Rows.py', 'rows = 1\n');
+  write(root, 'src/rain/Settings File.json', '{}\n');
+  // A loose data file is sent to the data folder under its own name.
+  write(root, 'Rain Totals 2024.csv', 'day,mm\n');
+  // A data folder inside a folder for one-off work is still a leftover.
+  write(root, 'tmp/data/Rows.csv', 'day,mm\n');
+  const result = checker.checkStructure(root);
+  assert.deepEqual(
+    result.findings.map((f) => `${f.rule}:${f.path}`),
+    [
+      'leftover:tmp/',
+      'name:data/Load Rows.py',
+      'name:src/rain/Settings File.json',
+      'root:Rain Totals 2024.csv',
+    ],
+  );
+  assert.match(result.findings[3].message, /It belongs at `data\/Rain Totals 2024\.csv`/);
+
+  // A part states its own data folders.
+  write(
+    root,
+    'structure.json',
+    JSON.stringify({ version: 1, parts: [{ root: '.', rules: { dataFolders: ['received'] } }] }),
+  );
+  write(root, 'received/Site Plan Notes.txt', 'received\n');
+  write(root, 'other/Site Plan Notes.txt', 'not data\n');
+  const stated = rulesOf(root);
+  assert.ok(!stated.includes('name:received/Site Plan Notes.txt'));
+  assert.ok(stated.includes('name:other/Site Plan Notes.txt'));
+});
+
 // --- design-system (the web template's command)
 
 function designSystem(t) {
@@ -749,6 +1103,16 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     ...checker.ROOT_FOLDERS,
   ])
     assert.ok(structure.includes('`' + name), `structure.md does not name ${name}`);
+  for (const name of [
+    ...checker.CONVENTIONAL_NAMES,
+    checker.LICENCE_FOLDER,
+    ...checker.DATA_ENDINGS,
+    checker.DATA_FOLDER,
+  ])
+    assert.ok(structure.includes('`' + name + '`'), `structure.md does not name ${name}`);
+  // The licences are of the conventional names, and the documents call none of them by another list.
+  for (const name of checker.LICENCE_NAMES)
+    assert.ok(checker.CONVENTIONAL_NAMES.includes(name), name);
   for (const language of Object.values(checker.LANGUAGES))
     for (const name of language.rootFiles) assert.ok(structure.includes('`' + name + '`'), name);
   const web = JSON.parse(real.get(base + 'templates/web/rules.json'));

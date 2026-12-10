@@ -38,7 +38,8 @@ import {
   hashFile,
   isGitRoot,
   kebab,
-  leftoverReason,
+  leftoverOf,
+  pascal,
   runCheck,
   suggestPlace,
 } from './check-structure.mjs';
@@ -281,18 +282,68 @@ const TEXT_EXT = new Set(
   '.ts .tsx .js .jsx .mjs .cjs .css .scss .html .md .json .py .toml .yml .yaml'.split(' '),
 );
 const CODE_EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.py']);
+const FONT_FILE = /\.(woff2?|ttf|otf|eot)$/i;
+
+// Errors a move can settle. Every other error stays the person's whatever moves.
+const MOVABLE = new Set(['root', 'tree', 'font', 'picture', 'unit', 'name', 'test']);
+// What the person can do about an error that no move settles.
+const CHOICES = {
+  root: 'Give it a place by what it is (a tool: `scripts/`, a document: `docs/`, source: the source folder), delete it, or state it in `structure.json`: under `rules.rootFiles` of its part, or under `allow` with the reason.',
+  tree: 'Move it into a folder of the tree, delete it, or state its folder in `structure.json`: under `rules.rootFolders` of its part, or under `allow` with the reason.',
+  font: 'Move it to the one folder for fonts, with the licence beside it, and change the files that name it.',
+  picture: 'Move it to where pictures live, or state its folder under `allow` with the reason.',
+  unit: "Add the folder's own file, or move its files to where they belong.",
+  name: 'Rename it by hand: the rule cannot make a name from this one.',
+  test: 'Move it beside the file it tests or under `tests/`, or delete it when what it tested is gone.',
+  heavy:
+    'Add it to `.gitignore` and take it out of git (`git rm --cached`), so that it stays on disk only; or delete it.',
+  scratch:
+    'Add the scratch folder to `.gitignore`, and take its tracked files out of git (`git rm -r --cached`).',
+  built: 'Add it to `.gitignore` and take it out of git (`git rm -r --cached`).',
+  config: 'Correct `structure.json`.',
+  document:
+    'Keep the notes in `AGENTS.md` and make `CLAUDE.md` the one line `@AGENTS.md`; or keep only one of the two files.',
+};
+const PROPOSED =
+  'Take the proposed place (add the row as `{ "from", "to" }` to `moves` in `structure-plan.json`), choose another place, or state the folder in `structure.json`.';
 
 /** What would move where, what looks like a leftover and what the person decides. Reads only. */
 export function makePlan(root) {
   const result = checkStructure(root);
-  const { files, has } = result;
+  const { files } = result;
   const moves = [];
   const deletes = [];
   const undecided = [];
 
+  // Which files name a file: their imports and links need a look after it moves.
+  const texts = files
+    .filter((file) => TEXT_EXT.has(path.posix.extname(file).toLowerCase()))
+    .filter((file) => fs.statSync(path.join(root, file)).size < 512 * 1024)
+    .map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')]);
+  const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const few = (list) =>
+    list.slice(0, 5).concat(list.length > 5 ? [`and ${list.length - 5} more`] : []);
+  const namedIn = (...named) => {
+    const tests = named.flatMap((file) => {
+      const base = path.posix.basename(file);
+      const e = path.posix.extname(base).toLowerCase();
+      const stem = base.slice(0, base.length - e.length);
+      // The whole name (`button.css`), or a code file's name as an import writes it (`./button`).
+      const whole = new RegExp(`(^|[^A-Za-z0-9_.-])${literal(base)}(?![A-Za-z0-9_-])`, 'm');
+      const bare =
+        CODE_EXT.has(e) && stem.length >= 3 && stem !== 'index' && stem !== 'main'
+          ? new RegExp(`[/'"\`]${literal(stem)}['"\`]`)
+          : null;
+      return bare ? [whole, bare] : [whole];
+    });
+    return texts
+      .filter(([file, text]) => !named.includes(file) && tests.some((re) => re.test(text)))
+      .map(([file]) => file);
+  };
+
   const leftover = new Map();
   for (const file of files) {
-    const reason = leftoverReason(file, has);
+    const reason = leftoverOf(result, file);
     if (reason) leftover.set(file, reason);
   }
   // Of the files with one content, the one that is already in its place stays.
@@ -317,15 +368,11 @@ export function makePlan(root) {
       .map((part, index) => renamed.get(parts.slice(0, index + 1).join('/')) ?? part)
       .join('/');
   };
-  const blocking = result.findings.filter(
-    (f) =>
-      f.level === 'error' &&
-      ['root', 'tree', 'font', 'picture', 'unit', 'heavy', 'name', 'test'].includes(f.rule),
-  );
 
   const statusFiles = new Set(
     result.findings.filter((f) => f.rule === 'status').map((f) => f.path),
   );
+  const gone = (file) => leftover.has(file) || copyOf.has(file) || statusFiles.has(file);
   const seenLeftover = new Set();
   for (const file of files) {
     if (leftover.has(file)) {
@@ -351,18 +398,21 @@ export function makePlan(root) {
       continue;
     }
     const place = suggestPlace(result, file);
-    const to = place ? place.to : rename(file);
-    if (to !== file) {
-      moves.push({ from: file, to, why: place ? place.why : 'the name follows the naming rule' });
+    // A place that is a guess is proposed to the person, never moved.
+    if (place?.unsure) {
+      const mentions = namedIn(file);
+      undecided.push({
+        path: file,
+        why: `Not certain: ${place.unsure}.`,
+        proposed: place.to,
+        ...(mentions.length ? { mentionedIn: few(mentions) } : {}),
+        choices: PROPOSED,
+      });
       continue;
     }
-    const finding = blocking.find(
-      (f) =>
-        f.path === file ||
-        (f.path.endsWith('/') && file.startsWith(f.path)) ||
-        f.path.split(', ').includes(file),
-    );
-    if (finding) undecided.push({ path: file, why: finding.message });
+    const to = place ? place.to : rename(file);
+    if (to !== file)
+      moves.push({ from: file, to, why: place ? place.why : 'the name follows the naming rule' });
   }
 
   // A place that is taken, or wanted twice, is the person's to decide.
@@ -375,37 +425,93 @@ export function makePlan(root) {
   for (const move of moves) {
     const key = move.to.toLowerCase();
     const sameFile = key === move.from.toLowerCase();
+    const others = moves.filter((m) => m !== move && m.to.toLowerCase() === key);
     if (wanted.get(key) > 1)
-      undecided.push({ path: move.from, why: `Two files want the place \`${move.to}\`.` });
+      undecided.push({
+        path: move.from,
+        why: `Two files want the place \`${move.to}\`: this one and ${others.map((m) => `\`${m.from}\``).join(', ')}.`,
+        choices:
+          'Decide which file takes the place; give the other another name or folder, or delete it when it is the same thing.',
+      });
     else if (taken.has(key) && !leaving.has(key) && !sameFile)
       undecided.push({
         path: move.from,
         why: `Its place \`${move.to}\` is taken by another file.`,
+        choices: 'Compare the two: keep one, or give this one another name; then move it by hand.',
       });
     else kept.push(move);
   }
-
-  // Which files name a file that moves: their imports and links need a look afterwards.
-  const texts = files
-    .filter((file) => TEXT_EXT.has(path.posix.extname(file).toLowerCase()))
-    .filter((file) => fs.statSync(path.join(root, file)).size < 512 * 1024)
-    .map((file) => [file, fs.readFileSync(path.join(root, file), 'utf8')]);
   for (const move of kept) {
-    const base = path.posix.basename(move.from);
-    const e = path.posix.extname(base).toLowerCase();
-    const token = CODE_EXT.has(e) ? base.slice(0, -e.length) : base;
-    if (token.length < 4 || token === 'index' || token === 'main') continue;
-    const mentions = texts
-      .filter(([file, text]) => file !== move.from && text.includes(token))
-      .map(([file]) => file);
-    if (mentions.length)
-      move.mentionedIn = mentions
-        .slice(0, 5)
-        .concat(mentions.length > 5 ? [`and ${mentions.length - 5} more`] : []);
+    const mentions = namedIn(move.from);
+    if (mentions.length) move.mentionedIn = few(mentions);
   }
 
+  // Every error of the check that no row above settles is the person's to decide: none vanishes.
+  const moved = new Set(kept.map((move) => move.from));
+  const listed = new Set(undecided.map((row) => row.path));
+  const names = (finding, file) =>
+    finding.path
+      .split(', ')
+      .some((where) => where === file || (where.endsWith('/') && file.startsWith(where)));
+  for (const finding of result.findings) {
+    if (finding.level !== 'error' || finding.rule === 'leftover' || finding.rule === 'duplicate')
+      continue; // leftovers and duplicates are the rows of "yours to delete"
+    const named = files.filter((file) => names(finding, file));
+    const settled = (file) =>
+      gone(file) || (MOVABLE.has(finding.rule) && (moved.has(file) || listed.has(file)));
+    const left = named.filter((file) => !settled(file));
+    if (named.length && !left.length) continue;
+    const several = finding.path.includes(', ');
+    const asOne = !named.length || several || finding.path.endsWith('/');
+    let choices = finding.choices ?? CHOICES[finding.rule] ?? 'Decide what to do about it.';
+    if (finding.rule === 'font' && several) {
+      // Fonts in several folders: which one keeps them, and who names the ones that move.
+      const fonts = named.filter((file) => FONT_FILE.test(file));
+      const folders = finding.path.split(', ').map((folder) => {
+        const count = fonts.filter((file) => file.startsWith(folder)).length;
+        return `\`${folder}\` (${count} font${count === 1 ? '' : 's'})`;
+      });
+      const mentions = namedIn(...fonts);
+      choices = `Choose the folder that keeps the fonts: ${folders.join(' or ')}. Move the other folders' fonts there, each with the licence beside it, then change the files that name them: ${
+        mentions.length
+          ? few(mentions)
+              .map((file) => `\`${file}\``)
+              .join(', ')
+          : 'none found'
+      }.`;
+    }
+    const rows =
+      asOne && finding.rule !== 'tree' && finding.rule !== 'name' ? [finding.path] : left;
+    for (const where of rows)
+      if (!undecided.some((row) => row.path === where && row.why === finding.message))
+        undecided.push({ path: where, why: finding.message, choices });
+  }
+
+  // What the moves leave undone, said before anyone applies them.
+  const notes = [];
+  const after = new Set([...files.filter((file) => !moved.has(file)), ...kept.map((m) => m.to)]);
+  for (const part of result.parts)
+    for (const [folder, unit] of Object.entries(part.rules.units)) {
+      const base = part.at(folder) + '/';
+      const lacking = new Set();
+      for (const move of kept) {
+        const rest = move.to.startsWith(base) ? move.to.slice(base.length).split('/') : [];
+        if (rest.length < 2) continue;
+        const own =
+          base +
+          rest[0] +
+          '/' +
+          unit.main.replace('{Pascal}', pascal(rest[0])).replace('{kebab}', rest[0]);
+        if (!after.has(own)) lacking.add(own);
+      }
+      if (lacking.size)
+        notes.push(
+          `After these moves ${lacking.size} folder${lacking.size === 1 ? '' : 's'} under \`${base}\` will still lack ${lacking.size === 1 ? 'its' : 'their'} own file (such as \`${[...lacking].sort()[0]}\`). The moves put files in their place; they do not convert them.`,
+        );
+    }
+
   undecided.sort((a, b) => a.path.localeCompare(b.path));
-  return { version: 1, assumed: result.assumed, moves: kept, deletes, undecided };
+  return { version: 1, assumed: result.assumed, moves: kept, notes, deletes, undecided };
 }
 
 function planMarkdown(plan) {
@@ -413,7 +519,7 @@ function planMarkdown(plan) {
   const lines = [
     '# Structure plan',
     '',
-    'Nothing has been moved. `apply` moves exactly the rows of "Would move", with `git mv`; take a row out of `structure-plan.json` to leave that file where it is. Nothing is ever deleted by the tool.',
+    'Nothing has been moved. `apply` moves exactly the rows of "Would move", with `git mv`; take a row out of `structure-plan.json` to leave that file where it is. Nothing is ever deleted by the tool. Every error of `check` is in one of the three lists.',
     '',
     ...plan.assumed.map((line) => `- ${line}`),
     '',
@@ -426,6 +532,7 @@ function planMarkdown(plan) {
       lines.push(
         `| \`${cell(move.from)}\` | \`${cell(move.to)}\` | ${cell(move.why)} | ${cell((move.mentionedIn ?? []).join(', '))} |`,
       );
+    if (plan.notes?.length) lines.push('', ...plan.notes);
   } else lines.push('Nothing.');
   lines.push('', `## Looks like a leftover: yours to delete (${plan.deletes.length})`, '');
   if (plan.deletes.length) {
@@ -434,8 +541,15 @@ function planMarkdown(plan) {
   } else lines.push('Nothing.');
   lines.push('', `## Yours to decide (${plan.undecided.length})`, '');
   if (plan.undecided.length) {
-    lines.push('| Path | What the check says |', '|---|---|');
-    for (const row of plan.undecided) lines.push(`| \`${cell(row.path)}\` | ${cell(row.why)} |`);
+    lines.push('| Path | What the check says | Your choices |', '|---|---|---|');
+    for (const row of plan.undecided) {
+      const proposed = row.proposed
+        ? `Proposed: \`${row.proposed}\`${row.mentionedIn ? ` (named in ${row.mentionedIn.join(', ')})` : ''}. `
+        : '';
+      lines.push(
+        `| \`${cell(row.path)}\` | ${cell(row.why)} | ${cell(proposed + (row.choices ?? ''))} |`,
+      );
+    }
   } else lines.push('Nothing.');
   return lines.join('\n') + '\n';
 }

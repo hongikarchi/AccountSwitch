@@ -2,8 +2,20 @@
   "name": "web",
   "description": "A web app: Vite, React and TypeScript (strict), with tokens, components, pages and lib.",
   "detect": {
-    "dependencies": ["react", "vite"]
+    "dependencies": ["react", "vite"],
+    "looksLike": {
+      "all": [".html"],
+      "any": [".css", ".scss", ".js", ".mjs", ".jsx", ".ts", ".tsx"],
+      "say": "it holds .html with .css or .js files and no package.json"
+    }
   },
+  "looseCode": [
+    {
+      "extensions": [".html", ".css", ".scss", ".js", ".jsx", ".ts", ".tsx"],
+      "say": "In a web part this is the page's own code, not a tool: the entry becomes `src/main.tsx`, a page goes to `src/pages/`, a component to `src/components/<name>/`, a helper to `src/lib/`.",
+      "choices": "Decide what it is and move it by hand: the entry, a page, a component or a helper. Or state the file in `structure.json`: under `rules.rootFiles` of its part, or under `allow` with the reason."
+    }
+  ],
   "rootFiles": ["index.html", "vite.config.ts", "design-system.json"],
   "rootFolders": ["public"],
   "strictRoot": true,
