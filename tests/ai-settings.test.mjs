@@ -141,10 +141,7 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(slack, /stop and let the user paste the secret into the terminal prompt themselves/);
   // The user signs in to Slack and gives one go-ahead, themselves, in the tab that does the work.
   assert.match(slack, /The user signs in to Slack once and gives one go-ahead/);
-  assert.match(
-    slack,
-    /A go-ahead passed on by another agent is not enough for approving the sign-in/,
-  );
+  assert.match(slack, /Whose yes counts is a rule of its own \(Whose go-ahead counts, below\)/);
   assert.match(slack, /Slack then asks for more permissions than the app's own list/);
   assert.match(slack, /script -q -F "<log file>" claude mcp login <connection name>/);
   // Browser work goes through Paseo's own browser first (#90).
@@ -284,8 +281,11 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     assert.doesNotMatch(line, /요[.!]?$/, line);
   // The shape that survives an edit in the web app: a first line, at most one list, nothing after
   // the list, no bold. The example's posts obey it, and rewording has its own short rules.
-  assert.match(slack, /One post is a first line and at most one list, without bold/);
-  assert.match(slack, /Bold does not survive an edit in the web app/);
+  assert.match(
+    slack,
+    /One post is a first line and at most one list; under a user's name also without bold/,
+  );
+  assert.match(slack, /Under a user's name, bold does not survive an edit in the web app/);
   const posts = [...shown.matchAll(/^```\n([\s\S]*?)\n```$/gm)].map((found) => found[1]);
   assert.equal(posts.length, 5);
   for (const post of posts) {
@@ -331,8 +331,11 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
     /a bot's token goes nowhere else: not into a repository's secrets, not into a file/,
   );
   // Not run in a real workspace yet, and it says so.
-  assert.match(slack, /no: Slack's documentation and tests against a pretend Slack/);
-  assert.match(bot, /Nothing in this file has run in a real workspace yet/);
+  // What ran in a real workspace and what did not is said plainly (first real run, 2026-12-10).
+  assert.match(slack, /one connected repository moved to the bot from end to end \(2026-12-10\)/);
+  assert.match(bot, /\*\*What has run in a real workspace\*\*/);
+  assert.match(bot, /\*\*What has not run:\*\*[^\n]*the move of Claude's earlier posts/);
+  assert.match(bot, /Whether `app_id` really marks these posts has not been seen yet/);
   assert.match(bot, /Unverified as a whole until it has run once in a real workspace/);
   // The token: never seen, never read back, and the pages that show it are never read.
   assert.match(bot, /take no snapshot and no screenshot of those two pages and read no page text/);
@@ -369,10 +372,8 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(bot, /`Claude Bot` unless the project chose another/);
   // The go-ahead is the user's own, and one covers the list.
   assert.match(bot, /## The go-ahead comes first/);
-  assert.match(
-    bot,
-    /A go-ahead passed on by another agent is not enough for pressing allow on the install page/,
-  );
+  assert.match(bot, /Whose yes counts is in SKILL\.md \(Whose go-ahead counts\)/);
+  assert.match(bot, /anything not on it is asked again, of the user/);
   assert.match(bot, /\*\*One go-ahead, from the user, in that repository's tab\.\*\*/);
   // Moving a connected project: the old way works until the last step.
   assert.match(bot, /The old connection keeps working until the last step/);
@@ -395,7 +396,55 @@ test('the bundled content has the rules, settings, fifteen skills and Paseo, and
   assert.match(bot, /never repeated blindly/);
   assert.match(bot, /replies before the parent/);
   assert.match(bot, /every old link to it is dead/);
-  assert.match(bot, /`- 원래 작성: <month\/day>`/);
+  // No date line on a re-created post (user, 2026-12-10).
+  assert.doesNotMatch(slack + bot, /원래 작성/);
+  assert.match(
+    bot,
+    /\*\*no date line\.\*\* A re-created post carries no note of when the original was written/,
+  );
+  assert.match(bot, /System rows under the user's name are no posts at all and are not moved/);
+  // What the first real run taught about the pages.
+  assert.match(bot, /"Reinstall to <workspace>" for one that is already installed/);
+  assert.match(bot, /the `scope` parameter must hold exactly the bot scopes of the go-ahead list/);
+  assert.match(bot, /The allow lands on the "Install App" page, which shows the token/);
+  assert.match(bot, /Go to another page at once/);
+  assert.match(bot, /is neither kept nor dropped silently/);
+  assert.match(bot, /Drop only what the user agreed to/);
+  assert.match(bot, /They must not be used after the move/);
+  assert.match(bot, /\*\*Tell the coordinator to pull\*\*/);
+  // Whose go-ahead counts inside Paseo, and nobody's choice is passed off as the user's.
+  assert.match(
+    slack,
+    /\*\*Whose go-ahead counts\.\*\* The go-ahead is the user's, given in a tab of that repository/,
+  );
+  assert.match(slack, /the user's own words and the list/);
+  assert.match(slack, /for the listed actions[^\n]*and for nothing else/);
+  assert.match(slack, /A tab of another repository, or any other agent, can never supply it/);
+  assert.match(slack, /\*\*A choice the user did not make is never presented as theirs\.\*\*/);
+  // No credential but the bot's own is ever looked at, not even for existence.
+  for (const text of [slack, bot])
+    assert.match(
+      text,
+      /Never query the keychain or any other store of credentials for anything else/,
+    );
+  assert.match(
+    bot,
+    /not even to see whether an item exists and not even with the output thrown away/,
+  );
+  // Writing: the issue number leads a topic's title, and bold is safe with the bot.
+  assert.match(
+    slack,
+    /\*\*When the topic has an issue, its number comes first\*\*: `#<number> <short title>`/,
+  );
+  assert.match(slack, /Yes, with an issue: `#120 예약 취소 버튼 - 찾기 쉬운 위치로`/);
+  assert.match(slack, /\*\*With the bot, bold is safe\*\*/);
+  assert.match(slack, /Workflow Builder\) are not part of a free workspace/);
+  assert.doesNotMatch(slack + bot, /GitHub app|reminder|Slack AI/i);
+  assert.match(webApp, /`browser_stale_ref`/);
+  assert.match(webApp, /take a new snapshot each time/);
+  assert.match(webApp, /"메시지 삭제\.\.\." \(with the dots\)/);
+  assert.match(webApp, /\[role=dialog\]\[aria-label="메시지 삭제"\]/);
+  assert.match(webApp, /`\.c-message_kit__background` and `\.c-message_kit__hover`/);
   assert.match(bot, /the threads left and why/);
   // The order of the steps is the safety: verify and fix links before the old thread is deleted.
   const move = bot.slice(bot.indexOf("## Move Claude's earlier posts to the bot"));
