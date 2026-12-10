@@ -1,0 +1,291 @@
+"""The four components on the REAL RhinoCommon, without a Rhino window.
+
+selftest.py runs the component sources on stand-ins. This runs the same sources, unchanged, inside Rhino 8 loaded
+into Python (Rhino.Inside) with a headless document, on the made-up map data of fixtures.py. It shows what the
+stand-ins cannot: real extrusions (do the masses stand on Z = 0 and go up?), real closed solids, Rhino's own
+triangulation, and a real document with the terrain mesh, its texture coordinates and its material.
+
+    uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with pillow python -X utf8 \
+        rhino_check.py --out <folder outside the skill> [--rhino-system "C:\\Program Files\\Rhino 8\\System"]
+
+It writes into --out: model.3dm (masses, site, terrain with the made-up picture), terrain.obj with terrain.mtl
+(the terrain alone, with its texture coordinates, for a check in another program) and check.json.
+It needs Rhino 8 on this PC and uses its licence; it opens no file of the user's and no window.
+
+What it does NOT show: how a live Grasshopper canvas passes values into a script component (type hints,
+references/traps.md C1 to C4), and the Value List that make_list builds. Only a canvas shows those.
+"""
+import argparse
+import json
+import os
+import sys
+import types
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+DEFAULT_RHINO = r"C:\Program Files\Rhino 8\System"
+
+RESULT = {"checks": [], "failed": []}
+
+
+def check(label, cond, detail=""):
+    print("   %s  %s%s" % ("OK  " if cond else "FAIL", label, ("   " + str(detail)) if detail != "" else ""))
+    RESULT["checks"].append({"label": label, "ok": bool(cond), "detail": str(detail)})
+    if not cond:
+        RESULT["failed"].append(label)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--rhino-system", default=DEFAULT_RHINO, help="Rhino 8's System folder")
+    a = ap.parse_args(argv)
+    out = os.path.abspath(a.out)
+    if out == ROOT or out.startswith(ROOT + os.sep):
+        sys.exit("--out must lie outside the skill folder")
+    os.makedirs(out, exist_ok=True)
+
+    import build
+    import fixtures
+    import ortho
+    from gh_stubs import DEFAULT_INPUTS
+
+    import rhinoinside
+    rhinoinside.load(a.rhino_system)
+    import clr
+    import Rhino
+    import Rhino.Geometry as rg
+    import System
+    gh_dll = os.path.join(os.path.dirname(a.rhino_system.rstrip("\\/")), "Plug-ins", "Grasshopper", "Grasshopper.dll")
+    clr.AddReference(gh_dll)
+    import Grasshopper as real_gh
+    import Grasshopper.Kernel.Data                       # noqa: F401  (loaded now, found by name later)
+    import Grasshopper.Kernel.Special                    # noqa: F401
+
+    # Rhino's own Python reads DataTree[object] as a tree of System.Object; plain pythonnet does not. A module
+    # that stands in front of Grasshopper answers that one name, so that the sources still run unchanged.
+    class DataTree:
+        def __class_getitem__(cls, t):
+            return real_gh.DataTree[System.Object if t is object else t]
+
+    front = types.ModuleType("Grasshopper")
+    front.__path__ = []
+    front.__getattr__ = lambda name: getattr(real_gh, name)
+    front.DataTree = DataTree
+    sys.modules["Grasshopper"] = front
+
+    doc = Rhino.RhinoDoc.CreateHeadless(None)
+    doc.ModelUnitSystem = Rhino.UnitSystem.Millimeters
+    us = 1000.0
+    sctx = types.ModuleType("scriptcontext")
+    sctx.doc, sctx.sticky = doc, {}
+    sys.modules["scriptcontext"] = sctx
+    RESULT["rhino"] = str(Rhino.RhinoApp.Version)
+    print("Rhino %s, headless document in %s" % (RESULT["rhino"], doc.ModelUnitSystem))
+
+    class Component:
+        InstanceGuid = "rhino-check"
+
+        def AddRuntimeMessage(self, level, msg):
+            print("   (warning from the component) %s" % msg)
+
+        def OnPingDocument(self):
+            return None
+
+    env = types.SimpleNamespace(Component=Component())
+
+    def run(path, **inputs):
+        key = os.path.splitext(os.path.basename(path))[0]
+        g = dict(DEFAULT_INPUTS.get(key, {}))
+        g["ghenv"] = env
+        g.update(inputs)
+        with open(path, "r", encoding="utf-8") as f:
+            exec(compile(f.read(), path, "exec"), g)
+        return g
+
+    def items(tree):
+        return [x for p in tree.Paths for x in tree.Branch(p)]
+
+    comp = os.path.join(ROOT, "components")
+    importer = build.build(os.path.join(out, "built"))[0]
+    paths = fixtures.write_all(os.path.join(out, "fixture"))
+    facts = fixtures.FACTS
+
+    print("\n[1] importer")
+    A = run(importer, folder=paths["topo"])
+    B = run(importer, folder=paths["cadastral"], crs=A["epsg"], anchor=A["origin"])
+    curves = [g for g in items(A["geo"]) if isinstance(g, rg.Curve)]
+    check("real curves and points come out", len(curves) == 15 and len(items(A["geo"])) == 24,
+          "%d curves of %d items" % (len(curves), len(items(A["geo"]))))
+    check("attributes ride on the geometry too", curves[0].UserDictionary.Count > 3, curves[0].UserDictionary.Count)
+    ring = [g for g in items(A["geo"]) if isinstance(g, rg.Curve) and g.IsClosed][0]
+    check("a shapefile ring arrives clockwise (traps B1)",
+          ring.ClosedCurveOrientation(rg.Plane.WorldXY) == rg.CurveOrientation.Clockwise)
+
+    print("\n[2] parcel search")
+    S = run(os.path.join(comp, "2_site.py"), parcel=B["geo"], parcel_attr=B["attr"], topo=A["geo"],
+            topo_attr=A["attr"], query=[facts["lot"]], radius=50.0)
+    check("the parcel, its building and the road", len(S["site"]) == 1 and len(S["bldg"]) == 1 and len(S["road"]) >= 1,
+          "%d / %d / %d" % (len(S["site"]), len(S["bldg"]), len(S["road"])))
+    amp = rg.AreaMassProperties.Compute(S["site"][0])
+    check("the parcel's real area", abs(amp.Area / us / us - facts["site_area"]) < 0.01, "%.3f m2" % (amp.Area / us / us))
+
+    print("\n[3] building masses")
+    M = run(os.path.join(comp, "3_mass.py"), bldg=A["geo"], attr=A["attr"])
+    solids = items(M["mass"])
+    boxes = [b.GetBoundingBox(True) for b in solids]
+    check("every mass is a closed solid", len(solids) == 7 and all(b.IsSolid for b in solids), len(solids))
+    check("every mass stands on Z = 0 and goes up (traps B1)",
+          all(abs(b.Min.Z) < 1e-6 and b.Max.Z > 1000.0 for b in boxes),
+          "Z %.0f to %.0f mm" % (min(b.Min.Z for b in boxes), max(b.Max.Z for b in boxes)))
+    check("the tallest is 15 storeys of flats, 43.5 m", abs(max(b.Max.Z for b in boxes) - 43500.0) < 1e-6)
+    check("nothing failed", len(M["bad"]) == 0, list(M["bad"]))
+
+    print("\n[4] terrain")
+    T = run(os.path.join(comp, "4_terrain.py"), topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=100.0)
+    extent = [float(v) for v in T["extent"]]
+    mesh = T["mesh"]
+    zs = [mesh.Vertices[i].Z / us for i in range(mesh.Vertices.Count)]
+    check("Rhino's triangulation made a mesh", mesh.Vertices.Count > 100 and mesh.Faces.Count > 100 and mesh.IsValid,
+          "%d vertices, %d faces" % (mesh.Vertices.Count, mesh.Faces.Count))
+    def inner(i):                                        # not one of the points filled in along the edge
+        x, y = mesh.Vertices[i].X / us, mesh.Vertices[i].Y / us
+        return extent[0] + 1e-3 < x < extent[2] - 1e-3 and extent[1] + 1e-3 < y < extent[3] - 1e-3
+
+    worst = max(abs(z - fixtures.hill_z(mesh.Vertices[i].X / us - facts["offset"][0],
+                                        mesh.Vertices[i].Y / us - facts["offset"][1]))
+                for i, z in enumerate(zs) if inner(i))
+    box = mesh.GetBoundingBox(True)
+    check("the mesh fills the whole extent", abs(box.Min.X / us - extent[0]) < 1e-3
+          and abs(box.Max.X / us - extent[2]) < 1e-3 and abs(box.Min.Y / us - extent[1]) < 1e-3
+          and abs(box.Max.Y / us - extent[3]) < 1e-3)
+    check("every vertex has the hill's own height", worst < 0.1 and "되돌리지 못했습니다" not in T["report"],
+          "worst %.4f m (points added between a contour's vertices lie on its chords)" % worst)
+
+    print("\n[5] the picture")
+    from PIL import Image, ImageDraw
+    px = 0.5
+    cs = [ortho.transform("5179", "5186", fixtures.BASE_E + dx, fixtures.BASE_N + dy)
+          for dx in (-20.0, fixtures.SHEET + 20.0) for dy in (-20.0, fixtures.SHEET + 20.0)]
+    left, top = min(c[0] for c in cs), max(c[1] for c in cs)
+    w, h = int((max(c[0] for c in cs) - left) / px) + 1, int((top - min(c[1] for c in cs)) / px) + 1
+    to_pixel = ortho.georef_mapper("5179", A["origin"], "5186", (px, 0.0, left, 0.0, -px, top))
+    im = Image.new("RGB", (w, h), (120, 150, 110))
+    draw = ImageDraw.Draw(im)
+    for k in range(0, w, 40):                            # a 20 m grid, so that a wrong turn or scale shows
+        draw.line([(k, 0), (k, h)], fill=(150, 175, 140))
+        draw.line([(0, k), (w, k)], fill=(150, 175, 140))
+    ox, oy = facts["offset"]
+
+    def poly(rect, colour):
+        x, y, rw, rh = rect
+        draw.polygon([to_pixel(ox + px_, oy + py_) for px_, py_ in
+                      ((x, y), (x + rw, y), (x + rw, y + rh), (x, y + rh))], fill=colour)
+
+    poly(fixtures.ROAD_AREA, (90, 90, 95))
+    poly(fixtures.SITE_RECT, (235, 205, 80))             # the site's lot in yellow
+    for b in fixtures.BUILDINGS:
+        poly(b[4], (200, 60, 50))                        # building footprints in red
+    src = os.path.join(out, "picture")
+    os.makedirs(src, exist_ok=True)
+    tif = os.path.join(src, "made_up_orthophoto.tif")
+    im.save(tif)
+    with open(os.path.join(src, "made_up_orthophoto.tfw"), "w", encoding="ascii") as f:
+        f.write("%r\n0.0\n0.0\n%r\n%r\n%r\n" % (px, -px, left + px / 2.0, top - px / 2.0))
+    odir = os.path.join(out, "ortho")
+    ortho.main(["crop", tif, "--crs", "5186", "--model-crs", A["epsg"], "--anchor", str(A["origin"][0]),
+                str(A["origin"][1]), "--extent"] + [str(v) for v in extent]
+               + ["--out", odir, "--credit", "made-up picture, no real place"])
+    T2 = run(os.path.join(comp, "4_terrain.py"), topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=100.0,
+             ortho=os.path.join(odir, "ortho.json"), anchor=A["origin"], crs=A["epsg"], bake=True)
+    mesh = T2["mesh"]
+    with open(os.path.join(odir, "ortho.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    pic = Image.open(os.path.join(odir, meta["image"])).convert("RGB")
+    check("one texture coordinate per vertex", mesh.TextureCoordinates.Count == mesh.Vertices.Count)
+    cx, cy = ox + facts["site_centre"][0], oy + facts["site_centre"][1]
+    best = min(range(mesh.Vertices.Count),
+               key=lambda i: (mesh.Vertices[i].X / us - cx) ** 2 + (mesh.Vertices[i].Y / us - cy) ** 2)
+    hits = 0
+    for i in range(mesh.Vertices.Count):                 # the colour under each vertex against the drawn plan
+        v, tc = mesh.Vertices[i], mesh.TextureCoordinates[i]
+        x, y = v.X / us - ox, v.Y / us - oy
+        sx, sy, sw, sh = fixtures.SITE_RECT
+        on_lot = sx + 2 < x < sx + sw - 2 and sy + 2 < y < sy + sh - 2
+        on_bld = any(b[4][0] - 2 < x < b[4][0] + b[4][2] + 2 and b[4][1] - 2 < y < b[4][1] + b[4][3] + 2
+                     for b in fixtures.BUILDINGS)
+        if on_lot and not on_bld:
+            r, g, b_ = pic.getpixel((min(meta["width"] - 1, int(tc.X * meta["width"])),
+                                     min(meta["height"] - 1, int((1.0 - tc.Y) * meta["height"]))))
+            hits += 1 if (r > 200 and g > 170 and b_ < 130) else -1000
+    check("vertices on the site's lot point at the yellow lot of the picture", hits > 0,
+          "%d vertices; nearest to the centre: u %.4f v %.4f" % (hits, mesh.TextureCoordinates[best].X,
+                                                              mesh.TextureCoordinates[best].Y))
+
+    print("\n[6] the document")
+    baked = [o for o in doc.Objects if o.Attributes.Name == "terrain"]
+    check("bake put one terrain mesh on the layer the sidecar names", len(baked) == 1
+          and doc.Layers[baked[0].Attributes.LayerIndex].FullPath == meta["layer"] == "site-to-rhino::terrain")
+    mat = doc.Materials[baked[0].Attributes.MaterialIndex] if baked else None
+    tex = mat.GetBitmapTexture() if mat else None
+    check("its material shows the picture", tex is not None and os.path.basename(tex.FileName) == "ortho.jpg",
+          tex.FileName if tex else "")
+
+    def layer(name, colour):
+        lay = Rhino.DocObjects.Layer()
+        lay.Name = name
+        lay.Color = System.Drawing.Color.FromArgb(*colour)
+        return doc.Layers.Add(lay)
+
+    for name, colour, geos in (("site-to-rhino mass", (230, 230, 230), solids),
+                               ("site-to-rhino canopy", (160, 200, 230), items(M["canopy"])),
+                               ("site-to-rhino site", (230, 60, 40), list(S["site"]))):
+        at = Rhino.DocObjects.ObjectAttributes()
+        at.LayerIndex = layer(name, colour)
+        for g in geos:
+            doc.Objects.Add(g, at)
+    model = os.path.join(out, "model.3dm")
+    check("the document is written", doc.Write3dmFile(model, Rhino.FileIO.FileWriteOptions())
+          and os.path.getsize(model) > 10000, "%.0f KB" % (os.path.getsize(model) / 1e3))
+
+    # The terrain alone as OBJ with its texture coordinates, written by hand: a plain, known format that
+    # another program (Blender) reads, with no setting of an exporter in between.
+    obj = os.path.join(out, "terrain.obj")
+    with open(obj, "w", encoding="utf-8", newline="\n") as f:
+        f.write("mtllib terrain.mtl\no terrain\n")
+        for i in range(mesh.Vertices.Count):
+            v = mesh.Vertices[i]
+            f.write("v %.6f %.6f %.6f\n" % (v.X / us, v.Y / us, v.Z / us))        # metres from the anchor
+        for i in range(mesh.TextureCoordinates.Count):
+            tc = mesh.TextureCoordinates[i]
+            f.write("vt %.8f %.8f\n" % (tc.X, tc.Y))
+        f.write("usemtl ortho\n")
+        for i in range(mesh.Faces.Count):
+            fc = mesh.Faces[i]
+            ids = [fc.A, fc.B, fc.C] + ([fc.D] if fc.IsQuad else [])
+            f.write("f " + " ".join("%d/%d" % (k + 1, k + 1) for k in ids) + "\n")
+    with open(os.path.join(out, "terrain.mtl"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("newmtl ortho\nKd 1 1 1\nmap_Kd ortho/ortho.jpg\n")
+
+    RESULT["out"] = out
+    RESULT["site_centre_m"] = [cx, cy]
+    RESULT["terrain"] = {"vertices": mesh.Vertices.Count, "faces": mesh.Faces.Count,
+                         "extent_m": extent, "picture": meta["image"], "uv": meta["uv"]}
+    with open(os.path.join(out, "check.json"), "w", encoding="utf-8") as f:
+        json.dump(RESULT, f, ensure_ascii=False, indent=1)
+    doc.Dispose()
+    print("\n" + "=" * 60)
+    print("FAILED %d: %s" % (len(RESULT["failed"]), RESULT["failed"]) if RESULT["failed"] else "all passed")
+    print("written: %s" % out)
+    return 1 if RESULT["failed"] else 0
+
+
+if __name__ == "__main__":
+    code = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # Everything is written and the document is disposed. Leave without Python's shutdown: with Rhino loaded
+    # into the process, pythonnet's finalizer otherwise throws ("GIL must always be released") and the exit
+    # code is lost.
+    os._exit(code)

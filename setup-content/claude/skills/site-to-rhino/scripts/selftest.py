@@ -1,0 +1,466 @@
+"""Regression test of the four components and the orthophoto tool. Runs without Rhino.
+
+    python -X utf8 selftest.py
+        everything on made-up map data written into a temp folder (fixtures.py)
+    uv run --no-project --with pillow python -X utf8 selftest.py
+        the same, and the picture steps too (they are skipped without Pillow)
+    python -X utf8 selftest.py --topo <folder> [--cadastral <folder> --query <lot>]
+        the same checks on the user's own downloads as well (read only)
+
+Pass this before anything goes onto the canvas: parsing, coordinates, counting and texture coordinates are all
+caught here. What it cannot show is in gh_stubs.py; the [check] lines of references/playbook.md cover that.
+"""
+import argparse
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+
+import build                                             # noqa: E402
+import fixtures                                          # noqa: E402
+import gh_stubs                                          # noqa: E402
+import ortho                                             # noqa: E402
+
+gh_stubs.install(unit_system="Millimeters")
+run = gh_stubs.run
+US = 1000.0                                              # 1 m in the stand-in document (millimetres)
+
+SITE = os.path.join(ROOT, "components", "2_site.py")
+MASS = os.path.join(ROOT, "components", "3_mass.py")
+TERRAIN = os.path.join(ROOT, "components", "4_terrain.py")
+FAIL = []
+
+
+def check(label, cond, detail=""):
+    if detail != "" and not isinstance(detail, str):
+        detail = str(detail)
+    print("   %s  %s%s" % ("OK  " if cond else "FAIL", label, ("   " + detail) if detail else ""))
+    if not cond:
+        FAIL.append(label)
+
+
+def raises(fn, word=""):
+    try:
+        fn()
+    except BaseException as e:                           # SystemExit included
+        return word in str(e)
+    return False
+
+
+def tree_count(t):
+    return sum(len(t.Branch(p)) for p in t.Paths)
+
+
+def aligned(a, b):
+    return (set(map(repr, a.Paths)) == set(map(repr, b.Paths))
+            and all(len(a.Branch(p)) == len(b.Branch(p)) for p in a.Paths))
+
+
+def near(a, b, tol):
+    return abs(a - b) <= tol
+
+
+def component_checks(importer, topo, cadastral, query, facts=None, radius=30.0):
+    """The checks that hold for any download; with facts, the made-up data's own numbers too."""
+    print("\n[1] importer: the topographic map")
+    A = run(importer, folder=topo)
+    print("   " + "\n   ".join(A["info"].split("브랜치")[0].rstrip().splitlines()[:6]))
+    check("geo and attr aligned 1:1", aligned(A["geo"], A["attr"]))
+    check("one branch per layer", len(A["layer"]) == len(A["geo"].Paths),
+          "%d / %d" % (len(A["layer"]), len(A["geo"].Paths)))
+    check("origin is [E, N]", len(A["origin"]) == 2, str(A["origin"]))
+    check("CRS told from the .prj", bool(A["epsg"]), A["epsg"])
+    check("no feature skipped", "skip 0" in A["info"])
+    check("layer names read in Korean", any("건물" in n or "교통" in n for n in A["layer"]), A["layer"][0])
+    sub = run(importer, folder=topo, pick=[A["layer"][0].split("·")[-1].strip()])
+    check("the anchor stays when pick changes (traps A3)", sub["origin"] == A["origin"],
+          "%s vs %s" % (sub["origin"], A["origin"]))
+    d0 = json.loads(A["attr"].Branch(A["attr"].Paths[0])[0])
+    check("attribute keys in Korean", any("가" <= c <= "힣" for c in "".join(d0.keys())),
+          list(d0.keys())[:4])
+    raw = run(importer, folder=topo, decode=False)
+    r0 = json.loads(raw["attr"].Branch(raw["attr"].Paths[0])[0])
+    check("decode off keeps the file's own keys", "_layer" in r0 and "_레이어" not in r0)
+    if facts:
+        check("anchor is the folder's corner rounded down to 100 m", tuple(A["origin"]) == facts["anchor"],
+              str(A["origin"]))
+        check("CRS is 5179", A["epsg"] == "5179", A["epsg"])
+        bi = [i for i, n in enumerate(A["layer"]) if n.startswith("건물")][0]
+        p = A["geo"].Branch(A["geo"].Paths[bi])[0].pts[0]
+        bx, by = fixtures.BUILDINGS[0][4][:2]
+        check("metres become document units (traps A4)",
+              near(p.X, (facts["offset"][0] + bx) * US, 1e-3) and near(p.Y, (facts["offset"][1] + by) * US, 1e-3),
+              "%.1f, %.1f" % (p.X, p.Y))
+        spots = [json.loads(a) for pth in A["attr"].Paths for a in A["attr"].Branch(pth)
+                 if "F0020000" in a]
+        check("a point carries its place in the attributes", len(spots) == len(fixtures.SPOTS)
+              and all(len(s.get("_xyz", [])) == 3 for s in spots), len(spots))
+
+    B2 = S = None
+    print("\n[2] importer: the cadastral map, and the two brought together")
+    if cadastral:
+        B = run(importer, folder=cadastral)
+        check("the cadastral map's CRS told on its own", B["epsg"] and B["epsg"] != A["epsg"],
+              "%s vs %s" % (B["epsg"], A["epsg"]))
+        B2 = run(importer, folder=cadastral, crs=A["epsg"], anchor=A["origin"])
+        check("same CRS after wiring epsg -> crs", B2["epsg"] == A["epsg"], B2["epsg"])
+        check("same anchor after wiring origin -> anchor (traps A1)", B2["origin"] == A["origin"], str(B2["origin"]))
+        check("the report says that it reprojected", "재투영" in B2["info"])
+        jb = [json.loads(a).get("지번", "") for p in B2["attr"].Paths for a in B2["attr"].Branch(p)]
+        check("lot numbers read in the .cpg's encoding (traps D1)",
+              any("가" <= c <= "힣" for c in "".join(jb)), jb[:2])
+        if facts:
+            hit = [(g, json.loads(a)) for p in B2["geo"].Paths
+                   for g, a in zip(B2["geo"].Branch(p), B2["attr"].Branch(p)) if facts["pnu"] in a]
+            xs = [q.X for q in hit[0][0].pts[:4]]
+            ys = [q.Y for q in hit[0][0].pts[:4]]
+            cx, cy = sum(xs) / 4.0 / US, sum(ys) / 4.0 / US
+            ex, ey = facts["offset"][0] + facts["site_centre"][0], facts["offset"][1] + facts["site_centre"][1]
+            # The fixture was projected into 5186 with ortho.py's formulas and comes back through the importer's:
+            # two separate writings of the same mathematics must agree (traps E3).
+            check("5186 -> 5179 lands within a millimetre", near(cx, ex, 1e-3) and near(cy, ey, 1e-3),
+                  "%.4f, %.4f vs %.4f, %.4f" % (cx, cy, ex, ey))
+    else:
+        print("   SKIP  no cadastral folder")
+
+    print("\n[3] parcel search")
+    if B2 is not None and query:
+        S = run(SITE, parcel=B2["geo"], parcel_attr=B2["attr"], topo=A["geo"], topo_attr=A["attr"],
+                query=[query], radius=radius)
+        check("parcel found", len(S["site"]) >= 1, "%d" % len(S["site"]))
+        check("site / site_attr 1:1", len(S["site"]) == len(S["site_attr"]))
+        check("bldg / bldg_attr 1:1", len(S["bldg"]) == len(S["bldg_attr"]))
+        check("road / road_attr 1:1", len(S["road"]) == len(S["road_attr"]))
+        check("ctx / ctx_attr aligned 1:1 (traps C2)", aligned(S["ctx"], S["ctx_attr"]),
+              "%d / %d" % (tree_count(S["ctx"]), tree_count(S["ctx_attr"])))
+        check("plane made", S["plane"] is not None)
+        pnu = json.loads(S["site_attr"][0]).get("필지고유번호(19)", "") if S["site_attr"] else ""
+        forms = [([pnu], "PNU")]
+        if facts:
+            forms += [(["%s %s" % (facts["dong"], query)], "address, the digit in the dong name ignored"),
+                      ([facts["building"]], "building name")]
+        for q, why in forms:
+            if q[0]:
+                r = run(SITE, parcel=B2["geo"], parcel_attr=B2["attr"], topo=A["geo"], topo_attr=A["attr"],
+                        query=q, radius=radius)
+                check("query form: %s" % why, len(r["site"]) == 1, repr(q[0])[:40])
+        bad = run(SITE, parcel=B2["geo"], parcel_attr=B2["attr"], topo=A["geo"], topo_attr=A["attr"],
+                  query=["99999-1"])
+        check("an unknown lot gives nothing and says so", len(bad["site"]) == 0 and "못" in bad["report"])
+        if facts:
+            check("exactly the one parcel", len(S["site"]) == 1)
+            check("its area in the report", "%.1f m2" % facts["site_area"] in S["report"])
+            check("the building on it", len(S["bldg"]) == 1 and facts["building"] in S["report"])
+            check("the road within the radius", len(S["road"]) >= 1, len(S["road"]))
+    else:
+        print("   SKIP  no cadastral folder or no query")
+
+    print("\n[4] building masses")
+    M = run(MASS, bldg=A["geo"], attr=A["attr"])
+    print("   " + "\n   ".join(M["report"].splitlines()[:5]))
+    check("masses made", tree_count(M["mass"]) > 0, "%d" % tree_count(M["mass"]))
+    check("wall-less buildings kept apart (traps B3)", tree_count(M["canopy"]) > 0, "%d" % tree_count(M["canopy"]))
+    check("layers that are no buildings left out (traps B2)", "건너뜀" in M["report"])
+    check("nothing failed", len(M["bad"]) == 0, str(M["bad"][:2]))
+    heights = set(h for p in M["height"].Paths for h in M["height"].Branch(p))
+    check("heights follow the storeys (all equal means the attributes were not read)", len(heights) > 3,
+          len(heights))
+    check("the report says which code gave each storey height", "적용한 층고" in M["report"])
+    M2 = run(MASS, bldg=A["geo"], attr=A["attr"], rules=["BDS002=4.2"])
+    check("rules override a storey height", "4.2 m" in M2["report"])
+    if S is not None:
+        MC = run(MASS, bldg=S["ctx"], attr=S["ctx_attr"])
+        check("ctx gives the surroundings only", 0 < tree_count(MC["mass"]) < tree_count(M["mass"]),
+              "%d of %d" % (tree_count(MC["mass"]), tree_count(M["mass"])))
+    if facts:
+        check("the counts of the made-up sheet",
+              tree_count(M["mass"]) == facts["buildings"] - facts["canopies"]
+              and tree_count(M["canopy"]) == facts["canopies"])
+        check("12 storeys of offices are 43.2 m", 12 * 3.6 * US in heights, sorted(heights)[-2:])
+    return A, B2, S
+
+
+def terrain_checks(A, S, facts, work):
+    print("\n[5] terrain")
+    T = run(TERRAIN, topo=A["geo"], topo_attr=A["attr"], step=10.0)
+    m = T["mesh"]
+    zs = [v.Z / US for v in m.Vertices]
+    print("   " + "\n   ".join(T["report"].splitlines()[:5]))
+    check("a mesh from contours and spot heights", m.Vertices.Count > 100 and m.Faces.Count > 100,
+          "%d vertices, %d faces" % (m.Vertices.Count, m.Faces.Count))
+    check("heights given back to the vertices", near(max(zs), facts["top"], 1e-6) and min(zs) >= 40.0,
+          "%.2f to %.2f m" % (min(zs), max(zs)))
+    check("no picture, no texture coordinates", m.TextureCoordinates.Count == 0)
+    ox, oy = facts["offset"]
+    check("without a site the extent is the data's", near(T["extent"][0], ox + 16.0, 0.5)
+          and near(T["extent"][2], ox + 584.0, 0.5), [round(v, 1) for v in T["extent"]])
+
+    T2 = run(TERRAIN, topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=100.0, step=10.0)
+    sx, sy, sw, sh = fixtures.SITE_RECT
+    want = [ox + sx - 100.0, oy + sy - 100.0, ox + sx + sw + 100.0, oy + sy + sh + 100.0]
+    check("with a site the extent is its box grown by radius",
+          all(near(a, b, 1e-3) for a, b in zip(T2["extent"], want)), [round(v, 1) for v in T2["extent"]])
+    inside = all(want[0] - 1e-3 <= v.X / US <= want[2] + 1e-3 and want[1] - 1e-3 <= v.Y / US <= want[3] + 1e-3
+                 for v in T2["mesh"].Vertices)
+    check("and the mesh stays inside it", inside and 0 < T2["mesh"].Vertices.Count < m.Vertices.Count)
+    only_g, only_a = gh_stubs._DataTree(), gh_stubs._DataTree()      # a download without the two terrain layers
+    for pth, name in zip(A["geo"].Paths, A["layer"]):
+        if name.startswith("건물"):
+            for g, at in zip(A["geo"].Branch(pth), A["attr"].Branch(pth)):
+                only_g.Add(g, pth)
+                only_a.Add(at, pth)
+    empty = run(TERRAIN, topo=only_g, topo_attr=only_a)
+    check("no terrain layers: no mesh, and it says so", empty["mesh"] is None and "없습니다" in empty["report"])
+
+    print("\n[6] orthophoto arithmetic")
+    aff = ortho.affine_from_world_file("0.5\n0\n0\n-0.5\n1000.25\n2000.75\n")
+    check("a world file names the pixel centre", aff == (0.5, 0.0, 1000.0, 0.0, -0.5, 2001.0), aff)
+    check("GeoTIFF tags, tie point at a corner",
+          ortho.affine_from_geotiff((0.5, 0.5, 0), (0, 0, 0, 1000.0, 2001.0, 0)) == aff)
+    check("GeoTIFF tags, tie point at a pixel centre",
+          ortho.affine_from_geotiff((0.5, 0.5, 0), (0, 0, 0, 1000.25, 2000.75, 0), pixel_is_point=True) == aff)
+    keys = ortho.geokeys([1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, 5186])
+    check("the CRS from the GeoTIFF keys", ortho.crs_from_geokeys(keys) == "5186", keys)
+    check("an old Bessel CRS is refused", raises(lambda: ortho.norm_crs("EPSG:5174"), "Bessel"))
+    e, n = fixtures.BASE_E + 123.4, fixtures.BASE_N + 456.7
+    x6, y6 = ortho.transform("5179", "5186", e, n)
+    xb, yb = ortho.transform("5186", "5179", x6, y6)
+    check("5179 -> 5186 -> 5179 comes back within a millimetre", near(xb, e, 1e-3) and near(yb, n, 1e-3),
+          "%.6f, %.6f" % (xb - e, yb - n))
+    la, lo = A["tm_inv"](e, n, A["EPSG"]["5179"])
+    xi, yi = A["tm_fwd"](la, lo, A["EPSG"]["5186"])
+    check("the importer's formulas agree with ortho.py's (traps E3)", near(xi, x6, 1e-4) and near(yi, y6, 1e-4),
+          "%.6f, %.6f" % (xi - x6, yi - y6))
+    lon, lat = ortho.to_lonlat("5179", 1000000.0, 2000000.0)
+    check("the 5179 origin is 127.5 E, 38 N", near(lon, 127.5, 1e-9) and near(lat, 38.0, 1e-9))
+
+    # A made-up picture grid: the whole sheet at 0.5 m in EPSG:5186, as an orthophoto of a 5186 sheet would be.
+    anchor = list(A["origin"])
+    px = 0.5
+    corners = [ortho.transform("5179", "5186", fixtures.BASE_E + dx, fixtures.BASE_N + dy)
+               for dx in (-20.0, fixtures.SHEET + 20.0) for dy in (-20.0, fixtures.SHEET + 20.0)]
+    left, top = min(c[0] for c in corners), max(c[1] for c in corners)
+    size = (int((max(c[0] for c in corners) - left) / px) + 1, int((top - min(c[1] for c in corners)) / px) + 1)
+    img_aff = (px, 0.0, left, 0.0, -px, top)
+    to_pixel = ortho.georef_mapper("5179", anchor, "5186", img_aff)
+    window, covered = ortho.site_window(want, to_pixel, size)
+    check("the site's window lies in the picture", covered == 1.0 and window[2] - window[0] > 400,
+          "%s of %s" % (window, size))
+    check("a site off the picture is refused",
+          raises(lambda: ortho.site_window([5000.0, 5000.0, 5100.0, 5100.0], to_pixel, size), "does not cover"))
+    uv, px_m, worst = ortho.fit_uv(want, to_pixel, window)
+    check("the straight-line fit is exact to a millimetre here", worst < 1e-3, "%.6f m" % worst)
+    check("metres per pixel found from the fit", near(px_m, px, 1e-3), "%.5f" % px_m)
+    cx, cy = ox + facts["site_centre"][0], oy + facts["site_centre"][1]
+    col, row = to_pixel(cx, cy)
+    u = uv["a"] * cx + uv["b"] * cy + uv["c"]
+    v = uv["d"] * cx + uv["e"] * cy + uv["f"]
+    check("the site's centre lands on its own pixel",
+          near(u * (window[2] - window[0]) + window[0], col, 1e-3)
+          and near((1.0 - v) * (window[3] - window[1]) + window[1], row, 1e-3), "u %.5f v %.5f" % (u, v))
+    box = ortho.model_extent_of(uv)
+    check("the cut-out holds the whole extent", box[0] <= want[0] and box[1] <= want[1]
+          and box[2] >= want[2] and box[3] >= want[3], [round(t, 1) for t in box])
+    turn = ortho.turn_of(uv)
+    check("the picture is turned by the grid convergence, not straight", 0.05 < abs(turn) < 1.0, "%.3f deg" % turn)
+    corners = ortho.model_corners_of(uv)
+    back = [(uv["a"] * x + uv["b"] * y + uv["c"], uv["d"] * x + uv["e"] * y + uv["f"]) for x, y in corners]
+    check("the corners are where u and v are 0 and 1, lower left first",
+          all(near(u, eu, 1e-9) and near(v, ev, 1e-9)
+              for (u, v), (eu, ev) in zip(back, ((0, 0), (1, 0), (1, 1), (0, 1)))))
+    # What a reader gets wrong when it takes only the box around a turned picture (min and max of X and Y).
+    off = 0.0
+    for x, y in ((want[0], want[1]), (want[2], want[1]), (want[2], want[3]), (want[0], want[3])):
+        bu, bv = (x - box[0]) / (box[2] - box[0]), (y - box[1]) / (box[3] - box[1])
+        eu, ev = uv["a"] * x + uv["b"] * y + uv["c"], uv["d"] * x + uv["e"] * y + uv["f"]
+        off = max(off, math.hypot((bu - eu) * (window[2] - window[0]), (bv - ev) * (window[3] - window[1])) * px_m)
+    check("the box alone would misplace a turned picture by more than a pixel, the six numbers do not",
+          off > px_m and worst < px_m / 2.0, "box %.2f m, six numbers %.4f m, pixel %.2f m" % (off, worst, px_m))
+
+    pairs = [((c, r), (x, y)) for (x, y) in ((want[0], want[1]), (want[2], want[1]), (want[2], want[3]),
+                                             (want[0], want[3])) for (c, r) in [to_pixel(x, y)]]
+    fit_px, scale, deg, errs = ortho.fit_pairs(pairs)
+    c2, r2 = fit_px(cx, cy)
+    check("points picked in picture and model place it the same", near(c2, col, 0.05) and near(r2, row, 0.05)
+          and near(scale, px, 1e-3) and max(errs) < 0.01, "scale %.4f, turn %.3f deg" % (scale, deg))
+    wrong = pairs[:3] + [((pairs[3][0][0] + 40.0, pairs[3][0][1]), pairs[3][1])]
+    check("a wrongly picked point shows as a large error", max(ortho.fit_pairs(wrong)[3]) > 5.0)
+    check("one pair is not enough", raises(lambda: ortho.fit_pairs(pairs[:1]), "two"))
+
+    print("\n[7] terrain with a picture")
+    side = os.path.join(work, "ortho_side")
+    os.makedirs(side, exist_ok=True)
+    meta = dict(ortho.sidecar(uv, px_m, worst, "EPSG:5179", anchor, "made-up", "EPSG:5186", "made-up picture"),
+                image="ortho.jpg", width=window[2] - window[0], height=window[3] - window[1])
+    opath = os.path.join(side, "ortho.json")
+    with open(opath, "w", encoding="utf-8") as f:
+        json.dump(meta, f)
+    args = dict(topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=100.0, step=10.0, ortho=opath)
+    T3 = run(TERRAIN, anchor=A["origin"], crs=A["epsg"], **args)
+    m3 = T3["mesh"]
+    check("one texture coordinate per vertex", m3.TextureCoordinates.Count == m3.Vertices.Count > 0)
+    ok = True
+    for vtx, (tu, tv) in zip(m3.Vertices, m3.TextureCoordinates):
+        c, r = to_pixel(vtx.X / US, vtx.Y / US)
+        ok = ok and near(tu * meta["width"] + window[0], c, 0.01) and near((1 - tv) * meta["height"] + window[1], r, 0.01)
+    check("every vertex points at its own place in the picture (to 1/100 pixel)", ok)
+    check("all inside the picture", all(0.0 <= tu <= 1.0 and 0.0 <= tv <= 1.0 for tu, tv in m3.TextureCoordinates)
+          and "사진 밖" not in T3["report"])
+    check("a picture made for another anchor is refused",
+          raises(lambda: run(TERRAIN, anchor=[A["origin"][0] + 100.0, A["origin"][1]], crs=A["epsg"], **args),
+                 "앵커"))
+    check("a picture made for another CRS is refused",
+          raises(lambda: run(TERRAIN, anchor=A["origin"], crs="5186", **args), "EPSG"))
+    doc = sys.modules["Rhino"].RhinoDoc.ActiveDoc
+    run(TERRAIN, anchor=A["origin"], crs=A["epsg"], bake=True, **args)
+    run(TERRAIN, anchor=A["origin"], crs=A["epsg"], bake=True, **args)
+    (mesh_b, attr_b), = doc.Objects.values()
+    check("bake: one mesh on the layer the sidecar names, replaced on the next run",
+          doc.Layers.path(attr_b.LayerIndex) == meta["layer"] == "site-to-rhino::terrain" and len(doc.Objects) == 1)
+    check("bake: the material shows the picture beside ortho.json",
+          doc.Materials[attr_b.MaterialIndex].bitmap == os.path.join(side, "ortho.jpg")
+          and attr_b.MaterialSource == "object")
+    return dict(want=want, anchor=anchor, to_pixel=to_pixel, img_aff=img_aff, size=size, centre=(cx, cy))
+
+
+def picture_checks(ctx, work):
+    print("\n[8] pictures (Pillow)")
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        print("   SKIP  Pillow is not here: run with  uv run --no-project --with pillow python -X utf8 selftest.py")
+        return
+    w, h = ctx["size"]
+    im = Image.new("RGB", (w, h), (128, 128, 128))
+    col, row = ctx["to_pixel"](*ctx["centre"])
+    ImageDraw.Draw(im).rectangle([col - 5, row - 5, col + 5, row + 5], fill=(255, 0, 0))   # a mark on the site
+    src = os.path.join(work, "pictures")
+    os.makedirs(src, exist_ok=True)
+    tif = os.path.join(src, "sheet.tif")
+    im.save(tif)
+    a, b, c, d, e, f = ctx["img_aff"]
+    with open(os.path.join(src, "sheet.tfw"), "w", encoding="ascii") as fh:
+        fh.write("%r\n%r\n%r\n%r\n%r\n%r\n" % (a, d, b, e, c + a / 2.0, f + e / 2.0))
+    site = ["--model-crs", "5179", "--anchor", str(ctx["anchor"][0]), str(ctx["anchor"][1]),
+            "--extent"] + [str(v) for v in ctx["want"]]
+
+    def marked(out):
+        with open(os.path.join(out, "ortho.json"), encoding="utf-8") as fh:
+            meta = json.load(fh)
+        pic = Image.open(os.path.join(out, meta["image"])).convert("RGB")
+        u = meta["uv"]["a"] * ctx["centre"][0] + meta["uv"]["b"] * ctx["centre"][1] + meta["uv"]["c"]
+        v = meta["uv"]["d"] * ctx["centre"][0] + meta["uv"]["e"] * ctx["centre"][1] + meta["uv"]["f"]
+        x, y = int(u * meta["width"]), int((1.0 - v) * meta["height"])
+        k = meta["width"] / float(meta.get("_cut", meta["width"]))
+        on, off = pic.getpixel((x, y)), pic.getpixel((x + int(14 * k) + 3, y))
+        return meta, on[0] > 200 and on[1] < 80, off[0] < 170 and off[1] > 90
+
+    out1 = os.path.join(work, "out_crop")
+    ortho.main(["crop", tif, "--crs", "5186", "--out", out1, "--credit", "made-up picture"] + site)
+    meta, on, off = marked(out1)
+    check("crop: a picture with a world file is cut to the site", meta["width"] < w and meta["source_crs"] == "EPSG:5186",
+          "%d x %d of %d x %d" % (meta["width"], meta["height"], w, h))
+    check("crop: the mark drawn on the site is under the site's texture coordinate", on and off)
+    check("crop: the credit line is kept with the picture", meta["credit"] == "made-up picture")
+    check("crop: ortho.json is the sidecar another program reads",
+          meta["format"] == "site-to-rhino/ortho" and meta["version"] == 1 and meta["units"] == "m"
+          and meta["layer"] == "site-to-rhino::terrain" and meta["image"] == "ortho.jpg"
+          and len(meta["corners"]) == 4 and set(meta["uv"]) == set("abcdef")
+          and os.path.exists(os.path.join(out1, meta["image"])))
+    check("crop: nothing is written into the skill folder",
+          raises(lambda: ortho.main(["crop", tif, "--crs", "5186", "--out", os.path.join(ROOT, "x")] + site),
+                 "outside the skill")
+          and not os.path.exists(os.path.join(ROOT, "x")))
+
+    out2 = os.path.join(work, "out_small")
+    ortho.main(["crop", tif, "--crs", "5186", "--out", out2, "--max-px", "256"] + site)
+    meta2, on2, _off = marked(out2)
+    check("crop: --max-px shrinks the picture and the mark stays in place",
+          max(meta2["width"], meta2["height"]) == 256 and on2 and meta2["pixel_size_m"] > meta["pixel_size_m"],
+          "1 px = %.2f m" % meta2["pixel_size_m"])
+
+    gtif = os.path.join(src, "tagged.tif")
+    from PIL.TiffImagePlugin import ImageFileDirectory_v2
+    ifd = ImageFileDirectory_v2()
+    ifd[33550] = (a, -e, 0.0)
+    ifd.tagtype[33550] = 12
+    ifd[33922] = (0.0, 0.0, 0.0, c, f, 0.0)
+    ifd.tagtype[33922] = 12
+    ifd[34735] = (1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, 5186)
+    ifd.tagtype[34735] = 3
+    im.save(gtif, tiffinfo=ifd)
+    out3 = os.path.join(work, "out_geotiff")
+    ortho.main(["crop", gtif, "--out", out3] + site)
+    meta3, on3, off3 = marked(out3)
+    check("crop: a GeoTIFF is read by its own tags, CRS included",
+          on3 and off3 and meta3["source_crs"] == "EPSG:5186" and meta3["width"] == meta["width"])
+
+    bare = os.path.join(src, "bare.png")
+    im.save(bare)
+    x0, y0, x1, y1 = ctx["want"]
+    pairs = []
+    for x, y in ((x0, y0), (x1, y0), (x1, y1)):
+        pc, pr = ctx["to_pixel"](x, y)
+        pairs += ["--pair", "%.3f,%.3f=%.3f,%.3f" % (pc, pr, x, y)]
+    out4 = os.path.join(work, "out_fit")
+    ortho.main(["fit", bare, "--out", out4] + pairs + site)
+    meta4, on4, off4 = marked(out4)
+    check("fit: a picture without coordinates is placed by picked points", on4 and off4
+          and meta4["fit"]["pairs"] == 3 and max(meta4["fit"]["errors_m"]) < 0.05, meta4["fit"])
+    check("fit: a wrong pick stops it",
+          raises(lambda: ortho.main(["fit", bare, "--out", out4, "--pair", "10,10=%f,%f" % (x1, y1)] + pairs + site),
+                 "disagree"))
+    check("crop: a picture without coordinates is refused",
+          raises(lambda: ortho.main(["crop", bare, "--crs", "5186", "--out", out4] + site), "no georeference"))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--topo", help="a folder of the user's continuous digital topographic map (.shp files)")
+    ap.add_argument("--cadastral", help="a folder of the user's continuous cadastral map")
+    ap.add_argument("--query", help="a lot number that exists in the cadastral folder")
+    ap.add_argument("--keep", action="store_true", help="keep the temp folder and print where it is")
+    a = ap.parse_args(argv)
+
+    work = tempfile.mkdtemp(prefix="site-to-rhino-")
+    try:
+        print("[0] build")
+        importer = build.build(os.path.join(work, "built"))[0]
+        check("the importer is built with its dictionary", os.path.getsize(importer) > 30000)
+        check("the unbuilt source refuses to run",
+              raises(lambda: run(os.path.join(ROOT, "components", "1_importer.py"), folder=work), "build.py"))
+        check("nothing may be built into the skill folder", raises(lambda: build.build(os.path.join(ROOT, "x"))))
+        paths = fixtures.write_all(os.path.join(work, "fixture"))
+        A, _B2, S = component_checks(importer, paths["topo"], paths["cadastral"], fixtures.LOT,
+                                     fixtures.FACTS, radius=50.0)
+        old = run(importer, folder=paths["bessel"])
+        check("an old Bessel file is warned about and not shifted (traps A2)", "Bessel" in old["info"])
+        ctx = terrain_checks(A, S, fixtures.FACTS, work)
+        picture_checks(ctx, work)
+        if a.topo:
+            print("\n" + "=" * 60 + "\nthe user's own data")
+            component_checks(importer, a.topo, a.cadastral, a.query)
+    finally:
+        if a.keep:
+            print("\nkept: %s" % work)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+    print("\n" + "=" * 60)
+    if FAIL:
+        print("FAILED %d:" % len(FAIL))
+        for f in FAIL:
+            print("   - %s" % f)
+        return 1
+    print("all passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

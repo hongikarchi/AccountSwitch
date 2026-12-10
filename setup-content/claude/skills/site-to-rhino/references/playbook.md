@@ -1,0 +1,307 @@
+# Playbook: from the download to the model
+
+Rhino 8 with Grasshopper. Four components go onto the canvas in order and are wired. S is the skill's folder,
+W a work folder of the project (never inside S).
+
+Do not skip the **[check]** at the end of a step. The failures of this work mostly come quietly.
+
+---
+
+## 0. The data
+
+**Continuous digital topographic map (연속수치지형도)**: 국토정보플랫폼 (map.ngii.go.kr) > 국토정보맵 >
+연속수치지형도 1:5,000 > the area > SHP. Unzipped it gives `N3A_*.shp`, `N3L_*.shp`, `N3P_*.shp`, each with
+`.dbf .shx .prj .cpg`. A free account of the platform is needed; the user downloads it.
+
+**Continuous cadastral map (연속지적도)**, when a lot is to be found: V-World's download service (it took over the
+national spatial data portal's downloads), `LSMD_CONT_LDREG_*.shp` per city or district.
+
+**For a terrain** include the contours `F0010000` (등고선) and the spot heights `F0020000` (표고점) when
+downloading. Getting them later means downloading again.
+
+The data is the user's download and stays in the project. Never copy it into the skill folder or into a public
+repository (SKILL.md, Data and licences).
+
+> **[check]** Open a `.prj` and read `Central_Meridian`: `127.5` is EPSG:5179, the topographic map; `127.0` is
+> EPSG:5186, the cadastral map. `Bessel` in `SPHEROID` is an old system: get the data again (traps A2).
+
+---
+
+## 1. Build and test, before the canvas
+
+```
+python -X utf8 "S/scripts/build.py" --out "W/site-to-rhino"
+python -X utf8 "S/scripts/selftest.py" --topo "<topographic folder>" --cadastral "<cadastral folder>" --query "<lot>"
+```
+
+`build.py` writes `W/site-to-rhino/1_importer.py`, the importer with its dictionary packed in. That copy is the
+one to paste; the source in `S/components` refuses to run (traps C6). `selftest.py` first runs everything on
+made-up data and then the same checks on the user's folders, read only.
+
+> **[check]** `all passed`. A failure on the user's folders with a pass on the made-up data is a property of
+> that download (a missing layer, an old CRS): read the failing line.
+
+---
+
+## 2. The importer
+
+### With Wireify
+
+```
+create_python_component  {"runtime": "CPython3"}
+set_io                   the "1_importer" block of S/components/io.json as it is (plus the id)
+set_source               the content of W/site-to-rhino/1_importer.py
+```
+
+> The source is about 40 KB. **Do not pass it as a command-line argument**: Windows' limit on a command line
+> stops it (traps C5). POST it to the MCP server over HTTP, or pass the file's path.
+
+### By hand
+
+1. Put a **Python 3 Script** component on the canvas.
+2. Open `W/site-to-rhino/1_importer.py` and paste all of it. (Wireify adds the first line `#! python 3` itself;
+   by hand it **must be typed**.)
+3. Make the inputs and outputs as `io.json` says: name, order, access (item, list, tree) and type hint. Add them
+   with the zoom-in icon, then right-click each for Access and Type hint.
+
+Whether the `rhino` MCP's Grasshopper tools can create a script component and set its source and type hints was
+not tried from this skill. Until it is, treat that route as "by hand" and check every type hint on the canvas.
+
+### Wiring
+
+`folder` takes the folder of the .shp files: a Panel with the path, or a `File Path` parameter naming one `.shp`
+(its folder is used).
+
+> **[check]** Wire `info` to a Panel:
+> - the `좌표계` line names the EPSG you expect
+> - the `단위` line's factor fits the document (a mm document: `1 m -> 1000`)
+> - in `피처 N개 -> 지오메트리 M개` the skip count is 0
+>
+> `menu` on a Panel shows everything the folder holds and what each attribute means.
+
+---
+
+## 3. The layer check list
+
+Wire a Boolean Toggle to `make_list` and switch it to **True once**.
+
+A Value List named `레이어 선택` appears, wired to `pick`. Its entries read like `교통 · 도로중심선 (선)`, all
+ticked at first. Untick what is not needed.
+
+For another folder switch it on once more (the same folder makes no second list).
+
+`pick` also takes typed text: `건물`, `도로중심선`, `인도`, or a category alone (`교통`).
+
+> **[check]** Untick a few and see the `layer` output shrink. The anchor in `info` **must not change**
+> (traps A3).
+
+---
+
+## 4. Two folders: one CRS, one anchor
+
+To overlay another folder (the cadastral map), copy the importer and change only `folder`. Then wire **two more
+wires, always**:
+
+```
+importer A (the reference).origin  ->  importer B.anchor
+importer A (the reference).epsg    ->  importer B.crs
+```
+
+B reprojects from its own `.prj` (5186) into A's CRS (5179) and uses A's anchor. When A's folder or anchor
+changes, B follows.
+
+**Without these two wires each takes its own origin and they drift apart.** It is the most common failure of
+this whole work.
+
+> **[check]** B's `info` holds lines like:
+> ```
+> 앵커     E <the same as A>   (사용자 지정)
+> 좌표계 처리
+>   <file> (EPSG:5186 중부원점 -> EPSG:5179 UTM-K (통합) 재투영)
+> ```
+> And look in the viewport: the two data sets' bounding boxes must sit where the land says they do.
+
+---
+
+## 5. Finding the site (2_site)
+
+1. A Python 3 component, `S/components/2_site.py`, the `2_site` block of `io.json`.
+2. Wire:
+   - the cadastral importer's `geo` / `attr` -> `parcel` / `parcel_attr`
+   - the topographic importer's `geo` / `attr` -> `topo` / `topo_attr`
+3. A Panel with the lot number -> `query`.
+
+`query` takes:
+
+| Example | What |
+|---|---|
+| `45-6` | a lot number |
+| `새말동2가 45-6` | an address (the digit in the neighbourhood's name is ignored) |
+| `9999010100100450006` | a PNU, 19 digits |
+| `한빛빌딩` | a building name: the parcel that holds that building |
+
+When several parcels match, all are sent out and `report` says how to narrow down.
+
+> **[check]** `report` shows the parcel (lot, PNU, area, coordinates) and the buildings on it. `site` holds one
+> item, `bldg` as many as expected. **`site` empty without an error**: suspect the type hint (traps C1).
+
+---
+
+## 6. Masses (3_mass)
+
+1. A Python 3 component, `S/components/3_mass.py`, the `3_mass` block of `io.json`.
+2. Wire one of two, by purpose:
+
+   **The whole sheet**: the importer's `geo` / `attr` -> `bldg` / `attr` (it filters the layers itself).
+
+   **Around the site only**: 2_site's `ctx` / `ctx_attr` -> `bldg` / `attr` (2_site's `radius` sets how far; a
+   Number Slider is handy).
+
+3. Storey heights are changed in `rules`: `BDS002=4.2`.
+
+> **[check]** Three things, always.
+> 1. **The bounding box of `mass` starts at Z = 0.** Negative means the extrusion went down (traps B1).
+> 2. The `건너뜀` line of `report`: layers that are no buildings were left out.
+> 3. `적용한 층고` in `report`: which code gave which height to how many. 3.3 m for all means the attributes
+>    are not read (traps C2).
+
+---
+
+## 7. Terrain (4_terrain)
+
+1. A Python 3 component, `S/components/4_terrain.py`, the `4_terrain` block of `io.json`.
+2. Wire:
+   - the topographic importer's `geo` / `attr` -> `topo` / `topo_attr`
+   - 2_site's `site` -> `site`, and a number of metres -> `radius` (how far around the site)
+   - the topographic importer's `origin` / `epsg` -> `anchor` / `crs`
+3. `step` (default 5 m) sets how close the points along a contour lie. Larger is lighter.
+
+The building masses stand on Z = 0, the terrain has real heights: in a model that shows both, move the masses
+up to the terrain or keep the terrain as a separate layer for the setting. This set does not seat buildings on
+the terrain.
+
+> **[check]** `report`:
+> - `등고선` and `표고점` counts are not 0 (0 means the two layers were not downloaded, step 0)
+> - the `높이` range is the land's real one, in metres above sea level
+> - no `!!` line
+>
+> The `범위` line ends with the four numbers for the next step.
+
+---
+
+## 8. A picture on the terrain (orthophoto)
+
+Where a picture may come from, and what its terms allow, is `references/orthophoto.md`. Read it first: most
+map services do not allow their pictures in a model.
+
+**A picture with coordinates** (a GeoTIFF, or a picture with a world file `.tfw` / `.jgw` / `.pgw`):
+
+```
+uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" info "<picture>" [--crs 5186]
+uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" crop "<picture>" [--crs 5186] ^
+    --model-crs <importer epsg> --anchor <importer origin E N> --extent <the four numbers of 4_terrain> ^
+    --out "W/site-to-rhino/ortho" --credit "<source line>"
+```
+
+`--crs` is needed when the picture does not name its CRS (a world file never does).
+
+**A picture without coordinates**: pick two or more points, far apart, that can be found in the picture and in
+the model (building corners, a road crossing), three or four to catch a wrong pick. For each: its pixel column
+and row in the picture, and its place in the model in metres from the anchor (a point's Rhino coordinates
+divided by the unit factor of `info`):
+
+```
+uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" fit "<picture>" ^
+    --pair <col>,<row>=<x>,<y> --pair <col>,<row>=<x>,<y> --pair ... ^
+    --model-crs <importer epsg> --anchor <E N> --extent <the four numbers> --out "W/site-to-rhino/ortho"
+```
+
+Both write `ortho.jpg` and `ortho.json`. Then on the canvas: a Panel with the path of `ortho.json` -> `ortho`,
+and a Toggle -> `bake`. Bake puts the mesh on layer `site-to-rhino::terrain` with a material that shows the
+picture; switch the viewport to Rendered to see it. Baking again replaces the mesh that component baked before.
+
+> **[check]**
+> - `ortho.py` prints `max_residual_m`: below half of `pixel_size_m`. Larger: a smaller extent.
+> - `fit` prints each pair's error in metres: all small, and no pair far off.
+> - `4_terrain`'s `report` has no `사진 밖` line.
+> - In the viewport, Top view: building footprints of the map lie on the buildings of the picture, at two far
+>   corners of the site. A constant shift means a wrong anchor (traps F1); a fit at one corner only means the
+>   turn was lost (traps F2).
+
+Limits: SKILL.md, Limits.
+
+---
+
+## 9. Into Blender
+
+SKILL.md, Into Blender, says what must hold. `scripts/blender_check.py` is the worked example of both ways to
+show the picture there.
+
+---
+
+## 10. The wiring, whole
+
+```
+                         ┌─ menu ──► Panel (the folder's catalogue)
+File Path ─► folder      │─ info ──► Panel (CRS, anchor)
+Toggle ──► make_list     │─ geo ───┬──────────────► 2_site.topo      ─► 4_terrain.topo
+                         │─ attr ──┼──────────────► 2_site.topo_attr ─► 4_terrain.topo_attr
+ [topographic importer]  │─ origin ┼──┬───────────────────────────────► 4_terrain.anchor
+                         └─ epsg ──┼─┬┼───────────────────────────────► 4_terrain.crs
+                                   │ ││
+File Path ─► folder ───────────────┘ ││
+       crs ◄─────────────────────────┘│
+    anchor ◄──────────────────────────┘
+                         ┌─ geo ───────────────────► 2_site.parcel
+ [cadastral importer]    └─ attr ──────────────────► 2_site.parcel_attr
+
+Panel("45-6") ─► query      ┌─ report ──► Panel
+Slider ────────► radius     │─ site ────► (the site's boundary) ─► 4_terrain.site
+        [2_site]            │─ bldg ────► (buildings on it)
+                            │─ road ────► (roads near it)
+                            │─ ctx ─────┬─► 3_mass.bldg
+                            └─ ctx_attr ┴─► 3_mass.attr
+
+        [3_mass] ─► mass ──► (solids of the surroundings)
+                 └─ canopy ► (wall-less buildings, usually off)
+
+Panel(ortho.json) ─► ortho   ┌─ mesh ───► (terrain)
+Toggle ────────────► bake    │─ extent ─► (the four numbers for ortho.py)
+        [4_terrain]          └─ report ─► Panel
+```
+
+---
+
+## 11. Changing and extending
+
+### The dictionary
+Edit a copy of `S/data/ngii_spec.json`, then build with it:
+```
+python -X utf8 "S/scripts/build.py" --spec "<the edited copy>" --out "W/site-to-rhino"
+```
+A fix that everyone should get goes into the skill's own file, in the repository the skill is published from.
+
+### The dictionary again from the specification PDF
+```
+uv run --no-project --with pypdf python -X utf8 "S/scripts/parse_spec.py" --pdf "<설명서.pdf>" --text "W/spec.txt"
+python -X utf8 "S/scripts/parse_spec.py" --text "W/spec.txt" --out "W/ngii_spec.json"
+```
+SKILL.md, Data and licences, says where the PDF is published. Run on that PDF on 2026-12-10 this gave the
+shipped dictionary again, the same counts and values, but for a space in four names (the PDF reader's version
+decides where a line break becomes a space).
+
+### A component was changed: before the canvas
+```
+python -X utf8 "S/scripts/selftest.py"
+```
+It runs the component sources **as they are**, without Rhino, and catches regressions of parsing, coordinates,
+counting and texture coordinates. With Rhino 8 on the PC, `scripts/rhino_check.py` then runs the same sources on
+the real RhinoCommon without a window (its docstring has the command). What only a live canvas shows stays:
+type hints and wires (traps C1 to C4).
+
+### On the canvas
+- **`set_io` cuts the wires of outputs.** Record the recipients with `introspect_component` before changing an
+  output and wire them again (traps C3).
+- **The canvas is the user's document.** Make no diagnostic components. To see a value, put one `print()` into
+  the script (it lands in `out`), look, and take it out again. `out` is reserved: never declare or assign it
+  (traps C4).

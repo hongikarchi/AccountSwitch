@@ -1,0 +1,130 @@
+{
+  "_comment": [
+    "The exact inputs and outputs of the four components. With Wireify each block goes into set_io as it is",
+    "(only the id is added). By hand, follow the same order, access and type hints.",
+    "",
+    "A type hint is not decoration. A geometry input (tree or list) without the hint Curve gets its values as",
+    "System.Guid and the result is silently empty. See references/traps.md C1.",
+    "",
+    "The output 'out' is never declared. Rhino 8's Python 3 component always has it, for what print() writes.",
+    "",
+    "1_importer's source is components/1_importer.py without its dictionary: paste the copy that",
+    "scripts/build.py writes, never the source itself."
+  ],
+
+  "1_importer": {
+    "runtime": "CPython3",
+    "source": "<out of scripts/build.py>/1_importer.py",
+    "inputs": [
+      {"name": "folder",    "access": "item", "typeHint": "string",
+       "doc": "The folder that holds the .shp files, or the path of one .shp file (its folder is used)"},
+      {"name": "pick",      "access": "list", "typeHint": "string",
+       "doc": "Layer filter: file name, unified code, Korean feature name or category, matched in part. Empty: all"},
+      {"name": "crs",       "access": "item", "typeHint": "string",
+       "doc": "Target EPSG (5179, 5185, 5186, 5187, 5188). Empty: the folder's own .prj, nothing reprojected"},
+      {"name": "anchor",    "access": "list", "typeHint": "double",
+       "doc": "[E, N] in the target CRS. Empty: the folder's lowest corner rounded down to 100 m"},
+      {"name": "decode",    "access": "item", "typeHint": "bool",
+       "doc": "Default True: attribute keys and code values are turned into Korean"},
+      {"name": "doc_units", "access": "item", "typeHint": "bool",
+       "doc": "Default True: metres are converted to the Rhino document's unit"},
+      {"name": "make_list", "access": "item", "typeHint": "bool",
+       "doc": "Switched to True once, it makes a Value List (check list) of the layers and wires it to pick"}
+    ],
+    "outputs": [
+      {"name": "geo",    "access": "tree", "doc": "One branch per layer"},
+      {"name": "attr",   "access": "tree", "typeHint": "string", "doc": "JSON aligned 1:1 with geo; a point also carries _xyz"},
+      {"name": "fields", "access": "tree", "doc": "Attribute item names per layer"},
+      {"name": "layer",  "access": "list", "doc": "Layer names in branch order"},
+      {"name": "origin", "access": "list", "typeHint": "double", "doc": "The anchor used, [E, N] -> another importer's anchor"},
+      {"name": "epsg",   "access": "item", "typeHint": "string", "doc": "The CRS used -> another importer's crs"},
+      {"name": "menu",   "access": "item", "doc": "The folder's catalogue and the attribute dictionary (wire to a Panel)"},
+      {"name": "info",   "access": "item", "doc": "Report: CRS, anchor, units, feature counts"}
+    ]
+  },
+
+  "2_site": {
+    "runtime": "CPython3",
+    "source": "components/2_site.py",
+    "inputs": [
+      {"name": "parcel",      "access": "tree", "typeHint": "Curve",  "from": "geo of the cadastral map's importer"},
+      {"name": "parcel_attr", "access": "tree", "typeHint": "string", "from": "attr of the cadastral map's importer"},
+      {"name": "topo",        "access": "tree", "typeHint": "Curve",  "from": "geo of the topographic map's importer"},
+      {"name": "topo_attr",   "access": "tree", "typeHint": "string", "from": "attr of the topographic map's importer"},
+      {"name": "query",       "access": "list", "typeHint": "string",
+       "doc": "Lot number '45-6', address '새말동2가 45-6', PNU of 19 digits, or a building name '한빛빌딩'"},
+      {"name": "radius",      "access": "item", "typeHint": "double", "doc": "Search distance for roads and surroundings in m, default 30"}
+    ],
+    "outputs": [
+      {"name": "site",      "access": "list"},
+      {"name": "site_attr", "access": "list", "typeHint": "string"},
+      {"name": "bldg",      "access": "list", "doc": "Buildings whose centre lies in the parcel"},
+      {"name": "bldg_attr", "access": "list", "typeHint": "string"},
+      {"name": "road",      "access": "list", "doc": "Roads within radius, nearest first"},
+      {"name": "road_attr", "access": "list", "typeHint": "string"},
+      {"name": "ctx",       "access": "tree", "doc": "The other features within radius, one branch per layer"},
+      {"name": "ctx_attr",  "access": "tree", "typeHint": "string", "doc": "1:1 with ctx; without it the masses cannot read storeys"},
+      {"name": "plane",     "access": "item", "doc": "A plane at the parcel's centre"},
+      {"name": "report",    "access": "item"}
+    ]
+  },
+
+  "3_mass": {
+    "runtime": "CPython3",
+    "source": "components/3_mass.py",
+    "inputs": [
+      {"name": "bldg",    "access": "tree", "typeHint": "Curve",
+       "from": "the importer's geo (it filters the layers itself), or 2_site's bldg / ctx"},
+      {"name": "attr",    "access": "tree", "typeHint": "string",
+       "from": "the partner of the above: attr / bldg_attr / ctx_attr"},
+      {"name": "floor_h", "access": "item", "typeHint": "double", "doc": "Storey height in m for uses without a code, default 3.3"},
+      {"name": "min_h",   "access": "item", "typeHint": "double", "doc": "Height in m of a building whose storey count is 0 or empty"},
+      {"name": "rules",   "access": "list", "typeHint": "string", "doc": "'BDS002=4.2' sets a code's storey height"}
+    ],
+    "outputs": [
+      {"name": "mass",   "access": "tree", "doc": "Closed solids of ordinary buildings"},
+      {"name": "canopy", "access": "tree", "doc": "Wall-less buildings (BDK005): parking canopies, pilotis; not counted as floor area"},
+      {"name": "height", "access": "tree", "typeHint": "double"},
+      {"name": "bad",    "access": "list", "typeHint": "string", "doc": "What could not be lifted, and why"},
+      {"name": "report", "access": "item"}
+    ]
+  },
+
+  "4_terrain": {
+    "runtime": "CPython3",
+    "source": "components/4_terrain.py",
+    "inputs": [
+      {"name": "topo",      "access": "tree", "typeHint": "Curve",  "from": "geo of the topographic map's importer (contours F0010000)"},
+      {"name": "topo_attr", "access": "tree", "typeHint": "string", "from": "attr of the same importer (heights; spot heights F0020000 are read from here)"},
+      {"name": "site",      "access": "list", "typeHint": "Curve",  "from": "2_site's site. Empty: the whole data"},
+      {"name": "radius",    "access": "item", "typeHint": "double", "doc": "The terrain reaches this far around the site's box, in m, default 150"},
+      {"name": "step",      "access": "item", "typeHint": "double", "doc": "Largest distance between sample points along a contour, in m, default 5"},
+      {"name": "ortho",     "access": "item", "typeHint": "string", "doc": "Path of the ortho.json written by scripts/ortho.py. Empty: no picture"},
+      {"name": "anchor",    "access": "list", "typeHint": "double", "from": "the importer's origin: a picture made for another anchor is refused"},
+      {"name": "crs",       "access": "item", "typeHint": "string", "from": "the importer's epsg: a picture made for another CRS is refused"},
+      {"name": "bake",      "access": "item", "typeHint": "bool",   "doc": "True adds the mesh to the Rhino document on layer site-to-rhino::terrain, with the picture as its material"}
+    ],
+    "outputs": [
+      {"name": "mesh",   "access": "item", "doc": "The terrain, with one texture coordinate per vertex when a picture is given"},
+      {"name": "extent", "access": "list", "typeHint": "double", "doc": "xmin ymin xmax ymax in m from the anchor: the --extent of scripts/ortho.py"},
+      {"name": "report", "access": "item"}
+    ]
+  },
+
+  "wiring": [
+    "importer(topographic).geo    -> 2_site.topo",
+    "importer(topographic).attr   -> 2_site.topo_attr",
+    "importer(cadastral).geo      -> 2_site.parcel",
+    "importer(cadastral).attr     -> 2_site.parcel_attr",
+    "importer(topographic).origin -> importer(cadastral).anchor    <- without it the two data sets drift apart",
+    "importer(topographic).epsg   -> importer(cadastral).crs       <- without it the two data sets drift apart",
+    "2_site.ctx                   -> 3_mass.bldg   (masses of the surroundings only)",
+    "2_site.ctx_attr              -> 3_mass.attr",
+    "or importer.geo / attr       -> 3_mass.bldg / attr            (masses of the whole sheet)",
+    "importer(topographic).geo    -> 4_terrain.topo",
+    "importer(topographic).attr   -> 4_terrain.topo_attr",
+    "2_site.site                  -> 4_terrain.site",
+    "importer(topographic).origin -> 4_terrain.anchor",
+    "importer(topographic).epsg   -> 4_terrain.crs"
+  ]
+}
