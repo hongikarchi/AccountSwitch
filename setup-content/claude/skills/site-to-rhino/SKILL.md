@@ -1,0 +1,201 @@
+---
+name: site-to-rhino
+description: Site to Rhino. Brings the Korean national map data of a site into Rhino 8 and Grasshopper with a tested set of four Python script components - reads the SHP files of 국토지리정보원's 연속수치지형도 and of the 연속지적도, tells the plane coordinate system from the .prj (EPSG:5179 UTM-K, 5185 to 5188) and reprojects, reads the text encoding from the .cpg, explains the ministry's layer and code abbreviations in Korean, finds the site's parcel by lot number, address, PNU or building name, raises the surrounding buildings as masses from their storeys, builds a terrain mesh from contours and spot heights, and lays an aerial picture (orthophoto) the user has the right to use onto that terrain by world coordinates. Says what must hold for the textured terrain to reach Blender. Use for 국토부 SHP, 국토정보플랫폼, 수치지형도, 연속지적도, 지번으로 대지 찾기, PNU, 대지 분석, 규모검토, 주변 건물 매스, 지형 만들기, 등고선, 항공사진 입히기, 정사영상, or any request to put a Korean site into Rhino. The set is tested; do not write it again from nothing.
+---
+
+# Site to Rhino
+
+Four Grasshopper script components, a dictionary of the map's layers and codes, and the tools that build and
+test them. Start from this set and change only what the task needs.
+
+| File | What |
+|---|---|
+| `components/1_importer.py` | SHP folder to curves and points, with the attributes of each item beside it. The source without its dictionary; `scripts/build.py` makes the copy to paste |
+| `components/2_site.py` | The site's parcel by lot number, address, PNU or building name; buildings, roads and surroundings |
+| `components/3_mass.py` | Buildings as solids, storeys times a storey height by structure |
+| `components/4_terrain.py` | Terrain mesh from contours and spot heights, with a picture on it |
+| `components/io.json` | The exact inputs and outputs of the four, and the wires between them |
+| `data/ngii_spec.json` | The dictionary: 107 layers, 66 attribute fields, 503 code values, 423 unified codes |
+| `scripts/build.py` | Packs the dictionary into the importer |
+| `scripts/ortho.py` | A picture of the site to `ortho.jpg` and `ortho.json` for 4_terrain |
+| `scripts/selftest.py`, `gh_stubs.py`, `fixtures.py` | The checks without Rhino, on made-up map data |
+| `scripts/rhino_check.py`, `blender_check.py` | The same sources on the real Rhino without a window, and the terrain's picture in Blender |
+| `scripts/parse_spec.py` | The dictionary again from the specification PDF |
+
+## Requirements
+
+- Rhino 8 (SR18 or later) with Grasshopper. The components are Python 3 script components (`#! python 3`) and
+  need no package: they parse shp, dbf, cpg and prj themselves.
+- Python 3 for the scripts. `build.py`, `selftest.py` and `parse_spec.py --text` need nothing else;
+  `ortho.py` needs Pillow, `parse_spec.py --pdf` needs pypdf: run those through `uv run --no-project --with …`
+  as `references/playbook.md` writes them.
+- The map data: the user downloads it (playbook, step 0). The skill ships none.
+
+S is this skill's folder. **Nothing is written into S**: every tool takes `--out` and refuses a folder inside
+S. The pasteable importer, pictures and models go into the project's work folder.
+
+## Read in this order
+
+1. `references/traps.md` **first**. The failures of this work mostly come without an error. When the symptom
+   is listed there, the search for its cause can be skipped.
+2. `references/playbook.md`: the steps, and how each one is checked.
+3. `components/io.json`: the inputs and outputs, to be set exactly.
+4. `references/orthophoto.md` before any picture is put on a terrain.
+
+## Six rules
+
+Breaking one gives a **wrong result without an error**.
+
+1. **Never assume the coordinate system.** Read the `.prj` (`Central_Meridian` and the rest). It differs by
+   product: the topographic map is EPSG:5179 (UTM-K, central meridian 127.5, scale 0.9996), the cadastral map
+   EPSG:5186 (central belt, 127.0, scale 1.0).
+2. **Never assume the encoding.** Read the `.cpg`. "The ministry's files are cp949" is a wrong belief: the
+   topographic map is UTF-8, the cadastral map EUC-KR.
+3. **One anchor for the whole folder, once.** Coordinates must not move when the layer filter changes. With
+   two or more importers, **always** wire `origin` to `anchor` and `epsg` to `crs`. The terrain and its
+   picture take the same two wires.
+4. **A geometry input gets the type hint `Curve`.** Without it the value arrives as `System.Guid` and the
+   result is quietly empty. The hint `object` does not pass geometry through.
+5. **A geometry output gets an attribute output beside it, item for item.** Without it nothing downstream
+   can read the attributes and falls to defaults (every building one storey high).
+6. **Turn the curve counter-clockwise before extruding.** A shapefile's outer ring runs clockwise, so an
+   extrusion as it is goes underground.
+
+## How to work
+
+- **Test before the canvas**: `python -X utf8 "S/scripts/selftest.py"`, then again with the user's folders
+  (`--topo`, `--cadastral`, `--query`). `gh_stubs.py` stands in for Rhino and Grasshopper, so the component
+  sources run as they are. Parsing, coordinates, counting and texture coordinates are caught there. The
+  canvas then has to show only what Rhino itself does: the extrusion's direction and how values are passed
+  into a script.
+- **"No error" is not success.** Check each time: the number of results, the bounding box (the Z range above
+  all), and that the branches of paired trees have equal lengths.
+- **`set_io` cuts the wires of outputs.** Before changing an output, record its recipients
+  (`introspect_component`) and wire them again.
+- **The canvas is the user's document.** Make no diagnostic components. To see a value, put one `print()`
+  into the script (it lands in `out`), look, and take it out. `out` is reserved: never declare or assign it.
+- The importer's source is about 40 KB once built. **Passed as a command-line argument it hits Windows'
+  limit**: POST it over HTTP or pass the file's path.
+- A change to a component is made in `components/`, tested with `selftest.py`, and only then pasted. A change
+  to the dictionary is followed by `build.py`.
+
+Placing the components: the set was proven on a live canvas with Wireify, an MCP server for Grasshopper, and
+by hand; the playbook has both. The `rhino` and `cordyceps` tools this setup installs were not tried for
+creating script components with type hints: until someone has, use the by-hand path and check every hint.
+
+## Limits
+
+Tell the user; do not hide them.
+
+- **Building heights are estimates**: storeys times a storey height. The map holds storeys only. Measured
+  heights need the building register or the integrated building data.
+- **The terrain is as coarse as the map**: contours every 5 m and a few spot heights on a 1:5,000 map. It
+  shows the slope of the land, not kerbs, walls or cuts. Masses stand on Z = 0; this set does not seat them
+  on the terrain.
+- **Old Bessel systems (EPSG:5174 and its kin) are detected and warned about, not shifted.** Get the data
+  again in a Korea 2000 system.
+- **`rdnm` is a road-name address code, not a name.** A separate table is needed for names.
+- **The picture** is at best 25 cm a pixel from public sources and lies flat on the terrain; the numbers are
+  in `references/orthophoto.md`.
+
+## Data and licences
+
+- **The dictionary** `data/ngii_spec.json` was taken from 국토지리정보원's specification of the map. Its
+  source line, which stays with every copy:
+
+  > 본 저작물은 '국토교통부 국토지리정보원'에서 '2014년' 작성하여 공개한 '연속수치지형도 데이터 설명서
+  > Ver 5.1.1(전국 연속수치지형도 코드 및 레이어 설명서)'을 이용하였으며, 해당 저작물은 '국토지리정보원,
+  > https://www.ngii.go.kr/kor/contents/view.do?sq=619&board_code=contents_data'에서 무료로 다운받으실 수
+  > 있습니다.
+
+  Checked 2026-12-10: the page and the PDF carry **no open-licence (공공누리) mark**. The dictionary is
+  shipped on the Copyright Act's article 24-2 (a work the state made and published may be used without
+  permission) with the source named as article 37 asks. The institute's own policy page
+  (`https://www.ngii.go.kr/kor/content.do?sq=261`) says to ask its department for material without a mark, so
+  a doubt remains that only the institute can remove. Do not describe the dictionary as released under an
+  open-licence type. Whoever must not rely on this deletes the file and builds the dictionary from the PDF
+  (playbook, step 11): the parser is shipped for that.
+- **No map data is shipped, and none goes into a public place.** The cadastral map is released under
+  non-commercial, no-derivatives terms (공공누리 4유형), and the topographic map, though openly licensed,
+  falls under the spatial data law's limits on taking map data abroad. The fixtures of the tests are made up
+  in the same schema; the lot, the neighbourhood and the building names in them and in the examples do not
+  exist. Never replace them with a project's real ones.
+- **Coordinates with heights or with a fine picture stay inside the project**: `references/orthophoto.md`,
+  What follows for this skill.
+- **A key never goes into a file, a chat line or a log.** This skill needs none. Should a project ever get a
+  map service's consent, the same file says where the user keeps the key.
+
+## Into Blender
+
+No separate skill. Checked 2026-12-10 against the `rhino-to-render` skill (its SKILL.md, "From Rhino to
+Blender: what is kept"): Blender does not read the `.3dm`. That skill writes, per layer, the vertices and
+faces of each mesh (in metres, in the file's own frame, a mesh object as it is) and Blender gives materials
+anew by layer name, laid by box projection. **Texture coordinates and image textures are not carried**, on
+purpose, so the terrain arrives as its shape and is rendered as plain ground. The shape survives when the
+project's `render.yaml` names the layer (`terrain.layers: ["site-to-rhino::terrain"]`).
+
+**So today the terrain keeps its picture in Rhino and arrives bare in Blender on that route.**
+
+What this skill hands over so that a reader can lay the picture again is the sidecar `ortho.json` beside
+`ortho.jpg` (format `site-to-rhino/ortho`, version 1, in `references/orthophoto.md`): the picture's file, the
+layer of the mesh, and six numbers that are a flat projection along Z in the model's metres. For the picture
+to survive on any path into Blender, these must hold:
+
+1. The terrain is a mesh on its own layer (the sidecar's `layer`, `site-to-rhino::terrain`, as `bake` makes
+   it), not joined with anything else.
+2. The mesh keeps the model's frame: no move to the origin, no turn, before or after the export. A uniform
+   change of unit is fine: the sidecar is in metres, as `rhino-to-render`'s meshes are.
+3. `ortho.jpg` and `ortho.json` travel together, beside the model or where the project's settings say.
+4. In Blender the terrain's material computes the picture's place from each point's own X and Y with the
+   sidecar's `uv` (`u = a*x + b*y + c`, `v = d*x + e*y + f`), instead of a box projection.
+   `picture_material()` in `scripts/blender_check.py` is that material; a reader needs nothing else.
+5. **The picture's terms allow where the render goes.** A render that shows the picture is a published
+   image of it, and a render handed to an image generator sends the picture off the PC. `rhino-to-render`
+   leaves draped pictures out for this reason among others. Use the textured terrain for views inside the
+   office unless the source's line in `references/orthophoto.md` allows more.
+
+A path that carries texture coordinates (OBJ, FBX, glTF, USD of the terrain alone) needs 3 and 5 only: part A
+of the same script. Both ways were run in Blender without a window on the made-up terrain, the second on a
+mesh of bare vertices and faces named after its layer, with the sidecar as the only other input: the two
+renders are the same picture, pixel for pixel to one shade of 255. `rhino-to-render` itself does not read the
+sidecar today: that is a change to that skill, not something to patch in from here.
+
+## What was run, and what was not
+
+| Check | Shows | State on 2026-12-10 |
+|---|---|---|
+| `selftest.py` | Parsing, CRS and encoding, anchor, parcel search, counts, texture arithmetic, on stand-ins | Passes on the made-up data and passed on a real download |
+| `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
+| `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
+| A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |
+
+When 4_terrain runs on a canvas for the first time, go through its `[check]` lines in the playbook and add
+what turns up to `references/traps.md`.
+
+## Languages
+
+`code-manager`'s `references/languages.md` asks for the record when a part is Python.
+
+| Part | Language | Why |
+|---|---|---|
+| `components/` | Python 3 | The host requires it: a Script component of Rhino 8's Grasshopper, run in one document, with no plugin to install |
+| `scripts/` | Python 3 | Tools of that part: they run the component sources unchanged (stand-ins, Rhino.Inside, Blender's own Python) and pack the importer. `ortho.py` is kept in the same language so that its arithmetic and the component's are tested together; it uses Pillow for reading and writing pictures |
+
+## What the project provides
+
+A project that uses this skill lists it in its `SKILLS.md` (at the project's root, or where its CLAUDE.md
+says): the folders of the topographic and the cadastral download, the site's lot or PNU, the work folder for
+the built importer and the picture, and the picture's source and credit line. Read that file first. When a
+value is missing, ask once and write it there. Paths that must stay off a shared repository go into a local
+file that `SKILLS.md` names. The download itself stays out of git.
+
+## Never
+
+- Never write the set again from nothing, and never "fix" a rule of Six rules away because no error shows.
+- Never write into the skill folder, and never paste the unbuilt importer.
+- Never fetch tiles or pictures from a map service, capture its screen, or use a key that is not the user's.
+- Never put real map data, a real lot or address of a project, `ortho.json`, or a terrain in real
+  coordinates into a public repository or page.
+- Never leave diagnostic components on the user's canvas.
+- Never start or close the user's Rhino for a check; `rhino_check.py` loads its own Rhino inside Python and
+  opens no document of the user's.
