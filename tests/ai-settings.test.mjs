@@ -370,8 +370,6 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
       'files:read',
       'files:write',
       'users:read',
-      'canvases:write',
-      'canvases:read',
     ],
   );
   assert.doesNotMatch(
@@ -443,46 +441,29 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   assert.match(bot, /never repeated blindly/);
   assert.match(bot, /replies before the parent/);
   assert.match(bot, /every old link to it is dead/);
-  // The status board (#105, ADR-022): a channel's canvas, only where the project wants one, only
-  // when asked, and people's own parts stay.
-  const board = real.get('claude/skills/slack-in-project/references/board.md');
-  assert.match(slack, /### The status board/);
+  // The status board was withdrawn before release (#105, ADR-022): creating a canvas is paid, so
+  // nothing of it ships, and a project that added its scopes during the test can take them out.
+  assert.ok(!real.has('claude/skills/slack-in-project/references/board.md'));
+  assert.doesNotMatch(slack, /status board|board-|현황판/);
+  assert.doesNotMatch(real.get('claude/skills/slack-in-project/scripts/slack-bot.mjs'), /canvas/i);
+  assert.match(bot, /## Taking the canvas scopes out again/);
+  assert.match(bot, /There is no way to remove scopes from an existing token without revoking it/);
+  assert.match(bot, /deleted only after the user's go-ahead in that repository/);
+  // Every real run was inside a paid trial, and the skill says so instead of "free".
+  assert.match(slack, /\*\*Every real run so far was in a workspace inside a paid trial\*\*/);
   assert.match(
     slack,
-    /`references\/board\.md`: read it when a board is being made or updated, not before/,
+    /\*\*verified during a workspace's paid trial, and to be re-checked after the trial\*\*/,
   );
-  assert.match(slack, /a project that wants none says so there, and none is made/);
-  assert.match(slack, /Never on every use of Slack, and never by itself in the background/);
-  assert.match(slack, /The bot rewrites only its own sections, found by their headings/);
-  assert.match(slack, /No substitute is made without asking/);
-  assert.match(
-    slack,
-    /Which channels have a status board, each with its canvas id; or that the project wants none/,
-  );
-  assert.match(board, /Nothing in this file has run in a real workspace yet/);
-  assert.match(board, /\*\*The bot rewrites only its own sections\*\*, found by their headings/);
-  assert.match(board, /\*\*A box someone ticked is done\.\*\* The bot never unticks it/);
-  assert.match(
-    board,
-    /\*\*A line someone added or changed inside one of the bot's sections is kept\*\*/,
-  );
-  assert.match(board, /\*\*Anything outside the three sections is never changed\*\*/);
-  assert.match(board, /`outside_unchanged: false`[^\n]*Say so at once/);
-  assert.match(board, /\*\*No page on how to use the channel, no greeting, no legend\.\*\*/);
-  assert.match(board, /A channel it does not name gets none/);
-  assert.match(
-    board,
-    /make no substitute \(a pinned post, a file\): that is a decision for the user/,
-  );
-  assert.match(board, /after one go-ahead from the user in that repository/);
-  assert.match(board, /exactly the scopes that were there plus these two, and nothing else new/);
-  assert.match(
-    board,
-    /Whether a free workspace lets a bot make and edit a channel's canvas at all/,
-  );
-  for (const heading of ['## 열린 주제', '## 직접 할 일', '## 정해야 할 것'])
-    assert.ok(board.includes(heading), heading);
-  assert.doesNotMatch(board, /요\.|습니다/); // the example is in the default wording
+  assert.doesNotMatch(slack + bot + webApp, /(on|in) a (real )?free workspace|free workspaces,/);
+  // What the third run taught: cards on an edit, one post by its timestamp, picking not typing.
+  assert.match(slack, /\*\*An edit neither makes a preview card nor takes one away\*\*/);
+  assert.match(slack, /give both and `--inclusive true`/);
+  assert.match(slack, /marked `system: true`/);
+  assert.match(bot, /\*\*A reinstall that only adds scopes keeps the token\*\*/);
+  assert.match(bot, /\*\*from the list; do not type its name\*\*/);
+  assert.match(webApp, /\*\*Never put a check and the action it guards into one batch\.\*\*/);
+  assert.match(webApp, /read the field back and compare before going on/);
   // What the tool gained from the second run, as the skill tells it.
   assert.match(slack, /`display_name` is the name posts show/);
   assert.match(
@@ -545,7 +526,7 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   );
   assert.match(slack, /Yes, with an issue: `#120 예약 취소 버튼 - 찾기 쉬운 위치로`/);
   assert.match(slack, /\*\*With the bot, bold is safe\*\*/);
-  assert.match(slack, /Workflow Builder\) are not part of a free workspace/);
+  assert.match(slack, /Workflow Builder\) are not part of the free plan/);
   assert.doesNotMatch(slack + bot, /GitHub app|reminder|Slack AI/i);
   assert.match(webApp, /`browser_stale_ref`/);
   assert.match(webApp, /take a new snapshot each time/);

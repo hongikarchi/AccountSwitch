@@ -2,7 +2,7 @@
 
 Read this only when a bot is being set up, when a bot command answers `no token`, when a project that is connected by a sign-in is being moved to the bot, or when a bot command fails in a way SKILL.md does not explain. Daily use of the bot is in SKILL.md (The project's bot).
 
-**What has run in a real workspace** (2026-12-10, macOS, free workspaces, Paseo's browser): two repositories that were connected by a sign-in were moved to the bot from end to end. In both: the app's manifest changed, the app installed again, the token relayed on the first try, `whoami`, the bot joining the project's channels, a formatting sample, the sign-in connection retired, the project's Slack file written. In one of them Claude's earlier posts were moved as well: 11 threads, 32 posts, written again by the bot, compared, and the old ones deleted in the web app. What those runs showed is written into the steps below.
+**What has run in a real workspace** (2026-12-10, macOS, Paseo's browser; both workspaces were on the free plan but **inside the trial of a paid plan**, so all of it is to be re-checked after the trial: SKILL.md, What was checked, and on which plan): two repositories that were connected by a sign-in were moved to the bot from end to end. In both: the app's manifest changed, the app installed again, the token relayed on the first try, `whoami`, the bot joining the project's channels, a formatting sample, the sign-in connection retired, the project's Slack file written. In one of them Claude's earlier posts were moved as well: 11 threads, 32 posts, written again by the bot, compared, and the old ones deleted in the web app. What those runs showed is written into the steps below.
 
 **What has not run:** setting up a bot for a project with no Slack app at all (steps 2 and 3 reuse what worked for the sign-in connection); the by-hand way for the token; moving the token to a second PC; anything on Windows from end to end; and whether retiring a sign-in ends the permission the user gave at Slack. When a page is not as described, read it, find the step by its meaning, and say what differed.
 
@@ -24,7 +24,7 @@ Where the tool keeps it, per PC and per user: the login keychain on macOS; on Wi
 
 From the user, in the tab that does the work, before anything is changed. Show the whole list and wait for a yes:
 - a Slack app named `<app name>` with a bot user named `<bot display name>` will be made in the project's workspace;
-- it will be installed to the workspace, and Claude will press allow on Slack's install page with the user's Slack account. Say in plain words what the bot may then do: read messages and files in the channels it is in, post, edit and delete its own posts, add and remove its own reactions, upload files, join public channels, create and manage public channels, create, read and edit canvases (for a channel's status board), and see people's names. It gets no direct messages, no search and no e-mail addresses;
+- it will be installed to the workspace, and Claude will press allow on Slack's install page with the user's Slack account. Say in plain words what the bot may then do: read messages and files in the channels it is in, post, edit and delete its own posts, add and remove its own reactions, upload files, join public channels, create and manage public channels, and see people's names. It gets no direct messages, no search and no e-mail addresses;
 - the bot's token will be kept on this PC, in the PC's store for secrets, under the name `<bot name>`. It is shown nowhere;
 - the bot will join these channels: the project's channels by name. A private channel needs a person to invite the bot;
 - the channels will be tidied afterwards (SKILL.md, Tidy the channels), each action named.
@@ -65,8 +65,6 @@ oauth_config:
       - files:read
       - files:write
       - users:read
-      - canvases:write
-      - canvases:read
 ```
 
 The editor may show JSON: write the same content in the form it shows. What is left out on purpose:
@@ -74,7 +72,7 @@ The editor may show JSON: write the same content in the form it shows. What is l
 - no direct-message scope (`im:*`, `mpim:*`), no `users:read.email`, no `chat:write.public` (the bot posts only where it is a member), no `chat:write.customize` (one name, so it is always clear who wrote), no `groups:write` (private channels are managed by people);
 - **no token rotation.** It cannot be turned off again, and the tool does not renew tokens.
 
-**4. Install the app to the workspace.** The button is on the "Install App" page, or on "OAuth & Permissions": "Install to <workspace>" for a new app, "Reinstall to <workspace>" for one that is already installed. After a manifest with new scopes was saved, a banner says the scopes changed and asks for the reinstall. Slack's permission page (`<workspace>.slack.com/oauth`) holds no secret and may be read. Check there, before allowing:
+**4. Install the app to the workspace.** The button is on the "Install App" page, or on "OAuth & Permissions": "Install to <workspace>" for a new app, "Reinstall to <workspace>" for one that is already installed. After a manifest with new scopes was saved, a banner says the scopes changed and asks for the reinstall. Slack's permission page (`<workspace>.slack.com/oauth`) holds no secret and may be read; in a Korean Slack its heading reads "Slack에 <앱 이름> 액세스 허용". Check there, before allowing:
 - it names the project's workspace and this app;
 - its address carries the scopes: the `scope` parameter must hold exactly the bot scopes of the go-ahead list, and `user_scope` nothing new (for an app that also has a sign-in, exactly its old user scopes). Anything more: stop and ask.
 
@@ -121,7 +119,16 @@ The token is kept per PC and per user, not per folder. Every session on the PC c
 
 ## Replacing the token
 
-`forget` removes the token from this PC only; it stays valid at Slack. To make an old value worthless, remove the app from the workspace and install it again (Slack's help centre names this as the way to rotate a custom app's tokens), then step 5 on every PC, then `channels`: the bot may have to join its channels again. Do this when a token may have leaked, with the user's yes. Whether the value changes when the app is only installed again to add a scope is not documented: after any reinstall, run `whoami`, and repeat step 5 if it fails.
+`forget` removes the token from this PC only; it stays valid at Slack. To make an old value worthless, remove the app from the workspace and install it again (Slack's help centre names this as the way to rotate a custom app's tokens), then step 5 on every PC, then `channels`: the bot may have to join its channels again. Do this when a token may have leaked, with the user's yes. **A reinstall that only adds scopes keeps the token**: seen in two workspaces (2026-12-10), `whoami` worked with the kept value afterwards and the bot was still a member of its channels, so no token is moved again after adding a scope. Slack's documentation does not say so either way: after any reinstall still run `whoami`, and repeat step 5 only if it fails.
+
+## Taking the canvas scopes out again
+
+For a project whose bot got `canvases:write` and `canvases:read` during the test of a status board (2026-12-10). The board is not part of this skill: creating a canvas is a paid feature, and the test workspaces had it only through a paid trial. The tool has no command for a canvas any more.
+
+1. **The manifest.** On the app's "App Manifest" page take the two scopes out of `oauth_config.scopes.bot`, save with the full event sequence (Set up, step 3), reload and check. Nothing else of the app changes, and the bot keeps working.
+2. **The installed token keeps the two scopes.** Slack's documentation: "There is no way to remove scopes from an existing token without revoking it entirely", and scopes are additive ("It is not possible to downgrade an access token's scopes"). So a reinstall does not take them away. They leave the token only when the app is removed from the workspace and installed again, which makes a new token (Replacing the token: step 5 on every PC, and the bot joins its channels again). Say this to the user and let them choose: leave the token as it is, with two scopes no command uses, or replace it. What the documentation does not say is what an existing token does once a scope is gone from the app's configuration; do not claim more than the above.
+3. **Boards that were made.** A canvas the bot created in a channel stays there. It is deleted only after the user's go-ahead in that repository, naming each channel, and in Slack's web app (`references/web-app.md`, For every step): the tool has no command for it. Deleting a canvas there has not been done by this skill, so read the page and find the step by its meaning. Slack's help centre lists deleting a canvas under paid plans and says canvases become read-only on the free plan: after the trial it may be refused. Then say so and leave the canvas.
+4. **The project's Slack file:** take out the line about boards and canvas ids.
 
 ## When it goes wrong
 
@@ -130,7 +137,7 @@ The token is kept per PC and per user, not per folder. Every session on the PC c
 | `no token` | this PC keeps none under that bot name: step 5, or the wrong `--bot` (read the project's Slack file) |
 | `invalid_auth`, `token_revoked`, `account_inactive` | the kept value is no longer valid: step 5; if the app was removed, step 4 first |
 | `not_in_channel`, `channel_not_found` | the bot is not in that channel: `join` (public), or a person invites it (private) |
-| `missing_scope` with `needed` | the manifest lacks that scope. Adding one is a change of what the bot may do: ask the user, add it to the manifest, install again, `whoami` |
+| `missing_scope` with `needed` | the manifest lacks that scope. Adding one is a change of what the bot may do: ask the user, add it to the manifest, install again (step 4; the token stays, Replacing the token), `whoami` |
 | `cant_update_message`, `cant_delete_message`, `message_not_found` | the post is not the bot's. Slack lets a bot change only its own posts; that is the intended limit |
 | `edit_window_closed` | the workspace limits how long a post may be edited: a correction is a reply |
 | `not_authorized` on `rename` | the bot did not create that channel: the web app (`references/web-app.md`), after a yes |
@@ -161,7 +168,7 @@ For a repository that is connected by a sign-in (SKILL.md, way A). **The sign-in
    - **Any other bot scope that is not on the list above** is neither kept nor dropped silently: named in the go-ahead list with what dropping it would stop, and dropped only when the user agreed.
 2. **Change the manifest in one save:** add `features.bot_user` and `oauth_config.scopes.bot` from the manifest above; and, unless the user keeps the sign-in, take out the user scopes, the optional user scopes and `redirect_urls`, and set `is_mcp_enabled` to false. Save with the full event sequence (Set up, step 3), reload and check. **The sign-in connection no longer works from here.**
 3. **Steps 4 to 8 of Set up**: install, token, `whoami`, channels, sample. On Slack's permission page the check of the address is what protects the user: `scope` must hold exactly the approved bot scopes, and `user_scope` must be empty (or, when the user keeps the sign-in, exactly its old scopes). If the page asks for anything about the user ("나에 관한 콘텐츠와 정보", "내 작업 수행" in a Korean Slack) that the go-ahead list did not name, cancel, fix the manifest, and start the install again.
-   - **With an incoming webhook that stays**, the permission page also asks for a channel for the webhook. Choose the project's alert channel, and check the page's hidden `channel=<id>` field against that channel's id before allowing. A second webhook may come out of this. Whether the earlier webhook address keeps working was not checked: say so, and have the project send one test alert afterwards.
+   - **With an incoming webhook that stays**, the permission page also asks for a channel for the webhook. Choose the project's alert channel **from the list; do not type its name**: typed with the browser's type tool, a Korean name got stray characters in front of it and Slack said the channel was not found. What worked: clear the field, open the list, press the list item with the full event sequence (Set up, step 3), and check the page's hidden `channel=<id>` field against that channel's id before allowing. A second webhook may come out of this. Whether the earlier webhook address keeps working after a reinstall is still not checked: say so, and have the project send one test alert afterwards.
 4. **Move Claude's earlier posts** (next section).
 5. **The project's Slack file:** the connection line becomes the bot's; the ids of re-created posts the file points at (a "handled up to here" mark, for example) are updated. A project that still had its Slack details in CLAUDE.md gets `SLACK.md` and the pointer line now (SKILL.md, Project rules). **Tell the coordinator to pull**: a main checkout that has not pulled this change still reads the old CLAUDE.md, which names a connection that is gone.
 6. **Remove the connection from the PC**, unless the user keeps the sign-in: `claude mcp remove <connection name> -s local` in the repository's main checkout, on each PC that had it. `claude mcp get <connection name>` then answers "No MCP server named …".
@@ -187,10 +194,10 @@ Part of the move above, and never done without that go-ahead. A post cannot chan
 - A run that stops halfway is never repeated blindly (SKILL.md, rule 8): read the channel and go on from what is there.
 
 **The steps:**
-1. **List.** For each of the project's channels, `read` it and `thread` every post that has replies. Make one table of threads: the topic post, who wrote each post and through what, reactions and who put them, attached files. Sort every thread into *moved* (every post in it is Claude's and no one else reacted) or *left*, with the reason. On a free workspace only the last 90 days are there.
+1. **List.** For each of the project's channels, `read` it and `thread` every post that has replies. Make one table of threads: the topic post, who wrote each post and through what, reactions and who put them, attached files. Sort every thread into *moved* (every post in it is Claude's and no one else reacted) or *left*, with the reason. On the free plan only the last 90 days are there.
 2. **Find the links.** Search the repository's files and its issues for addresses of the old threads (`…/archives/<channel id>/p<digits>`), and note each place.
 3. **Re-create one thread, oldest thread first**, so the channel keeps its order:
-   - read the old thread with `thread --channel <id> --ts <ts> --for-post true`: each message then carries `repost`, its text in the form `post` takes. What Slack gives back as `text` is not that form (bullets as "•", links in angle brackets, `&amp;` and its like, an empty line after the title) and must not be posted as it is;
+   - read the old thread with `thread --channel <id> --ts <ts> --for-post true`: each message then carries `repost`, its text in the form `post` takes. What Slack gives back as `text` is not that form (bullets as "•", links in angle brackets, a bare address as a link labelled with itself, bold with one asterisk, `&amp;` and its like, an empty line after the title) and must not be posted as it is. A row marked `system: true` (a join notice) has no `repost` and is not moved;
    - the topic post with `post`, then its replies in their order with `--thread`, each from a text file (`--text-file`) that holds the `repost` text, reworded only as the limits allow;
    - the status marks the old posts carried, with `react`, on the same posts;
    - an attached file: `download` it, `upload` it with the post it belonged to, delete the local copy;
