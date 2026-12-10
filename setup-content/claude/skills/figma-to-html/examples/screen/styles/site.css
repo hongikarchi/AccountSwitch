@@ -78,19 +78,19 @@ footer {
   font-size: var(--ex-type-small-font-size);
 }
 
-/* pad: headings one step down the scale, section gaps x 0.75 */
+/* pad: a heading keeps 0.75 of its size above body text, the bands' gaps x 0.75 */
 @media (max-width: 1023px) {
   h1 {
-    font-size: var(--ex-type-h2-font-size);
+    font-size: calc(var(--ex-type-body-font-size) + (var(--ex-type-h1-font-size) - var(--ex-type-body-font-size)) * 0.75);
   }
   h2 {
-    font-size: var(--ex-type-h4-font-size);
+    font-size: calc(var(--ex-type-body-font-size) + (var(--ex-type-h3-font-size) - var(--ex-type-body-font-size)) * 0.75);
   }
   main {
     gap: calc(var(--ex-spacing-12) * 0.75);
   }
 }
-/* phone: headings two steps down, one column, page margin 16 px, section gaps x 0.5 */
+/* phone: a heading keeps 0.5 of it, one column, page margin 16 px, the bands' gaps x 0.5 */
 @media (max-width: 599px) {
   header {
     flex-direction: column;
@@ -102,7 +102,10 @@ footer {
     padding-left: 0;
   }
   h1 {
-    font-size: var(--ex-type-h3-font-size);
+    font-size: calc(var(--ex-type-body-font-size) + (var(--ex-type-h1-font-size) - var(--ex-type-body-font-size)) * 0.5);
+  }
+  h2 {
+    font-size: calc(var(--ex-type-body-font-size) + (var(--ex-type-h3-font-size) - var(--ex-type-body-font-size)) * 0.5);
   }
   main {
     gap: calc(var(--ex-spacing-12) * 0.5);

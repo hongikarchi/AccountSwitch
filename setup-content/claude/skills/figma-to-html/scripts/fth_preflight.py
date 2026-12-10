@@ -11,6 +11,7 @@ import base64
 import collections
 import io
 import json
+import math
 import pathlib
 import re
 import sys
@@ -21,6 +22,8 @@ import fth_common as C  # noqa: E402
 
 COLLAPSE = 300        # a subtree over this many layers with no text in it is read as one layer (a drawing nobody named)
 MAX_LAYERS = 6000     # layers read per frame; a frame over it is reported, not cut silently
+READ_BUDGET = 56000   # bytes one part of the read returns: use_figma fails above about 64,000 (measured 2026-12-10)
+OUTLINE_PATHS = 3     # F7: a single wide vector layer with this many paths or more looks like text turned into outlines
 CLICKS = ("ON_CLICK", "ON_PRESS", "MOUSE_DOWN", "MOUSE_UP")
 POINTER = CLICKS + ("ON_HOVER", "MOUSE_ENTER", "MOUSE_LEAVE")
 CONTAINERS = ("FRAME", "COMPONENT", "INSTANCE")
@@ -34,18 +37,27 @@ def file_slug(s):
 
 # --- the scripts that run in Figma ----------------------------------------------------------------------------------
 def render_js(name, values):
-    return (C.JS / name).read_text(encoding="utf-8").replace("const C = __CFG__;", f"const C = {json.dumps(values, ensure_ascii=False)};")
+    """A script of js/ with the project's values in it, without its comment lines: the agent passes the text to
+    use_figma as it is, so every line it need not carry is left out."""
+    text = (C.JS / name).read_text(encoding="utf-8").replace("const C = __CFG__;", f"const C = {json.dumps(values, ensure_ascii=False)};")
+    lines = [ln for ln in text.split("\n") if not ln.lstrip().startswith("//")]
+    return f"// {name}, written by figma_to_html.py: run as it is with use_figma\n" + "\n".join(lines)
 
 
-def figma_js(cfg, work, page=None):
-    """work/read_<page>.js: the read of one Figma page. Returns (the JS file, where its return is to be saved)."""
+def figma_js(cfg, work, page=None, start=0, only=None, hashes=False, budget=READ_BUDGET):
+    """work/read_<page>.js: the read of one Figma page. Returns (the JS file, where its return is to be saved).
+    start: the layer a later part goes on from (what the part before named as `next`); its files are
+    read_<page>.from<start>.js and .json, which `load_read` joins to the first part. only: frame names or node ids to
+    read instead of the page's own pick (a `(derived)` copy too). hashes: a hash and a layer count per top-level
+    layer of the page, which walks every layer."""
     page = page or cfg["figma"].get("page")
     if not page:
         sys.exit("name the Figma page (the config's figma.page, or --page)")
     values = {"page": page, "sep": cfg["separator"], "frames": [pg["frame"] for pg in cfg["pages"] if pg.get("frame")],
-              "collapse": COLLAPSE, "heavy": int(cfg["heavy_vectors"]), "maxLayers": MAX_LAYERS}
+              "collapse": COLLAPSE, "heavy": int(cfg["heavy_vectors"]), "maxLayers": MAX_LAYERS,
+              "from": int(start or 0), "budget": int(budget), "only": list(only or []), "hashes": bool(hashes)}
     work.mkdir(parents=True, exist_ok=True)
-    f = work / f"read_{file_slug(page)}.js"
+    f = work / (f"read_{file_slug(page)}" + (f".from{int(start)}" if start else "") + ".js")
     f.write_text(render_js("read_page.js", values), encoding="utf-8", newline="\n")
     return f, f.with_suffix(".json")
 
@@ -89,12 +101,78 @@ def unwrap(raw, test):
     return d if isinstance(d, dict) else {}
 
 
-def load_read(path):
+def _u16(text):
+    """A string as JavaScript counts and reads it: UTF-16 units."""
+    b = text.encode("utf-16-le", "surrogatepass")
+    return [b[i] | b[i + 1] << 8 for i in range(0, len(b), 2)]
+
+
+def canon(v):
+    """One spelling of a value for the checksum, the same as `canon` in js/read_page.js: numbers as whole hundredths,
+    keys sorted, a string with its length in UTF-16 units."""
+    if v is None:
+        return "n"
+    if isinstance(v, bool):
+        return "t" if v else "f"
+    if isinstance(v, (int, float)):
+        return "d" + str(math.floor(v * 100 + 0.5))
+    if isinstance(v, str):
+        return f"s{len(_u16(v))}:{v}"
+    if isinstance(v, list):
+        return "[" + ",".join(canon(x) for x in v) + "]"
+    return "{" + ",".join(f"{k}={canon(v[k])}" for k in sorted(v)) + "}"
+
+
+def checksum(part):
+    """What read_page.js wrote as the part's `sum`: FNV-1a over the part's spelling, without `sum` itself."""
+    x = 0x811C9DC5
+    for c in _u16(canon({k: v for k, v in part.items() if k != "sum"})):
+        x = ((x ^ c) * 0x01000193) & 0xFFFFFFFF
+    digits, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    while x:
+        x, r = divmod(x, 36)
+        out = digits[r] + out
+    return out or "0"
+
+
+def _load_part(path):
     d = unwrap(pathlib.Path(path).read_text(encoding="utf-8"), lambda x: "frames" in x or "error" in x)
     if d.get("error"):
         sys.exit(f"{path}: the read answered with an error: {d['error']}" + (f" (pages: {', '.join(d['pages'])})" if d.get("pages") else ""))
     if "frames" not in d:
         sys.exit(f"{path}: not a preflight read (no `frames`); save what read_<page>.js returned, as it is")
+    if d.get("sum") and checksum(d) != d["sum"]:
+        sys.exit(f"{path}: this is not what Figma returned (its checksum does not match): something was changed, cut "
+                 "or left out while it was saved. Save the return of the read script again, as it is")
+    return d
+
+
+def load_read(path):
+    """A saved read, whole: the named file is the first part, and the parts after it (read_<page>.from<N>.json beside
+    it, as `figma-js --from N` names them) are joined to it. Stops when a part is missing or is of another read."""
+    path = pathlib.Path(path)
+    d = _load_part(path)
+    part = d.get("part") or {}
+    if part.get("from"):
+        sys.exit(f"{path}: this is a later part of a read (from layer {part['from']}); name the first part")
+    frames = {F["id"]: F for F in d["frames"]}
+    while part.get("next") is not None:
+        more_at = path.with_name(f"{path.stem}.from{part['next']}{path.suffix}")
+        if not more_at.exists():
+            sys.exit(f"{path}: the read stopped at layer {part['next']} of {part.get('total')}, because use_figma returns "
+                     f"only so much at once. Run `figma-js --from {part['next']}`, run the script it writes with "
+                     f"use_figma, and save its return as {more_at}")
+        more = _load_part(more_at)
+        mp = more.get("part") or {}
+        if mp.get("from") != part["next"] or mp.get("total") != part.get("total"):
+            sys.exit(f"{more_at}: not the next part of {path.name} (it starts at layer {mp.get('from')} of "
+                     f"{mp.get('total')}; expected {part['next']} of {part.get('total')}). The Figma page changed "
+                     "between the parts, or the file is of an older read: read every part again")
+        for F in more["frames"]:
+            if F["id"] not in frames:
+                sys.exit(f"{more_at}: holds layers of a frame ({F['id']}) the first part does not have: read every part again")
+            frames[F["id"]].setdefault("layers", []).extend(F.get("layers") or [])
+        part = mp
     return d
 
 
@@ -278,6 +356,11 @@ def page_info(F, cfg):
     pg = C.page_of(cfg, F["name"], F["id"])
     info = {"name": name if role == "page" else None, "kind": None, "width": width or "pc", "listed": bool(pg),
             "named": role == "page", "proposed": None}
+    if not pg and role == "page":   # a frame drawn for one width takes the kind of its page (rules 6)
+        of_page = next((p for p in cfg["pages"] or [] if p.get("name") == name), None)
+        if of_page and (width or not of_page.get("frame")):
+            info["kind"] = of_page["kind"]
+            return info
     if pg:
         info["name"] = pg.get("name") or info["name"]
         info["kind"] = pg["kind"]
@@ -373,13 +456,16 @@ def check_frame(F, read, cfg, info, table=None):
         if role == "nav" and not any(fr.role(k)[0] == "link" for k in fr.down(lay)):
             out.append(f("warn", "F1", "메뉴(nav) 안에 link 레이어가 없습니다.", box, layer=lname, node=lay["id"],
                          do=f"메뉴 항목에 link{sep}<이름>을 붙여 주세요."))
-        if role == "section" and not any(fr.role(k)[0] in C.HEADINGS[1:] for k in fr.down(lay)):
-            out.append(f("error", "F1", "구역(section) 안에 제목(h2~h6)이 없습니다.", box, layer=lname, node=lay["id"],
-                         do=f"구역의 제목 글자 레이어에 h2{sep}<이름>을 붙여 주세요."))
+        if role == "section" and not any(fr.role(k)[0] in C.HEADINGS for k in fr.down(lay)):
+            out.append(f("error", "F1", "구역(section) 안에 제목(h1~h6)이 없습니다.", box, layer=lname, node=lay["id"],
+                         do=f"구역의 제목 글자 레이어에 h2{sep}<이름>을 붙여 주세요. 제목이 없는 묶음이면 section 앞말을 지워 주세요."))
         if role in C.TEXT_ROLES:
             if lay["type"] != "TEXT":
+                outlined = lay["type"] in VECTORS or glyph_run(fr, lay)
                 out.append(f("error", "F1", f"{role}{sep}는 글자 레이어에만 붙입니다.", box, layer=lname, node=lay["id"],
-                             detail=f"지금 종류: {lay['type']}", do="묶음이 아니라 글자 레이어 자체에 이름을 붙여 주세요."))
+                             detail=f"지금 종류: {lay['type']}" + (" · 글자를 윤곽선으로 바꾼 것으로 보임 (F7)" if outlined else ""),
+                             do="글자를 윤곽선으로 바꾼 것이면 글자 레이어로 되돌려 주세요." if outlined
+                             else "묶음이 아니라 글자 레이어 자체에 이름을 붙여 주세요."))
             if role in C.HEADINGS:
                 lv = int(role[1])
                 if lv == 1:
@@ -482,6 +568,11 @@ def check_frame(F, read, cfg, info, table=None):
         if not role and shown and glyph_run(fr, lay):
             out.append(f("warn", "F7", "윤곽선으로 바뀐 글자처럼 보이는 벡터 묶음입니다.", box, layer=lname, node=lay["id"],
                          do=f"글자면 글자 레이어로 되돌리고, 로고나 도면이면 drawing{sep}<이름>으로 이름 붙여 주세요."))
+        if not role and shown and lay["type"] == "VECTOR" and lay.get("vp", 0) >= OUTLINE_PATHS \
+                and not fr.inside(lay, ("drawing", "img", "button", "link")):
+            out.append(f("warn", "F7", "윤곽선으로 바뀐 글자처럼 보이는 벡터입니다.", box, layer=lname, node=lay["id"],
+                         detail=f"옆으로 긴 벡터 하나에 닫힌 모양 {lay['vp']}개 (글자를 합치면 이렇게 됩니다)",
+                         do=f"글자면 글자 레이어로 되돌리고, 로고나 도면이면 drawing{sep}<이름>으로 이름 붙여 주세요."))
         if lay.get("pile") and not role and shown and not fr.inside(lay, ("drawing",)):
             out.append(f("warn", "F1", f"글자 없는 레이어 {COLLAPSE}개 이상의 묶음입니다. 도면이면 이름이 필요합니다.", box, layer=lname,
                          node=lay["id"], do=f"drawing{sep}<이름>으로 이름 붙이고 주석에 설명을 써 주세요."))
@@ -503,8 +594,12 @@ def check_frame(F, read, cfg, info, table=None):
                 keys = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]
                 if (lay.get("gap") and "itemSpacing" not in bound) or any(v and k not in bound for v, k in zip(pad, keys)):
                     loose[("F8", "간격")].append(lay)
-            if lay["type"] in CONTAINERS and lay.get("lm") == "NONE" and not role == "slot" \
-                    and len([k for k in fr.kids.get(lay["id"], []) if fr.shown(k)]) >= 2:
+            kids = [k for k in fr.kids.get(lay["id"], []) if fr.shown(k)]
+            if lay["type"] in CONTAINERS and lay.get("lm") == "NONE" and not role == "slot" and len(kids) >= 2:
+                loose[("F9", "")].append(lay)
+            # a group has no auto layout at all; one that only holds shapes is a drawing or an icon, not a container
+            if lay["type"] == "GROUP" and len(kids) >= 2 and not glyph_run(fr, lay) \
+                    and any(k["type"] == "TEXT" or k["type"] in CONTAINERS or fr.role(k)[0] for k in kids):
                 loose[("F9", "")].append(lay)
 
     if kind == "screen" and F.get("lm") in (None, "NONE") and len(fr.kids.get(F["id"], [])) >= 2:
@@ -512,11 +607,12 @@ def check_frame(F, read, cfg, info, table=None):
     for (rule, what), lays in loose.items():
         names = ", ".join(x["name"] for x in lays[:5]) + (" …" if len(lays) > 5 else "")
         if rule == "F8":
-            out.append(f("warn", "F8", f"{what}이(가) 변수나 스타일에 묶이지 않은 레이어 {len(lays)}개", lays[0].get("box"), layer=lays[0]["name"],
+            out.append(f("warn", "F8", f"{what}이 변수나 스타일에 묶이지 않은 레이어 {len(lays)}개", lays[0].get("box"), layer=lays[0]["name"],
                          node=lays[0]["id"], detail=names, do="Figma 변수(토큰)나 스타일을 지정해 주세요. 이름은 코드의 토큰 이름과 같게 합니다."))
         else:
             out.append(f("warn", "F9", f"자동 레이아웃이 없는 묶음 {len(lays)}개", lays[0].get("box"), layer=lays[0]["name"],
-                         node=lays[0]["id"], detail=names, do="자식이 둘 이상인 프레임에는 자동 레이아웃을 켜 주세요."))
+                         node=lays[0]["id"], detail=names,
+                         do="자식이 둘 이상인 프레임에는 자동 레이아웃을 켜 주세요. 그룹(Group)은 자동 레이아웃 프레임으로 바꿔 주세요."))
 
     # one h1 a page
     if len(h1s) > 1:
@@ -537,6 +633,15 @@ def check_frame(F, read, cfg, info, table=None):
                 lay = next(x for x in fr.layers if fam in ((x.get("text") or {}).get("fonts") or []))
                 out.append(f("warn", "F10", f"글꼴 “{fam}”이 웹에서 쓸 수 있는 글꼴 목록에 없습니다.", lay.get("box"), layer=lay["name"], node=lay["id"],
                              detail=f"글자 레이어 {fonts[fam]}개", do="웹 글꼴로 바꾸거나, 프로젝트가 글꼴 파일을 넣고 설정의 fonts.families에 적어 주세요."))
+    lost = collections.Counter()
+    for lay in fr.layers:
+        if lay["type"] == "TEXT" and (lay.get("text") or {}).get("missing") and fr.shown(lay):
+            lost[", ".join((lay["text"].get("fonts") or ["?"]))] += 1
+    for fam, n in sorted(lost.items()):
+        lay = next(x for x in fr.layers if (x.get("text") or {}).get("missing") and ", ".join(x["text"].get("fonts") or ["?"]) == fam)
+        out.append(f("warn", "F10", f"글꼴 “{fam}”이 이 Figma 계정에 없어 다른 글꼴로 그려지고 있습니다.", lay.get("box"), layer=lay["name"],
+                     node=lay["id"], detail=f"글자 레이어 {n}개 · 글자 너비가 달라져 주변 자리도 달라짐",
+                     do="Figma에 글꼴을 넣거나, Figma와 웹에 모두 있는 글꼴로 바꿔 주세요."))
     if F.get("hidden"):
         out.append(f("info", "F11", f"숨긴 레이어 {F['hidden']}개는 변환하지 않습니다."))
     return out
@@ -556,7 +661,7 @@ def evaluate(cfg, read):
         if not info["kind"]:
             p = info["proposed"]
             head.append(C.finding("warn", "", f"프레임 “{F['name']}”이 문서인지 화면인지 설정에 없습니다."
-                                  + (f" 크기와 자동 레이아웃으로 보면 {'문서(document)' if p == 'document' else '화면(screen)'}로 보입니다." if p else ""),
+                                  + (f" 크기와 자동 레이아웃으로 보면 {'문서(document)로' if p == 'document' else '화면(screen)으로'} 보입니다." if p else ""),
                                   do="설정 파일의 pages에 kind: document 또는 kind: screen을 적어 주세요."))
         rows.append({"frame": F, "info": info, "label": F["name"], "items": C.apply_exceptions(cfg, info["name"], items)})
     # one picture name, one picture (F5), across every frame of the read

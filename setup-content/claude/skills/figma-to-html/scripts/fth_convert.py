@@ -994,6 +994,7 @@ def _apply_role(b, fr, el, page, table, parents):
                 href = t[1] if t[0] == "url" else (b.address(page, b.names[top["id"]]) if top and top["id"] in b.names else None)
                 if href:
                     el.attrs["data-target"] = href
+                    entry["target"] = href
     elif role in ("img", "drawing"):
         alt = PF.alt_text(lay, name, cfg, table)
         entry["alt"] = alt
@@ -1073,7 +1074,8 @@ def _place_pictures(b, root, fr, page, assets, parents, first_page, warn):
             stale = b.out / "media" / f"{name}{ext}"
             if stale.exists() and stale.read_bytes() == src.read_bytes():
                 stale.unlink()   # the original this converter put there before the web version existed
-            return f"media/{made['file']}", b.out / "media" / made["file"], (made.get("width"), made.get("height"))
+            return (f"media/{made['file']}", b.out / "media" / made["file"],
+                    (made.get("w") or made.get("width"), made.get("h") or made.get("height")))   # media-to-web writes w, h
         if ext != ".svg":
             b.originals = True
         rel, _ = out_file(src_rel, f"{name}{ext}")
@@ -1393,53 +1395,138 @@ def convert(cfg, read_path, work, out, only=None):
             "map": out / "figma-map.json" if built else None}
 
 
-def screen_map(cfg, read_path, out):
-    """The map entries of the `kind: screen` pages, from the read: which layer is which element id, where links go,
-    what pictures say. The agent builds the screens by hand (rules 4, screen path) and gives each role layer's element
-    the id written here; `measure` then fills the boxes."""
+class ScreenPages(list):
+    """The screen pages' map entries, and beside them what a person must know: `refused` ({page: reasons}: frames with
+    a preflight error), `notes` ({page: [text]}), `pictures` ([{page, name, file, size}]: the originals, named by
+    their layers) and `unknown` (frames of the read whose kind the config does not say)."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.refused, self.notes, self.pictures, self.unknown = {}, {}, [], []
+
+
+def screen_pictures(work, page, elements, code, assets):
+    """The pictures of one screen page, fetched by `take`, copied to work/originals/<name>.<ext>: the name is the
+    `img:` layer's, never the export's own (rules F5). Which picture belongs to which layer is read from the export:
+    the first `src={...}` inside the element that carries the layer's node id. Returns (pictures, notes)."""
+    found, notes = [], []
+    for e in elements:
+        if e["role"] != "img" or e["id"] != e["name"]:    # a picture standing twice is one file
+            continue
+        at = code.find(f'data-node-id="{e["node"]}"')
+        nxt = code.find("data-node-id=", at + 1) if at >= 0 else -1
+        m = re.search(r"src=\{(\w+)\}", code[at:nxt if nxt > 0 else len(code)]) if at >= 0 else None
+        rel = assets.get(m.group(1)) if m else None
+        if not rel or not (work / rel).exists():
+            notes.append(f"img:{e['name']}: its picture is not in what was taken (ask get_design_context again, then `take`)")
+            continue
+        src = work / rel
+        dst = work / "originals" / f"{e['name']}{src.suffix.lower()}"
+        write_if_changed(dst, src.read_bytes())
+        found.append({"page": page, "name": e["name"], "file": dst, "size": picture_size(dst)})
+    return found, notes
+
+
+def screen_map(cfg, read_path, out, work=None):
+    """The map entries of the `kind: screen` pages, from the read: which layer is which element id, where links and
+    buttons go, what pictures say. The agent builds the screens by hand (rules 4, screen path) and gives each role
+    layer's element the id written here; `measure` then fills the boxes.
+
+    A frame with a preflight error gets no entry: it is not converted (rules 5). A link, button or field whose layer
+    does not show is left out even when that finding was accepted: no click area is made for it (F2). With `work`,
+    the pictures of a page whose export was taken are copied to work/originals under their layers' names. An element
+    that was measured before keeps its boxes (same id, same layer), so mapping again does not undo `measure`.
+    Returns a ScreenPages."""
     read = PF.load_read(read_path)
     rows, _ = PF.evaluate(cfg, read)
+    blocked = PF.blocked(rows)
     names = page_names(cfg, read)
     sep, table = cfg["separator"], PF.alt_table(cfg)
-    pages = []
+    pages = ScreenPages()
     known = {p["name"]: p for p in (C.read_map(out / "figma-map.json") or {"pages": []})["pages"]}
 
-    def address(page):
-        """A page's address as a link writes it: from the map when the page is built, else from the config."""
-        if page in known:
-            return known[page]["html"] + (f"#{known[page]['anchor']}" if known[page].get("anchor") else "")
+    def address(here, page, element=None):
+        """How a link written on page `here` names page `page`, and one of its elements (F4): from the map when the
+        page is built, else from the config."""
+        kp = known.get(page) or {}
         tp = next((p for p in cfg["pages"] if p.get("name") == page), {})
-        return tp.get("html") or f"{page}.html"
+        file = kp.get("html") or tp.get("html") or f"{page}.html"
+        if kp.get("anchor"):    # a page of a deck: its elements carry the page's name
+            return f"{file}#{kp['anchor']}--{element}" if element else f"{file}#{kp['anchor']}"
+        if element:
+            return f"#{element}" if page == here else f"{file}#{element}"
+        return file
+
+    def goes_to(lay, name, here):
+        """Where a link, or a button with a prototype connection, goes, as the HTML writes it; None when nowhere."""
+        t = PF.link_target(lay, name, cfg)
+        if not t:
+            return None
+        if t[0] == "url":
+            return t[1]
+        top, target = PF.find_node(read, t[1])
+        if not top or top["id"] not in names:
+            return None
+        tname = None
+        if target is not None:
+            trole, tn, _ = PF.Frame(top, sep).role(target)
+            tname = tn if trole and C.valid_name(tn) else None
+        return address(here, names[top["id"]], tname)
     for row in rows:
         F, info = row["frame"], row["info"]
+        if not info["kind"]:
+            pages.unknown.append(F["name"])
         if info["kind"] != "screen" or info["width"] != "pc" or not info["name"]:
             continue
+        page = info["name"]
+        was = known.get(page) or {}
+        measured = {x["id"]: x for x in was.get("elements") or []} if was.get("units") == "px" else {}
+        if F["id"] in blocked:
+            pages.refused[page] = [f"{it['rule']} {it['layer'] or ''}: {it['what']}" for it in blocked[F["id"]]]
+            continue
+        notes = pages.notes.setdefault(page, [])
         pg = C.page_of(cfg, F["name"], F["id"]) or {}
         fr, used, elements = PF.Frame(F, sep), {}, []
         for lay in fr.layers:
             role, name, _ = fr.role(lay)
             if not role or role == "page" or not C.valid_name(name) or not fr.shown(lay) or fr.inside(lay, ("slot",)):
                 continue
+            if role in C.INTERACTIVE and not fr.paints(lay):
+                notes.append(f"{role}{sep}{name}: left out, the layer is invisible (F2); a click area is never added "
+                             "apart from what shows")
+                continue
             n = used.get(name, 0) + 1
             used[name] = n
             e = {"id": name if n == 1 else f"{name}-{n}", "role": role, "name": name, "node": lay["id"], "href": None,
                  "alt": None, "box": {"pc": None, "pad": None, "phone": None}}
             if role == "link":
-                t = PF.link_target(lay, name, cfg)
-                if t and t[0] == "url":
-                    e["href"] = t[1]
-                elif t:
-                    top, target = PF.find_node(read, t[1])
-                    if top and top["id"] in names:
-                        e["href"] = address(names[top["id"]])
+                e["href"] = goes_to(lay, name, page)
+                if not e["href"]:
+                    notes.append(f"link{sep}{name}: no target that is a page of this project (F4); not a link until it has one")
+            if role == "button":
+                target = goes_to(lay, name, page)
+                if target:
+                    e["target"] = target
             if role in ("img", "drawing"):
                 e["alt"] = PF.alt_text(lay, name, cfg, table)
+            if measured.get(e["id"], {}).get("node") == e["node"]:
+                e["box"] = measured[e["id"]]["box"]
             elements.append(e)
-        entry = {"name": info["name"], "kind": "screen", "html": pg.get("html") or f"{info['name']}.html",
+        entry = {"name": page, "kind": "screen", "html": pg.get("html") or f"{page}.html",
                  "frames": {"pc": F["id"], "pad": None, "phone": None}, "elements": elements, "units": "px"}
-        for w, WF in width_frames(cfg, read, info["name"]).items():
+        for w, WF in width_frames(cfg, read, page).items():
             entry["frames"][w] = WF["id"]
         pages.append(entry)
-    if pages:
-        C.write_map(out / "figma-map.json", cfg, pages)
+        if work is not None and any(e["role"] == "img" for e in elements):
+            code_f, man_f = work / "export" / f"{page}.jsx", work / "assets" / f"{page}.json"
+            if code_f.exists() and man_f.exists():
+                found, more = screen_pictures(work, page, elements, code_f.read_text(encoding="utf-8"),
+                                              json.loads(man_f.read_text(encoding="utf-8")))
+                pages.pictures += found
+                notes += more
+            else:
+                notes.append(f"its pictures were not taken: save get_design_context's answer and run `take {page} <file>`")
+    stale = [n for n in pages.refused if n in known]    # an entry written before the frame was refused
+    if pages or stale:
+        C.write_map(out / "figma-map.json", cfg, list(pages), drop=stale)
     return pages

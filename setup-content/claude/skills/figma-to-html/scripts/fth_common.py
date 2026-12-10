@@ -311,12 +311,13 @@ def read_map(path):
     return validate_map(json.loads(p.read_text(encoding="utf-8"))) if p.exists() else None
 
 
-def write_map(path, cfg, pages):
+def write_map(path, cfg, pages, drop=()):
     """Write `figma-map.json`, keeping the entries of pages this run did not build. `pages` are whole page entries;
-    the file lists pages in the config's order, others after them by name."""
+    the file lists pages in the config's order, others after them by name. `drop` names pages whose old entry must
+    go (a frame that is refused now)."""
     path = pathlib.Path(path)
     old = read_map(path) or {"pages": []}
-    by_name = {p["name"]: p for p in old["pages"]}
+    by_name = {p["name"]: p for p in old["pages"] if p["name"] not in drop}
     by_name.update({p["name"]: p for p in pages})
     order = [pg.get("name") for pg in cfg["pages"] or []]
     names = [n for n in order if n in by_name] + sorted(n for n in by_name if n not in order)

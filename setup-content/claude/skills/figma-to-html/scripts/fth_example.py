@@ -1,10 +1,13 @@
 """The made-up example project (../examples): a three-page deck and one screen, with saved files in the shape Figma's
 tools answer with, so the whole chain runs with no Figma file: preflight -> take -> convert -> map -> tokens ->
 measure -> check. A second, faulty project plants a page-wide link and a picture without a name, which the checks
-must catch.
+must catch. A third project, live-screen, is a screen as it came out of Figma: the read in two parts, the two
+variable answers (light and dark), the export, and the page built from them. Its faulty frame holds five planted
+faults, which preflight must list and `map` must refuse.
 
-The saved files were written by hand for this example; they never came out of Figma. The skill's bundle holds text
-only, so the example's pictures (PNG) and the frames' pictures are drawn here when the example is copied out.
+The saved files of the first two projects were written by hand for this example; those of live-screen came out of
+Figma's tools on 2026-12-10. The skill's bundle holds text only, so the example's pictures (PNG, WebP) and the
+frames' pictures are drawn here when the example is copied out.
 """
 import json
 import pathlib
@@ -18,6 +21,9 @@ import fth_preflight as PF  # noqa: E402
 
 EXAMPLES = C.SKILL / "examples"
 DECK = ("cover", "plan", "contact")
+LIVE = "live-screen"
+LIVE_READ = "read_f2h-screen.json"
+LIVE_PICTURE = "37d03da762faf4e8.png"     # the name Figma's export gave the screen's one picture
 
 
 def _picture(path, size, a, b, shape):
@@ -41,6 +47,7 @@ def pictures(dst):
     _picture(dst / "assets" / "mark.png", (400, 400), (31, 42, 46), (31, 42, 46), "dot")
     _picture(dst / "assets" / "home-hero.png", (2752, 960), (233, 196, 106), (214, 226, 233), "hill")
     _picture(dst / "faulty" / "assets" / "photo.png", (1280, 960), (214, 226, 233), (244, 241, 234), "hill")
+    _picture(dst / LIVE / "assets" / LIVE_PICTURE, (1120, 800), (244, 190, 140), (96, 120, 160), "hill")
 
 
 def shots(read_path, folder, scale=0.5):
@@ -83,6 +90,15 @@ def setup(dst):
     shutil.copytree(dst / "screen", dst / "site", dirs_exist_ok=True)
     (dst / "site" / "media").mkdir(parents=True, exist_ok=True)
     shutil.copy2(dst / "assets" / "home-hero.png", dst / "site" / "media" / "home-hero.png")
+    # the live screen: the page as it was built, and the two web versions the media-to-web skill made of its picture
+    from PIL import Image
+    live = dst / LIVE
+    shots(live / LIVE_READ, live / "work" / "shots")
+    shutil.copytree(live / "screen", live / "site", dirs_exist_ok=True)
+    (live / "site" / "media").mkdir(parents=True, exist_ok=True)
+    im = Image.open(live / "assets" / LIVE_PICTURE)
+    im.save(live / "site" / "media" / "hero-desk.full.webp")
+    im.resize((480, 343)).save(live / "site" / "media" / "hero-desk.thumb.webp")
     return dst
 
 
@@ -136,10 +152,40 @@ def run(dst, offline=True, browser=True):
         found = _rules(n["run"])
         step("check (planted faults)", {"P1", "P3", "P11"} <= found, f"caught {sorted(found)}")
 
+    # the live screen: a read in two parts, a clean frame and its faulty copy
+    lv = C.load_config(dst / LIVE / "config.yaml")
+    lread = dst / LIVE / LIVE_READ
+    n = PF.preflight(lv, lread, lv["work"] / "shots", lv["work"] / "reports")
+    found = _items(n["run"])
+    step("preflight (live screen, the clean frame)", not found.get("home"), f"{len(found.get('home', []))} findings")
+    bad = set(found.get("home-faulty", []))
+    step("preflight (live screen, five planted faults)",
+         {("F1", "error"), ("F2", "error"), ("F5", "error"), ("F3", "warn"), ("F7", "warn"), ("F8", "warn"), ("F9", "warn")} <= bad,
+         f"caught {sorted(r for r, _ in bad)}")
+    V.take(lv, lv["work"], "home", dst / LIVE / "export" / "home.jsx", assets_dir=dst / LIVE / "assets")
+    pages = V.screen_map(lv, lread, lv["out"], lv["work"])
+    step("map (live screen) refuses the faulty frame", [p["name"] for p in pages] == ["home"] and "home-faulty" in pages.refused
+         and [p["name"] for p in pages.pictures] == ["hero-desk"],
+         f"{sum(len(p['elements']) for p in pages)} elements, refused {list(pages.refused)}")
+    t = T.write(dst / LIVE / "variables.json", lv["out"] / "styles", lv, {"dark": dst / LIVE / "variables_dark.json"})
+    left = T.scan([lv["out"] / "styles" / "site.css", lv["out"] / "index.html"], t["tokens"])
+    step("tokens (live screen, light and dark)", t["count"] > 0 and t["modes"]["dark"]["count"] > 0 and not left,
+         f"{t['count']} tokens, {t['modes']['dark']['count']} differ in dark, {len(left)} values hard-coded")
+    if browser:
+        K.measure(lv, lv["out"])
+        n = K.check(lv, lv["out"], lv["work"] / "reports", offline=offline)
+        step("check (live screen)", n["error"] == 0 and n["warn"] == 0, f"{n['error']} errors, {n['warn']} warnings")
+
     print("\n=== the example ===")
     for name, ok, said in steps:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {said}")
     return 0 if all(ok for _, ok, _ in steps) else 1
+
+
+def _items(run_dir):
+    """{page: [(rule, level)]} of a run's result.json."""
+    d = json.loads((pathlib.Path(run_dir) / "result.json").read_text(encoding="utf-8"))
+    return {r["page"]: [(it["rule"], it["level"]) for it in r["items"]] for r in d["rows"]}
 
 
 def _rules(run_dir):

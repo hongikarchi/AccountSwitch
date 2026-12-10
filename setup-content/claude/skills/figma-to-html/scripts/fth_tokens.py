@@ -40,6 +40,7 @@ FONT = (("family", "font-family", "fontFamily"), ("size", "font-size", "fontSize
 # Words in a length token's name that make it a candidate for a hard-coded font size; spacing and radii never are.
 FONTISH = {"font", "fontsize", "text", "type", "typography"}
 # Names the TypeScript export cannot take: the other export of the file, and JavaScript's own words.
+RESERVED_EXPORTS = ("breakpoints", "modes")    # the other exports of tokens.ts
 RESERVED = {"breakpoints", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete",
             "do", "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import", "in",
             "instanceof", "new", "null", "return", "super", "switch", "this", "throw", "true", "try", "typeof", "var",
@@ -295,9 +296,19 @@ def _note(text):
     return re.sub(r"\s+", " ", str(text)).replace("*/", "* /")
 
 
-def render_css(toks, bands=None, skipped=None, collisions=None):
+def mode_rows(toks, other):
+    """The tokens of another variable mode (the same frame read with that mode set) that differ from `toks`:
+    (rows, names that are only in the other answer). A mode changes values, never the set of names."""
+    base = {t["css"]: t for t in toks}
+    rows = [t for t in other if t["css"] in base and t["value"] != base[t["css"]]["value"]]
+    extra = sorted({t["figma"] for t in other if t["css"] not in base}, key=_natural)
+    return rows, extra
+
+
+def render_css(toks, bands=None, skipped=None, collisions=None, modes=None):
     """The text of tokens.css. `skipped` and `collisions` default to the ones `tokens()` left on the list; each is a
-    comment line, so that a person adds it by hand and nothing is lost silently."""
+    comment line, so that a person adds it by hand and nothing is lost silently. `modes` is {name: rows of
+    mode_rows}: each becomes a block that holds only the values that differ."""
     pad, pc = _breaks(bands)
     skipped = getattr(toks, "skipped", []) if skipped is None else skipped
     collisions = getattr(toks, "collisions", []) if collisions is None else collisions
@@ -310,7 +321,14 @@ def render_css(toks, bands=None, skipped=None, collisions=None):
     lines += [f"  /* not converted, add by hand: {_note(s['figma'])} = {_note(s['value'])} */" for s in skipped]
     lines += [f"  /* collision, left out: {_note(c['dropped'])} would also be {c['css']}; kept {_note(c['kept'])} */"
               for c in collisions]
-    return "\n".join(lines + ["}"]) + "\n"
+    lines.append("}")
+    for name, rows in (modes or {}).items():
+        lines += ["", f"/* The Figma variable mode `{_note(name)}`: only the values that differ. It applies where the page says so,",
+                  f"   <html data-mode=\"{_slug(name)}\">; whether it also follows the system setting is the project's choice. */",
+                  f":root[data-mode=\"{_slug(name)}\"] {{"]
+        lines += [f"  {t['css']}: {t['value']};" for t in rows]
+        lines.append("}")
+    return "\n".join(lines) + "\n"
 
 
 def _export(prefix):
@@ -323,18 +341,24 @@ def _export(prefix):
     return name
 
 
-def render_ts(toks, prefix="", bands=None):
+def render_ts(toks, prefix="", bands=None, modes=None):
     """The text of tokens.ts: the nested object `as const` and the breakpoints. A text style's shorthand is left out
-    (its parts say the same); values that are in the CSS file only as comments are not here at all."""
+    (its parts say the same); values that are in the CSS file only as comments are not here at all. `modes` adds
+    one export, `modes`, with the values that differ per mode."""
     pad, pc = _breaks(bands)
-    tree = {}
-    for t in toks:
-        if t["kind"] == "font":
-            continue
-        node = tree
-        for seg in t["path"][:-1]:
-            node = node.setdefault(seg, {})
-        node[t["path"][-1]] = t.get("ts", t["value"])
+
+    def grow(rows):
+        tree = {}
+        for t in rows:
+            if t["kind"] == "font":
+                continue
+            node = tree
+            for seg in t["path"][:-1]:
+                node = node.setdefault(seg, {})
+            node[t["path"][-1]] = t.get("ts", t["value"])
+        return tree
+
+    tree = grow(toks)
 
     def emit(node, depth):
         pad_ = "  " * depth
@@ -352,24 +376,39 @@ def render_ts(toks, prefix="", bands=None):
              "// Do not edit by hand: change the variable or style in Figma and run again.",
              f"export const {_export(prefix)} = {body[0]}"] + body[1:]
     lines[-1] += " as const;"
+    if modes:
+        mtree = {_slug(name): grow(rows) for name, rows in modes.items()}
+        lines += ["", "// The other Figma variable modes: per mode, only the values that differ from the object above.",
+                  "export const modes = {"] + emit(mtree, 1) + ["} as const;"]
     lines += ["", "// The first width of each band, in px; a phone is anything narrower than `pad`.",
               f"export const breakpoints = {{ pad: {pad}, pc: {pc} }} as const;"]
     return "\n".join(lines) + "\n"
 
 
-def write(defs_path, out_dir, cfg):
-    """<out_dir>/tokens.css and tokens.ts from a saved answer. `cfg` is fth_common.load_config()'s dict."""
+def write(defs_path, out_dir, cfg, modes=None):
+    """<out_dir>/tokens.css and tokens.ts from a saved answer. `cfg` is fth_common.load_config()'s dict. `modes` is
+    {name: the saved answer of the same frame read with that variable mode set}: get_variable_defs answers with one
+    mode's values at a time, so every other mode is a second answer."""
     unitless = (cfg.get("tokens") or {}).get("unitless")
+    unitless = UNITLESS if unitless is None else unitless
     prefix = cfg.get("token_prefix") or ""
-    toks = tokens(load_defs(defs_path), prefix, UNITLESS if unitless is None else unitless)
+    toks = tokens(load_defs(defs_path), prefix, unitless)
+    if modes and _export(prefix) in RESERVED_EXPORTS:
+        sys.exit("token prefix `modes` cannot be used together with --mode")
+    made, said = {}, {}
+    for name, path in (modes or {}).items():
+        if not _slug(name):
+            sys.exit(f"--mode {name!r}: the name needs a letter or a digit")
+        rows, extra = mode_rows(toks, tokens(load_defs(path), prefix, unitless))
+        made[name], said[name] = rows, {"count": len(rows), "extra": extra}
     out = pathlib.Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    files = {"css": (out / "tokens.css", render_css(toks, cfg.get("bands"))),
-             "ts": (out / "tokens.ts", render_ts(toks, prefix, cfg.get("bands")))}
+    files = {"css": (out / "tokens.css", render_css(toks, cfg.get("bands"), modes=made)),
+             "ts": (out / "tokens.ts", render_ts(toks, prefix, cfg.get("bands"), made))}
     for path, text in files.values():
         path.write_text(text, encoding="utf-8", newline="\n")
     return {"css": files["css"][0], "ts": files["ts"][0], "count": len(toks), "skipped": toks.skipped,
-            "collisions": toks.collisions, "tokens": toks}
+            "collisions": toks.collisions, "tokens": toks, "modes": said}
 
 
 # --- hard-coded values ----------------------------------------------------------------------------------------------

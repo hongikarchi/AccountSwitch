@@ -41,6 +41,14 @@ def test_the_example_goes_through_the_whole_chain():
         assert [(p["name"], p["kind"]) for p in m["pages"]] == [("cover", "document"), ("plan", "document"),
                                                                  ("contact", "document"), ("home", "screen")]
         assert (dst / "site" / "styles" / "tokens.css").exists() and (dst / "site" / "styles" / "tokens.ts").exists()
+        # the live screen: read in two parts, mapped without its faulty copy, tokens in two modes
+        live = dst / "live-screen"
+        lm = C.read_map(live / "site" / "figma-map.json")
+        assert [p["name"] for p in lm["pages"]] == ["home"] and len(lm["pages"][0]["elements"]) == 34
+        start = next(e for e in lm["pages"][0]["elements"] if e["id"] == "start")
+        assert start["role"] == "button" and start["target"] == "#contact"
+        assert ':root[data-mode="dark"]' in (live / "site" / "styles" / "tokens.css").read_text(encoding="utf-8")
+        assert (live / "work" / "originals" / "hero-desk.png").exists()                        # named by its layer
         if not browser:
             return
         home = m["pages"][3]
@@ -55,6 +63,10 @@ def test_the_example_goes_through_the_whole_chain():
         errors = [i for r in res["rows"] for i in r["items"] if i["level"] == "error"]
         assert {"P1", "P3", "P11"} <= {i["rule"] for i in errors}
         assert all(i.get("crop") and (bad[-1] / i["crop"]).exists() for i in errors if i["box"])   # a boxed picture each
+        hero = next(e for e in lm["pages"][0]["elements"] if e["id"] == "hero-desk")
+        assert hero["box"]["pc"][2] > hero["box"]["phone"][2] > 300
+        res = json.loads((sorted((live / "work" / "reports").glob("*_check"))[-1] / "result.json").read_text(encoding="utf-8"))
+        assert len(res["rows"]) == 3 and res["counts"]["error"] == 0 and res["counts"]["warn"] == 0
 
 
 def test_the_command_line_stops_on_errors():

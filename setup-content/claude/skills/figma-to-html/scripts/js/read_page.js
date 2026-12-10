@@ -5,6 +5,9 @@
 // (image hash, variable), text, auto layout, prototype reactions and annotations.
 // A subtree that is a drawing is never walked layer by layer: a walk over thousands of vector layers runs out of
 // memory, so such a subtree is counted with a cap and returned as one layer.
+// use_figma returns at most about 64,000 bytes and fails above it, so the return stops at C.budget bytes and says
+// where to go on (`part.next`); `figma-js --from <next>` writes the script of the next part. Every part carries a
+// checksum over itself (`sum`), so a return that was changed while being saved is noticed when it is loaded.
 const C = __CFG__;
 const pg = figma.root.children.find(p => p.name === C.page);
 if (!pg) return { error: 'no page named ' + C.page, pages: figma.root.children.map(p => p.name) };
@@ -24,9 +27,10 @@ for (const n of pg.children) {
   else if (isFrame(n)) tops.push(n);
 }
 const derived = n => n.name.slice(-10) === ' (derived)';
-const listed = new Set(C.frames || []);
+const listed = new Set(C.frames || []), only = new Set(C.only || []);
 let pick = tops.filter(n => !derived(n) && (listed.has(n.name) || listed.has(n.id) || n.name.indexOf('page' + SEP) === 0));
 if (!pick.length) pick = tops.filter(n => !derived(n));   // nothing named yet: read every frame, so kinds can be proposed
+if (only.size) pick = tops.filter(n => only.has(n.id) || only.has(n.name));   // chosen frames, a derived copy included
 
 function count(n, cap) {
   let c = 0; const st = [n];
@@ -84,6 +88,7 @@ function rec(n, fx, fy, eff, hid) {
     const sizes = segs.map(s => s.fontSize);
     o.text = { s: n.characters.slice(0, 120), n: n.characters.length,
       fonts: [...new Set(segs.map(s => s.fontName.family))],
+      missing: n.hasMissingFont ? true : undefined,   // the account lacks the font: Figma draws another, widths shift
       min: sizes.length ? Math.min(...sizes) : null, max: sizes.length ? Math.max(...sizes) : null,
       vars: Object.keys(n.boundVariables || {}) };
     if (n.textStyleId === figma.mixed) o.text.mixed = true; else styleId(o.text, 'ts', n.textStyleId);
@@ -100,6 +105,9 @@ function rec(n, fx, fy, eff, hid) {
   }
   if ('annotations' in n && n.annotations && n.annotations.length) {
     o.notes = n.annotations.map(a => a.label || a.labelMarkdown || '').filter(Boolean);
+  }
+  if (n.type === 'VECTOR' && b && b.height >= 2 && b.height <= 160 && b.width >= b.height * 2) {
+    try { o.vp = n.vectorPaths.length; } catch (e) { /* not readable: the layer stays a plain vector */ }   // F7
   }
   if (n.type === 'INSTANCE' && !hasRole(n.name)) instances.push([o, n]);
   return o;
@@ -123,13 +131,36 @@ function walk(n, F, fx, fy, eff, hid) {
   }
 }
 
+// A hash over a whole subtree (ids, names, kinds, boxes, text, pictures, links, annotations): a change to anything
+// in it shows. Only with C.hashes, because it walks every layer of the page, drawings included.
+const fnv = (s, x) => { x = x === undefined ? 0x811c9dc5 : x; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } return x; };
+const sig = (n, ox, oy) => {
+  const b = n.absoluteBoundingBox;
+  const im = ('fills' in n && Array.isArray(n.fills)) ? n.fills.filter(p => p.type === 'IMAGE' && p.visible !== false).map(p => p.imageHash).join('+') : '';
+  const re = [];
+  if ('reactions' in n) for (const r of n.reactions || []) for (const a of (r.actions || (r.action ? [r.action] : []))) if (a) re.push([r.trigger ? r.trigger.type : '', a.type, a.url || a.destinationId || '', a.navigation || ''].join(','));
+  const an = ('annotations' in n) ? (n.annotations || []).map(a => a.label || a.labelMarkdown || '').join('|') : '';
+  return [n.id, n.name, n.type, b ? [r1(b.x - ox), r1(b.y - oy), r1(b.width), r1(b.height)].join(',') : '', n.visible === false ? 'h' : '',
+    n.type === 'TEXT' ? fnv(n.characters).toString(36) : '', im, re.join(';'), an].join('~');
+};
+const top = n => {
+  const o = { id: n.id, name: n.name, type: n.type, x: r1(n.x), y: r1(n.y), w: r1(n.width), h: r1(n.height) };
+  if (C.hashes) {
+    const b = n.absoluteBoundingBox, ox = b ? b.x : n.x, oy = b ? b.y : n.y;
+    let c = 0, x = fnv(sig(n, ox, oy));
+    if ('findAll' in n) for (const k of n.findAll(() => true)) { c++; x = fnv(sig(k, ox, oy), x); }
+    o.count = c; o.hash = x.toString(36);
+  }
+  return o;
+};
+const inTops = new Set(tops.map(n => n.id));
 const out = { version: 1, page: C.page, fileKey: figma.fileKey || null, separator: SEP,
-  tops: tops.map(n => ({ id: n.id, name: n.name, w: r1(n.width), h: r1(n.height) })), frames: [], sizes: {} };
+  tops: tops.map(top), others: pg.children.filter(n => !inTops.has(n.id)).map(top), frames: [], sizes: {} };
 for (const f of pick) {
   const fx = f.absoluteTransform[0][2], fy = f.absoluteTransform[1][2];
   const F = rec(f, fx, fy, 'opacity' in f ? f.opacity : 1, false);
   delete F.p;
-  F.w = r1(f.width); F.h = r1(f.height); F.hidden = 0; F.layers = [];
+  F.x = r1(f.x); F.y = r1(f.y); F.w = r1(f.width); F.h = r1(f.height); F.hidden = 0; F.layers = [];
   walk(f, F, fx, fy, 'opacity' in f ? f.opacity : 1, false);
   out.frames.push(F);
 }
@@ -151,4 +182,31 @@ for (const [o, n] of instances.slice(0, 400)) {   // a component's main may carr
     if (nm && hasRole(nm)) o.main = nm;
   } catch (e) { /* a missing library component: the instance keeps its own name */ }
 }
-return out;
+
+// The return, cut at C.budget bytes: the first part holds the page, every frame's own entry and as many layers as fit;
+// a later part holds only layers, under their frame's id. The layers are counted across the frames, in order.
+const u8 = s => { let b = 0; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); b += c < 128 ? 1 : c < 2048 ? 2 : 3; } return b; };
+// One spelling of a value for the checksum, the same in fth_preflight.py: numbers as whole hundredths, keys sorted.
+const canon = v => v === null || v === undefined ? 'n' : typeof v === 'number' ? 'd' + Math.floor(v * 100 + 0.5)
+  : typeof v === 'string' ? 's' + v.length + ':' + v : typeof v === 'boolean' ? (v ? 't' : 'f')
+  : Array.isArray(v) ? '[' + v.map(canon).join(',') + ']'
+  : '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => k + '=' + canon(v[k])).join(',') + '}';
+const from = C.from || 0, all = [];
+out.frames.forEach((F, i) => F.layers.forEach(o => all.push([i, o])));
+const heads = out.frames.map(F => Object.assign({}, F, { layers: [] }));
+const part = from === 0 ? Object.assign({}, out, { frames: heads })
+  : { version: 1, page: C.page, fileKey: out.fileKey, separator: SEP, frames: [] };
+let bytes = u8(JSON.stringify(part)) + 200, next = null;
+const open = {};
+for (let i = from; i < all.length; i++) {
+  const fi = all[i][0], o = all[i][1], size = u8(JSON.stringify(o)) + 1;
+  if (bytes + size > C.budget && i > from) { next = i; break; }
+  if (!open[fi]) {
+    open[fi] = from === 0 ? heads[fi] : { id: out.frames[fi].id, layers: [] };
+    if (from !== 0) { part.frames.push(open[fi]); bytes += 60; }
+  }
+  bytes += size; open[fi].layers.push(o);
+}
+part.part = { from, next, total: all.length };
+part.sum = fnv(canon(part)).toString(36);
+return part;

@@ -219,6 +219,76 @@ def test_write_and_same_bytes():
         assert "--radius-md: 8;" in css and "--opacity-muted: 0.6px;" in css and "pad from 480px" in css
 
 
+DARK = dict(DEFS, **{"color/text/primary": "#F5F5F5", "color/bg/page": "#101010", "opacity/muted": "0.8",
+                     "heading/h1": 'Font(family: "Inter", style: Bold, size: 48, weight: 600, lineHeight: 56, letterSpacing: -1)',
+                     "color/only-in-dark": "#ff0000"})
+
+
+def test_another_mode_is_the_values_that_differ():
+    toks = ft.tokens(DEFS, "acme")
+    rows, extra = ft.mode_rows(toks, ft.tokens(DARK, "acme"))
+    assert {t["css"]: t["value"] for t in rows} == {
+        "--acme-color-text-primary": "#f5f5f5", "--acme-color-bg-page": "#101010", "--acme-opacity-muted": "0.8",
+        "--acme-heading-h1": '600 48px/56px "Inter"', "--acme-heading-h1-font-weight": "600"}
+    assert extra == ["color/only-in-dark"]                 # a mode changes values, never the set of names
+    assert ft.mode_rows(toks, ft.tokens(DEFS, "acme")) == ([], [])
+    css = ft.render_css(toks, BANDS, modes={"Dark": rows})
+    head, _, block = css.partition(':root[data-mode="dark"] {')
+    assert head.count("--acme-") == len(toks) and "data-mode" not in ft.render_css(toks, BANDS)
+    assert [ln.strip() for ln in block.strip().splitlines()] == [
+        "--acme-color-bg-page: #101010;", "--acme-color-text-primary: #f5f5f5;", '--acme-heading-h1: 600 48px/56px "Inter";',
+        "--acme-heading-h1-font-weight: 600;", "--acme-opacity-muted: 0.8;", "}"]
+    assert "--acme-spacing-4" not in block and "only-in-dark" not in css
+    ts = ft.render_ts(toks, "acme", BANDS, {"Dark": rows})
+    assert "export const modes" not in ft.render_ts(toks, "acme", BANDS) and "export const modes" not in ft.render_ts(toks, "acme", BANDS, {})
+    body = ts.split("export const modes = {")[1].split("} as const;")[0]
+    assert "dark: {" in body and "primary: '#f5f5f5'," in body and "page: '#101010'," in body and "muted: 0.8," in body
+    assert "fontWeight: 600," in body and "fontSize" not in body and "spacing" not in body      # only what differs
+    assert ts.index("export const acme") < ts.index("export const modes") < ts.index("export const breakpoints")
+
+
+def test_write_with_modes_and_names_that_cannot_be_used():
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t)
+        cfg = fth_common.load_config(token_prefix="acme")
+        light, dark = _save(t, DEFS, "light.json"), _save(t, {"result": DARK}, "dark.json")
+        r = ft.write(light, t / "one", cfg, {"dark": dark})
+        assert r["modes"] == {"dark": {"count": 5, "extra": ["color/only-in-dark"]}} and r["count"] == 13
+        css, ts = r["css"].read_text(encoding="utf-8"), r["ts"].read_text(encoding="utf-8")
+        assert ':root[data-mode="dark"] {' in css and "export const modes = {" in ts
+        again = ft.write(light, t / "two", cfg, {"dark": dark})
+        assert r["css"].read_bytes() == again["css"].read_bytes() and r["ts"].read_bytes() == again["ts"].read_bytes()
+        plain = ft.write(light, t / "three", cfg)
+        assert plain["modes"] == {} and "data-mode" not in plain["css"].read_text(encoding="utf-8")
+        same = ft.write(light, t / "four", cfg, {"dark": light})                # a mode that changes nothing
+        assert same["modes"] == {"dark": {"count": 0, "extra": []}}
+        two = ft.write(light, t / "five", cfg, {"Dark": dark, "High Contrast": dark})
+        assert ':root[data-mode="high-contrast"] {' in two["css"].read_text(encoding="utf-8")
+        assert "'high-contrast': {" in two["ts"].read_text(encoding="utf-8")   # a key that is not a plain name is quoted
+        # the scan knows the tokens file with its mode block and does not list its own values
+        assert not [row for row in ft.scan([t / "one"], r["tokens"])]
+        # names the file cannot take
+        assert "letter or a digit" in _exits(ft.write, light, t / "x", cfg, {"--": dark})
+        assert "no file" in _exits(ft.write, light, t / "x", cfg, {"dark": t / "missing.json"})
+        for prefix in ("modes", "breakpoints"):                                 # the other exports of tokens.ts
+            assert "prefix" in _exits(ft.write, light, t / "x", fth_common.load_config(token_prefix=prefix), {"dark": dark})
+        assert "prefix" in _exits(ft.write, light, t / "x", fth_common.load_config(token_prefix="breakpoints"))
+        ok = ft.write(light, t / "six", fth_common.load_config(token_prefix="modes"))   # without --mode there is no such export
+        assert "export const modes = {" in ok["ts"].read_text(encoding="utf-8") and "--modes-spacing-4: 16px;" in ok["css"].read_text(encoding="utf-8")
+
+
+def test_the_command_takes_modes():
+    import figma_to_html as CLI
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t)
+        (t / "p.yaml").write_text("pages: []\nout: site\nwork: work\ntoken_prefix: acme\n", encoding="utf-8")
+        light, dark = _save(t, DEFS, "light.json"), _save(t, DARK, "dark.json")
+        assert CLI.main(["tokens", "--config", str(t / "p.yaml"), str(light), "--mode", f"dark={dark}"]) == 0
+        assert ':root[data-mode="dark"] {' in (t / "site" / "styles" / "tokens.css").read_text(encoding="utf-8")
+        assert "export const modes = {" in (t / "site" / "styles" / "tokens.ts").read_text(encoding="utf-8")
+        assert "<name>=<file>" in _exits(CLI.main, ["tokens", "--config", str(t / "p.yaml"), str(light), "--mode", "dark"])
+
+
 def test_scan():
     toks = ft.tokens(DEFS)
     with tempfile.TemporaryDirectory() as t:

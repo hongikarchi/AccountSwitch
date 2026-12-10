@@ -11,6 +11,7 @@ The tests need a browser Playwright can start (Chrome, Edge or its own Chromium)
 import atexit
 import json
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -79,10 +80,10 @@ DECK = ('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>acme 
         'text-align:center;text-decoration:none}</style></head><body>'
         '<main class="fth-page" id="cover" data-page="cover"><div class="fth-stage">'
         '<h1 class="t" id="cover--title" data-name="title" data-node-id="1:2">Acme</h1>'
-        '<a class="n" id="cover--next" data-name="next" data-node-id="1:3" href="#plan">다음</a></div></main>'
+        '<a class="n" id="cover--next" data-name="next" data-node-id="1:2" href="#plan">다음</a></div></main>'
         '<main class="fth-page" id="plan" data-page="plan" hidden><div class="fth-stage">'
-        '<h1 class="t" id="plan--title" data-name="title" data-node-id="2:2">배치도</h1>'
-        '<a class="n" id="plan--back" data-name="back" data-node-id="2:3" href="#cover">처음</a></div></main>'
+        '<h1 class="t" id="plan--title" data-name="title" data-node-id="1:2">배치도</h1>'
+        '<a class="n" id="plan--back" data-name="back" data-node-id="1:2" href="#cover">처음</a></div></main>'
         '<script>function fit(){for(const s of document.querySelectorAll(".fth-stage")){'
         'const k=Math.min(innerWidth/1600,innerHeight/900);s.style.transform="translate("+(innerWidth-1600*k)/2+"px,"'
         '+(innerHeight-900*k)/2+"px) scale("+k+")";}}'
@@ -92,6 +93,8 @@ DECK = ('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>acme 
 
 
 def screen(body, css=""):
+    """A screen page; every element with an id carries the node id the tests' map entries name (`el`)."""
+    body = re.sub(r' id="', ' data-node-id="1:2" id="', body)
     return PAGE.replace("@css", css).replace("@body", body)
 
 
@@ -109,13 +112,13 @@ def entry(name, kind, html, elements=(), anchor=None):
 
 
 def home_entry(*more):
-    return entry("home", "screen", "index.html", (el("home", "page"),) + more)
+    return entry("home", "screen", "index.html", more)
 
 
 def deck_entries(next_href="#plan", title_x=100, more=(), next_box=(1300, 780, 200, 60)):
-    cover = [el("cover", "page", pc=[0, 0, 1600, 900]), el("cover--title", "h1", pc=[title_x, 100, 800, 80]),
+    cover = [el("cover--title", "h1", pc=[title_x, 100, 800, 80]),
              el("cover--next", "link", href=next_href, pc=list(next_box))] + list(more)
-    plan = [el("plan", "page", pc=[0, 0, 1600, 900]), el("plan--title", "h1", pc=[100, 100, 800, 80]),
+    plan = [el("plan--title", "h1", pc=[100, 100, 800, 80]),
             el("plan--back", "link", href="#cover", pc=[1300, 780, 200, 60])]
     return [entry("cover", "document", "index.html", cover, "cover"), entry("plan", "document", "index.html", plan, "plan")]
 
@@ -301,7 +304,7 @@ def test_p6_sideways_overflow_at_390_only():
         assert not hits(rows, "home · 1440px", "P6")
 
 
-def test_p8_p9_on_a_phone_screen_only():
+def test_p8_on_phone_and_pad_p9_on_a_phone_only():
     with tempfile.TemporaryDirectory() as t:
         body = ('<main id="home"><p><a id="dot" href="about.html" style="display:inline-block;width:20px;height:20px;'
                 'background:#333"></a></p><div style="position:relative;height:60px">'
@@ -309,7 +312,9 @@ def test_p8_p9_on_a_phone_screen_only():
                 '<button id="two" class="go" style="position:absolute;left:50px;top:0;width:70px">둘</button></div>'
                 '<p id="fine" style="font-size:12px">작은 본문 글자입니다.</p>'
                 '<p><input id="field" aria-label="이름" style="font-size:13px;height:44px;width:200px"></p></main>')
-        got, rows = run(pathlib.Path(t), {"index.html": screen(body)}, [home_entry()], widths=[390, 1440])
+        got, rows = run(pathlib.Path(t), {"index.html": screen(body)}, [home_entry()], widths=[390, 820, 1440])
+        pad = hits(rows, "home · 820px", "P8", "error")   # a pad is touched too (rules 6); its text size is not judged
+        assert [it["layer"] for it in pad if "작습니다" in it["what"]] == ["dot"] and not hits(rows, "home · 820px", "P9")
         p8 = hits(rows, "home · 390px", "P8", "error")
         assert [it["layer"] for it in p8 if "작습니다" in it["what"]] == ["dot"], loud(rows, "home · 390px")
         assert [it["layer"] for it in p8 if "겹칩니다" in it["what"]] == ["one"], loud(rows, "home · 390px")
@@ -337,6 +342,16 @@ def test_a_page_whose_file_is_missing_is_an_error_not_a_crash():
         assert not loud(rows, "home · 1440px") and got["error"] == 1
 
 
+def test_p12_an_element_that_does_not_carry_its_layer_s_node_id():
+    with tempfile.TemporaryDirectory() as t:
+        entries = [home_entry(el("title", "h1"), el("plan", "img", alt="배치도", node="I9:1;2:3"), el("more", "button", node="7:7"))]
+        html = screen(HOME).replace('<button data-node-id="1:2" id="more"', '<button id="more"')
+        got, rows = run(pathlib.Path(t), {"index.html": html}, entries, widths=[1440])
+        said = {it["layer"]: it["detail"] for it in hits(rows, "home · 1440px", "P12", "warn")}
+        assert set(said) == {"plan", "more"} and "I9:1;2:3" in said["plan"] and "없음" in said["more"], said
+        assert got["error"] == 0
+
+
 # --- measure ----------------------------------------------------------------------------------------------------------
 def test_measure_fills_screens_and_leaves_documents():
     with tempfile.TemporaryDirectory() as t:
@@ -349,12 +364,11 @@ def test_measure_fills_screens_and_leaves_documents():
         pages = {p["name"]: p for p in C.read_map(path)["pages"]}
         home = {e["id"]: e["box"] for e in pages["home"]["elements"]}
         assert pages["home"]["units"] == "px"
-        assert home["home"] == {"pc": [0, 0, 1440, home["home"]["pc"][3]], "pad": [0, 0, 820, home["home"]["pad"][3]],
-                                "phone": [0, 0, 390, home["home"]["phone"][3]]}, home["home"]
+        assert home["title"]["pc"][:3] == [16, home["title"]["pc"][1], 1408] and home["title"]["phone"][2] == 358, home["title"]
         assert home["plan"]["phone"][2:] == [320, 200] and home["plan"]["pc"][0] == 16, home["plan"]
         assert home["gone"] == {"pc": None, "pad": None, "phone": None}
         assert "units" not in pages["cover"]
-        assert pages["cover"]["elements"][1]["box"] == {"pc": [100, 100, 800, 80], "pad": None, "phone": None}
+        assert pages["cover"]["elements"][0]["box"] == {"pc": [100, 100, 800, 80], "pad": None, "phone": None}
 
 
 # --- pieces that need no browser --------------------------------------------------------------------------------------

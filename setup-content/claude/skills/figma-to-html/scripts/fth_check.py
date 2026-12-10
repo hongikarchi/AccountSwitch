@@ -271,10 +271,11 @@ def _args(cfg, pg, width, first):
     doc, band = pg["kind"] == "document", C.band(cfg, width)
     return {"mode": "probe",
             "page": {"name": pg["name"], "kind": pg["kind"], "anchor": pg.get("anchor"), "first": first,
-                     "elements": [{"id": e["id"], "href": e.get("href"), "alt": e.get("alt"),
+                     "elements": [{"id": e["id"], "node": e.get("node"), "href": e.get("href"), "alt": e.get("alt"),
                                    "pc": (e.get("box") or {}).get("pc")} for e in pg["elements"]]},
             "cover": min(cfg["click_cover"]["warn"], cfg["click_cover"]["error"]),
-            "touch": band == "phone" and not doc, "touchMin": cfg["touch_min"], "textMin": cfg["body_text_min"],
+            "touch": band in ("phone", "pad") and not doc, "text": band == "phone" and not doc,
+            "touchMin": cfg["touch_min"], "textMin": cfg["body_text_min"],
             "place": doc and band == "pc", "tol": cfg["place_tolerance"]}
 
 
@@ -366,6 +367,10 @@ def _findings(cfg, pg, width, data, nests, first):
     for i in data["missing"]:
         out.append(F("error", "P12", f"Figma에서 역할을 준 요소가 쪽에 없습니다: {i}", None, "figma-map.json에는 있고 HTML에는 없음", i,
                      do="변환을 다시 하거나, 빠진 요소를 같은 id로 넣으세요."))
+    for u in data.get("unmarked") or []:
+        out.append(F("warn", "P12", f"요소에 적힌 Figma 레이어 번호가 연결 표와 다릅니다: {u['id']}", u["box"],
+                     f"data-node-id: {u['got'] or '없음'} · figma-map.json: {u['want']}", u["id"],
+                     do="이 요소의 data-node-id를 연결 표(map)가 알려 준 값으로 적으세요. 다른 스킬이 이 번호로 레이어를 찾습니다."))
     if doc and band == "pc" and data["rootFound"] and not data["stageFound"]:   # P13
         out.append(F("warn", "P13", "쪽의 무대(.fth-stage)를 찾지 못해 요소의 자리를 견주지 못했습니다.", layer=pg["name"],
                      do="변환을 다시 해서 쪽을 만드세요."))

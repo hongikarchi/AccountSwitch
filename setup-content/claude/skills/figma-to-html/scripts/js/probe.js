@@ -293,7 +293,7 @@
       if (cut) out.clipped.push(Object.assign(desc(el), { how: cut.how, by: r1(cut.by), inside: cut.inside }));
     }
 
-    // P8 and P9, on a screen at a phone width only (fth_check.py decides and sets arg.touch).
+    // P8 on a screen at phone and pad widths, P9 at a phone width only (fth_check.py decides: arg.touch, arg.text).
     out.small = [];
     out.overlaps = [];
     out.tiny = [];
@@ -332,6 +332,8 @@
           out.overlaps.push({ a: desc(a.el), b: desc(b.el), w: r1(worst.width), h: r1(worst.height), box: boxOf(worst) });
         }
       }
+    }
+    if (arg.text) {
       const sizes = new Map();
       const note = (kind, el) => {
         const px = parseFloat(getComputedStyle(el).fontSize);
@@ -424,6 +426,13 @@
 
     // P12
     out.missing = (pg.elements || []).filter((e) => !find(e.id)).map((e) => e.id);
+    out.unmarked = [];   // the element is there, but does not carry its layer's node id
+    for (const e of pg.elements || []) {
+      const el = e.node ? find(e.id) : null;
+      if (el && el.getAttribute('data-node-id') !== e.node) {
+        out.unmarked.push({ id: e.id, want: e.node, got: el.getAttribute('data-node-id'), box: shown(el) ? boxOf(rectOf(el)) : null });
+      }
+    }
 
     // P13. The stage is scaled as a whole, so a rect divided by that scale is in the stage's own (Figma) units.
     out.placed = [];

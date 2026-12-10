@@ -342,13 +342,182 @@ def test_the_screen_entries_of_the_map_and_merging():
         assert set(by) == ids                                                                # the hand-built screen uses these ids
 
 
+def test_a_web_version_s_size_is_read_as_media_to_web_writes_it():
+    with tempfile.TemporaryDirectory() as td:
+        dst, cfg, _ = built(td)
+        media = cfg["out"] / "media"
+        (media / "hero.full.webp").write_bytes(b"RIFF....WEBP")
+        (media / "manifest.json").write_text(json.dumps({"hero.png": {"made": {
+            "full": {"file": "hero.full.webp", "w": 720, "h": 800, "bytes": 12}}}}), encoding="utf-8")     # w and h, its own keys
+        V.convert(cfg, dst / "read_pavilion.json", cfg["work"], cfg["out"])
+        page = (cfg["out"] / "index.html").read_text(encoding="utf-8")
+        assert re.search(r'<img src="media/hero\.full\.webp" alt="언덕[^"]*" width="720" height="800"', page)
+
+
+# A made-up screen: links and a button that go to places on the same page, a link to another page, an invisible link,
+# a second frame drawn for pad, and a frame the config does not have.
+def shop_read():
+    paint, bound = [{"t": "SOLID", "a": 1, "c": "#111111"}], [{"t": "SOLID", "a": 1, "c": "#ffffff", "v": "color/bg"}]
+
+    def text(id, name, p, s="글자"):
+        return {"id": id, "name": name, "type": "TEXT", "p": p, "box": [40, 40, 200, 30], "fills": paint,
+                "text": {"s": s, "n": len(s), "fonts": ["Noto Sans KR"], "min": 16, "max": 16, "vars": []}}
+
+    def box(id, name, p, kids=1, **kw):
+        return dict({"id": id, "name": name, "type": "FRAME", "p": p, "box": [40, 100, 400, 80], "fills": bound, "kids": kids,
+                     "lm": "VERTICAL", "gap": 0, "pad": [0, 0, 0, 0], "lb": []}, **kw)
+
+    def to(node, nav="SCROLL_TO"):
+        return [{"on": "ON_CLICK", "do": [{"type": "NODE", "to": node, "nav": nav}]}]
+    url = [{"on": "ON_CLICK", "do": [{"type": "URL", "url": "https://example.com/docs"}]}]
+    layers = [
+        box("5:2", "header:top", "5:1", kids=3),
+        dict(text("5:3", "link:nav-features", "5:2"), react=to("5:6")),
+        dict(text("5:4", "link:nav-docs", "5:2"), react=url),
+        dict(text("5:15", "link:to-about", "5:2"), react=to("6:1", "NAVIGATE")),
+        text("5:5", "h1:title", "5:1"),
+        box("5:6", "section:features", "5:1"), text("5:7", "h2:features-title", "5:6"),
+        box("5:8", "button:start", "5:1", react=to("5:10")), text("5:9", "label", "5:8"),
+        box("5:12", "button:plain", "5:1"), text("5:16", "label", "5:12"),
+        {"id": "5:13", "name": "img:hero", "type": "RECTANGLE", "p": "5:1", "box": [40, 300, 32, 24],
+         "fills": [{"t": "IMAGE", "a": 1, "hash": "hh", "mode": "FILL"}], "notes": ["언덕 위의 집"]},
+        {"id": "5:14", "name": "link:ghost", "type": "RECTANGLE", "p": "5:1", "box": [40, 400, 100, 60], "fills": [], "react": url},
+        box("5:10", "section:contact", "5:1"), text("5:11", "h2:contact-title", "5:10"),
+    ]
+
+    def frame(id, name, w, layers):
+        return {"id": id, "name": name, "type": "FRAME", "box": [0, 0, w, 2000], "fills": bound, "kids": 8, "lm": "VERTICAL", "gap": 0,
+                "pad": [0, 0, 0, 0], "lb": [], "w": w, "h": 2000, "hidden": 0, "layers": layers}
+    frames = [frame("5:1", "page:shop", 1440, layers), frame("8:1", "page:shop@pad", 820, [text("8:5", "h1:title", "8:1")]),
+              frame("7:1", "page:extra", 1440, [text("7:5", "h1:extra-title", "7:1")])]
+    tops = [{"id": F["id"], "name": F["name"], "w": F["w"], "h": F["h"]} for F in frames] + [{"id": "6:1", "name": "page:about", "w": 1440, "h": 900}]
+    return {"version": 1, "page": "Shop", "separator": ":", "tops": tops, "frames": frames, "sizes": {"hh": [64, 48]}}
+
+
+SHOP_JSX = '''const imgHero = "http://localhost:3845/assets/hero.png";
+export default function Shop() {
+  return (
+    <div className="flex flex-col" data-name="page:shop" data-node-id="5:1">
+      <p data-node-id="5:5">Shop</p>
+      <div className="h-[24px] w-[32px]" data-name="img:hero" data-node-id="5:13">
+        <img alt="" className="size-full" src={imgHero} />
+      </div>
+      <button className="cursor-pointer" data-name="button:start" data-node-id="5:8">Start</button>
+    </div>
+  );
+}
+'''
+GHOST = [{"rule": "F2", "page": "shop", "layer": "link:ghost", "reason": "kept to show that it never becomes a link"}]
+
+
+def shop(td, **over):
+    td = pathlib.Path(td)
+    (td / "read.json").write_text(json.dumps(shop_read(), ensure_ascii=False), encoding="utf-8")
+    over.setdefault("exceptions", GHOST)
+    cfg = C.load_config(None, pages=[{"name": "shop", "frame": "page:shop", "kind": "screen", "html": "index.html"}],
+                        out=str(td / "site"), work=str(td / "work"), **over)
+    return td / "read.json", cfg
+
+
+def test_a_screen_s_links_and_buttons_go_where_the_prototype_says():
+    with tempfile.TemporaryDirectory() as td:
+        read, cfg = shop(td)
+        pages = V.screen_map(cfg, read, cfg["out"])
+        assert [p["name"] for p in pages] == ["shop"] and not pages.refused
+        entry = pages[0]
+        assert entry["html"] == "index.html" and entry["units"] == "px"
+        assert entry["frames"] == {"pc": "5:1", "pad": "8:1", "phone": None}          # the pad frame is the page's, by its name
+        by = {e["id"]: e for e in entry["elements"]}
+        assert by["nav-features"]["href"] == "#features"                              # a place on the same page
+        assert by["nav-docs"]["href"] == "https://example.com/docs"
+        assert by["to-about"]["href"] == "about.html"                                 # a frame of the Figma page that was not read
+        assert by["start"]["target"] == "#contact" and by["start"]["href"] is None    # a button with a connection
+        assert "target" not in by["plain"] and "target" not in by["nav-features"]
+        assert by["hero"]["alt"] == "언덕 위의 집" and by["features"]["role"] == "section" and by["features"]["node"] == "5:6"
+        # an invisible click area is left out even though its finding was accepted
+        assert "ghost" not in by and any("ghost" in t and "invisible" in t for t in pages.notes["shop"])
+        assert pages.unknown == ["page:extra"]                                        # the config does not say what it is
+        m = C.read_map(cfg["out"] / "figma-map.json")                                 # written, and valid by the schema
+        assert [p["name"] for p in m["pages"]] == ["shop"]
+        assert next(e for e in m["pages"][0]["elements"] if e["id"] == "start")["target"] == "#contact"
+
+
+def test_mapping_again_keeps_what_was_measured():
+    with tempfile.TemporaryDirectory() as td:
+        read, cfg = shop(td)
+        V.screen_map(cfg, read, cfg["out"])
+        f = cfg["out"] / "figma-map.json"
+        m = json.loads(f.read_text(encoding="utf-8"))
+        box = {"pc": [40, 120, 600, 72], "pad": [24, 96, 500, 60], "phone": None}
+        for e in m["pages"][0]["elements"]:
+            if e["id"] in ("title", "hero"):
+                e["box"] = dict(box)
+            if e["id"] == "hero":
+                e["node"] = "5:99"                                                    # measured on a layer that is gone
+        f.write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+        pages = V.screen_map(cfg, read, cfg["out"])
+        by = {e["id"]: e for e in pages[0]["elements"]}
+        assert by["title"]["box"] == box                                              # same id, same layer
+        assert by["hero"]["box"] == {"pc": None, "pad": None, "phone": None} and by["hero"]["node"] == "5:13"
+        assert by["start"]["box"] == {"pc": None, "pad": None, "phone": None}
+        again = C.read_map(f)
+        assert next(e for e in again["pages"][0]["elements"] if e["id"] == "title")["box"] == box
+
+
+def test_a_screen_with_an_error_is_not_mapped_and_its_old_entry_goes():
+    with tempfile.TemporaryDirectory() as td:
+        read, cfg = shop(td)
+        V.screen_map(cfg, read, cfg["out"])
+        other = {"name": "leaflet", "kind": "document", "html": "leaflet.html", "frames": {"pc": "3:1", "pad": None, "phone": None},
+                 "elements": [], "units": "stage"}
+        C.write_map(cfg["out"] / "figma-map.json", cfg, [other])                     # another page of the project, built before
+        assert [p["name"] for p in C.read_map(cfg["out"] / "figma-map.json")["pages"]] == ["shop", "leaflet"]
+        _, strict = shop(td, exceptions=[])
+        pages = V.screen_map(strict, read, strict["out"])
+        assert list(pages) == [] and list(pages.refused) == ["shop"]
+        assert any(t.startswith("F2 link:ghost") for t in pages.refused["shop"])
+        left = C.read_map(strict["out"] / "figma-map.json")
+        assert [p["name"] for p in left["pages"]] == ["leaflet"]                      # no stale entry for a refused frame
+        import figma_to_html as CLI
+        (pathlib.Path(td) / "strict.yaml").write_text(
+            "pages:\n  - { name: shop, frame: 'page:shop', kind: screen, html: index.html }\nout: site\nwork: work\n", encoding="utf-8")
+        assert CLI.main(["map", "--config", str(pathlib.Path(td) / "strict.yaml"), "--read", str(read)]) == 1
+
+
+def test_a_screen_s_pictures_are_named_by_their_layers():
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as td:
+        read, cfg = shop(td)
+        td = pathlib.Path(td)
+        pages = V.screen_map(cfg, read, cfg["out"], cfg["work"])
+        assert not pages.pictures and any("take shop" in t for t in pages.notes["shop"])   # nothing was taken yet
+        (td / "assets").mkdir()
+        Image.new("RGB", (64, 48), "#c9d3d8").save(td / "assets" / "hero.png")
+        (td / "export.jsx").write_text(SHOP_JSX, encoding="utf-8")
+        V.take(cfg, cfg["work"], "shop", td / "export.jsx", assets_dir=td / "assets")
+        pages = V.screen_map(cfg, read, cfg["out"], cfg["work"])
+        assert pages.pictures == [{"page": "shop", "name": "hero", "file": cfg["work"] / "originals" / "hero.png", "size": (64, 48)}]
+        assert (cfg["work"] / "originals" / "hero.png").read_bytes() == (td / "assets" / "hero.png").read_bytes()
+        assert not any("take" in t for t in pages.notes["shop"])
+        # the export no longer holds the layer's picture
+        (cfg["work"] / "export" / "shop.jsx").write_text(SHOP_JSX.replace("src={imgHero}", ""), encoding="utf-8")
+        pages = V.screen_map(cfg, read, cfg["out"], cfg["work"])
+        assert not pages.pictures and any(t.startswith("img:hero") for t in pages.notes["shop"])
+
+
 def test_the_schema_refuses_what_readers_could_not_use():
     good = {"version": 1, "figma": {"fileKey": "", "page": "P"}, "widths": {"phone": 390, "pad": 820, "pc": 1440}, "pages": [
         {"name": "a", "kind": "document", "html": "index.html", "frames": {"pc": "1:2", "pad": None, "phone": None}, "elements": [
             {"id": "x", "role": "link", "name": "x", "node": "I1:2;3:4", "href": "#b", "alt": None,
              "box": {"pc": [0, 0, 10, 10], "pad": None, "phone": None}}], "an-optional-key-of-later": True}]}
     C.validate_map(good)
+    with_target = json.loads(json.dumps(good))
+    with_target["pages"][0]["elements"].append({"id": "go", "role": "button", "name": "go", "node": "1:5", "href": None, "alt": None,
+                                                "target": "#b", "box": {"pc": None, "pad": None, "phone": None}})
+    C.validate_map(with_target)                                                # an optional key added to version 1
     for path, value in ((("pages", 0, "kind"), "poster"), (("pages", 0, "elements", 0, "role"), "hero"), (("pages", 0, "elements", 0, "node"), "12-34"),
+                        (("pages", 0, "elements", 0, "role"), "page"),          # a page is the entry, never an element
+                        (("pages", 0, "elements", 0, "target"), 5),
                         (("pages", 0, "elements", 0, "box", "pc"), [0, 0, 10]), (("version",), 2), (("pages", 0, "frames", "pc"), "x")):
         bad = json.loads(json.dumps(good))
         at = bad

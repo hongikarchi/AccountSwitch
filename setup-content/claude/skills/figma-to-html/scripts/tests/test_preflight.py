@@ -184,6 +184,101 @@ def test_kind_is_proposed_never_assumed():
     assert rows[0]["info"]["proposed"] is None
 
 
+def test_a_frame_drawn_for_one_width_takes_the_kind_of_its_page():
+    cfg = cfg_of("screen")                                  # the config names the PC frame only
+    for width in ("pad", "phone"):
+        rows, head = PF.evaluate(cfg, read_of([H1], name=f"page:test@{width}", w=820, h=1180))
+        info = rows[0]["info"]
+        assert (info["name"], info["kind"], info["width"]) == ("test", "screen", width) and not head, head
+        assert ("F9", "warn") not in {(i["rule"], i["level"]) for i in rows[0]["items"]}   # one child: nothing to lay out
+    loose = [lay("1:3", "a", "TEXT"), lay("1:4", "b", "TEXT")]
+    rows, _ = PF.evaluate(cfg, read_of([H1] + loose, name="page:test@pad"))
+    assert ("F9", "warn") in {(i["rule"], i["level"]) for i in rows[0]["items"]}           # and the screen rules apply to it
+    rows, head = PF.evaluate(cfg, read_of([H1], name="page:elsewhere@pad"))                # a page the config does not have
+    assert rows[0]["info"]["kind"] is None and len(head) == 1 and "elsewhere" in head[0]["what"]
+    # a page the config names without a frame: the frame called page:<name> is it
+    by_name = C.load_config(None, pages=[{"name": "test", "kind": "document"}])
+    rows, head = PF.evaluate(by_name, read_of([H1]))
+    assert rows[0]["info"]["kind"] == "document" and not head
+    # but a PC frame is not taken for a page whose own frame is another one
+    other = C.load_config(None, pages=[{"name": "test", "frame": "Frame 12", "kind": "screen"}])
+    rows, head = PF.evaluate(other, read_of([H1]))
+    assert rows[0]["info"]["kind"] is None and head
+
+
+def test_a_section_s_heading_may_be_the_page_s_h1():
+    def errors(layers):
+        rows, _ = PF.evaluate(cfg_of(), read_of(layers))
+        return [i for i in rows[0]["items"] if i["level"] == "error"]
+    hero = lay("1:3", "section:hero", "FRAME", kids=2)
+    assert not errors([hero, lay("1:2", "h1:title", "TEXT", p="1:3"), lay("1:4", "text:lead", "TEXT", p="1:3")])
+    said = errors([H1, hero, lay("1:4", "text:lead", "TEXT", p="1:3"), lay("1:5", "Heading", "TEXT", p="1:3")])
+    assert [(i["rule"], i["layer"]) for i in said] == [("F1", "section:hero")] and "h1~h6" in said[0]["what"]
+    deep = [H1, hero, lay("1:4", "Column", "FRAME", p="1:3", kids=1), lay("1:5", "h3:deep", "TEXT", p="1:4")]
+    assert not errors(deep)                                                                # any level, at any depth
+
+
+def test_f7_one_vector_that_was_text():
+    word = lay("1:3", "email-label", "VECTOR", box=(100, 100, 240, 30), vp=5)             # every letter one closed shape
+    s, items = found([word])
+    hit = [i for i in items if i["rule"] == "F7"]
+    assert len(hit) == 1 and hit[0]["level"] == "warn" and hit[0]["layer"] == "email-label" and "5" in hit[0]["detail"]
+    assert has([dict(word, vp=PF.OUTLINE_PATHS)], "F7", "warn")
+    assert not has([dict(word, vp=PF.OUTLINE_PATHS - 1)], "F7", "warn")                    # a line, an arrow
+    assert not has([lay("1:3", "Vector 3", "VECTOR")], "F7", "warn")                       # the read gave no path count
+    assert not has([dict(word, vis=False)], "F7", "warn")
+    assert not has([dict(word, name="drawing:wordmark", notes=["x"])], "F7", "warn")       # named as what it is
+    for outer in ("drawing:logo", "img:photo", "button:send", "link:home"):
+        kw = {"react": GO} if outer.startswith("link") else {}
+        box = [lay("1:3", outer, "FRAME", kids=2, notes=["x"], **kw), lay("1:4", "label", "TEXT", p="1:3"), dict(word, id="1:5", p="1:3")]
+        assert not has(box, "F7", "warn"), outer
+    assert has([lay("1:3", "Card", "FRAME", kids=1), dict(word, id="1:5", p="1:3")], "F7", "warn")   # a plain box does not excuse it
+    # with a text role on it, it is an error, and the finding says what it looks like
+    s, items = found([dict(word, name="text:brand")])
+    f1 = [i for i in items if i["rule"] == "F1" and i["level"] == "error"]
+    assert len(f1) == 1 and "F7" in f1[0]["detail"] and "윤곽선" in f1[0]["do"] and ("F7", "warn") not in s
+    s, items = found([lay("1:3", "text:brand", "FRAME", kids=0)])
+    f1 = [i for i in items if i["rule"] == "F1" and i["level"] == "error"]
+    assert len(f1) == 1 and "F7" not in f1[0]["detail"] and "윤곽선" not in f1[0]["do"]    # a box is not an outline
+    glyphs = [lay("1:3", "h2:sub", "GROUP", box=(100, 100, 300, 40), kids=5)] + \
+             [lay(f"1:{10 + i}", "Vector", "VECTOR", box=(100 + i * 60, 100, 40, 40), p="1:3") for i in range(5)]
+    assert "F7" in next(i for i in found(glyphs)[1] if i["rule"] == "F1" and i["level"] == "error")["detail"]
+
+
+def test_f9_a_group_is_not_a_layout():
+    screen = cfg_of("screen")
+    auto = dict(lm="VERTICAL", gap=0, pad=[0, 0, 0, 0], lb=[], fills=[solid(v="color/bg")])
+
+    def f9(layers, cfg=screen):
+        return [i for i in found(layers, cfg=cfg, **auto)[1] if i["rule"] == "F9"]
+    texts = [lay("1:3", "Group 1", "GROUP", kids=2), lay("1:4", "a", "TEXT", p="1:3"), lay("1:5", "b", "TEXT", p="1:3")]
+    hit = f9(texts)
+    assert len(hit) == 1 and hit[0]["level"] == "warn" and hit[0]["detail"] == "Group 1" and "그룹" in hit[0]["do"]
+    assert not f9(texts, cfg_of())                                                         # a document is exempt
+    assert f9([lay("1:3", "Group 2", "GROUP", kids=2), lay("1:4", "Card", "FRAME", p="1:3", kids=0, lm="VERTICAL"), lay("1:5", "dot", p="1:3")])
+    assert f9([lay("1:3", "Group 3", "GROUP", kids=2), lay("1:4", "button:go", p="1:3", notes=["가기"]), lay("1:5", "dot", p="1:3")])
+    assert not f9([lay("1:3", "icon", "GROUP", kids=2), lay("1:4", "dot", p="1:3"), lay("1:5", "ring", p="1:3")])   # only shapes: an icon
+    assert not f9([lay("1:3", "Group 4", "GROUP", kids=2), lay("1:4", "a", "TEXT", p="1:3"), lay("1:5", "b", "TEXT", p="1:3", vis=False)])
+    both = texts + [lay("1:6", "form", "FRAME", kids=2, lm="NONE"), lay("1:7", "c", "TEXT", p="1:6"), lay("1:8", "d", "TEXT", p="1:6")]
+    hit = f9(both)
+    assert len(hit) == 1 and "2개" in hit[0]["what"] and hit[0]["detail"] == "Group 1, form"   # one finding, with the count
+
+
+def test_f10_a_font_the_figma_account_lacks():
+    t = lay("1:3", "text:body", "TEXT", font="Some Desktop Font")
+    t["text"]["missing"] = True
+    web = cfg_of(fonts={"families": ["Some Desktop Font", "Noto Sans KR"], "css": []})
+    for cfg in (cfg_of(), web):                                                            # whatever the web can load
+        hit = [i for i in found([t], cfg=cfg)[1] if i["rule"] == "F10" and i["level"] == "warn"]
+        assert len(hit) == 1 and "Some Desktop Font" in hit[0]["what"] and "계정" in hit[0]["what"] and hit[0]["layer"] == "text:body"
+    two = [t, dict(lay("1:4", "text:more", "TEXT", font="Some Desktop Font"))]
+    two[1]["text"]["missing"] = True
+    hit = [i for i in found(two)[1] if i["rule"] == "F10" and i["level"] == "warn"]
+    assert len(hit) == 1 and "2개" in hit[0]["detail"]                                     # one finding per font
+    assert not has([dict(t, vis=False)], "F10", "warn")
+    assert not has([lay("1:3", "text:body", "TEXT", font="Some Desktop Font")], "F10", "warn")
+
+
 def test_exceptions_and_the_separator():
     big = lay("1:3", "link:all", box=(0, 0, 1920, 1080), react=GO)
     ok = cfg_of(exceptions=[{"rule": "F3", "page": "test", "layer": "link:all", "reason": "a cover that is one link"}])

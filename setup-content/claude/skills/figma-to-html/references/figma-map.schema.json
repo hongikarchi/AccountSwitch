@@ -91,7 +91,7 @@
         "role": {
           "description": "A role of rules.md section 2.",
           "enum": [
-            "page", "header", "nav", "footer", "section",
+            "header", "nav", "footer", "section",
             "h1", "h2", "h3", "h4", "h5", "h6", "text",
             "link", "button", "img", "drawing", "video",
             "list", "list-ordered", "item", "table",
@@ -102,6 +102,7 @@
         "node": { "$ref": "#/$defs/nodeId" },
         "href": { "type": ["string", "null"], "description": "Where a link goes, as written in the HTML; null for anything else." },
         "alt": { "type": ["string", "null"], "description": "A picture's description; an empty string for a decorative picture; null for anything else." },
+        "target": { "type": ["string", "null"], "description": "Optional. Where a button with a prototype connection goes, as its data-target writes it; left out for anything else." },
         "box": {
           "type": "object",
           "required": ["pc", "pad", "phone"],
