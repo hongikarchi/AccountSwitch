@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "figma": { "fileKey": "EXAMPLE-FILE-KEY", "page": "Screens" },
+  "figma": { "fileKey": "EXAMPLE-FILE-KEY", "page": "h2f-test" },
   "widths": { "phone": 390, "pad": 820, "pc": 1440 },
   "pages": [
     {
@@ -25,11 +25,7 @@
           "node": null,
           "href": null,
           "alt": null,
-          "box": {
-            "pc": [1130.9, 13.5, 245.1, 44],
-            "pad": [542.9, 13.5, 245.1, 44],
-            "phone": [220.2, 13.5, 153.8, 44]
-          }
+          "box": { "pc": [1130.9, 13.5, 245.1, 44], "pad": [542.9, 13.5, 245.1, 44], "phone": [220.2, 13.5, 153.8, 44] }
         },
         {
           "id": "nav-home",
@@ -38,11 +34,7 @@
           "node": null,
           "href": "index.html",
           "alt": null,
-          "box": {
-            "pc": [1130.9, 13.5, 72, 44],
-            "pad": [542.9, 13.5, 72, 44],
-            "phone": [220.2, 13.5, 66.7, 44]
-          }
+          "box": { "pc": [1130.9, 13.5, 72, 44], "pad": [542.9, 13.5, 72, 44], "phone": [220.2, 13.5, 66.7, 44] }
         },
         {
           "id": "nav-about",
@@ -61,15 +53,6 @@
           "href": "https://example.org/catalog",
           "alt": null,
           "box": { "pc": [1290, 13.5, 86, 44], "pad": [702, 13.5, 86, 44], "phone": [294.8, 13.5, 79.2, 44] }
-        },
-        {
-          "id": "home",
-          "role": "page",
-          "name": "home",
-          "node": null,
-          "href": null,
-          "alt": null,
-          "box": { "pc": [0, 72, 1440, 764], "pad": [0, 72, 820, 1136.5], "phone": [0, 72, 390, 1003.8] }
         },
         {
           "id": "title",
@@ -141,11 +124,7 @@
           "node": null,
           "href": null,
           "alt": null,
-          "box": {
-            "pc": [64, 664, 421.3, 108],
-            "pad": [32, 904.5, 366, 108],
-            "phone": [16, 663.8, 358, 100]
-          }
+          "box": { "pc": [64, 664, 421.3, 108], "pad": [32, 904.5, 366, 108], "phone": [16, 663.8, 358, 100] }
         },
         {
           "id": "saturday",
@@ -154,11 +133,7 @@
           "node": null,
           "href": null,
           "alt": null,
-          "box": {
-            "pc": [509.3, 664, 421.3, 108],
-            "pad": [422, 904.5, 366, 108],
-            "phone": [16, 787.8, 358, 100]
-          }
+          "box": { "pc": [509.3, 664, 421.3, 108], "pad": [422, 904.5, 366, 108], "phone": [16, 787.8, 358, 100] }
         },
         {
           "id": "sunday",
@@ -167,11 +142,7 @@
           "node": null,
           "href": null,
           "alt": null,
-          "box": {
-            "pc": [954.7, 664, 421.3, 108],
-            "pad": [32, 1036.5, 366, 108],
-            "phone": [16, 911.8, 358, 100]
-          }
+          "box": { "pc": [954.7, 664, 421.3, 108], "pad": [32, 1036.5, 366, 108], "phone": [16, 911.8, 358, 100] }
         },
         {
           "id": "bottom",
@@ -190,15 +161,6 @@
       "html": "about.html",
       "frames": { "pc": null, "pad": null, "phone": null },
       "elements": [
-        {
-          "id": "about",
-          "role": "page",
-          "name": "about",
-          "node": null,
-          "href": null,
-          "alt": null,
-          "box": { "pc": [0, 0, 720, 328], "pad": [0, 0, 720, 316], "phone": [0, 0, 390, 316] }
-        },
         {
           "id": "about-title",
           "role": "h1",

@@ -7,17 +7,20 @@ Run:
 
 Commands, in the order of a run:
   prepare    write one self-contained HTML document per page and width (<out>/<page>@<width>.html) and prepare.json:
-             sizes against Figma's limits, fonts, pictures, map elements whose id is not in the page.
+             sizes against Figma's limits, fonts, pictures, map elements whose id is not in the page. Each map element
+             carries its role name as aria-label, which Figma's capture writes into the layer's name.
              --page NAME (repeat), --widths phone,pad,pc (default: the widths with no frame in the map),
              --base-url URL (the page is served locally), --browser (render it: needed when scripts build the page;
              also measures each element's box), --fill-boxes (write measured boxes into the map's empty box places),
-             --fetch-external (also inline files from other hosts)
+             --fetch-external (also inline files from other hosts), --capture-script [URL] (add Figma's capture
+             script to each document, so a plain local server can serve it to generate_figma_design)
   uploaded   record the frame Figma made from one document: --page NAME --width pc --node 12:34 [--derived yes|no]
   read-js    write <out>/read.js for use_figma: the page's top-level layers (a hash each) and every layer of the
              uploaded frames. --from N continues a read that stopped at the size limit (its return says `next`)
   name-js    --read <saved return> [more parts]: find each map element's layer, then write <out>/name.js for use_figma
-             (frames named and placed beside what is there, role layers renamed, alt text as annotation, prototype links
-             from href) and plan.json. --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand
+             (frames named page:<page>@<width> and placed beside what is there, role layers renamed, alt text as annotation, prototype links
+             from href, names the capture left that would read as roles made plain) and plan.json.
+             --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand
   verify     --before <read> --after <read taken after name.js>: every element has its layer, name, box, alt text and
              link; nothing else on the page changed. Writes <out>/verify/review.html and result.json
   record     after a passing verify: write the new frame ids and layer ids into the map's empty places
@@ -49,12 +52,15 @@ PICTURE_ROLES = {"img", "drawing", "video"}
 ROLES = TEXT_ROLES | PICTURE_ROLES | {"page", "header", "nav", "footer", "section", "link", "button", "list",
                                       "list-ordered", "item", "table", "field", "field-area", "slot"}
 NAME = re.compile(r"^[a-z0-9-]+$")
-# What Figma's documentation states (references/figma-tools.md): none of these was measured against live Figma.
-HTML_MAX_BYTES = 50 * 1024 * 1024      # html_to_figma: one document
-ASSET_MAX_BYTES = 10 * 1024 * 1024     # upload_assets: one file
-RETURN_MAX_BYTES = 48000               # use_figma: one return
-READ_BUDGET = 40000
-SCRIPT_CHARS = 40000                   # a precaution, not a documented limit: longer name scripts are split
+ROLE_LIKE = re.compile(r"^[a-z][a-z0-9-]*:(\S|$)")   # what rules section 2 reads as `<role>:<name>` in a layer name
+# Figma's limits (references/figma-tools.md says which were measured and which are only stated by Figma).
+HTML_MAX_BYTES = 50 * 1024 * 1024      # generate_figma_design: one capture, pictures included (stated, not reached)
+ASSET_MAX_BYTES = 10 * 1024 * 1024     # upload_assets: one file (stated, not reached)
+RETURN_MAX_BYTES = 64000               # use_figma: one return (measured: over it the call fails and commits nothing)
+READ_BUDGET = 56000
+SCRIPT_CHARS = 40000                   # use_figma takes 50,000 characters of code (its schema); name scripts stay under
+# The capture script generate_figma_design asks a local page to load (read from the tool's answer on 2026-12-10).
+CAPTURE_SCRIPT = "https://mcp.figma.com/mcp/html-to-design/capture.js"
 
 
 # --- files ----------------------------------------------------------------------------------------------------------
@@ -173,7 +179,14 @@ def is_derived(pg, width, entry):
 
 
 def frame_name(pg, width, derived):
-    return f"{pg['name']}@{width}" + (" (derived)" if derived else "")
+    """The top frame carries the page's role (rules section 2): page:<name>@<width>, a review copy with ` (derived)`."""
+    return f"page:{pg['name']}@{width}" + (" (derived)" if derived else "")
+
+
+def role_elements(pg):
+    """The elements that get a layer of their own. The page is the map's entry and its frame carries `page:`, so an
+    element with the role `page` (an older map) names no layer inside the frame."""
+    return [el for el in pg["elements"] if el["role"] != "page"]
 
 
 def load_read(paths):
@@ -228,15 +241,16 @@ def cmd_prepare(a):
                 px = m["widths"][w]
                 shot = None
                 if b:
-                    shot = pp.capture(b, loc, px, [el["id"] for el in pg["elements"]])
+                    shot = pp.capture(b, loc, px, [el["id"] for el in role_elements(pg)])
                     text = shot["html"]
                 else:
                     try:
                         text = src.read(loc).decode("utf-8", "replace")
                     except pp.Missing:
                         sys.exit(f"page {pg['name']}: nothing at {loc}")
-                doc, rep, hints = pp.build_document(text, loc, px, pg["elements"], src, shot["sheets"] if shot else None)
-                for el in pg["elements"]:
+                doc, rep, hints = pp.build_document(text, loc, px, role_elements(pg), src, shot["sheets"] if shot else None,
+                                                    a.capture_script)
+                for el in role_elements(pg):
                     if shot and el["id"] in shot["boxes"] and el["id"] in hints:
                         hints[el["id"]]["box"] = shot["boxes"][el["id"]]
                         if a.fill_boxes and el["box"][w] is None and shot["boxes"][el["id"]] is not None:
@@ -246,7 +260,7 @@ def cmd_prepare(a):
                 write(out / name, doc)
                 size = len(doc.encode("utf-8"))
                 if size > HTML_MAX_BYTES:
-                    rep["notes"].append(f"the document is {size / 1e6:.1f} MB: over the 50 MB html_to_figma takes")
+                    rep["notes"].append(f"the document is {size / 1e6:.1f} MB: over the 50 MB one capture takes")
                 for p in rep["pictures"]:
                     if p["bytes"] > ASSET_MAX_BYTES:
                         rep["notes"].append(f"{p['src']} is {p['bytes'] / 1e6:.1f} MB: over the 10 MB upload_assets takes")
@@ -269,6 +283,9 @@ def cmd_prepare(a):
         write(a.map, dump(m))
         print(f"{filled} measured boxes written into the empty box places of {a.map}")
     print(f"{len(docs)} documents -> {out}; next: put each on the canvas (SKILL.md, step 2), then `uploaded` per frame")
+    if not a.capture_script:
+        print("  the documents carry no capture script: generate_figma_design needs it in a page served locally "
+              "(prepare --capture-script, or a server that adds it)")
     if bad:
         sys.exit(f"{bad} problems above must be fixed in the page or the map before the upload")
 
@@ -326,7 +343,8 @@ for(let i=C.from;i<all.length;i++){const fid=all[i][0],n=all[i][1],o=all[i][2];
   const L={frame:fid,id:n.id,parent:n.parent.id,name:n.name,type:n.type,box:rel(n,o)};
   if(n.visible===false)L.visible=false;
   if('opacity' in n&&n.opacity<.999)L.opacity=+n.opacity.toFixed(2);
-  if(n.type==='TEXT')L.text=n.characters.slice(0,200);
+  if(n.type==='TEXT'){L.text=n.characters.slice(0,200);
+    if(n.hasMissingFont){const fn=n.fontName;L.missing=(fn&&fn.family)||(n.characters.length?n.getRangeFontName(0,1).family:'?');}}
   const im=imgs(n);if(im.length)L.images=im;
   const a=acts(n);if(a.length)L.reactions=a;
   const an=notes(n);if(an.length)L.annotations=an;
@@ -368,18 +386,51 @@ def nospace(s):
     return re.sub(r"\s+", "", s or "")[:150]
 
 
+def carries(name, target):
+    """Whether a layer's name carries an element's role name, as Figma's capture writes the aria-label and alt that
+    `prepare` sets (measured, references/figma-tools.md): the label alone (a div), `<Kind> - <label>` (a tag with a
+    kind of its own: `Link - link:nav-home`), `Image (<alt>)` (a picture). A wrapper `<name>:margin` does not."""
+    return name == target or name.endswith(" - " + target) or name.endswith(f" ({target})")
+
+
+def strip_marker(name, target):
+    """A layer's name without the role name it carried: `Heading 1 - h1:title` -> `Heading 1`."""
+    for tail in (" - " + target, f" ({target})", target):
+        if name.endswith(tail):
+            return name[:-len(tail)].strip()
+    return name
+
+
 def match_layer(el, box, hint, layers, tol):
     """The layer of one map element among a frame's layers: (layer, how) or (None, why, candidates). The order is what
     the layer's name says, then for text its words, then its box. More than one answer is never settled by a guess."""
     target = f"{el['role']}:{el['name']}"
     vis = [L for L in layers if L.get("visible", True) is not False]
-    # A name counts when it is the role name or #id; the bare id counts only where the box agrees, because an importer
-    # may name a layer by its tag, and a tag can be another element's id (`main`).
-    if box:
-        named = [L for L in vis if L["name"] in (el["id"], "#" + el["id"], target) and L.get("box")
-                 and (close(L["box"], box, tol) or (L["type"] == "TEXT" and inside(L["box"], box, tol)))]
-    else:
-        named = [L for L in vis if L["name"] in ("#" + el["id"], target)]
+    # A name counts when it carries the role name or is #id. The bare id counts only where the box agrees, because
+    # the capture names an unlabelled layer by its kind, and a kind can be another element's id (`main`).
+    named = [L for L in vis if carries(L["name"], target) or L["name"] == "#" + el["id"]
+             or (box and L["name"] == el["id"] and L.get("box")
+                 and (close(L["box"], box, tol) or (L["type"] == "TEXT" and inside(L["box"], box, tol))))]
+    if el["role"] in TEXT_ROLES and len(named) > 1 and sum(L["type"] == "TEXT" for L in named) == 1:
+        named = [L for L in named if L["type"] == "TEXT"]   # a second run: the text layer already has the name
+    if len(named) == 1 and el["role"] in TEXT_ROLES and named[0]["type"] != "TEXT":
+        # the capture puts an element's words in a text layer inside the layer that got its name; a text role is a
+        # text layer (rules section 2), so the name goes to the text layer when there is exactly one
+        parent = {L["id"]: L["parent"] for L in layers}
+
+        def under(L, top):
+            p = parent.get(L["id"])
+            while p is not None:
+                if p == top:
+                    return True
+                p = parent.get(p)
+            return False
+        texts = [L for L in vis if L["type"] == "TEXT" and under(L, named[0]["id"])]
+        if len(texts) == 1:
+            return texts[0], "name (the text layer inside)"
+        if not texts:
+            return None, "the layer that carries its name holds no text layer", named
+        return None, f"{len(texts)} text layers lie in the layer that carries its name", texts
     if len(named) == 1:
         return named[0], "name"
     if len(named) > 1:
@@ -447,7 +498,9 @@ def page_forms(pg):
 
 
 def resolve_link(m, pg, width, href, new_frames):
-    """An href as a Figma prototype action (rules F4): ({'frame': id, 'page': name} | {'url': href} | None, note)."""
+    """An href as a Figma prototype action (rules F4): ({'frame': id, 'page': name} | {'url': href} | None, note).
+    A link to the page it is on opens its address: Figma refuses a navigation to the frame the layer is in, and it
+    takes any address for "open link", relative ones and #anchors too (both measured, references/figma-tools.md)."""
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", href) or href.startswith("//"):
         return {"url": href}, None
     path, _, frag = href.partition("#")
@@ -458,6 +511,8 @@ def resolve_link(m, pg, width, href, new_frames):
         t = "" if t == "." else t
         for other in m["pages"]:
             if t in page_forms(other):
+                if other is pg:
+                    return {"url": href}, "a link to its own page: Figma navigates only to another frame, so it opens the address"
                 fid = (new_frames.get((other["name"], width)) or other["frames"][width]
                        or next((other["frames"][w] for w in ("pc", "pad", "phone") if other["frames"][w]), None)
                        or next((new_frames[(other["name"], w)] for w in ("pc", "pad", "phone") if (other["name"], w) in new_frames), None))
@@ -474,7 +529,8 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
     read_frames = {f["id"]: f for f in read["frames"]}
     new_frames = {(f["page"], f["width"]): f["node"] for f in uploads["frames"]}
     ours = set(new_frames.values())
-    plan = {"version": 1, "page": m["figma"]["page"], "tolerance": tol, "frames": [], "jobs": [], "unmatched": [], "notes": []}
+    plan = {"version": 1, "page": m["figma"]["page"], "tolerance": tol, "frames": [], "jobs": [], "tidy": [], "unmatched": [],
+            "notes": []}
     order = {w: i for i, w in enumerate(("pc", "pad", "phone"))}
     for up in sorted(uploads["frames"], key=lambda f: ([p["name"] for p in m["pages"]].index(f["page"]), order[f["width"]])):
         pg, w = page_of(m, up["page"]), up["width"]
@@ -489,26 +545,35 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
         layers = [L for L in read["layers"] if L["frame"] == up["node"]]
         by_id = {L["id"]: L for L in layers}
         found = []
-        measured = any(e["box"][w] for e in pg["elements"])   # the map holds boxes for this width
-        for el in pg["elements"]:
+        # rules section 8: at a width where an element of the page has a box, an element without one is not shown
+        # there; a width where none has a box was not measured (a fixed document carries PC boxes only)
+        measured = any(e["box"][w] for e in role_elements(pg))
+        for el in role_elements(pg):
             hint = hints.get((pg["name"], w), {}).get(el["id"])
             box = el["box"][w] or (hint or {}).get("box")
             if box is None and (measured or (hint is not None and "box" in hint)):
-                continue   # boxes were measured at this width and it has none: the element is not shown there
+                continue   # not shown at this width
             key = f"{pg['name']}/{w}/{el['id']}"
             if key in picks:
                 res = (by_id[picks[key]], "picked by hand") if picks[key] in by_id else (None, f"picked layer {picks[key]} is not in the frame", [])
             else:
                 res = match_layer(el, box, hint, layers, tol)
-            found.append((el, box, res))
+            found.append((el, box, hint, res))
         claimed = {}
-        for el, box, res in found:
+        for el, box, hint, res in found:
             if res[0]:
-                claimed.setdefault(res[0]["id"], []).append(el["id"])
-        for el, box, res in found:
+                claimed.setdefault(res[0]["id"], []).append((el["id"], res[1].startswith("name")))
+        for el, box, hint, res in found:
             name = f"{el['role']}:{el['name']}"
-            if res[0] and len(claimed[res[0]["id"]]) > 1:
-                res = (None, f"one layer answers for {len(claimed[res[0]['id']])} elements ({', '.join(claimed[res[0]['id']])})", [res[0]])
+            claim = claimed[res[0]["id"]] if res[0] else []
+            if len(claim) > 1:
+                # the capture makes one layer of a wrapper and its only child when their boxes are the same, and the
+                # layer keeps one of the two names (measured): that element has the layer, the other has none
+                owner = [i for i, by_name in claim if by_name]
+                if len(owner) != 1:
+                    res = (None, f"one layer answers for {len(claim)} elements ({', '.join(i for i, _ in claim)})", [res[0]])
+                elif owner[0] != el["id"]:
+                    res = (None, f"the layer at its box carries the name of {owner[0]}: the capture made one layer of both", [res[0]])
             if not res[0]:
                 plan["unmatched"].append({"page": pg["name"], "width": w, "frame": up["node"], "element": el["id"], "name": name,
                                           "expect": box, "why": res[1],
@@ -528,18 +593,45 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
                 if stem != el["name"]:
                     job["file_note"] = f"the picture's file is {stem}, the layer is named {el['name']} (rules F5: one name)"
             plan["jobs"].append(job)
+        mine = [j for j in plan["jobs"] if j["frame"] == up["node"]]
+        plan["tidy"] += tidy_jobs(up["node"], layers, [j["name"] for j in mine], {j["id"] for j in mine})
     return plan
+
+
+def tidy_jobs(frame, layers, targets, taken):
+    """Names the capture left in a frame that would read as roles and are none (rules section 2: a role is read from
+    the prefix before the colon): the layer that carried a text element's role name, whose text layer inside got the
+    name, and the wrappers the capture names `<name>:margin`. They become plain names (`Heading 1`, `List margin`).
+    A text layer is named by its words, and words like `https://example.org` read as a prefix nobody knows, which
+    Figma to HTML's preflight refuses: such a name gets a space after its colon."""
+    out = []
+    for L in layers:
+        if L["id"] in taken:
+            continue
+        name = L["name"]
+        margin = name.endswith(":margin")
+        base = name[:-len(":margin")] if margin else name
+        target = next((t for t in targets if carries(base, t)), None)
+        if target:
+            base = strip_marker(base, target) or ("Text" if target.split(":")[0] in TEXT_ROLES else "Container")
+        new, why = base + (" margin" if margin else ""), "a margin wrapper of the capture" if margin else f"carried the name of {target}"
+        if new == name and L["type"] == "TEXT" and ROLE_LIKE.match(name) and (L.get("text") or "").startswith(name[:40]):
+            new, why = name.replace(":", ": ", 1), "its words read as a role prefix"
+        if new != name:
+            out.append({"frame": frame, "id": L["id"], "was": name, "name": new, "why": why})
+    return out
 
 
 # name.js: frames first (moved onto the page if Figma put them elsewhere, placed beside the reference frame or to the
 # right of everything, never over anything; whatever is not one of our frames is only read), then the jobs. A job is
 # skipped when its layer is gone, lies outside its frame, or was renamed since the read. An annotation or a prototype
-# link that is already on a layer and differs is kept and reported.
+# link that is already on a layer and differs is kept and reported. Last, the names the capture left that would read
+# as roles (plan `tidy`) are made plain, each only while the layer still has the name that was read.
 NAMEJS = r"""const C=__CFG__;
 const pg=figma.root.children.find(p=>p.name===C.page);
 if(!pg)return {error:'no page named '+C.page,pages:figma.root.children.map(p=>p.name)};
 await pg.loadAsync();
-const res={page:C.page,part:C.part,frames:[],named:[],kept:[],annotated:[],linked:[],skipped:[],errors:[]};
+const res={page:C.page,part:C.part,frames:[],named:[],kept:[],annotated:[],linked:[],tidied:[],skipped:[],errors:[]};
 const box=n=>({x:n.x,y:n.y,w:n.width,h:n.height});
 const hit=(a,b,g)=>a.x<b.x+b.w+g&&b.x<a.x+a.w+g&&a.y<b.y+b.h+g&&b.y<a.y+a.h+g;
 const ours=new Set(C.frames.map(f=>f.id)),G=C.gap;
@@ -583,25 +675,32 @@ for(const j of C.jobs){const f=F[j.frame];
       if(cur.some(a=>a.type===want.type&&(a.type==='URL'?a.url===want.url:a.destinationId===want.destinationId))){}
       else if(cur.length)res.skipped.push([n.id,j.name,'another prototype link is on it, kept']);
       else try{await n.setReactionsAsync([{trigger:{type:'ON_CLICK'},actions:[want]}]);res.linked.push(n.id);}catch(e){res.errors.push([n.id,j.name,'link: '+e.message]);}}}}
+for(const t of C.tidy){const f=F[t.frame];if(!f)continue;
+  const n=await figma.getNodeByIdAsync(t.id);
+  if(!n||!within(n,f))continue;
+  if(n.name===t.was){n.name=t.name;res.tidied.push(n.id);}
+  else if(n.name!==t.name)res.skipped.push([t.id,t.name,'renamed since the read: '+n.name]);}
 return res;"""
 
 
 def name_scripts(plan, gap, max_chars=SCRIPT_CHARS):
     """The text of name.js, split when the jobs make it long. Every part carries the frames (placing them is settled
-    after the first part) and a share of the jobs."""
+    after the first part) and a share of the jobs and of the names to tidy, the jobs first."""
     frames = [{"id": f["id"], "name": f["name"], "page": f["page"], "ref": f["ref"]} for f in plan["frames"]]
-    jobs = [{"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]}
-            for j in plan["jobs"]]
+    items = [("jobs", {"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]})
+             for j in plan["jobs"]]
+    items += [("tidy", {"frame": t["frame"], "id": t["id"], "was": t["was"], "name": t["name"]}) for t in plan.get("tidy") or []]
 
     def text(part, share):
-        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": frames, "jobs": share}
+        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": frames,
+               "jobs": [x for k, x in share if k == "jobs"], "tidy": [x for k, x in share if k == "tidy"]}
         return NAMEJS.replace("__CFG__", json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
     parts, share = [], []
-    for j in jobs:
-        if share and len(text(0, share + [j])) > max_chars:
+    for it in items:
+        if share and len(text(0, share + [it])) > max_chars:
             parts.append(share)
             share = []
-        share.append(j)
+        share.append(it)
     parts.append(share)
     return [text(i + 1, s) for i, s in enumerate(parts)]
 
@@ -632,7 +731,9 @@ def cmd_name_js(a):
         files.append(f.name)
     for f in plan["frames"]:
         n = sum(1 for j in plan["jobs"] if j["frame"] == f["id"])
-        print(f"{f['name']} <- {f['id']}: {n} layers to name" + (f", beside {f['ref']}" if f["ref"] else ""))
+        t = sum(1 for x in plan["tidy"] if x["frame"] == f["id"])
+        print(f"{f['name']} <- {f['id']}: {n} layers to name" + (f", {t} names of the capture made plain" if t else "")
+              + (f", beside {f['ref']}" if f["ref"] else ""))
     for u in plan["unmatched"]:
         print(f"  not found: {u['page']}@{u['width']} {u['name']}: {u['why']}"
               + (f" (candidates: {', '.join(c[0] + ' ' + c[1] for c in u['candidates'])})" if u["candidates"] else ""))
@@ -667,6 +768,7 @@ def check(m, plan, before, after, tol):
     a_layers = {L["id"]: L for L in after["layers"]}
     b_layers = {L["id"]: L for L in before["layers"]}
     jobs = {j["id"]: j for j in plan["jobs"]}
+    tidy = {t["id"]: t for t in plan.get("tidy") or []}
 
     # 1. what people made: the page's other top-level layers are the same before and after
     b_tops = {t["id"]: t for t in before["tops"] if t["id"] not in ours}
@@ -757,10 +859,21 @@ def check(m, plan, before, after, tol):
             out.append(finding("check", f["name"], "화면 안의 층 수가 달라졌습니다", f"없어진 층 {len(b_ids - a_ids)}개, 새 층 {len(a_ids - b_ids)}개"))
         for i in sorted(a_ids & b_ids):
             B, A = b_layers[i], a_layers[i]
-            if A["name"] != B["name"] and i not in jobs:
+            if A["name"] != B["name"] and i not in jobs and not (i in tidy and A["name"] == tidy[i]["name"]):
                 out.append(finding("fix", f["name"], f"연결 표에 없는 층의 이름이 바뀌었습니다: {B['name']} → {A['name']}", f"id {i}"))
+            if i in tidy and A["name"] == tidy[i]["was"]:
+                out.append(finding("check", f["name"], f"가져오기가 붙인 이름이 그대로 남아 있습니다: {A['name']}",
+                                   f"id {i}: 역할 이름처럼 읽힐 수 있어 {tidy[i]['name']}(으)로 바꾸려던 층입니다"))
             if A.get("box") != B.get("box") or A.get("text") != B.get("text"):
                 out.append(finding("fix", f["name"], f"층의 위치·크기나 글자가 바뀌었습니다: {A['name']}", f"id {i}, {fmt_box(B.get('box'))} → {fmt_box(A.get('box'))}"))
+        # 5. fonts Figma does not have: the layer keeps the font's name and is drawn in another font, so its box differs
+        gone = {}
+        for i in a_ids:
+            if a_layers[i].get("missing"):
+                gone[a_layers[i]["missing"]] = gone.get(a_layers[i]["missing"], 0) + 1
+        if gone:
+            out.append(finding("check", f["name"], "Figma에 없는 글꼴이 있습니다: " + ", ".join(f"{k} (글자 층 {v}개)" for k, v in sorted(gone.items())),
+                               "다른 글꼴로 그려져 글자 폭이 달라지고 옆 층이 밀릴 수 있습니다. Figma에 있는 글꼴을 쓰거나 Figma에 글꼴을 올려 주세요"))
     return out, matched
 
 
@@ -888,6 +1001,9 @@ def main(argv=None):
     ap.add_argument("--browser", action="store_true", help="prepare: render the page in Edge or Chrome and measure")
     ap.add_argument("--fill-boxes", action="store_true", help="prepare --browser: write measured boxes into the map")
     ap.add_argument("--fetch-external", action="store_true", help="prepare: also inline files from other hosts")
+    ap.add_argument("--capture-script", nargs="?", const=CAPTURE_SCRIPT, metavar="URL",
+                    help="prepare: add Figma's capture script to each document (default address: the one "
+                         "generate_figma_design names; give another if its answer names another)")
     ap.add_argument("--width", help="uploaded: phone, pad or pc")
     ap.add_argument("--node", help="uploaded: the id of the frame Figma made")
     ap.add_argument("--derived", choices=["yes", "no"], help="uploaded: overrule whether the frame is a derived layout")

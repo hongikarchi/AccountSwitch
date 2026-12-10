@@ -1,13 +1,16 @@
 // A stand-in for the part of Figma's plugin API that read.js and name.js use, so the tests can run those scripts
-// without Figma. It is not Figma: it only keeps a tree of layers in memory and follows the documented shapes
-// (pages load on request, boxes are absolute, annotations exist on some layer kinds only, links are set with
-// setReactionsAsync). A script that passes here still has to be run once against a real file.
+// without Figma. It is not Figma: it keeps a tree of layers in memory, loaded from a canvas file that was read from
+// a real Figma page (examples/fixtures/canvas.json; references/formats.md says how), and follows what was measured
+// there on 2026-12-10: pages load on request, boxes are absolute, a moved frame carries its layers along, every
+// layer kind of a captured page takes annotations, links are set with setReactionsAsync, a text layer whose font
+// Figma does not have says so. A script that passes here was also run against the real page: the saved returns in
+// examples/fixtures are the real ones, and the tests hold the stand-in to them.
 //
 //   node fake_figma.mjs <canvas.json> <script.js> [<script.js> ...]
 // prints a JSON array: the return of each script, run in order on the same canvas.
 import { readFileSync } from 'node:fs';
 
-const ANNOTATED = new Set(['FRAME', 'TEXT', 'RECTANGLE', 'ELLIPSE', 'LINE', 'VECTOR', 'COMPONENT', 'INSTANCE']);
+const mixed = Symbol('mixed');
 
 class Layer {
   constructor(d, parent) {
@@ -15,29 +18,38 @@ class Layer {
     this.name = d.name;
     this.type = d.type;
     this.parent = parent;
+    if (d.type !== 'PAGE') {
+      // `abs` is the box on the page when the canvas was read; a top-level layer also has its own x and y, and
+      // moving it moves everything inside by the same amount
+      this.abs = d.abs;
+      this.top = parent.type === 'PAGE' ? this : parent.top;
+      if (this.top === this) {
+        this.x = d.x ?? d.abs[0];
+        this.y = d.y ?? d.abs[1];
+      }
+      this.width = d.abs[2];
+      this.height = d.abs[3];
+      this.visible = d.visible !== false;
+      this.opacity = d.opacity ?? 1;
+      this.reactions = d.reactions || [];
+      if (d.fills) this.fills = d.fills;
+      if (d.type === 'TEXT') {
+        this.characters = d.text || '';
+        this.hasMissingFont = Boolean(d.missing);
+        this.fontName = d.missing ? { family: d.missing, style: 'Regular' } : mixed;
+      }
+      if (d.type === 'FRAME') this.layoutMode = d.layout || 'NONE';
+      if (!d.noAnnotations) this.annotations = d.annotations || [];
+    }
     this.children = (d.children || []).map((c) => new Layer(c, this));
-    if (d.type === 'PAGE') return;
-    this.x = d.x || 0;
-    this.y = d.y || 0;
-    this.width = d.w;
-    this.height = d.h;
-    this.visible = d.visible !== false;
-    this.opacity = d.opacity ?? 1;
-    this.reactions = d.reactions || [];
-    if (d.fills) this.fills = d.fills;
-    if (d.type === 'TEXT') this.characters = d.text || '';
-    if (d.type === 'FRAME') this.layoutMode = d.layout || 'NONE';
-    if (ANNOTATED.has(d.type)) this.annotations = d.annotations || [];
   }
   get absoluteBoundingBox() {
     if (this.type === 'PAGE') return null;
-    let x = this.x;
-    let y = this.y;
-    for (let p = this.parent; p && p.type !== 'PAGE'; p = p.parent) {
-      x += p.x;
-      y += p.y;
-    }
-    return { x, y, width: this.width, height: this.height };
+    const t = this.top;
+    return { x: this.abs[0] + (t.x - t.abs[0]), y: this.abs[1] + (t.y - t.abs[1]), width: this.width, height: this.height };
+  }
+  getRangeFontName() {
+    return this.fontName === mixed ? { family: 'Inter', style: 'Regular' } : this.fontName;
   }
   findAll(test) {
     const out = [];
@@ -57,13 +69,25 @@ class Layer {
   }
   async loadAsync() {}
   async setReactionsAsync(reactions) {
-    this.reactions = reactions;
+    // as measured: a navigation goes only to another top-level frame of the same page, and Figma gives every
+    // reaction back with both `action` and `actions`
+    reactions.forEach((r, i) => {
+      for (const a of r.actions) {
+        if (a.type !== 'NODE') continue;
+        const to = this.top.parent.children.find((n) => n.id === a.destinationId);
+        if (!to || to === this.top) {
+          throw new Error(`in setReactionsAsync: Reaction at index ${i} was invalid (destination ${a.destinationId} was rejected: for NAVIGATE actions, destinations must be a different top-level frame on the same page)`);
+        }
+      }
+    });
+    this.reactions = reactions.map((r) => ({ ...r, action: r.actions[0] }));
   }
 }
 
 const [canvasFile, ...scripts] = process.argv.slice(2);
 const pages = JSON.parse(readFileSync(canvasFile, 'utf8')).pages.map((p) => new Layer({ ...p, type: 'PAGE' }, null));
 const figma = {
+  mixed,
   root: { type: 'DOCUMENT', children: pages },
   async getNodeByIdAsync(id) {
     for (const p of pages) {
