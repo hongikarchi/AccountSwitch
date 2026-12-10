@@ -24,7 +24,7 @@ Where the tool keeps it, per PC and per user: the login keychain on macOS; on Wi
 
 From the user, in the tab that does the work, before anything is changed. Show the whole list and wait for a yes:
 - a Slack app named `<app name>` with a bot user named `<bot display name>` will be made in the project's workspace;
-- it will be installed to the workspace, and Claude will press allow on Slack's install page with the user's Slack account. Say in plain words what the bot may then do: read messages and files in the channels it is in, post, edit and delete its own posts, add and remove its own reactions, upload files, join public channels, create and manage public channels, and see people's names. It gets no direct messages, no search and no e-mail addresses;
+- it will be installed to the workspace, and Claude will press allow on Slack's install page with the user's Slack account. Say in plain words what the bot may then do: read messages and files in the channels it is in, post, edit and delete its own posts, add and remove its own reactions, upload files, join public channels, create and manage public channels, create, read and edit canvases (for a channel's status board), and see people's names. It gets no direct messages, no search and no e-mail addresses;
 - the bot's token will be kept on this PC, in the PC's store for secrets, under the name `<bot name>`. It is shown nowhere;
 - the bot will join these channels: the project's channels by name. A private channel needs a person to invite the bot;
 - the channels will be tidied afterwards (SKILL.md, Tidy the channels), each action named.
@@ -65,6 +65,8 @@ oauth_config:
       - files:read
       - files:write
       - users:read
+      - canvases:write
+      - canvases:read
 ```
 
 The editor may show JSON: write the same content in the form it shows. What is left out on purpose:

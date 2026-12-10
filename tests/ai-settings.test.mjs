@@ -363,6 +363,8 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
       'files:read',
       'files:write',
       'users:read',
+      'canvases:write',
+      'canvases:read',
     ],
   );
   assert.doesNotMatch(
@@ -397,6 +399,46 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   assert.match(bot, /never repeated blindly/);
   assert.match(bot, /replies before the parent/);
   assert.match(bot, /every old link to it is dead/);
+  // The status board (#105, ADR-022): a channel's canvas, only where the project wants one, only
+  // when asked, and people's own parts stay.
+  const board = real.get('claude/skills/slack-in-project/references/board.md');
+  assert.match(slack, /### The status board/);
+  assert.match(
+    slack,
+    /`references\/board\.md`: read it when a board is being made or updated, not before/,
+  );
+  assert.match(slack, /a project that wants none says so there, and none is made/);
+  assert.match(slack, /Never on every use of Slack, and never by itself in the background/);
+  assert.match(slack, /The bot rewrites only its own sections, found by their headings/);
+  assert.match(slack, /No substitute is made without asking/);
+  assert.match(
+    slack,
+    /Which channels have a status board, each with its canvas id; or that the project wants none/,
+  );
+  assert.match(board, /Nothing in this file has run in a real workspace yet/);
+  assert.match(board, /\*\*The bot rewrites only its own sections\*\*, found by their headings/);
+  assert.match(board, /\*\*A box someone ticked is done\.\*\* The bot never unticks it/);
+  assert.match(
+    board,
+    /\*\*A line someone added or changed inside one of the bot's sections is kept\*\*/,
+  );
+  assert.match(board, /\*\*Anything outside the three sections is never changed\*\*/);
+  assert.match(board, /`outside_unchanged: false`[^\n]*Say so at once/);
+  assert.match(board, /\*\*No page on how to use the channel, no greeting, no legend\.\*\*/);
+  assert.match(board, /A channel it does not name gets none/);
+  assert.match(
+    board,
+    /make no substitute \(a pinned post, a file\): that is a decision for the user/,
+  );
+  assert.match(board, /after one go-ahead from the user in that repository/);
+  assert.match(board, /exactly the scopes that were there plus these two, and nothing else new/);
+  assert.match(
+    board,
+    /Whether a free workspace lets a bot make and edit a channel's canvas at all/,
+  );
+  for (const heading of ['## 열린 주제', '## 직접 할 일', '## 정해야 할 것'])
+    assert.ok(board.includes(heading), heading);
+  assert.doesNotMatch(board, /요\.|습니다/); // the example is in the default wording
   // No date line on a re-created post (user, 2026-12-10).
   assert.doesNotMatch(slack + bot, /원래 작성/);
   assert.match(

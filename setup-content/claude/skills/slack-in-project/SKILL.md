@@ -1,6 +1,6 @@
 ---
 name: slack-in-project
-description: Slack in Project. How to work in a project's Slack workspace - as the project's own bot (a tool shipped with this skill, through Slack's Web API - the bot posts under its own name and edits and deletes its own posts) or, for projects connected earlier, through Slack's own MCP server as the signed-in user - what can be read and written (channel history, threads, messages, replies, reactions, files and pictures, channels), what cannot, the limits of a free workspace, and the rules that hold in every project - show what will be posted and get a yes first, no personal data or secrets into an issue, no secrets into Slack, nothing kept in memory. Which workspace, which channels, how talk is sorted and worded come from the project's own Slack file (`SLACK.md`). Use when the user asks to read, sort, summarize or post in Slack (슬랙 정리해줘, 슬랙 읽어줘, 슬랙에 올려줘, 슬랙에 알려줘), to turn Slack talk into issues, to connect Slack (슬랙 연결해줘, 슬랙 로그인, 슬랙 봇 만들어줘, 봇으로 옮겨줘), including a project's own bot, moving a connected project and Claude's earlier posts to the bot, and a repository's own connection to its own workspace through a Slack app the user makes, or when a project's CLAUDE.md says it uses Slack through this skill and its rules call for a post.
+description: Slack in Project. How to work in a project's Slack workspace - as the project's own bot (a tool shipped with this skill, through Slack's Web API - the bot posts under its own name and edits and deletes its own posts) or, for projects connected earlier, through Slack's own MCP server as the signed-in user - what can be read and written (channel history, threads, messages, replies, reactions, files and pictures, channels), what cannot, a channel's canvas kept as a status board, the limits of a free workspace, and the rules that hold in every project - show what will be posted and get a yes first, no personal data or secrets into an issue, no secrets into Slack, nothing kept in memory. Which workspace, which channels, how talk is sorted and worded come from the project's own Slack file (`SLACK.md`). Use when the user asks to read, sort, summarize or post in Slack (슬랙 정리해줘, 슬랙 읽어줘, 슬랙에 올려줘, 슬랙에 알려줘, 현황판 갱신), to turn Slack talk into issues, to connect Slack (슬랙 연결해줘, 슬랙 로그인, 슬랙 봇 만들어줘, 봇으로 옮겨줘), including a project's own bot, moving a connected project and Claude's earlier posts to the bot, and a repository's own connection to its own workspace through a Slack app the user makes, or when a project's CLAUDE.md says it uses Slack through this skill and its rules call for a post.
 ---
 
 # Slack in Project
@@ -51,6 +51,7 @@ node "<skill dir>/scripts/slack-bot.mjs" <command> --bot <bot name> [--key value
 | Join a public channel | `join --channel` | into a private one a person invites the bot |
 | Create a public channel, describe it, add people who are in the workspace | `create --name`, `describe --channel --purpose <text>`, `invite --channel --users U…,U…` | |
 | Rename, archive | `rename --channel --name`, `archive --channel` | renaming works only for a channel the bot created; the first channel cannot be archived |
+| A channel's status board | `board-create`, `board-read`, `board-update` | The status board, below |
 
 - **Texts go in through a file** (`--text-file`), written with the file-writing tool and deleted afterwards: a command line breaks on Korean text, quotes and line breaks. `--text` is for one plain line.
 - **The token is the tool's.** It is kept in the PC's store for secrets and is on no command line and in no answer. Never read it from the store, never pass it to another program, and never call Slack's Web API any other way (`curl`, a page script, a server of someone else's).
@@ -379,6 +380,17 @@ This is the skill's own default for every project. A project does not have to re
   - **A choice the user did not make is never presented as theirs.** Whoever passes a go-ahead on marks what is the user's and what is its own call; a call that is not the user's is asked of the user or named as such in the report.
 - Posting has its own rule (rule 1).
 
+### The status board
+
+A project channel can carry a status board: the channel's canvas, with three sections the bot keeps (open topics, things for people to do, things to decide). How it is made and updated is in `references/board.md`: read it when a board is being made or updated, not before.
+
+- **Only where the project wants one.** The project's Slack file names the channels that have a board; a project that wants none says so there, and none is made.
+- **When it is rewritten:** when the user asks for a sort or a tidy of that channel, or says "현황판 갱신". Never on every use of Slack, and never by itself in the background (Keep it cheap).
+- **From what the bot can see in that channel,** and nothing else.
+- **People's own parts stay.** The bot rewrites only its own sections, found by their headings. A box someone ticked is done and is never unticked; a line someone added or changed is kept and named in the report; anything outside the bot's sections is never changed.
+- It needs the bot (the sign-in ways have no command for it) and two scopes of its own; a bot installed before the board existed gets them once (`references/board.md`).
+- Not run in a real workspace yet, and Slack's own pages disagree on whether a free workspace has it: when the workspace refuses, stop and tell the user. No substitute is made without asking.
+
 ## Keep it cheap
 
 Read only what the task at hand needs: the project's Slack file, the channel or channels the task touches, and a channel's members only right before the first post there. Do not read other channels, member lists or documents "to be sure", and never compare the whole workspace with the project's notes as a routine. Tidying happens when a repository is connected and when the user asks for it, never by itself in the background.
@@ -429,6 +441,7 @@ The file is short. It holds facts and the project's own choices, and nothing the
 | How talk is sorted: what a topic is, where each kind goes, what is left alone | Claude assumes none |
 | Wording, only where it differs from the default; the formatting that was seen to work; the status marks and which one wins | so every post looks the same |
 | What marks "handled up to here" in Slack or in a file | rule 6 |
+| Which channels have a status board, each with its canvas id; or that the project wants none | The status board |
 | What turns into an issue, and the kinds of posts that go out by themselves, if any | rules 1 and 10 |
 | Where the project keeps secrets (for a webhook address), if it has an alert channel | Secrets go through the relay |
 
@@ -439,6 +452,7 @@ A whole file, with made-up names:
 - Workspace: Example Shop (example-shop.slack.com)
 - Connection: bot, `slack-bot-example-shop` (Slack app "Claude Bot")
 - Channels: #general C0000000001 (everything not yet sorted), #dev C0000000002 (needs the app changed), #ops C0000000003 (everything else)
+- Board: #dev (canvas F0000000001). None in the other channels.
 - Sorting: only when asked. New talk in #general since the last "Sorted up to" post is grouped into topics and proposed for #dev or #ops; small talk is left alone.
 - Wording: default. Bold is `**…**`. Marks: 👀 in progress, ✅ done; ✅ wins.
 - Issues: a #dev topic becomes an issue. When it closes, a `완료:` reply in its thread and ✅, without asking. Nothing else is announced.

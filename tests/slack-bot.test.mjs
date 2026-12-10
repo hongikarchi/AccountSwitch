@@ -563,6 +563,157 @@ test('a file is read only from Slack, and the token follows no address that leav
   for (const name of ['a', 'b', 'c']) assert.equal(fs.existsSync(path.join(home, name)), false);
 });
 
+test('a channel’s canvas is found, or made once, by the way the workspace allows', async (t) => {
+  let info = { ok: true, channel: { id: 'C0000000001', properties: {} } };
+  let refusal;
+  const slack = await pretendSlack(t, {
+    'conversations.info': () => info,
+    'conversations.canvases.create': () =>
+      refusal ? { ok: false, error: refusal } : { ok: true, canvas_id: 'F0000000011' },
+    'canvases.create': { ok: true, canvas_id: 'F0000000012' },
+  });
+  const { bot } = await pc(t, slack);
+  const where = ['--channel', 'C0000000001'];
+
+  assert.deepEqual((await bot('board-find', ...where)).json, { ok: true, canvas: null });
+  const made = await bot('board-create', ...where, '--title', '현황판');
+  assert.deepEqual(made.json, { ok: true, canvas: 'F0000000011', created: true });
+  assert.deepEqual(slack.requests.at(-1).form, { channel_id: 'C0000000001', title: '현황판' });
+
+  // A workspace whose plan has no channel canvas: one canvas as a tab of the channel instead.
+  refusal = 'team_tier_cannot_create_channel_canvases';
+  const tab = await bot('board-create', ...where);
+  assert.deepEqual(tab.json, { ok: true, canvas: 'F0000000012', created: true, kind: 'tab' });
+  assert.equal(slack.requests.at(-1).method, 'canvases.create');
+  assert.equal(slack.requests.at(-1).form.channel_id, 'C0000000001');
+
+  // Any other refusal is passed on, and nothing else is tried.
+  refusal = 'missing_scope';
+  const before = slack.requests.length;
+  const refused = await bot('board-create', ...where);
+  assert.equal(refused.json.error, 'missing_scope');
+  assert.equal(slack.requests.length, before + 2);
+
+  // One that is already there is answered, never made a second time.
+  info = {
+    ok: true,
+    channel: { properties: { canvas: { file_id: 'F0000000021', is_empty: false } } },
+  };
+  const count = slack.requests.length;
+  const there = await bot('board-create', ...where);
+  assert.deepEqual(there.json, {
+    ok: true,
+    canvas: 'F0000000021',
+    kind: 'channel canvas',
+    created: false,
+  });
+  assert.equal(slack.requests.length, count + 1);
+  info = {
+    ok: true,
+    channel: {
+      properties: {
+        tabs: [
+          { id: 'Ct1', type: 'bookmarks' },
+          { id: 'Ct2', type: 'canvas', data: { file_id: 'F0000000022' } },
+        ],
+      },
+    },
+  };
+  assert.deepEqual((await bot('board-find', ...where)).json, {
+    ok: true,
+    canvas: 'F0000000022',
+    kind: 'tab',
+    tabs: 1,
+  });
+});
+
+test('a board update replaces only its own sections and leaves people’s parts as they were', async (t) => {
+  const people =
+    '# 현황판\n\n사람이 적은 메모\n\n## 내 메모\n- 직접 적은 줄\n### 작은 제목\n- 그 아래';
+  let content = `${people}\n\n## 직접 할 일\n- [x] 환불 수수료 문의\n- [ ] 촬영 장소 예약\n`;
+  let spoil = false;
+  const slack = await pretendSlack(t, {
+    'canvases.getContent': () => ({ ok: true, content }),
+    'canvases.edit': (seen) => {
+      const [change] = JSON.parse(seen.form.changes);
+      content = spoil
+        ? change.document_content.markdown.replace('직접 적은 줄', '바뀐 줄')
+        : change.document_content.markdown;
+      return { ok: true };
+    },
+  });
+  const { bot, home } = await pc(t, slack);
+  const at = ['--canvas', 'F0000000021'];
+
+  const read = await bot('board-read', ...at);
+  assert.equal(read.json.content, content);
+  assert.deepEqual(read.json.headings, ['내 메모', '직접 할 일']);
+  assert.match(read.json.seen, /^[a-f0-9]{16}$/);
+  assert.equal(slack.requests.at(-1).form.canvas_id, 'F0000000021');
+
+  const file = path.join(home, 'board.md');
+  fs.writeFileSync(
+    file,
+    '## 열린 주제\n- :eyes: [#120 예약 취소 버튼](https://example.slack.com/archives/C0000000001/p1700000000000100)\n\n## 직접 할 일\n- [ ] 촬영 장소 예약\n',
+  );
+  const done = await bot('board-update', ...at, '--text-file', file, '--seen', read.json.seen);
+  assert.equal(done.code, 0, done.out);
+  assert.deepEqual(
+    { updated: done.json.updated, added: done.json.added, same: done.json.outside_unchanged },
+    { updated: ['직접 할 일'], added: ['열린 주제'], same: true },
+  );
+  // One change in the one call, the whole text: people's parts first and untouched, then the bot's.
+  const edit = slack.requests.find((request) => request.method === 'canvases.edit');
+  const changes = JSON.parse(edit.form.changes);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].operation, 'replace');
+  assert.equal(changes[0].section_id, undefined);
+  assert.equal(
+    content,
+    `${people}\n\n## 직접 할 일\n- [ ] 촬영 장소 예약\n\n## 열린 주제\n- :eyes: [#120 예약 취소 버튼](https://example.slack.com/archives/C0000000001/p1700000000000100)\n`,
+  );
+  assert.equal(done.json.seen, (await bot('board-read', ...at)).json.seen);
+
+  // The canvas changed after it was read: nothing is written.
+  const edits = () => slack.requests.filter((request) => request.method === 'canvases.edit').length;
+  const stale = await bot('board-update', ...at, '--text-file', file, '--seen', read.json.seen);
+  assert.equal(stale.code, 1);
+  assert.equal(stale.json.error, 'changed since read');
+  assert.equal(edits(), 1);
+
+  // When Slack gives the other parts back changed, the answer says so.
+  spoil = true;
+  const spoiled = await bot('board-update', ...at, '--text-file', file, '--seen', done.json.seen);
+  assert.equal(spoiled.json.outside_unchanged, false);
+
+  // The file is sections only, each under a `## ` heading of its own; a heading that is twice in
+  // the canvas is nobody's to guess.
+  spoil = false;
+  const now = (await bot('board-read', ...at)).json.seen;
+  for (const bad of [
+    'no heading\n- x\n',
+    '# 큰 제목\n- x\n',
+    '## 같은\n- a\n\n## 같은\n- b\n',
+    '',
+  ]) {
+    fs.writeFileSync(file, bad);
+    const refused = await bot('board-update', ...at, '--text-file', file, '--seen', now);
+    assert.equal(refused.code, 2, bad);
+  }
+  content = '## 직접 할 일\n- a\n\n## 직접 할 일\n- b\n';
+  fs.writeFileSync(file, '## 직접 할 일\n- [ ] c\n');
+  const twice = await bot(
+    'board-update',
+    ...at,
+    '--text-file',
+    file,
+    '--seen',
+    (await bot('board-read', ...at)).json.seen,
+  );
+  assert.deepEqual(twice.json, { ok: false, error: 'heading twice', heading: '직접 할 일' });
+  assert.equal(edits(), 2);
+});
+
 /** Starts the relay and posts one value to it, as a Slack page would. */
 async function throughRelay(args, value, env) {
   const child = spawn(process.execPath, [RELAY, ...args], {
