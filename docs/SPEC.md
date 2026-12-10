@@ -317,7 +317,7 @@ The rules, settings and skills for working with Claude Code, Codex CLI and Paseo
 | `claude/skills/<name>/…` | `~/.claude/skills/<name>/`; also `~/.agents/skills/<name>/` when Codex CLI is installed | folder by folder (below) |
 | `paseo/config.json` | Paseo's daemon config | key by key, through Paseo's own CLI (below) |
 
-The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `slack-in-project` added by #87; `calendar-in-project` added by #106):
+The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `slack-in-project` added by #87; `calendar-in-project` added by #106; `figma-to-html` and `html-to-figma` added by #72):
 
 | Skill | What it does |
 |---|---|
@@ -327,6 +327,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 | `dwg-to-figma`, `link-to-figma`, `link-figma-and-html` | plot CAD drawings into Figma boxes; relink uploaded pictures and drawings; keep a Figma document and its HTML page in step |
 | `media-to-web`, `code-to-kakao`, `output-to-server` | light web media; a KakaoTalk note of what changed; dated uploads to a file server |
 | `slack-in-project` | what Claude can and cannot do in a project's Slack, as the project's bot or as the signed-in user, and the rules that hold in every project (#87, #102, below) |
+| `figma-to-html`, `html-to-figma` | the rules for going between Figma and front-end code, with the choices of #72 still open; rules only: the converter, the checks and the canvas writer are not included yet (#72) |
 | `calendar-in-project` | putting events into Google Calendar and reading it through the Google Calendar connector of the user's Claude account, with the user confirming each event and its calendar (#106, ADR-023, below) |
 
 Every file of a skill is UTF-8 text (the loader reads text only). `slack-in-project` carries two Node scripts, `scripts/secret-relay.mjs` and `scripts/slack-bot.mjs` (both below), and two reference files that the skill reads only when their work starts: `references/web-app.md`, the steps in Slack's web app for a tidy-up, a deletion or an edit of posts, and `references/bot.md`, setting up the project's bot and moving a connected project to it (both below). A skill keeps its project values out of its folder (its `SKILLS.md` rule) and its scripts fetch their Python packages through `uv run --with`. `paseo-workflow` also carries a Node script, `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014). It needs only Node and git. The Figma-side scripts of `print-check`, `link-to-figma`, `dwg-to-figma`, `link-figma-and-html`, `talk-to-figma` and `prompt-in-figma` have not yet been run against a live Figma file from this bundle (**verify**, #70).
