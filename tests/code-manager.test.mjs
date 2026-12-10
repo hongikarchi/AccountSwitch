@@ -1,0 +1,810 @@
+// The code-manager skill's tool: the structure checker, `init`, `plan` and `apply`, and the web
+// template's `design-system` command. Everything runs against real folders and real git
+// repositories in the temp folder, offline (`init --offline` chooses no package versions).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadAiContent } from '../src/core/setup/ai-content.ts';
+
+const SKILL = fileURLToPath(
+  new URL('../setup-content/claude/skills/code-manager/', import.meta.url),
+);
+const TOOL = path.join(SKILL, 'scripts', 'code-manager.mjs');
+const checker = await import(
+  new URL(
+    '../setup-content/claude/skills/code-manager/scripts/check-structure.mjs',
+    import.meta.url,
+  )
+);
+
+const git = (cwd, ...args) =>
+  execFileSync('git', ['-C', cwd, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+const FONT = 'FONT-BYTES-'.repeat(12);
+
+function write(root, relative, text = 'x\n') {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+function filesUnder(root) {
+  return fs
+    .readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) =>
+      path.relative(root, path.join(entry.parentPath, entry.name)).replace(/\\/g, '/'),
+    )
+    .filter((file) => !file.startsWith('.git/'))
+    .sort();
+}
+
+function scratch(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'code-manager-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function repo(folder) {
+  fs.mkdirSync(folder, { recursive: true });
+  git(folder, 'init', '-q', '-b', 'main');
+  git(folder, 'config', 'user.name', 'tester');
+  git(folder, 'config', 'user.email', 'tester@example.invalid');
+  return folder;
+}
+
+const commit = (folder, message = 'work') => {
+  git(folder, 'add', '-A');
+  git(folder, 'commit', '-q', '-m', message);
+};
+
+function run(cwd, ...args) {
+  const result = spawnSync(process.execPath, [TOOL, ...args], { cwd, encoding: 'utf8' });
+  return { code: result.status, out: result.stdout, err: result.stderr };
+}
+
+/** A web project as `init` makes it, in a git repository, committed. */
+function webProject(t) {
+  const root = path.join(scratch(t), 'shop');
+  const made = run(os.tmpdir(), 'init', root, '--template', 'web', '--offline');
+  assert.equal(made.code, 0, made.out + made.err);
+  repo(root);
+  commit(root, 'scaffold');
+  return root;
+}
+
+const rulesOf = (root) => checker.checkStructure(root).findings.map((f) => `${f.rule}:${f.path}`);
+
+// --- init
+
+test('init makes the web tree, the documents and the checker, and its own check passes', (t) => {
+  const root = path.join(scratch(t), 'shop');
+  const made = run(os.tmpdir(), 'init', root, '--template', 'web', '--offline', '--lang', 'ko');
+  assert.equal(made.code, 0, made.out + made.err);
+  assert.deepEqual(filesUnder(root), [
+    '.gitattributes',
+    '.gitignore',
+    '.prettierrc.json',
+    'AGENTS.md',
+    'CLAUDE.md',
+    'README.md',
+    'SKILLS.md',
+    'docs/DESIGN.md',
+    'docs/PLAN.md',
+    'docs/SPEC.md',
+    'docs/adr/ADR-001-folder-structure.md',
+    'index.html',
+    'package.json',
+    'public/fonts/.gitkeep',
+    'scripts/check-structure.mjs',
+    'scripts/check-structure.web.json',
+    'src/components/button/Button.css',
+    'src/components/button/Button.test.tsx',
+    'src/components/button/Button.tsx',
+    'src/lib/.gitkeep',
+    'src/main.tsx',
+    'src/pages/Home.tsx',
+    'src/tokens/tokens.css',
+    'src/tokens/tokens.test.ts',
+    'src/tokens/tokens.ts',
+    'structure.json',
+    'tests/home.test.tsx',
+    'tsconfig.json',
+    'vite.config.ts',
+  ]);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  // Nothing left to fill in, and the names are the project's.
+  for (const file of filesUnder(root)) assert.doesNotMatch(read(file), /__[A-Z_]{3,}__/, file);
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.name, 'shop');
+  for (const script of ['dev', 'build', 'typecheck', 'test', 'format:check', 'check:structure'])
+    assert.ok(pkg.scripts[script], script);
+  assert.equal(JSON.parse(read('tsconfig.json')).compilerOptions.strict, true);
+  // Versions are chosen when the project is made, never frozen in the skill.
+  assert.equal(pkg.dependencies, undefined);
+  assert.match(made.out, /versions not chosen \(--offline\)/);
+  // One set of working notes: AGENTS.md holds them, CLAUDE.md only imports them.
+  assert.match(read('CLAUDE.md'), /^@AGENTS\.md$/m);
+  assert.match(read('AGENTS.md'), /\| How it looks \| `docs\/DESIGN\.md` \|/);
+  // The skill invents no look, and says so.
+  assert.match(read('docs/DESIGN.md'), /^Design system: not set\.$/m);
+  assert.match(read('src/tokens/tokens.css'), /Design system: not set/);
+  assert.match(read('README.md'), /아직 설명이 없습니다/);
+  assert.match(read('index.html'), /<html lang="ko">/);
+  assert.match(read('.gitignore'), /^node_modules\/\n[^]*^\.scratch\/$/m);
+  assert.deepEqual(JSON.parse(read('structure.json')), {
+    version: 1,
+    parts: [{ root: '.', template: 'web' }],
+    allow: [],
+  });
+
+  // The copy in the project runs alone, as `npm run check:structure` and CI do, without git...
+  const alone = spawnSync(process.execPath, ['scripts/check-structure.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(alone.status, 0, alone.stdout);
+  assert.match(alone.stdout, /structure: 0 errors, 0 warnings, 29 files checked/);
+  assert.match(alone.stdout, /part `\.`: the `web` template, node \(stated in structure\.json\)/);
+  assert.match(alone.stdout, /note {4}Design system: not set/);
+  // ...and in a git repository.
+  repo(root);
+  assert.deepEqual(rulesOf(root), []);
+});
+
+test('init without a template makes the documents and the checker for any code project', (t) => {
+  const root = repo(path.join(scratch(t), 'rain-stats'));
+  write(root, 'pyproject.toml', '[project]\nname = "rain-stats"\n');
+  write(root, 'src/rain_stats/__init__.py', '');
+  write(root, 'src/rain_stats/_internal/__init__.py', '"""private"""\n');
+  write(root, 'src/rain_stats/_internal/parse_rows.py');
+  write(root, 'tests/test_parse_rows.py');
+  // Not empty: it only says what it would add.
+  const listed = run(root, 'init', '.');
+  assert.equal(listed.code, 0);
+  assert.match(listed.out, /would add {2}AGENTS\.md/);
+  assert.match(listed.out, /nothing was written/);
+  assert.ok(!fs.existsSync(path.join(root, 'AGENTS.md')));
+
+  const made = run(root, 'init', '.', '--add');
+  assert.equal(made.code, 0, made.out + made.err);
+  for (const file of [
+    'AGENTS.md',
+    'CLAUDE.md',
+    'README.md',
+    'SKILLS.md',
+    'docs/SPEC.md',
+    'docs/PLAN.md',
+    'docs/adr/ADR-001-folder-structure.md',
+    'structure.json',
+    'scripts/check-structure.mjs',
+    '.gitignore',
+  ])
+    assert.ok(fs.existsSync(path.join(root, file)), file);
+  // No look, no web files, no template rules.
+  for (const file of ['docs/DESIGN.md', 'package.json', 'scripts/check-structure.web.json'])
+    assert.ok(!fs.existsSync(path.join(root, file)), file);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), /DESIGN|npm/);
+
+  const result = checker.checkStructure(root);
+  assert.deepEqual(result.findings, []);
+  // Python's own names are its convention: underscores, and a private package is no leftover.
+  assert.deepEqual(result.assumed, [
+    "part `.`: python (stated in structure.json); no template, so the general rules and the language's usual files",
+  ]);
+});
+
+test('init never overwrites: a file that is there stays, and is named as in the way', (t) => {
+  const root = path.join(scratch(t), 'shop');
+  write(root, 'README.md', '# mine\n');
+  write(root, 'src/main.tsx', 'export const mine = true;\n');
+  const before = run(os.tmpdir(), 'init', root, '--template', 'web', '--offline');
+  assert.match(before.out, /init \(nothing written\)/);
+  assert.match(before.out, /in the way README\.md/);
+  assert.deepEqual(filesUnder(root), ['README.md', 'src/main.tsx']);
+
+  const added = run(os.tmpdir(), 'init', root, '--template', 'web', '--offline', '--add');
+  assert.equal(added.code, 1, 'something was in the way');
+  assert.equal(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), '# mine\n');
+  assert.equal(
+    fs.readFileSync(path.join(root, 'src/main.tsx'), 'utf8'),
+    'export const mine = true;\n',
+  );
+  assert.ok(fs.existsSync(path.join(root, 'src/tokens/tokens.ts')));
+  // A second run has nothing to add and changes nothing.
+  const again = run(os.tmpdir(), 'init', root, '--template', 'web', '--offline', '--add');
+  assert.doesNotMatch(again.out, /added/);
+  assert.match(again.out, /already there, the same: 27 file\(s\)/);
+
+  assert.equal(run(os.tmpdir(), 'init', root, '--template', 'nope').code, 2);
+});
+
+// --- check
+
+test('check catches what makes a web project untidy, each by its rule', (t) => {
+  const root = webProject(t);
+  write(root, 'notes.txt');
+  write(root, 'fix-header.mjs');
+  write(root, 'probe-fonts.mjs');
+  write(root, '_tools/dump.mjs');
+  write(root, 'public/fonts/Demo-Regular.woff2', FONT);
+  write(root, 'src/assets/fonts/Demo-Regular.woff2', FONT);
+  write(root, 'src/components/Card.tsx');
+  write(root, 'src/components/Card.css', '.card {}\n');
+  write(root, 'src/components/date-picker/index.ts');
+  write(root, 'src/hooks/useToggle.ts');
+  write(root, 'src/lib/Parse Date.ts');
+  write(root, 'src/lib/logo.png', 'PNG');
+  write(root, 'src/lib/orphan.test.ts');
+  write(root, 'src/pages/Home copy.tsx');
+  write(root, 'src/pages/legacy.js');
+  write(root, 'css/site.css', 'body {}\n');
+  write(root, 'model.3dm', '3DM');
+  const found = rulesOf(root);
+  for (const expected of [
+    'root:notes.txt',
+    'root:fix-header.mjs',
+    'leftover:probe-fonts.mjs',
+    'leftover:_tools/',
+    'leftover:src/pages/Home copy.tsx',
+    'duplicate:src/assets/fonts/Demo-Regular.woff2',
+    'font:src/assets/fonts/Demo-Regular.woff2',
+    'unit:src/components/Card.tsx',
+    'unit:src/components/Card.css',
+    'unit:src/components/date-picker/',
+    'tree:src/hooks/',
+    'tree:src/assets/',
+    'tree:css/',
+    'name:src/hooks/useToggle.ts',
+    'name:src/lib/Parse Date.ts',
+    'picture:src/lib/logo.png',
+    'test:src/lib/orphan.test.ts',
+    'kind:src/pages/legacy.js',
+    'heavy:model.3dm',
+    'status:notes.txt',
+  ])
+    assert.ok(found.includes(expected), `${expected}\n${found.join('\n')}`);
+  // A font keeps its publisher's name: it is told once that it is in the wrong place.
+  assert.ok(!found.some((f) => f.startsWith('name:') && f.includes('woff2')));
+
+  const cli = run(root, 'check', '.');
+  assert.equal(cli.code, 1);
+  assert.match(
+    cli.out,
+    /error {3}root {6}fix-header\.mjs\n {8}A loose file at the root\. The root holds only its listed files\. It belongs at `scripts\/fix-header\.mjs`/,
+  );
+  const json = JSON.parse(run(root, 'check', '.', '--json').out);
+  assert.ok(json.findings.length >= 20);
+  assert.equal(run(root, 'check', path.join(root, 'nowhere')).code, 2);
+});
+
+test('check holds the rules about git, the scratch folder and the working notes', (t) => {
+  const root = webProject(t);
+  // Scratch work is invisible to the check while git ignores it.
+  write(root, '.scratch/probe.mjs');
+  write(root, 'node_modules/pkg/index.js');
+  assert.deepEqual(rulesOf(root), []);
+
+  fs.writeFileSync(path.join(root, '.gitignore'), 'dist/\n');
+  git(root, 'add', '-f', '.scratch/probe.mjs', 'node_modules/pkg/index.js');
+  const untidy = rulesOf(root);
+  assert.equal(
+    untidy.filter((f) => f === 'scratch:.scratch/').length,
+    2,
+    'not ignored, and tracked',
+  );
+  assert.ok(untidy.includes('built:node_modules/'));
+
+  // Two files of working notes that can drift.
+  fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Notes\n\nA second copy.\n');
+  assert.ok(rulesOf(root).includes('document:CLAUDE.md'));
+  fs.rmSync(path.join(root, 'AGENTS.md'));
+  assert.ok(!rulesOf(root).includes('document:CLAUDE.md'), 'CLAUDE.md alone is one place');
+});
+
+test('a project states its exceptions with a reason, and its own tree', (t) => {
+  const root = webProject(t);
+  write(root, 'vercel.json', '{}\n');
+  write(root, 'server/main.ts');
+  assert.deepEqual(rulesOf(root), ['root:vercel.json', 'tree:server/']);
+
+  const config = path.join(root, 'structure.json');
+  const set = (value) => fs.writeFileSync(config, JSON.stringify(value));
+  set({ version: 1, parts: [{ root: '.', template: 'web' }], allow: [{ path: 'vercel.json' }] });
+  assert.ok(rulesOf(root).includes('config:structure.json'), 'no reason, no exception');
+  set({
+    version: 1,
+    parts: [{ root: '.', template: 'web', rules: { rootFolders: ['server'] } }],
+    allow: [{ path: 'vercel.json', why: 'the hosting settings' }],
+  });
+  assert.deepEqual(rulesOf(root), []);
+
+  set({ version: 1, parts: [{ root: '.', template: 'unknown' }] });
+  assert.ok(rulesOf(root).includes('config:structure.json'));
+});
+
+test('check works on a Python project and on a mixed one, and says what it assumed', (t) => {
+  const root = scratch(t);
+  write(root, 'README.md', '# mixed\n');
+  write(root, 'AGENTS.md', '# notes\n');
+  write(root, 'web/package.json', JSON.stringify({ dependencies: { react: '1', vite: '1' } }));
+  write(root, 'web/src/main.tsx');
+  write(root, 'web/src/helper.ts');
+  write(root, 'pipeline/pyproject.toml', '[project]\n');
+  write(root, 'pipeline/uv.lock', 'lock\n');
+  write(root, 'pipeline/src/rain_stats/__init__.py', '');
+  write(root, 'pipeline/src/rain_stats/load_rows.py', 'rows = 1\n');
+  write(root, 'pipeline/src/rain_stats/_internal/__init__.py', '"""private"""\n');
+  write(root, 'pipeline/src/rain_stats/Helpers.py', 'h = 1\n');
+  write(root, 'pipeline/tests/test_load_rows.py', 't = 1\n');
+  write(root, 'pipeline/results.csv', 'day,mm\n');
+  write(root, 'pipeline/Untitled.ipynb', '{}\n');
+  write(root, 'pipeline/tools/CleanData.py', 'c = 1\n');
+  write(root, 'pipeline/notebooks/first_look.ipynb', '{"cells": []}\n');
+
+  const result = checker.checkStructure(root);
+  assert.deepEqual(result.assumed, [
+    'part `.`: no language found (detected); no template, so the general rules',
+    "part `pipeline`: python (detected); no template, so the general rules and the language's usual files",
+    'part `web`: the `web` template, node (detected from react and vite in package.json)',
+    'no `structure.json`: write one to state the parts instead of having them detected',
+  ]);
+  assert.deepEqual(
+    result.findings.map((f) => `${f.rule}:${f.path}`),
+    [
+      'leftover:pipeline/Untitled.ipynb',
+      'name:pipeline/src/rain_stats/Helpers.py',
+      'name:pipeline/tools/CleanData.py',
+      'root:pipeline/results.csv',
+      'tree:web/src/helper.ts',
+    ],
+  );
+  const message = (rule) => result.findings.find((f) => f.rule === rule).message;
+  assert.match(
+    message('root'),
+    /at the root of `pipeline`.*It belongs at `pipeline\/data\/results\.csv`/,
+  );
+  assert.match(message('name'), /Lowercase letters, digits and underscores, such as `helpers\.py`/);
+
+  const made = checker.suggestPlace(result, 'pipeline/tools/CleanData.py');
+  assert.equal(made.to, 'pipeline/scripts/clean_data.py');
+});
+
+test('a spare copy is told from a tool whose name ends the same way', () => {
+  const has = (file) => ['docs/report.md', 'src/pkg/__init__.py'].includes(file);
+  const why = (file) => checker.leftoverReason(file, has)?.why ?? null;
+  assert.match(why('docs/report-backup.md'), /spare copy of `report\.md` beside it/);
+  assert.equal(why('scripts/worktree-backup.mjs'), null);
+  assert.equal(why('scripts/heavy_copy.js'), null);
+  assert.match(why('docs/report (2).md'), /spare copy/);
+  assert.match(why('src/Button copy.tsx'), /spare copy/);
+  assert.match(why('analysis_final.py'), /spare copy/);
+  assert.match(why('tmp/x.ts'), /one-off work/);
+  assert.equal(why('src/pkg/_private.py'), null);
+  assert.equal(why('templates/page.html'), null);
+  assert.equal(why('tests/test_load.py'), null);
+  assert.match(why('test2.py'), /one-off test/);
+  assert.equal(why('.github/workflows/tmp.yml'), null);
+  assert.equal(checker.kebab('fooBar_baz Qux'), 'foo-bar-baz-qux');
+  assert.equal(checker.pascal('date-picker'), 'DatePicker');
+  assert.equal(checker.fixedName('CleanData.py'), 'clean_data.py');
+  assert.equal(checker.fixedName('메모.md'), null);
+});
+
+// --- plan and apply
+
+function untidyWeb(t) {
+  const root = webProject(t);
+  write(root, 'notes.txt', 'ask about the header\n');
+  write(root, 'deploy.sh', 'echo deploy\n');
+  write(root, 'probe-fonts.mjs');
+  write(root, '_tools/dump.mjs', 'dump\n');
+  write(root, '_tools/check.mjs', 'check\n');
+  write(root, 'public/fonts/Demo-Regular.woff2', FONT + 'regular');
+  write(root, 'src/assets/fonts/Demo-Regular.woff2', FONT + 'regular');
+  write(root, 'src/assets/fonts/Demo-Bold.woff2', FONT + 'bold');
+  write(root, 'src/components/Card.tsx', 'export const Card = () => null;\n');
+  write(root, 'src/components/Card.css', '.card {}\n');
+  write(root, 'src/utils/formatDate.ts', 'export const formatDate = () => 1;\n');
+  write(
+    root,
+    'src/lib/when.ts',
+    "import { formatDate } from '../utils/formatDate';\nexport const when = formatDate();\n",
+  );
+  write(root, 'src/styles/colors.css', ':root { --brand: #123456; }\n');
+  write(root, 'src/styles/layout.css', '.layout {}\n');
+  write(root, 'src/styles/untracked.css', '.later {}\n');
+  git(root, 'add', '-A', '--', '.', ':!src/styles/untracked.css');
+  git(root, 'commit', '-q', '-m', 'mess');
+  return root;
+}
+
+test('plan lists what would move, what is a leftover and what the person decides, and moves nothing', (t) => {
+  const root = untidyWeb(t);
+  const before = filesUnder(root);
+  const made = run(root, 'plan', '.');
+  assert.equal(made.code, 0, made.out + made.err);
+  // Only the plan itself appeared, in the scratch folder, which ignores itself.
+  assert.deepEqual(
+    filesUnder(root).filter((file) => !before.includes(file)),
+    ['.scratch/.gitignore', '.scratch/structure-plan.json', '.scratch/structure-plan.md'],
+  );
+  assert.equal(git(root, 'status', '--porcelain').trim(), '?? src/styles/untracked.css');
+
+  const plan = JSON.parse(fs.readFileSync(path.join(root, '.scratch/structure-plan.json'), 'utf8'));
+  assert.deepEqual(
+    plan.moves.map((move) => `${move.from} -> ${move.to}`),
+    [
+      'deploy.sh -> scripts/deploy.sh',
+      'src/assets/fonts/Demo-Bold.woff2 -> public/fonts/Demo-Bold.woff2',
+      'src/components/Card.css -> src/components/card/Card.css',
+      'src/components/Card.tsx -> src/components/card/Card.tsx',
+      'src/styles/colors.css -> src/tokens/colors.css',
+      'src/utils/formatDate.ts -> src/lib/format-date.ts',
+    ],
+  );
+  assert.deepEqual(plan.moves.at(-1).mentionedIn, ['src/lib/when.ts']);
+  assert.deepEqual(
+    plan.deletes.map((row) => row.path),
+    ['_tools/', 'notes.txt', 'probe-fonts.mjs', 'src/assets/fonts/Demo-Regular.woff2'],
+  );
+  assert.match(plan.deletes[0].why, /\(2 files\)/);
+  assert.match(plan.deletes[3].why, /the same content as `public\/fonts\/Demo-Regular\.woff2`/);
+  assert.deepEqual(
+    plan.undecided.map((row) => row.path),
+    ['src/styles/layout.css', 'src/styles/untracked.css'],
+  );
+  // No path of this PC in what may be shared.
+  assert.doesNotMatch(JSON.stringify(plan), new RegExp(path.basename(path.dirname(root)), 'i'));
+  const markdown = fs.readFileSync(path.join(root, '.scratch/structure-plan.md'), 'utf8');
+  assert.match(markdown, /## Would move \(6\)/);
+  assert.match(
+    markdown,
+    /\| `deploy\.sh` \| `scripts\/deploy\.sh` \| tools that are used again live in scripts \|/,
+  );
+  assert.match(markdown, /## Looks like a leftover: yours to delete \(4\)/);
+});
+
+test('apply moves exactly what the plan lists, with git mv, and deletes nothing', (t) => {
+  const root = untidyWeb(t);
+  run(root, 'plan', '.');
+  const planFile = path.join(root, '.scratch/structure-plan.json');
+  // The person takes one row out: that file stays.
+  const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+  plan.moves = plan.moves.filter((move) => move.from !== 'deploy.sh');
+  fs.writeFileSync(planFile, JSON.stringify(plan));
+
+  const dry = run(root, 'apply', planFile, '--dry-run');
+  assert.match(
+    dry.out,
+    /would move src\/components\/Card\.tsx -> src\/components\/card\/Card\.tsx/,
+  );
+  assert.equal(git(root, 'status', '--porcelain').trim(), '?? src/styles/untracked.css');
+
+  const applied = run(root, 'apply', planFile);
+  assert.equal(applied.code, 0, applied.out + applied.err);
+  assert.match(applied.out, /apply: 5 file\(s\) moved\. Nothing was deleted\./);
+  assert.match(applied.out, /Still yours to delete:\n {2}_tools\//);
+  // Renames in git's index, so the history follows and every move can be undone.
+  assert.deepEqual(
+    git(root, 'status', '--porcelain')
+      .trim()
+      .split('\n')
+      .map((line) => line.trim())
+      .sort(),
+    [
+      '?? src/styles/untracked.css',
+      'R  src/assets/fonts/Demo-Bold.woff2 -> public/fonts/Demo-Bold.woff2',
+      'R  src/components/Card.css -> src/components/card/Card.css',
+      'R  src/components/Card.tsx -> src/components/card/Card.tsx',
+      'R  src/styles/colors.css -> src/tokens/colors.css',
+      'R  src/utils/formatDate.ts -> src/lib/format-date.ts',
+    ],
+  );
+  // The row taken out, the leftovers and the duplicate are all still there.
+  for (const kept of [
+    'deploy.sh',
+    'notes.txt',
+    'probe-fonts.mjs',
+    '_tools/dump.mjs',
+    '_tools/check.mjs',
+    'src/assets/fonts/Demo-Regular.woff2',
+    'src/styles/layout.css',
+  ])
+    assert.ok(fs.existsSync(path.join(root, kept)), kept);
+  assert.ok(!fs.existsSync(path.join(root, 'src/utils')), 'a folder the moves emptied is gone');
+});
+
+test('apply moves nothing when the plan no longer fits, and nothing outside a git repository', (t) => {
+  const root = untidyWeb(t);
+  run(root, 'plan', '.');
+  const planFile = path.join(root, '.scratch/structure-plan.json');
+  write(root, 'scripts/deploy.sh', 'another\n'); // the place got taken meanwhile
+  const refused = run(root, 'apply', planFile);
+  assert.equal(refused.code, 1);
+  assert.match(refused.out, /nothing was moved/);
+  assert.match(refused.out, /deploy\.sh -> scripts\/deploy\.sh: the place is taken/);
+  assert.ok(fs.existsSync(path.join(root, 'src/components/Card.tsx')));
+  assert.equal(fs.readFileSync(path.join(root, 'scripts/deploy.sh'), 'utf8'), 'another\n');
+
+  // A plan cannot reach outside the project.
+  fs.writeFileSync(
+    planFile,
+    JSON.stringify({ version: 1, moves: [{ from: 'deploy.sh', to: '../out.sh' }] }),
+  );
+  assert.match(run(root, 'apply', planFile).out, /a path that leaves the project/);
+  assert.ok(fs.existsSync(path.join(root, 'deploy.sh')));
+
+  const plain = scratch(t);
+  write(plain, 'a.sh');
+  write(
+    plain,
+    'plan.json',
+    JSON.stringify({ version: 1, moves: [{ from: 'a.sh', to: 'scripts/a.sh' }] }),
+  );
+  const outside = run(plain, 'apply', 'plan.json');
+  assert.equal(outside.code, 2);
+  assert.match(outside.err, /not the top folder of a git repository/);
+  assert.ok(fs.existsSync(path.join(plain, 'a.sh')));
+});
+
+// --- design-system (the web template's command)
+
+function designSystem(t) {
+  const source = repo(path.join(scratch(t), 'design-system'));
+  write(source, 'styles/tokens.css', ':root {\n  --color-text: #202020;\n}\n');
+  write(
+    source,
+    'styles/tokens.ts',
+    "export const tokens = { color: { text: '#202020' } } as const;\n",
+  );
+  write(source, 'ui/Button/Button.tsx', 'export const Button = () => null;\n');
+  write(source, 'ui/Button/Button.css', '.button { color: var(--color-text); }\n');
+  write(source, 'ui/Card/Card.tsx', 'export const Card = () => null;\n');
+  write(source, 'assets/fonts/Demo-Regular.woff2', FONT + 'regular');
+  write(source, 'node_modules/pkg/index.js');
+  write(
+    source,
+    'design-system.map.json',
+    JSON.stringify({
+      tokens: { 'styles/tokens.css': 'tokens.css', 'styles/tokens.ts': '.' },
+      components: { 'ui/Button': 'button', 'ui/Card': 'card' },
+      fonts: { 'assets/fonts': '.' },
+    }),
+  );
+  write(source, '.gitignore', 'node_modules/\n');
+  commit(source, 'design system 1');
+  return source;
+}
+
+test('design-system add brings tokens, components and fonts by the mapping and records them', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  // The source's layout is never guessed.
+  fs.renameSync(path.join(source, 'design-system.map.json'), path.join(source, 'map.json'));
+  const guess = run(root, 'design-system', 'add', source);
+  assert.equal(guess.code, 2);
+  assert.match(guess.err, /No mapping file\. The source's layout is not guessed/);
+  assert.match(guess.err, /The source holds: .*styles, ui/);
+
+  const added = run(root, 'design-system', 'add', source, '--map', path.join(source, 'map.json'));
+  assert.equal(added.code, 0, added.out + added.err);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  // The scaffold's placeholders gave way; nothing of the source's node_modules came along.
+  assert.equal(read('src/tokens/tokens.css'), ':root {\n  --color-text: #202020;\n}\n');
+  assert.equal(read('src/components/button/Button.tsx'), 'export const Button = () => null;\n');
+  assert.equal(read('src/components/card/Card.tsx'), 'export const Card = () => null;\n');
+  assert.equal(read('public/fonts/Demo-Regular.woff2'), FONT + 'regular');
+  assert.match(added.out, /replaced the scaffold's placeholder \(4\)/);
+  assert.match(added.out, /docs\/DESIGN\.md still says "Design system: not set"/);
+
+  const manifest = JSON.parse(read('design-system.json'));
+  assert.deepEqual(Object.keys(manifest.files), [
+    'public/fonts/Demo-Regular.woff2',
+    'src/components/button/Button.css',
+    'src/components/button/Button.tsx',
+    'src/components/card/Card.tsx',
+    'src/tokens/tokens.css',
+    'src/tokens/tokens.ts',
+  ]);
+  assert.equal(manifest.files['src/tokens/tokens.ts'].from, 'styles/tokens.ts');
+  assert.match(manifest.files['src/tokens/tokens.ts'].sha256, /^[0-9a-f]{64}$/);
+  assert.equal(manifest.source.commit, git(source, 'rev-parse', 'HEAD').trim());
+  // Where the source is on this PC stays out of the repository.
+  assert.doesNotMatch(
+    read('design-system.json'),
+    new RegExp(path.basename(path.dirname(source)), 'i'),
+  );
+  assert.equal(
+    path.resolve(git(root, 'config', '--get', 'code-manager.designSystem').trim()),
+    source,
+  );
+  // The structure still holds with the design system in.
+  // The structure still holds with the design system in; the placeholder of the fonts folder
+  // is now only asked to go.
+  assert.deepEqual(rulesOf(root), ['leftover:public/fonts/.gitkeep', 'unit:src/components/card/']);
+  assert.equal(run(root, 'design-system', 'add', source).code, 1, 'a second add is an update');
+});
+
+test('design-system add leaves a file of the project that is in the way', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  write(root, 'src/tokens/tokens.css', ':root { --mine: 1; }\n');
+  const added = run(root, 'design-system', 'add', source);
+  assert.equal(added.code, 1);
+  assert.match(
+    added.out,
+    /in the way: the project has its own file there, which stays; not brought, not recorded \(1\):\n {2}src\/tokens\/tokens\.css/,
+  );
+  assert.equal(
+    fs.readFileSync(path.join(root, 'src/tokens/tokens.css'), 'utf8'),
+    ':root { --mine: 1; }\n',
+  );
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'design-system.json'), 'utf8'));
+  assert.ok(!('src/tokens/tokens.css' in manifest.files));
+});
+
+test('design-system update brings only what the project has not changed, and lists the rest', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  assert.equal(run(root, 'design-system', 'add', source).code, 0);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+  // The project changes one file; the source changes that one and two others, adds one, drops one.
+  write(root, 'src/components/button/Button.css', '.button { color: red; }\n');
+  write(root, 'src/tokens/tokens.ts', 'export const tokens = {} as const;\n');
+  write(source, 'ui/Button/Button.css', '.button { color: var(--color-text); padding: 0; }\n');
+  write(source, 'ui/Button/Button.tsx', 'export const Button = () => 2;\n');
+  write(source, 'styles/tokens.css', ':root {\n  --color-text: #101010;\n}\n');
+  write(source, 'ui/Button/Button.test.tsx', 'export {};\n');
+  fs.rmSync(path.join(source, 'ui/Card/Card.tsx'));
+  commit(source, 'design system 2');
+
+  const dry = run(root, 'design-system', 'update', '--dry-run');
+  assert.match(dry.out, /nothing written/);
+  assert.equal(read('src/tokens/tokens.css'), ':root {\n  --color-text: #202020;\n}\n');
+
+  const updated = run(root, 'design-system', 'update');
+  assert.equal(updated.code, 0, updated.out + updated.err);
+  assert.match(
+    updated.out,
+    /updated \(2\):\n {2}src\/components\/button\/Button\.tsx\n {2}src\/tokens\/tokens\.css/,
+  );
+  assert.match(
+    updated.out,
+    /changed in this project AND in the source, left as they are: bring these by hand \(1\):\n {2}src\/components\/button\/Button\.css/,
+  );
+  assert.match(
+    updated.out,
+    /gone from the source, kept here \(1\):\n {2}src\/components\/card\/Card\.tsx/,
+  );
+  // The scaffold's own test stands where the source now has one: it is the project's file.
+  assert.match(
+    updated.out,
+    /in the way: new in the source, but the project has its own file there \(1\):\n {2}src\/components\/button\/Button\.test\.tsx/,
+  );
+  assert.equal(read('src/tokens/tokens.css'), ':root {\n  --color-text: #101010;\n}\n');
+  assert.equal(read('src/components/button/Button.tsx'), 'export const Button = () => 2;\n');
+  assert.equal(read('src/components/button/Button.css'), '.button { color: red; }\n');
+  assert.ok(fs.existsSync(path.join(root, 'src/components/card/Card.tsx')), 'never deleted');
+  assert.equal(
+    JSON.parse(read('design-system.json')).source.commit,
+    git(source, 'rev-parse', 'HEAD').trim(),
+  );
+
+  assert.match(
+    updated.out,
+    /changed in this project, left as they are \(the source did not change them\) \(1\):\n {2}src\/tokens\/tokens\.ts/,
+  );
+  assert.equal(read('src/tokens/tokens.ts'), 'export const tokens = {} as const;\n');
+
+  // A second update has nothing to bring, and the changed files are still listed.
+  const again = run(root, 'design-system', 'update');
+  assert.doesNotMatch(again.out, /^updated/m);
+  assert.match(again.out, /bring these by hand \(1\):\n {2}src\/components\/button\/Button\.css/);
+
+  // On a PC that does not know where the source is, it asks instead of guessing.
+  git(root, 'config', '--unset', 'code-manager.designSystem');
+  const lost = run(root, 'design-system', 'update');
+  assert.equal(lost.code, 2);
+  assert.match(lost.err, /Say it with --from <folder>/);
+  assert.equal(run(root, 'design-system', 'update', '--from', source).code, 0);
+});
+
+// --- The skill's own files
+
+test('the skill ships its tool, its rules and its templates, and its documents match the code', () => {
+  const real = loadAiContent();
+  const base = 'claude/skills/code-manager/';
+  for (const file of [
+    'SKILL.md',
+    'references/structure.md',
+    'references/documents.md',
+    'scripts/code-manager.mjs',
+    'scripts/check-structure.mjs',
+    'templates/web/rules.json',
+    'templates/web/design-system.mjs',
+    'templates/web/files/package.json.tmpl',
+    'templates/general/files/AGENTS.md.tmpl',
+    'templates/general/files/CLAUDE.md.tmpl',
+  ])
+    assert.ok(real.has(base + file), file);
+  // A template is stored under names no tool takes for a live file of this repository.
+  for (const file of real.keys())
+    if (file.startsWith(base + 'templates/') && file.includes('/files/'))
+      assert.match(file, /\.tmpl$/, file);
+
+  const structure = real.get(base + 'references/structure.md');
+  for (const name of [
+    checker.SCRATCH,
+    checker.CONFIG,
+    ...checker.ROOT_FILES,
+    ...checker.ROOT_FOLDERS,
+  ])
+    assert.ok(structure.includes('`' + name), `structure.md does not name ${name}`);
+  for (const language of Object.values(checker.LANGUAGES))
+    for (const name of language.rootFiles) assert.ok(structure.includes('`' + name + '`'), name);
+  const web = JSON.parse(real.get(base + 'templates/web/rules.json'));
+  for (const name of [...web.rootFiles, ...web.rootFolders, ...web.folders.src.folders])
+    assert.ok(structure.includes('`' + name), `structure.md does not name ${name}`);
+  assert.match(structure, /^## General rules$/m);
+  assert.match(structure, /^## Template: web$/m);
+
+  const skill = real.get(base + 'SKILL.md');
+  assert.match(skill, /^---\nname: code-manager\ndescription: Code Manager\./);
+  for (const phrase of [
+    '웹 프로젝트 시작해줘',
+    '프로젝트 틀 잡아줘',
+    '폴더 정리해줘',
+    '폴더 구조 점검',
+    '문서 틀 만들어줘',
+    '코드 정리',
+  ])
+    assert.ok(skill.includes(phrase), phrase);
+  for (const command of [
+    'init',
+    'deps',
+    'check',
+    'plan',
+    'apply',
+    'design-system add',
+    'design-system update',
+  ])
+    assert.match(skill, new RegExp('`' + command + '[ `]'), command);
+  for (const other of ['paseo-workflow', 'figma-to-html', 'ui-review', 'media-to-web'])
+    assert.ok(skill.includes('`' + other + '`'), other);
+  assert.match(skill, /never invents a look/i);
+  assert.match(skill, /never deletes/i);
+
+  const documents = real.get(base + 'references/documents.md');
+  for (const name of [
+    'CLAUDE.md',
+    'AGENTS.md',
+    'README.md',
+    'docs/SPEC.md',
+    'docs/DESIGN.md',
+    'docs/PLAN.md',
+    'docs/adr/ADR-NNN-title.md',
+    'SKILLS.md',
+    'paseo.json',
+    '.worktreeinclude',
+    '.gitignore',
+    'structure.json',
+  ])
+    assert.ok(documents.includes('`' + name + '`'), name);
+
+  // The global rules point at the skill and keep their two lines.
+  const rules = real.get('claude/CLAUDE.md');
+  const folders = rules.split('## Project folders\n')[1].split('\n## ')[0];
+  assert.match(folders, /`code-manager` skill/);
+  assert.match(folders, /stay out of git through `\.gitignore`/);
+  assert.match(folders, /Never move, rename, or delete the user's files without approval/);
+  assert.doesNotMatch(folders, /no fixed template/);
+});

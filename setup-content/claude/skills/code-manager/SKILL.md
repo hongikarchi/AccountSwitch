@@ -1,0 +1,88 @@
+---
+name: code-manager
+description: Code Manager. Sets up and keeps the folder tree and the documents of any code project (web, Python, mixed), checks them and tidies. General rules for every code project - a git-ignored scratch folder for throwaway files, a fixed list of files at the root, no file in two places, file names in lowercase and hyphens with each language's own exceptions, scripts only for tools used again, tests beside the code or under tests, heavy outputs out of git - and the document set an AI-run project keeps (working notes read by Claude Code and Codex from one file, README, SPEC, DESIGN, PLAN, ADRs, SKILLS). Its tool scaffolds a project from a template (web - Vite, React, TypeScript strict, with tokens, components, pages, lib), checks the rules so they run before a pull request and in CI, lists for an untidy repository what would move where and moves only what is approved, never deleting, and brings a design system's tokens and components into a web project and updates them. Use when starting a project, before a pull request, when a repository has grown untidy, or for 웹 프로젝트 시작해줘, 프로젝트 틀 잡아줘, 폴더 정리해줘, 폴더 구조 점검, 문서 틀 만들어줘, 코드 정리.
+---
+
+# Code Manager
+
+Projects whose folders are made up as the work goes end with loose files at the root, leftover probes and the same file in two places. This skill gives every code project the same rules, a tool that checks them, and a template to start from.
+
+| Need | Read |
+|---|---|
+| Where folders and files go, what they are called | `references/structure.md`: the general rules, then one section per template |
+| Which documents a project keeps, what goes into each | `references/documents.md` |
+
+The tool is `scripts/code-manager.mjs` in this skill folder (Node 22 or newer and git; nothing to install). `<skill dir>` is the folder holding this file:
+
+```
+node "<skill dir>/scripts/code-manager.mjs" <command> ...
+```
+
+| Command | What it does |
+|---|---|
+| `init <folder>` | writes the document set, `structure.json`, the scratch folder's ignore line and the checker. With `--template web` also the web tree. `--lang ko` for a Korean README; `--name` when the folder's name is not the project's |
+| `deps <folder>` | chooses the package versions for a project made with `--offline` |
+| `check <folder>` | the structure rules; exit code 1 on an error. `--json` for a program |
+| `plan <folder>` | for an untidy repository: what would move where, what looks like a leftover, what the person must decide. It moves nothing |
+| `apply <plan.json>` | moves exactly the plan's `moves`, with `git mv` |
+| `design-system add <source folder>` | web template: brings a design system's tokens, components and fonts into the project |
+| `design-system update` | web template: brings what changed in the source, only into files the project has not changed |
+
+## Starting a project
+
+1. **Which template.** `web` for a web app (React is the default; TypeScript is strict). No template for any other code project: it gets the documents, `structure.json` and the checker, and follows its language's usual layout under the general rules. `python` is the next template and is not built yet.
+2. **Run `init`** on a new or empty folder. It never overwrites: in a folder that is not empty it only lists what it would add and what is in the way, and `--add` then adds the missing files. A file that is in the way stays as it is; merge by hand what it lacks (a script in `package.json`, a line in `.gitignore`) and say so.
+3. **Versions are chosen at that moment, not frozen in this skill.** For the web template `init` asks npm for the newest version of each package, writes them exactly into `package.json` and writes the lockfile; nothing is installed. If the newest versions do not fit each other, npm says so and `init` reports it: `package.json` then has no packages, and the user decides which one to hold back. Updating later is the project's own, deliberate step.
+4. `git init` when it is no repository yet, then the install command of the README (`npm install`), then the project's checks: `npm run check` runs types, tests, format and structure.
+5. Fill what the documents say is not written yet: the first line of `AGENTS.md` and of the README. Branches, issues, `paseo.json` and `.worktreeinclude` are the `paseo-workflow` skill's setup, not this one's.
+
+**The skill never invents a look.** The web template starts with neutral placeholder values in `src/tokens`, one bare button, and `docs/DESIGN.md` saying `Design system: not set`. While that line stands, build no screen beyond a skeleton, and choose no colour, typeface or spacing. The design system comes in through `design-system add`, or through `figma-to-html`'s `tokens` command; then replace the line with where it comes from.
+
+## Checking
+
+`check` before every pull request, and in CI. A project made by `init` has its own copy, `scripts/check-structure.mjs` (with `check-structure.<template>.json` beside it), so `npm run check:structure`, or `node scripts/check-structure.mjs` in a project without npm, works on any PC without this skill.
+
+- The first lines say which parts it found and whether that was stated in `structure.json` or detected. When it detected wrongly, write `structure.json` (`references/structure.md`, Parts).
+- Fix an error by moving, renaming or deleting. An exception goes into `structure.json` under `allow` with its reason, and only when the user agrees: an exception is the user's decision.
+- When this skill's checker is newer than the project's copy, replace the copy and the rules file beside it together, in a change of its own.
+
+## Tidying an untidy repository
+
+1. `plan <folder>` writes `structure-plan.md` and `structure-plan.json` into the project's `.scratch/` and prints the table. Nothing is moved.
+2. **Show the user the three lists** and wait for a yes: what would move where, what looks like a leftover, what is theirs to decide. Take out of the JSON's `moves` every row the user does not want.
+3. `apply .scratch/structure-plan.json` on a clean, committed repository. It moves only the listed files with `git mv`, so each move can be undone, and stops without moving anything when the plan no longer fits.
+4. **It never deletes.** Leftovers and duplicates stay a list for the person; delete one only when the user says so for that file or folder.
+5. Fix what the moves broke: imports and links that named the old places (the plan's "Named in" column says where to look), then the project's checks, then `check` again. What remains is listed with the rule's own words.
+
+## Design system (web template)
+
+- `design-system add <source folder>` copies from a checkout of the design system's repository. The source's layout is never guessed: a mapping file, `design-system.map.json` at the source's root or `--map <file>`, says which of its files and folders go under `src/tokens`, `src/components` and `public/fonts`. Without one the tool stops and shows the source's top folders; write the mapping with the user.
+- It replaces the scaffold's untouched placeholders, leaves any other file of the project that is in the way, and writes `design-system.json`: the mapping, the source's remote and commit, and where each file came from with its hash. Where the source is on this PC is kept in git's local config, not in the repository.
+- `design-system update` brings a file only when the project has not changed it since it came. It lists what the project changed (left alone), what changed on both sides (bring by hand), what is new and what is gone from the source (kept). `--from <folder>` on a PC that does not know the source yet.
+
+## With the other skills
+
+| Skill | How they meet |
+|---|---|
+| `paseo-workflow` | sets up branches, issues, `paseo.json` and `.worktreeinclude`; this skill sets up folders and documents. For a new project: `init` first, then its setup. Its setup writes into the working notes, which are `AGENTS.md` here |
+| `figma-to-html` | its TypeScript output lands in this tree: `tokens --out src/tokens`, one component folder per Figma component under `src/components`, pages in `src/pages`, `figma-map.json` and `media/` in `public/` |
+| `media-to-web` | originals stay out of the repository's served folder; its output is `public/media/` |
+| `ui-review` | reviews the built screens; it reads `docs/DESIGN.md` and `src/tokens` as the project's design rules |
+
+## Gotchas
+
+- The checker looks at what git tracks or would track. A file git ignores is invisible to it, which is what makes `.scratch/` free; outside a git repository it looks at every file.
+- A leftover is told by its name, so a real tool called `probe.mjs` is caught. Give it a name that says what it does.
+- `plan` proposes places from folder and file names. It does not read the code: a file in `utils` goes to `src/lib` whatever it holds. Read the table before showing it.
+- Moving a component changes its imports. `apply` does not rewrite code.
+- A component brought by `design-system add` without a test draws a warning, not an error.
+- A project in another language keeps a Node script as its checker. It needs Node 22 on the PC and in CI, nothing else.
+- Measured 2026-12-10 on Windows: `init --template web` with the versions chosen took about 6 seconds and `npm install` about 2 with a warm npm cache; types, tests, build, format and structure passed on the result. `check` and `plan` were run on a web project made untidy on purpose, on a small Python project and on a mixed one. Not run yet: a real untidy repository, `init` on macOS, and a design system from a real repository.
+
+## Never
+
+- Overwrite or delete a file of the user's. `init` adds, `apply` moves what was approved, and deleting is always the person's word.
+- Move anything before the user has seen the plan.
+- Invent a look, or build screens while the design system is not set.
+- Add an exception to `structure.json` to make an error go away.
+- Write into this skill's folder.

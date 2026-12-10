@@ -1,0 +1,15 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test } from 'vitest';
+import { Button } from './Button';
+
+test('a button does not submit a form unless asked to', () => {
+  expect(renderToStaticMarkup(<Button>Save</Button>)).toBe(
+    '<button class="button" type="button">Save</button>',
+  );
+});
+
+test('a button keeps its own class beside the one it is given', () => {
+  expect(renderToStaticMarkup(<Button className="wide">Save</Button>)).toContain(
+    'class="button wide"',
+  );
+});

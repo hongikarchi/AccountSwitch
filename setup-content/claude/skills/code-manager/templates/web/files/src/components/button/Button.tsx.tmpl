@@ -1,0 +1,9 @@
+import type { ButtonHTMLAttributes } from 'react';
+import './Button.css';
+
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement>;
+
+/** A plain button. It does not submit a form unless `type="submit"` is given. */
+export function Button({ className, type = 'button', ...rest }: ButtonProps) {
+  return <button className={className ? `button ${className}` : 'button'} type={type} {...rest} />;
+}

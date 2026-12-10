@@ -67,7 +67,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
-test('the bundled content has the rules, settings, sixteen skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, nineteen skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -76,6 +76,7 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   );
   assert.deepEqual([...skills].sort(), [
     'calendar-in-project',
+    'code-manager',
     'code-to-kakao',
     'compress-pdf',
     'dwg-to-figma',
