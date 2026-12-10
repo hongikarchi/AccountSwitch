@@ -359,6 +359,9 @@ test('check works on a Python project and on a mixed one, and says what it assum
   assert.deepEqual(
     result.findings.map((f) => `${f.rule}:${f.path}`),
     [
+      // Two parts, and neither says which language it is written in.
+      'language:pipeline/',
+      'language:web/',
       'leftover:pipeline/Untitled.ipynb',
       'name:pipeline/src/rain_stats/Helpers.py',
       'name:pipeline/tools/CleanData.py',
@@ -909,6 +912,282 @@ test('received data keeps the name it came with; settings and source do not', (t
   assert.ok(stated.includes('name:other/Site Plan Notes.txt'));
 });
 
+// --- Languages and several parts (#130)
+
+/** A project of four parts laid out as `structure.md` says, with each part's language stated. */
+function fourParts(t) {
+  const root = scratch(t);
+  write(root, 'README.md', '# site study\n');
+  write(root, 'AGENTS.md', '# notes\n');
+  write(root, 'contracts/site.schema.json', '{ "type": "object" }\n');
+  write(root, 'web/package.json', JSON.stringify({ dependencies: { react: '1', vite: '1' } }));
+  write(root, 'web/index.html', '<div id="root"></div>\n');
+  write(root, 'web/src/main.tsx');
+  write(root, 'web/src/lib/site.ts');
+  write(root, 'core/Cargo.toml', '[package]\nname = "core"\n');
+  write(root, 'core/Cargo.lock', 'version = 4\n');
+  write(root, 'core/rust-toolchain.toml', '[toolchain]\n');
+  write(root, 'core/src/lib.rs', 'pub mod sun_path;\n');
+  write(root, 'core/src/sun_path.rs', 'pub fn hours() {}\n');
+  write(root, 'core/tests/whole_site.rs', 'fn whole() {}\n');
+  write(root, 'core/benches/hours.rs', 'fn bench() {}\n');
+  write(root, 'pipeline/pyproject.toml', '[project]\nname = "parcels"\n');
+  write(root, 'pipeline/uv.lock', 'lock\n');
+  write(root, 'pipeline/src/parcels/__init__.py', '');
+  write(root, 'pipeline/src/parcels/load_rows.py', 'rows = 1\n');
+  write(root, 'pipeline/tests/test_load_rows.py', 't = 1\n');
+  write(root, 'plugins/rhino/SiteTools.sln', 'solution\n');
+  write(root, 'plugins/rhino/src/SiteTools/SiteTools.csproj', '<Project />\n');
+  write(root, 'plugins/rhino/src/SiteTools/Commands/DrawSite.cs', 'class DrawSite {}\n');
+  write(root, 'plugins/rhino/tests/SiteToolsTests/SiteToolsTests.csproj', '<Project Sdk="x" />\n');
+  write(root, 'plugins/rhino/tests/SiteToolsTests/DrawSiteTests.cs', 'class DrawSiteTests {}\n');
+  const parts = {
+    web: { root: 'web', template: 'web', check: 'npm run check' },
+    core: { root: 'core', language: 'rust', check: ['cargo clippy', 'cargo test'] },
+    pipeline: {
+      root: 'pipeline',
+      language: 'python',
+      why: 'geopandas: reads the parcel shapefiles and reprojects them',
+      check: 'uv run pytest',
+    },
+    plugin: { root: 'plugins/rhino', language: 'csharp', check: 'dotnet test' },
+  };
+  const state = (change = {}) => {
+    const stated = Object.entries({ ...parts, ...change }).map(([, part]) => part);
+    write(root, 'structure.json', JSON.stringify({ version: 1, parts: stated.filter(Boolean) }));
+    return checker.checkStructure(root).findings;
+  };
+  return { root, parts, state };
+}
+
+test('a project of several parts in four languages passes when each part states its language', (t) => {
+  const { root, state } = fourParts(t);
+  assert.deepEqual(state(), []);
+  assert.deepEqual(checker.checkStructure(root).assumed, [
+    'part `web`: the `web` template, node (stated in structure.json)',
+    "part `core`: rust (stated in structure.json); no template, so the general rules and the language's usual files",
+    "part `pipeline`: python (stated in structure.json); no template, so the general rules and the language's usual files",
+    "part `plugins/rhino`: dotnet (stated in structure.json); no template, so the general rules and the language's usual files",
+  ]);
+
+  // Without the file the parts are found by their markers, and found is not recorded.
+  fs.rmSync(path.join(root, 'structure.json'));
+  const detected = checker.checkStructure(root);
+  assert.deepEqual(
+    detected.assumed.filter((line) => line.startsWith('part')).map((line) => line.split(':')[0]),
+    ['part `.`', 'part `core`', 'part `pipeline`', 'part `plugins/rhino`', 'part `web`'],
+  );
+  assert.deepEqual(
+    detected.findings.map((f) => `${f.level}:${f.rule}:${f.path}`),
+    [
+      'error:language:core/',
+      'error:language:pipeline/',
+      'error:language:plugins/rhino/',
+      'error:language:web/',
+    ],
+  );
+  assert.match(
+    detected.findings[0].message,
+    /only found rust by a marker file.*"language": "rust"/,
+  );
+  assert.match(detected.findings[2].message, /"language": "csharp"/);
+  assert.match(detected.findings[3].message, /add "template": "web"/);
+  // Every one of them is a row of the plan, with what to do about it.
+  const row = makeRows(root).find((r) => r.path === 'pipeline/');
+  assert.match(row.choices, /`why` wherever the language is not typescript, rust or csharp/);
+});
+
+/** The rows of a plan that the person decides, without writing the plan into the folder. */
+function makeRows(root) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'code-manager-plan-'));
+  try {
+    const made = run(root, 'plan', '.', '--out', out);
+    assert.equal(made.code, 0, made.out + made.err);
+    return JSON.parse(fs.readFileSync(path.join(out, 'structure-plan.json'), 'utf8')).undecided;
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+}
+
+test('a language is recorded with what requires it, and the record cannot contradict the files', (t) => {
+  const { parts, state } = fourParts(t);
+  const only = (findings) => findings.map((f) => `${f.level}:${f.rule}:${f.path}`);
+  const said = (findings) => findings.map((f) => f.message).join('\n');
+
+  // Not recorded: stated as a part, but with no language.
+  const unstated = state({ core: { root: 'core', check: 'cargo test' } });
+  assert.deepEqual(only(unstated), ['error:language:core/']);
+  assert.match(said(unstated), /The language of this part is not recorded/);
+
+  // Python and C++ name what requires them; typescript, rust and csharp need no reason.
+  const bare = state({ pipeline: { ...parts.pipeline, why: ' ' } });
+  assert.deepEqual(only(bare), ['error:language:pipeline/']);
+  assert.match(
+    said(bare),
+    /`python` without its reason\. Python is chosen only where something requires it.*the library.*the host.*the study/,
+  );
+  const linked = state({ core: { root: 'core', language: 'cpp', check: 'ctest' } });
+  assert.match(said(linked), /`cpp` without its reason\. C\+\+ is chosen only to link/);
+  assert.deepEqual(
+    state({
+      core: { root: 'core', language: 'cpp', why: 'links the vendor solver SDK', check: 'ctest' },
+    }),
+    [],
+  );
+  // A language the table does not name is the user's choice, with its record.
+  assert.match(
+    said(state({ core: { root: 'core', language: 'Go', check: 'go test' } })),
+    /`go` without its reason\. A language the table does not give/,
+  );
+
+  // The record against the files: Python written down where only Cargo.toml lies.
+  const wrong = state({
+    core: { root: 'core', language: 'python', why: 'numpy', check: 'pytest' },
+  });
+  assert.deepEqual(only(wrong), ['error:language:core/']);
+  assert.match(said(wrong), /Recorded as `python`, but the part holds the marker file of rust/);
+
+  // A part the root command would skip is said, as a warning.
+  assert.deepEqual(only(state({ core: { root: 'core', language: 'rust' } })), [
+    'warning:check:core/',
+  ]);
+  // What is stated is text.
+  assert.deepEqual(only(state({ core: { root: 'core', language: 5, check: [''] } })), [
+    'error:config:structure.json',
+    'error:language:core/',
+    'warning:check:core/',
+  ]);
+});
+
+test('one part alone needs no record, but Python is never without its reason', (t) => {
+  const root = scratch(t);
+  write(root, 'README.md', '# rain\n');
+  write(root, 'AGENTS.md', '# notes\n');
+  write(root, 'pyproject.toml', '[project]\nname = "rain"\n');
+  write(root, 'src/rain/__init__.py', '');
+  const state = (part) => {
+    write(root, 'structure.json', JSON.stringify({ version: 1, parts: [part] }));
+    return rulesOf(root);
+  };
+  assert.deepEqual(rulesOf(root), [], 'detected');
+  assert.deepEqual(state({ root: '.' }), [], 'stated without a language');
+  assert.deepEqual(state({ root: '.', language: 'python' }), ['language:structure.json']);
+  assert.deepEqual(state({ root: '.', language: 'python', why: 'one study of rainfall' }), []);
+});
+
+test("a workspace's crates and a solution's projects are not parts of their own", (t) => {
+  const root = scratch(t);
+  write(root, 'README.md', '# solver\n');
+  write(root, 'AGENTS.md', '# notes\n');
+  write(root, 'Cargo.toml', '[workspace]\n');
+  write(root, 'crates/solver/Cargo.toml', '[package]\nname = "solver"\n');
+  write(root, 'crates/solver/src/lib.rs', 'pub fn solve() {}\n');
+  write(root, 'desktop/Viewer.sln', 'solution\n');
+  write(root, 'desktop/Viewer/Viewer.csproj', '<Project />\n');
+  write(root, 'desktop/Viewer/MainWindow.cs', 'class MainWindow {}\n');
+  const result = checker.checkStructure(root);
+  assert.deepEqual(
+    result.assumed.filter((line) => line.startsWith('part')),
+    [
+      "part `.`: rust (detected); no template, so the general rules and the language's usual files",
+      "part `desktop`: dotnet (detected); no template, so the general rules and the language's usual files",
+    ],
+  );
+  // Two parts in two languages, neither recorded.
+  assert.deepEqual(
+    result.findings.map((f) => `${f.rule}:${f.path}`),
+    ['language:desktop/', 'language:structure.json'],
+  );
+});
+
+test("check --all runs every part's own checks in its folder, to the end", (t) => {
+  const root = scratch(t);
+  write(root, 'README.md', '# site study\n');
+  write(root, 'AGENTS.md', '# notes\n');
+  write(root, 'core/Cargo.toml', '[package]\nname = "core"\n');
+  write(
+    root,
+    'core/scripts/say-folder.mjs',
+    "console.log('in ' + process.cwd().split(/[\\\\/]/).pop());\n",
+  );
+  write(root, 'web/package.json', '{}\n');
+  write(root, 'web/scripts/pass.mjs', 'process.exit(0);\n');
+  write(root, 'web/scripts/stop.mjs', "console.error('types are wrong');\nprocess.exit(3);\n");
+  const state = (webCheck) =>
+    write(
+      root,
+      'structure.json',
+      JSON.stringify({
+        version: 1,
+        parts: [
+          { root: 'web', language: 'typescript', check: webCheck },
+          { root: 'core', language: 'rust', check: 'node scripts/say-folder.mjs' },
+        ],
+      }),
+    );
+  state(['node scripts/stop.mjs', 'node scripts/pass.mjs']);
+
+  // Without --all only the structure rules run.
+  const plain = run(root, 'check', '.');
+  assert.equal(plain.code, 0, plain.out);
+  assert.doesNotMatch(plain.out, /parts:/);
+
+  const failing = run(root, 'check', '.', '--all');
+  assert.equal(failing.code, 1, failing.out);
+  assert.match(failing.out, /structure: 0 errors, 0 warnings/);
+  assert.match(failing.out, /passed {2}part `core`: node scripts\/say-folder\.mjs\nin core/);
+  assert.match(failing.out, /FAILED {2}part `web`: node scripts\/stop\.mjs\ntypes are wrong/);
+  // A check that failed does not stop the ones after it.
+  assert.match(failing.out, /passed {2}part `web`: node scripts\/pass\.mjs/);
+  assert.match(
+    failing.out,
+    /parts: 3 checks run, 1 failed\n {2}part `web`: node scripts\/stop\.mjs/,
+  );
+
+  state('node scripts/pass.mjs');
+  const passing = run(root, 'check', '.', '--all');
+  assert.equal(passing.code, 0, passing.out);
+  assert.match(passing.out, /parts: 2 checks run, 0 failed/);
+  assert.equal(run(root, 'check', '.', '--all', '--json').code, 2);
+});
+
+test('code the product runs is not a tool: source that imports from scripts is reported', (t) => {
+  const root = webProject(t);
+  fs.rmSync(path.join(root, 'src/lib/.gitkeep'));
+  write(root, 'scripts/build-rows.mjs', 'export const rows = [];\n');
+  write(root, 'scripts/convert-icons.mjs', 'export const convert = () => 1;\n');
+  write(root, 'src/lib/scripts/helper.ts', 'export const helper = 1;\n');
+  write(
+    root,
+    'src/lib/rows.ts',
+    "import { rows } from '../../scripts/build-rows.mjs';\nimport { helper } from './scripts/helper';\nexport const all = [rows, helper];\n",
+  );
+  // A test of a tool may import the tool.
+  write(root, 'tests/convert-icons.test.ts', "import '../scripts/convert-icons.mjs';\n");
+  const result = checker.checkStructure(root);
+  assert.deepEqual(
+    result.findings.map((f) => `${f.level}:${f.rule}:${f.path}`),
+    ['error:scripts:scripts/build-rows.mjs'],
+  );
+  assert.match(
+    result.findings[0].message,
+    /Imported by `src\/lib\/rows\.ts`, so the product runs it/,
+  );
+  const row = makeRows(root).find((r) => r.path === 'scripts/build-rows.mjs');
+  assert.match(row.choices, /into a part of its own when it is a server, a program or a library/);
+
+  // Python names it by its module.
+  const py = scratch(t);
+  write(py, 'README.md', '# rain\n');
+  write(py, 'AGENTS.md', '# notes\n');
+  write(py, 'pyproject.toml', '[project]\nname = "rain"\n');
+  write(py, 'src/rain/__init__.py', '');
+  write(py, 'src/rain/report.py', 'from scripts.load_rows import load\n');
+  write(py, 'scripts/load_rows.py', 'def load():\n    return []\n');
+  write(py, 'scripts/plot_once.py', 'import scripts.load_rows\n');
+  assert.deepEqual(rulesOf(py), ['scripts:scripts/load_rows.py']);
+});
+
 // --- design-system (the web template's command)
 
 function designSystem(t) {
@@ -1121,6 +1400,35 @@ test('the skill ships its tool, its rules and its templates, and its documents m
   assert.match(structure, /^## General rules$/m);
   assert.match(structure, /^## Template: web$/m);
 
+  // The languages: the table is in languages.md, the record's keys and the rule in structure.md.
+  assert.ok(real.has(base + 'references/languages.md'));
+  const languages = real.get(base + 'references/languages.md');
+  for (const name of [...checker.LANGUAGES_BY_KIND, 'python', 'cpp']) {
+    assert.ok(name in checker.PART_LANGUAGES, name);
+    assert.ok(structure.includes('`' + name + '`'), `structure.md does not name ${name}`);
+  }
+  assert.equal(web.language, 'typescript');
+  for (const row of [
+    '| TypeScript',
+    '| Rust |',
+    '| C# |',
+    '| Python |',
+    '| C++, that layer only |',
+  ])
+    assert.ok(languages.includes(row), `languages.md has no row ${row}`);
+  // Python is the row that needs a reason, and there is no gate of measuring first.
+  assert.match(languages, /^### When Python$/m);
+  assert.doesNotMatch(languages, /budget|measure/i);
+  assert.match(languages, /^## What was checked$/m);
+  for (const key of ['`parts[].language`', '`parts[].why`', '`parts[].check`', '`contracts/`'])
+    assert.ok(structure.includes(key), key);
+  assert.match(structure, /^### Three kinds of code \(`scripts`\)$/m);
+  // The three further templates are described and not built.
+  for (const name of ['python', 'rust', 'csharp']) {
+    assert.match(structure, new RegExp(`^### ${name} \\(not built\\)$`, 'm'));
+    assert.ok(![...real.keys()].some((file) => file.startsWith(`${base}templates/${name}/`)), name);
+  }
+
   const skill = real.get(base + 'SKILL.md');
   assert.match(skill, /^---\nname: code-manager\ndescription: Code Manager\./);
   for (const phrase of [
@@ -1146,6 +1454,9 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     assert.ok(skill.includes('`' + other + '`'), other);
   assert.match(skill, /never invents a look/i);
   assert.match(skill, /never deletes/i);
+  assert.ok(skill.includes('`references/languages.md`'));
+  assert.match(skill, /\*\*Which language, before the first file\.\*\*/);
+  assert.match(skill, /`--all`/);
 
   const documents = real.get(base + 'references/documents.md');
   for (const name of [
@@ -1171,4 +1482,10 @@ test('the skill ships its tool, its rules and its templates, and its documents m
   assert.match(folders, /stay out of git through `\.gitignore`/);
   assert.match(folders, /Never move, rename, or delete the user's files without approval/);
   assert.doesNotMatch(folders, /no fixed template/);
+  // The language of new code is the skill's table, in one line that copies none of it.
+  assert.match(
+    folders,
+    /^- The language of new code is chosen by that skill's table .*Never by habit\.$/m,
+  );
+  assert.doesNotMatch(folders, /Rust|Python|TypeScript/);
 });
