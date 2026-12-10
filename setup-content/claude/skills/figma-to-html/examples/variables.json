@@ -1,0 +1,19 @@
+{
+  "color/bg/page": "#f4f1ea",
+  "color/bg/strong": "#1f2a2e",
+  "color/text/primary": "#1f2a2e",
+  "color/text/inverse": "#ffffff",
+  "color/accent": "#e9c46a",
+  "spacing/4": "16",
+  "spacing/8": "32",
+  "spacing/12": "48",
+  "radius/md": "8",
+  "type/h1": "Font(family: \"Noto Sans KR\", style: Bold, size: 56, weight: 700, lineHeight: 70)",
+  "type/h2": "Font(family: \"Noto Sans KR\", style: Bold, size: 40, weight: 700, lineHeight: 52)",
+  "type/h3": "Font(family: \"Noto Sans KR\", style: Bold, size: 32, weight: 700, lineHeight: 42)",
+  "type/h4": "Font(family: \"Noto Sans KR\", style: Bold, size: 24, weight: 700, lineHeight: 32)",
+  "type/body": "Font(family: \"Noto Sans KR\", style: Regular, size: 20, weight: 400, lineHeight: 32)",
+  "type/label": "Font(family: \"Noto Sans KR\", style: Medium, size: 18, weight: 500, lineHeight: 24)",
+  "type/small": "Font(family: \"Noto Sans KR\", style: Regular, size: 16, weight: 400, lineHeight: 24)",
+  "shadow/card": "Effect(type: DROP_SHADOW, color: #00000040, offset: (0, 4), radius: 12, spread: 0)"
+}

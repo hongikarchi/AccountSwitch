@@ -1,0 +1,69 @@
+# Figma to HTML: the values of one project. Copy this file into the project (for example figma-to-html.yaml), change
+# what differs, and pass it with --config. A key left out keeps the default shown in its comment; the defaults live in
+# one place, scripts/fth_common.py (DEFAULTS). What each key means: references/rules.md section 9.
+# This file is also the config of the made-up example project in this folder (a three-page deck and one screen).
+
+figma:
+  file_key: null                # the Figma file's key (from its address); null here: the example has no Figma file
+  page: Pavilion                # the Figma page that holds the frames
+
+# What converts. `frame` is the top-level frame's name in Figma (or its node id); `name` is the page's name in code.
+# `kind` is never guessed: document = placed on a fixed stage; screen = Figma's export, adapted by the agent.
+pages:
+  - { name: cover, frame: 'page:cover', kind: document }
+  - { name: plan, frame: 'page:plan', kind: document }
+  - { name: contact, frame: 'page:contact', kind: document }
+  - { name: home, frame: 'page:home', kind: screen, html: home.html }   # html: the screen's file in the output
+
+out: site                       # the built site, relative to this file
+work: work                      # reads, exports, originals and reports, relative to this file; keep it out of git
+shape: html                     # html | typescript
+token_prefix: ex                # --ex-color-text-primary in CSS, ex.color.text.primary in TypeScript; default: none
+
+# --- the seven choices that are still open (issue #72). Each default is the recommended value. ---
+separator: ':'                  # 1. <role><separator><name> in layer names; default ':'
+links:
+  source: prototype             # 2. prototype (Navigate to / Open link) | table
+  table: {}                     #    {<name>: <address>}: fills what the prototype lacks; the only source with `table`
+alt:
+  source: annotation            # 3. annotation (the layer's Figma annotation) | table
+  table: null                   #    a mapping here, or a YAML, JSON or CSV file (name, description); the fallback
+bands:
+  phone_max: 599                # 4. phone up to 599 px, pad 600 to pad_max, PC above it
+  pad_max: 1023
+click_cover:
+  warn: 0.25                    # 5. a click area over this share of the page is 확인
+  error: 0.50                   #    over this, 고칠 것
+first_view_mb:
+  warn: 2                       # 6. the first view heavier than this is 확인
+  error: 4                      #    heavier than this, 고칠 것
+framework: react                # 7. what `shape: typescript` assumes
+
+# --- other thresholds of the rules ---
+widths: { phone: 390, pad: 820, pc: 1440 }     # capture widths
+heights: { phone: 844, pad: 1180, pc: 900 }    # the browser's height at each capture width
+touch_min: 44                   # px: smallest touch target (F3a, P8)
+body_text_min: 16               # px: smallest body text on a phone (P9)
+img_scale: 2                    # a picture's real pixels are at least its box times this
+heavy_vectors: 2000             # a drawing over this many vector layers is exported whole as one SVG
+place_tolerance: 2              # stage units a document element may sit off its Figma box (P13)
+
+fonts:
+  families: [Noto Sans KR]      # families the web can load (F10); null: families are only listed
+  css: []                       # their stylesheet addresses, linked from every document page
+
+# A finding the project accepts: it is listed as 참고 with the reason and no longer blocks.
+# - { rule: F3, page: cover, layer: 'link:to-plan', reason: '...' }    # page and layer are optional
+exceptions: []
+
+document:                       # the document path's page
+  output: deck                  # deck: every document page in one file | pages: one file per page
+  file: index.html              # the deck's file name
+  title: 예시 파빌리온
+  lang: ko
+  keys: true                    # arrow keys, Page Up/Down, Home/End and a swipe step through the pages
+  zoom: true                    # wheel, Ctrl + wheel and pinch zoom into the page; double click or Escape resets
+  single_file: false            # true: pictures, fonts, CSS and script inside the one HTML file
+  single_edge: 1600             # px: the long edge of a picture inside the single file
+  inline_svg_bytes: 40000       # an SVG piece up to this size goes into the page as <svg>
+  track: {}                     # {font family: em}: letter spacing added per family, where the browser sets it wider

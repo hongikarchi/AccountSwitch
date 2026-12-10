@@ -1,0 +1,294 @@
+"""Tests for the preflight (fth_preflight.py): each rule F1-F11 on a small made-up read, the example project clean,
+its planted faults caught, config values taking effect.
+
+Run (from anywhere):
+  uv run --no-project --with pyyaml --with pillow --with jsonschema --with pytest python -X utf8 -B -m pytest \
+      -p no:cacheprovider "<skill dir>/scripts/tests/test_preflight.py"
+Every result is written to a temporary folder, never into the skill folder.
+"""
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+TESTS = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS.parent))
+import fth_common as C  # noqa: E402
+import fth_example as X  # noqa: E402
+import fth_preflight as PF  # noqa: E402
+
+EX = C.SKILL / "examples"
+
+
+# --- a small read, built per test -----------------------------------------------------------------------------------
+def solid(c="#111111", **kw):
+    return dict({"t": "SOLID", "a": 1, "c": c}, **kw)
+
+
+def lay(id, name, type="RECTANGLE", box=(100, 100, 200, 60), p="1:1", **kw):
+    o = {"id": id, "name": name, "type": type, "p": p, "box": list(box)}
+    if type != "GROUP":
+        o["fills"] = kw.pop("fills", [solid()])
+    if type == "TEXT":
+        s = kw.pop("s", "글자")
+        o["text"] = {"s": s, "n": len(s), "fonts": [kw.pop("font", "Noto Sans KR")], "min": 20, "max": 20, "vars": []}
+        if "ts" in kw:
+            o["text"]["ts"] = kw.pop("ts")
+    o.update(kw)
+    return o
+
+
+def read_of(layers, name="page:test", w=1920, h=1080, **kw):
+    F = dict({"id": "1:1", "name": name, "type": "FRAME", "box": [0, 0, w, h], "fills": [solid("#ffffff")], "kids": len(layers),
+              "lm": "NONE", "w": w, "h": h, "hidden": 0, "layers": layers}, **kw)
+    return {"version": 1, "page": "Test", "separator": ":", "tops": [{"id": "1:1", "name": name, "w": w, "h": h},
+                                                                      {"id": "2:1", "name": "page:other", "w": w, "h": h}],
+            "frames": [F], "sizes": {"hh": [2000, 2000], "small": [100, 100]}}
+
+
+def cfg_of(kind="document", **over):
+    over.setdefault("pages", [{"name": "test", "frame": "page:test", "kind": kind}])
+    return C.load_config(None, **over)
+
+
+H1 = lay("1:2", "h1:title", "TEXT")
+GO = [{"on": "ON_CLICK", "do": [{"type": "NODE", "to": "2:1", "nav": "NAVIGATE"}]}]
+
+
+def found(layers, cfg=None, **frame):
+    """{(rule, level)} of the findings on a frame holding H1 and `layers`."""
+    rows, head = PF.evaluate(cfg or cfg_of(), read_of([H1] + layers, **frame))
+    return {(it["rule"], it["level"]) for it in rows[0]["items"]}, rows[0]["items"]
+
+
+def has(layers, rule, level="error", cfg=None, **frame):
+    return (rule, level) in found(layers, cfg, **frame)[0]
+
+
+# --- the rules ------------------------------------------------------------------------------------------------------
+def test_a_clean_frame_has_no_finding():
+    s, items = found([lay("1:3", "link:go", react=GO), lay("1:4", "text:note", "TEXT")])
+    assert not [i for i in items if i["level"] != "info"], items
+
+
+def test_f1_names():
+    assert has([lay("1:3", "linc:go")], "F1")                                   # an unknown prefix is an error, not ignored
+    assert has([lay("1:3", "link:Go There", react=GO)], "F1")                  # a name outside [a-z0-9-]
+    assert has([lay("1:3", "text:a", "TEXT"), lay("1:4", "text:a", "TEXT")], "F1")   # one name twice in a frame
+    assert not has([lay("1:3", "Rectangle 12")], "F1") and not has([lay("1:3", "Note: draft")], "F1")
+    assert has([lay("1:3", "h2:x")], "F1")                                      # a heading on a layer that is not text
+    assert has([lay("1:3", "h1:second", "TEXT")], "F1")                         # two h1
+    assert has([lay("1:3", "h3:deep", "TEXT")], "F1", "warn")                   # h1 then h3
+    assert has([lay("1:3", "section:about", "FRAME", kids=0)], "F1")            # a section without a heading
+    assert has([lay("1:3", "item:one", "TEXT")], "F1")                          # an item outside a list
+    assert has([lay("1:3", "list:facts", "FRAME", kids=0)], "F1")
+    assert has([lay("1:3", "button:close", fills=[solid()])], "F1")             # an icon-only button without a description
+    assert not has([lay("1:3", "button:close", notes=["닫기"])], "F1")
+
+
+def test_f1_table_rows():
+    rows = [lay("1:3", "table:prices", "FRAME", kids=2), lay("1:4", "row", "FRAME", p="1:3", kids=2), lay("1:5", "a", "TEXT", p="1:4"),
+            lay("1:6", "b", "TEXT", p="1:4"), lay("1:7", "row", "FRAME", p="1:3", kids=1), lay("1:8", "c", "TEXT", p="1:7")]
+    assert has(rows, "F1")
+    assert not has(rows + [lay("1:9", "d", "TEXT", p="1:7")], "F1")
+
+
+def test_f2_invisible_click_area():
+    assert has([lay("1:3", "link:ghost", fills=[], react=GO)], "F2")                       # no fill, no stroke, nothing inside
+    assert has([lay("1:3", "link:ghost", fills=[solid(a=0)], react=GO)], "F2")             # every fill at alpha 0
+    assert has([lay("1:3", "link:ghost", op=0, react=GO)], "F2")                           # opacity 0
+    assert has([lay("1:3", "Rectangle 1", fills=[], react=GO)], "F2")                      # a reaction on an invisible layer, no role
+    group = [lay("1:3", "link:card", "FRAME", fills=[], kids=1, react=GO), lay("1:4", "label", "TEXT", p="1:3")]
+    assert not has(group, "F2")                                                            # what is inside it shows
+    assert not has([lay("1:3", "section:quiet", "FRAME", fills=[], kids=1), lay("1:4", "h2:x", "TEXT", p="1:3")], "F2")
+
+
+def test_f3_share_of_the_frame():
+    big = lay("1:3", "link:all", box=(0, 0, 1920, 1080), react=GO)
+    third = lay("1:3", "link:third", box=(0, 0, 1920, 360), react=GO)
+    assert has([big], "F3") and has([third], "F3", "warn") and not has([third], "F3")
+    assert has([third], "F3", cfg=cfg_of(click_cover={"warn": 0.15, "error": 0.30}))      # a stricter project
+    assert not has([third], "F3", "warn", cfg=cfg_of(click_cover={"warn": 0.4, "error": 0.8}))
+    assert has([], "F3", react=GO)                                                         # the frame itself
+    small = lay("1:3", "link:tiny", box=(10, 10, 30, 30), react=GO)
+    assert has([small], "F3a", "warn", name="page:test@phone",
+               cfg=cfg_of(pages=[{"name": "test", "frame": "page:test@phone", "kind": "screen"}]))
+    assert not has([small], "F3a", "warn")
+
+
+def test_f4_link_target():
+    assert has([lay("1:3", "link:go")], "F4")
+    assert has([lay("1:3", "link:go", react=[{"on": "ON_CLICK", "do": [{"type": "NODE", "to": "99:9", "nav": "NAVIGATE"}]}])], "F4")
+    assert not has([lay("1:3", "link:go", react=[{"on": "ON_CLICK", "do": [{"type": "URL", "url": "https://example.com/"}]}])], "F4")
+    table = cfg_of(links={"source": "prototype", "table": {"go": "https://example.com/"}})
+    assert not has([lay("1:3", "link:go")], "F4", cfg=table)                               # the table fills what Figma lacks
+    only_table = cfg_of(links={"source": "table", "table": {}})
+    assert has([lay("1:3", "link:go", react=GO)], "F4", cfg=only_table)                    # the prototype is not read
+
+
+def test_f5_f6_pictures():
+    img = [{"t": "IMAGE", "a": 1, "hash": "hh", "mode": "FILL"}]
+    assert has([lay("1:3", "Rectangle 7", fills=img)], "F5")                               # a picture without a name
+    assert has([lay("1:3", "img:photo", fills=img)], "F6")                                 # no description
+    assert not has([lay("1:3", "img:photo", fills=img, notes=["사진"])], "F6")
+    assert not has([lay("1:3", "img:photo", fills=img, notes=["decorative"])], "F6")
+    assert not has([lay("1:3", "img:photo", fills=img)], "F6", cfg=cfg_of(alt={"source": "annotation", "table": {"photo": "사진"}}))
+    assert has([lay("1:3", "img:photo")], "F1")                                            # no picture in it
+    assert has([lay("1:3", "img:photo", fills=[{"t": "IMAGE", "a": 1, "hash": "small", "mode": "FILL"}], notes=["x"])], "F5", "warn")
+    two = [lay("1:3", "img:photo", fills=img, notes=["x"]), lay("1:4", "img:photo", fills=[{"t": "IMAGE", "a": 1, "hash": "other"}], notes=["x"])]
+    assert has(two, "F5")                                                                  # one name, two pictures
+    assert has([], "F5", fills=img)                                                        # a picture as the frame's own fill
+    assert has([lay("1:3", "drawing:plan", "GROUP", sub={"n": 2, "vec": 0, "img": 1, "txt": 0}, notes=["x"])], "F1")
+
+
+def test_f7_text_stays_text():
+    img = [{"t": "IMAGE", "a": 1, "hash": "hh", "mode": "FILL"}]
+    assert has([lay("1:3", "img:title-main", fills=img, notes=["x"])], "F7", "warn")
+    glyphs = [lay("1:3", "Group 4", "GROUP", box=(100, 100, 300, 40), kids=5)] + \
+             [lay(f"1:{10 + i}", "Vector", "VECTOR", box=(100 + i * 60, 100, 40, 40), p="1:3") for i in range(5)]
+    assert has(glyphs, "F7", "warn")
+    assert has([lay("1:3", "Group 9", "GROUP", sub={"n": 301, "vec": 300, "img": 0, "txt": 0, "over": False}, pile=True)], "F1", "warn")
+
+
+def test_f8_f9_only_on_screens():
+    loose = [lay("1:3", "text:body", "TEXT"), lay("1:4", "Card", "FRAME", kids=2, lm="NONE"),
+             lay("1:5", "a", p="1:4", fills=[solid(v="color/a")]), lay("1:6", "b", p="1:4", fills=[solid(v="color/a")])]
+    assert not has(loose, "F8", "warn") and not has(loose, "F9", "warn")
+    screen = cfg_of("screen")
+    assert has(loose, "F8", "warn", cfg=screen) and has(loose, "F9", "warn", cfg=screen)
+    bound = [lay("1:3", "text:body", "TEXT", fills=[solid(v="color/text")], ts="type/body"),
+             lay("1:4", "Card", "FRAME", kids=2, lm="VERTICAL", gap=16, pad=[0, 0, 0, 0], lb=["itemSpacing"], fills=[solid(v="color/a")])]
+    s, items = found(bound, cfg=screen, lm="VERTICAL", gap=0, pad=[0, 0, 0, 0], lb=[], fills=[solid(v="color/bg")])
+    assert ("F9", "warn") not in s, items
+    assert {i["detail"] for i in items if i["rule"] == "F8"} == {"h1:title"}   # only the shared heading, which binds nothing
+
+
+def test_f10_fonts_and_f11_hidden():
+    t = lay("1:3", "text:body", "TEXT", font="Some Desktop Font")
+    assert has([t], "F10", "warn", cfg=cfg_of(fonts={"families": ["Noto Sans KR"], "css": []}))
+    assert has([t], "F10", "info") and not has([t], "F10", "warn")                         # no list: families are only listed
+    assert has([lay("1:3", "link:go", vis=False, react=GO)], "F11", "warn")
+    assert not has([lay("1:3", "link:go", vis=False, react=GO)], "F4")                     # a hidden layer is not converted
+
+
+def test_kind_is_proposed_never_assumed():
+    cfg = C.load_config(None)
+    rows, head = PF.evaluate(cfg, read_of([H1]))
+    assert rows[0]["info"]["kind"] is None and rows[0]["info"]["proposed"] == "document" and head
+    rows, head = PF.evaluate(cfg, read_of([H1], w=1440, h=2000, lm="VERTICAL"))
+    assert rows[0]["info"]["proposed"] == "screen"
+    rows, head = PF.evaluate(cfg, read_of([H1], w=1000, h=1000))
+    assert rows[0]["info"]["proposed"] is None
+
+
+def test_exceptions_and_the_separator():
+    big = lay("1:3", "link:all", box=(0, 0, 1920, 1080), react=GO)
+    ok = cfg_of(exceptions=[{"rule": "F3", "page": "test", "layer": "link:all", "reason": "a cover that is one link"}])
+    s, items = found([big], cfg=ok)
+    assert ("F3", "error") not in s and any(i["level"] == "info" and "예외" in i["what"] for i in items)
+    assert not PF.blocked(PF.evaluate(ok, read_of([H1, big]))[0])
+    try:
+        cfg_of(exceptions=[{"rule": "F3"}])
+        raise AssertionError("an exception without a reason was accepted")
+    except SystemExit:
+        pass
+    bar = C.load_config(None, separator="|", pages=[{"name": "test", "frame": "page|test", "kind": "document"}])
+    r = read_of([lay("1:2", "h1|title", "TEXT"), lay("1:3", "linc|go")], name="page|test")
+    r["separator"] = "|"
+    assert ("F1", "error") in {(i["rule"], i["level"]) for i in PF.evaluate(bar, r)[0][0]["items"]}
+    assert C.split_role("link:about") == ("link", "about", None, None)
+    assert C.split_role("page:plan@phone") == ("page", "plan", "phone", None)
+    assert C.split_role("page:plan@pad (derived)")[:3] == ("page", "plan", "pad")
+    assert C.split_role("Frame 12") == (None, None, None, None)
+
+
+# --- the example ----------------------------------------------------------------------------------------------------
+def test_the_example_is_clean_and_its_faults_are_caught():
+    cfg = C.load_config(EX / "config.yaml")
+    rows, head = PF.evaluate(cfg, PF.load_read(EX / "read_pavilion.json"))
+    assert len(rows) == 4 and not head
+    assert not [i for r in rows for i in r["items"] if i["level"] != "info"], [i for r in rows for i in r["items"]]
+    strict = C.load_config(EX / "faulty" / "config.yaml", exceptions=[])
+    rows, _ = PF.evaluate(strict, PF.load_read(EX / "faulty" / "read_faulty.json"))
+    got = {(i["rule"], i["layer"]) for i in rows[0]["items"] if i["level"] == "error"}
+    assert {("F3", "link:everything"), ("F2", "link:ghost"), ("F3", "link:ghost"), ("F5", "Rectangle 7")} <= got, got
+    assert PF.blocked(rows)
+    accepted = C.load_config(EX / "faulty" / "config.yaml")
+    assert not PF.blocked(PF.evaluate(accepted, PF.load_read(EX / "faulty" / "read_faulty.json"))[0])
+
+
+def test_the_review_page_has_a_cropped_picture_per_finding():
+    with tempfile.TemporaryDirectory() as td:
+        dst = X.setup(pathlib.Path(td) / "p")
+        strict = C.load_config(dst / "faulty" / "config.yaml", exceptions=[])
+        n = PF.preflight(strict, dst / "faulty" / "read_faulty.json", dst / "faulty" / "work" / "shots", dst / "faulty" / "work" / "reports")
+        assert n["error"] >= 4 and n["blocked"]
+        res = json.loads((n["run"] / "result.json").read_text(encoding="utf-8"))
+        boxed = [i for r in res["rows"] for i in r["items"] if i["level"] == "error" and i["box"]]
+        assert boxed and all(i.get("crop") and (n["run"] / i["crop"]).exists() for i in boxed)
+        page = (n["run"] / "review.html").read_text(encoding="utf-8")
+        assert "고칠 것" in page and "link:ghost" in page and "<img src='c001.png'" in page
+        from PIL import Image
+        assert Image.open(n["run"] / boxed[0]["crop"]).size[0] > 20
+
+
+def test_saved_answers_in_the_shapes_tools_save_them():
+    read = json.loads((EX / "read_pavilion.json").read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory() as td:
+        td = pathlib.Path(td)
+        (td / "a.json").write_text(json.dumps({"result": read}), encoding="utf-8")
+        (td / "b.json").write_text(json.dumps([{"type": "text", "text": json.dumps(read)}]), encoding="utf-8")
+        (td / "c.json").write_text(json.dumps({"error": "no page named X", "pages": ["A"]}), encoding="utf-8")
+        assert len(PF.load_read(td / "a.json")["frames"]) == 4 and len(PF.load_read(td / "b.json")["frames"]) == 4
+        try:
+            PF.load_read(td / "c.json")
+            raise AssertionError("an error answer was read as a page")
+        except SystemExit as e:
+            assert "no page named X" in str(e)
+        # a frame picture returned by shot_<frame>.js as base64 text
+        import base64
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (960, 540), "#888888").save(buf, "JPEG")
+        (td / "shot_1-2.json").write_text(json.dumps({"shot": "1:2", "b64": base64.b64encode(buf.getvalue()).decode()}), encoding="utf-8")
+        pics = PF.load_shots(td, read)
+        assert pics["1:2"][0].size == (960, 540) and pics["1:2"][1] == 0.5
+
+
+def test_the_scripts_for_figma_are_written_into_the_project_and_parse():
+    node = shutil.which("node")
+    with tempfile.TemporaryDirectory() as td:
+        work = pathlib.Path(td) / "work"
+        cfg = C.load_config(EX / "config.yaml")
+        js, save = PF.figma_js(cfg, work)
+        text = js.read_text(encoding="utf-8")
+        assert "const C = __CFG__" not in text and '"page": "Pavilion"' in text and '"page:cover"' in text and save.name == "read_Pavilion.json"
+        files = [js] + [f for f, _ in PF.shot_js(work, PF.load_read(EX / "read_pavilion.json"))] + [PF.svg_js(work, "2:5")[0]]
+        for name, values in (("heavy_copy.js", {"page": "Pavilion", "frame": "2:2", "heavy": 300}), ("heavy_drop.js", {"page": "Pavilion"})):
+            f = work / name
+            f.write_text(PF.render_js(name, values), encoding="utf-8")
+            files.append(f)
+        assert len(files) == 8
+        try:
+            C.folder(cfg, "work", C.SKILL / "examples" / "work")
+            raise AssertionError("a folder inside the skill was accepted")
+        except SystemExit:
+            pass
+        if not node:
+            return
+        for f in files:   # use_figma runs the text as the body of an async function
+            wrapped = f.with_suffix(".check.mjs")
+            wrapped.write_text("async function run(figma) {\n" + f.read_text(encoding="utf-8") + "\n}\n", encoding="utf-8")
+            r = subprocess.run([node, "--check", str(wrapped)], capture_output=True, text=True)
+            assert r.returncode == 0, f"{f.name}: {r.stderr[:400]}"
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok", name)

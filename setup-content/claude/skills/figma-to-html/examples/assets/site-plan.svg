@@ -1,0 +1,9 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1000" height="720" viewBox="0 0 1000 720" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="drawing:site-plan">
+<path id="Vector" d="M40 60L960 30L940 690L70 660L40 60Z" stroke-width="3" stroke="#1F2A2E"/>
+<path id="Vector_2" d="M500 30C480 180 560 300 530 480" stroke-width="2" stroke="#1F2A2E" stroke-dasharray="10 8"/>
+<path id="Vector_3" d="M266 520C266 545.405 245.405 566 220 566C194.595 566 174 545.405 174 520C174 494.595 194.595 474 220 474C245.405 474 266 494.595 266 520Z" stroke-width="2" stroke="#1F2A2E"/>
+<path id="Vector_4" d="M860 200C860 233.137 833.137 260 800 260C766.863 260 740 233.137 740 200C740 166.863 766.863 140 800 140C833.137 140 860 166.863 860 200Z" stroke-width="2" stroke="#1F2A2E"/>
+<path id="Vector_5" d="M660 240H400V440H660V240Z" fill="#E9C46A" stroke-width="3" stroke="#1F2A2E"/>
+</g>
+</svg>

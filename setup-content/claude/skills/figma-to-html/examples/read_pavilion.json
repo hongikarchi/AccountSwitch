@@ -1,0 +1,1380 @@
+{
+ "version": 1,
+ "page": "Pavilion",
+ "fileKey": null,
+ "separator": ":",
+ "tops": [
+  {
+   "id": "1:2",
+   "name": "page:cover",
+   "w": 1920,
+   "h": 1080
+  },
+  {
+   "id": "2:2",
+   "name": "page:plan",
+   "w": 1920,
+   "h": 1080
+  },
+  {
+   "id": "3:2",
+   "name": "page:contact",
+   "w": 1920,
+   "h": 1080
+  },
+  {
+   "id": "4:2",
+   "name": "page:home",
+   "w": 1440,
+   "h": 1200
+  }
+ ],
+ "frames": [
+  {
+   "id": "1:2",
+   "name": "page:cover",
+   "type": "FRAME",
+   "box": [
+    0,
+    0,
+    1920,
+    1080
+   ],
+   "fills": [
+    {
+     "t": "SOLID",
+     "a": 1,
+     "c": "#ffffff"
+    }
+   ],
+   "kids": 6,
+   "clip": true,
+   "lm": "NONE",
+   "w": 1920,
+   "h": 1080,
+   "hidden": 0,
+   "layers": [
+    {
+     "id": "1:3",
+     "name": "backdrop",
+     "type": "RECTANGLE",
+     "p": "1:2",
+     "box": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ]
+    },
+    {
+     "id": "1:4",
+     "name": "h1:title",
+     "type": "TEXT",
+     "p": "1:2",
+     "box": [
+      120,
+      340,
+      880,
+      120
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#ffffff"
+      }
+     ],
+     "text": {
+      "s": "예시 파빌리온",
+      "n": 7,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 96,
+      "max": 96,
+      "vars": []
+     }
+    },
+    {
+     "id": "1:9",
+     "name": "Line 1",
+     "type": "LINE",
+     "p": "1:2",
+     "box": [
+      120,
+      502,
+      400,
+      0
+     ],
+     "fills": [],
+     "strokes": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#e9c46a"
+      }
+     ]
+    },
+    {
+     "id": "1:5",
+     "name": "text:subtitle",
+     "type": "TEXT",
+     "p": "1:2",
+     "box": [
+      120,
+      540,
+      880,
+      45
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#ffffff"
+      }
+     ],
+     "text": {
+      "s": "언덕 위의 작은 전시관 제안",
+      "n": 15,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 36,
+      "max": 36,
+      "vars": []
+     }
+    },
+    {
+     "id": "1:6",
+     "name": "img:hero",
+     "type": "RECTANGLE",
+     "p": "1:2",
+     "box": [
+      1080,
+      140,
+      720,
+      800
+     ],
+     "fills": [
+      {
+       "t": "IMAGE",
+       "a": 1,
+       "hash": "hash-hero",
+       "mode": "FILL"
+      }
+     ],
+     "notes": [
+      "언덕 아래에서 올려다본 전시관 모형 사진"
+     ]
+    },
+    {
+     "id": "1:7",
+     "name": "link:to-plan",
+     "type": "FRAME",
+     "p": "1:2",
+     "box": [
+      120,
+      700,
+      320,
+      88
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#e9c46a"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [],
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "NODE",
+         "to": "2:2",
+         "nav": "NAVIGATE"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "1:8",
+     "name": "label",
+     "type": "TEXT",
+     "p": "1:7",
+     "box": [
+      202.0,
+      727.0,
+      156,
+      35
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "배치도 보기",
+      "n": 6,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 28,
+      "max": 28,
+      "vars": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "2:2",
+   "name": "page:plan",
+   "type": "FRAME",
+   "box": [
+    0,
+    0,
+    1920,
+    1080
+   ],
+   "fills": [
+    {
+     "t": "SOLID",
+     "a": 1,
+     "c": "#ffffff"
+    }
+   ],
+   "kids": 6,
+   "clip": true,
+   "lm": "NONE",
+   "w": 1920,
+   "h": 1080,
+   "hidden": 0,
+   "layers": [
+    {
+     "id": "2:3",
+     "name": "backdrop",
+     "type": "RECTANGLE",
+     "p": "2:2",
+     "box": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#f4f1ea"
+      }
+     ]
+    },
+    {
+     "id": "2:4",
+     "name": "h1:plan-title",
+     "type": "TEXT",
+     "p": "2:2",
+     "box": [
+      120,
+      90,
+      800,
+      90
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "배치도",
+      "n": 3,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 72,
+      "max": 72,
+      "vars": []
+     }
+    },
+    {
+     "id": "2:5",
+     "name": "drawing:site-plan",
+     "type": "FRAME",
+     "p": "2:2",
+     "box": [
+      120,
+      240,
+      1000,
+      720
+     ],
+     "fills": [],
+     "kids": 0,
+     "lm": "NONE",
+     "notes": [
+      "대지 배치도. 북쪽 진입로에서 가운데 전시관으로 이어지는 길"
+     ],
+     "sub": {
+      "n": 6,
+      "vec": 5,
+      "img": 0,
+      "txt": 0,
+      "over": false
+     }
+    },
+    {
+     "id": "2:8",
+     "name": "list:facts",
+     "type": "FRAME",
+     "p": "2:2",
+     "box": [
+      1220,
+      250,
+      560,
+      300
+     ],
+     "fills": [],
+     "kids": 3,
+     "lm": "NONE"
+    },
+    {
+     "id": "2:9",
+     "name": "item:fact-area",
+     "type": "TEXT",
+     "p": "2:8",
+     "box": [
+      1220,
+      250,
+      560,
+      38
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "대지 면적 1,200㎡",
+      "n": 12,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 30,
+      "max": 30,
+      "vars": []
+     }
+    },
+    {
+     "id": "2:10",
+     "name": "item:fact-floor",
+     "type": "TEXT",
+     "p": "2:8",
+     "box": [
+      1220,
+      330,
+      560,
+      38
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "건물 1층, 240㎡",
+      "n": 11,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 30,
+      "max": 30,
+      "vars": []
+     }
+    },
+    {
+     "id": "2:11",
+     "name": "item:fact-entry",
+     "type": "TEXT",
+     "p": "2:8",
+     "box": [
+      1220,
+      410,
+      560,
+      38
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "진입은 북쪽 길에서",
+      "n": 10,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 30,
+      "max": 30,
+      "vars": []
+     }
+    },
+    {
+     "id": "2:12",
+     "name": "link:to-contact",
+     "type": "FRAME",
+     "p": "2:2",
+     "box": [
+      1220,
+      820,
+      280,
+      80
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#e9c46a"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [],
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "NODE",
+         "to": "3:2",
+         "nav": "NAVIGATE"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "2:13",
+     "name": "label",
+     "type": "TEXT",
+     "p": "2:12",
+     "box": [
+      1334.0,
+      843.0,
+      52,
+      35
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "문의",
+      "n": 2,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 28,
+      "max": 28,
+      "vars": []
+     }
+    },
+    {
+     "id": "2:14",
+     "name": "link:back-cover",
+     "type": "FRAME",
+     "p": "2:2",
+     "box": [
+      1540,
+      820,
+      240,
+      80
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#ffffff"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [],
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "NODE",
+         "to": "1:2",
+         "nav": "NAVIGATE"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "2:15",
+     "name": "label",
+     "type": "TEXT",
+     "p": "2:14",
+     "box": [
+      1634.0,
+      843.0,
+      52,
+      35
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "표지",
+      "n": 2,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 28,
+      "max": 28,
+      "vars": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "3:2",
+   "name": "page:contact",
+   "type": "FRAME",
+   "box": [
+    0,
+    0,
+    1920,
+    1080
+   ],
+   "fills": [
+    {
+     "t": "SOLID",
+     "a": 1,
+     "c": "#ffffff"
+    }
+   ],
+   "kids": 7,
+   "clip": true,
+   "lm": "NONE",
+   "w": 1920,
+   "h": 1080,
+   "hidden": 0,
+   "layers": [
+    {
+     "id": "3:3",
+     "name": "backdrop",
+     "type": "RECTANGLE",
+     "p": "3:2",
+     "box": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#f4f1ea"
+      }
+     ]
+    },
+    {
+     "id": "3:4",
+     "name": "h1:contact-title",
+     "type": "TEXT",
+     "p": "3:2",
+     "box": [
+      120,
+      90,
+      800,
+      90
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "문의",
+      "n": 2,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 72,
+      "max": 72,
+      "vars": []
+     }
+    },
+    {
+     "id": "3:5",
+     "name": "text:address",
+     "type": "TEXT",
+     "p": "3:2",
+     "box": [
+      120,
+      260,
+      900,
+      85
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "예시시 예시구 언덕길 12\n평일 10시부터 17시까지",
+      "n": 29,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 34,
+      "max": 34,
+      "vars": []
+     }
+    },
+    {
+     "id": "3:6",
+     "name": "link:site",
+     "type": "FRAME",
+     "p": "3:2",
+     "box": [
+      120,
+      460,
+      360,
+      88
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#e9c46a"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [],
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "URL",
+         "url": "https://example.com/pavilion"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "3:10",
+     "name": "label",
+     "type": "TEXT",
+     "p": "3:6",
+     "box": [
+      222.0,
+      487.0,
+      156,
+      35
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "누리집 열기",
+      "n": 6,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 28,
+      "max": 28,
+      "vars": []
+     }
+    },
+    {
+     "id": "3:7",
+     "name": "button:print",
+     "type": "FRAME",
+     "p": "3:2",
+     "box": [
+      520,
+      460,
+      240,
+      88
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#ffffff"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": []
+    },
+    {
+     "id": "3:11",
+     "name": "label",
+     "type": "TEXT",
+     "p": "3:7",
+     "box": [
+      614.0,
+      487.0,
+      52,
+      35
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "인쇄",
+      "n": 2,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 28,
+      "max": 28,
+      "vars": []
+     }
+    },
+    {
+     "id": "3:8",
+     "name": "img:mark",
+     "type": "RECTANGLE",
+     "p": "3:2",
+     "box": [
+      1600,
+      80,
+      200,
+      200
+     ],
+     "fills": [
+      {
+       "t": "IMAGE",
+       "a": 1,
+       "hash": "hash-mark",
+       "mode": "FILL"
+      }
+     ],
+     "notes": [
+      "decorative"
+     ]
+    },
+    {
+     "id": "3:9",
+     "name": "link:home",
+     "type": "FRAME",
+     "p": "3:2",
+     "box": [
+      120,
+      900,
+      240,
+      80
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#ffffff"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [],
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "NODE",
+         "to": "1:2",
+         "nav": "NAVIGATE"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "3:12",
+     "name": "label",
+     "type": "TEXT",
+     "p": "3:9",
+     "box": [
+      188.0,
+      923.0,
+      104,
+      35
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e"
+      }
+     ],
+     "text": {
+      "s": "처음으로",
+      "n": 4,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 28,
+      "max": 28,
+      "vars": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "4:2",
+   "name": "page:home",
+   "type": "FRAME",
+   "box": [
+    0,
+    0,
+    1440,
+    1200
+   ],
+   "fills": [
+    {
+     "t": "SOLID",
+     "a": 1,
+     "c": "#f4f1ea",
+     "v": "color/bg/page"
+    }
+   ],
+   "kids": 6,
+   "clip": true,
+   "lm": "VERTICAL",
+   "gap": 48,
+   "pad": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "lb": [
+    "itemSpacing"
+   ],
+   "w": 1440,
+   "h": 1200,
+   "hidden": 0,
+   "layers": [
+    {
+     "id": "4:3",
+     "name": "header:top",
+     "type": "FRAME",
+     "p": "4:2",
+     "box": [
+      0,
+      0,
+      1440,
+      88
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#f4f1ea",
+       "v": "color/bg/page"
+      }
+     ],
+     "kids": 2,
+     "lm": "HORIZONTAL",
+     "gap": 32,
+     "pad": [
+      16,
+      32,
+      16,
+      32
+     ],
+     "lb": [
+      "itemSpacing",
+      "paddingTop",
+      "paddingRight",
+      "paddingBottom",
+      "paddingLeft"
+     ]
+    },
+    {
+     "id": "4:4",
+     "name": "text:brand",
+     "type": "TEXT",
+     "p": "4:3",
+     "box": [
+      32,
+      24,
+      300,
+      30
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "예시 파빌리온",
+      "n": 7,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 24,
+      "max": 24,
+      "vars": [],
+      "ts": "type/label"
+     }
+    },
+    {
+     "id": "4:5",
+     "name": "nav:main",
+     "type": "FRAME",
+     "p": "4:3",
+     "box": [
+      1040,
+      22,
+      368,
+      44
+     ],
+     "fills": [],
+     "kids": 2,
+     "lm": "HORIZONTAL",
+     "gap": 32,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [
+      "itemSpacing"
+     ]
+    },
+    {
+     "id": "4:6",
+     "name": "link:nav-deck",
+     "type": "TEXT",
+     "p": "4:5",
+     "box": [
+      1040,
+      22,
+      168,
+      22
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "소개 자료",
+      "n": 5,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 18,
+      "max": 18,
+      "vars": [],
+      "ts": "type/label"
+     },
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "NODE",
+         "to": "1:2",
+         "nav": "NAVIGATE"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "4:7",
+     "name": "link:nav-site",
+     "type": "TEXT",
+     "p": "4:5",
+     "box": [
+      1240,
+      22,
+      168,
+      22
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "누리집",
+      "n": 3,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 18,
+      "max": 18,
+      "vars": [],
+      "ts": "type/label"
+     },
+     "react": [
+      {
+       "on": "ON_CLICK",
+       "do": [
+        {
+         "type": "URL",
+         "url": "https://example.com/pavilion"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "4:8",
+     "name": "h1:home-title",
+     "type": "TEXT",
+     "p": "4:2",
+     "box": [
+      32,
+      136,
+      1376,
+      70
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "언덕 위의 작은 전시관",
+      "n": 12,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 56,
+      "max": 56,
+      "vars": [],
+      "ts": "type/h1"
+     }
+    },
+    {
+     "id": "4:9",
+     "name": "text:lead",
+     "type": "TEXT",
+     "p": "4:2",
+     "box": [
+      32,
+      240,
+      900,
+      25
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "길에서 한 층 올라가면 마을이 내려다보이는 전시관입니다.",
+      "n": 31,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 20,
+      "max": 20,
+      "vars": [],
+      "ts": "type/body"
+     }
+    },
+    {
+     "id": "4:10",
+     "name": "img:home-hero",
+     "type": "RECTANGLE",
+     "p": "4:2",
+     "box": [
+      32,
+      332,
+      1376,
+      480
+     ],
+     "fills": [
+      {
+       "t": "IMAGE",
+       "a": 1,
+       "hash": "hash-home",
+       "mode": "FILL"
+      }
+     ],
+     "notes": [
+      "해 질 무렵의 전시관 앞마당"
+     ]
+    },
+    {
+     "id": "4:11",
+     "name": "section:about",
+     "type": "FRAME",
+     "p": "4:2",
+     "box": [
+      32,
+      860,
+      1376,
+      200
+     ],
+     "fills": [],
+     "kids": 2,
+     "lm": "VERTICAL",
+     "gap": 16,
+     "pad": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "lb": [
+      "itemSpacing"
+     ]
+    },
+    {
+     "id": "4:12",
+     "name": "h2:about-title",
+     "type": "TEXT",
+     "p": "4:11",
+     "box": [
+      32,
+      860,
+      1376,
+      40
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "무엇을 하는 곳인가요",
+      "n": 11,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 32,
+      "max": 32,
+      "vars": [],
+      "ts": "type/h3"
+     }
+    },
+    {
+     "id": "4:13",
+     "name": "text:about-body",
+     "type": "TEXT",
+     "p": "4:11",
+     "box": [
+      32,
+      924,
+      900,
+      25
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/text/primary"
+      }
+     ],
+     "text": {
+      "s": "마을의 기록과 작은 전시를 여는 곳입니다. 누구나 들러 쉬어 갈 수 있습니다.",
+      "n": 43,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 20,
+      "max": 20,
+      "vars": [],
+      "ts": "type/body"
+     }
+    },
+    {
+     "id": "4:14",
+     "name": "footer:foot",
+     "type": "FRAME",
+     "p": "4:2",
+     "box": [
+      0,
+      1108,
+      1440,
+      92
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#1f2a2e",
+       "v": "color/bg/strong"
+      }
+     ],
+     "kids": 1,
+     "lm": "HORIZONTAL",
+     "gap": 0,
+     "pad": [
+      32,
+      32,
+      32,
+      32
+     ],
+     "lb": [
+      "paddingTop",
+      "paddingRight",
+      "paddingBottom",
+      "paddingLeft"
+     ]
+    },
+    {
+     "id": "4:15",
+     "name": "text:copyright",
+     "type": "TEXT",
+     "p": "4:14",
+     "box": [
+      32,
+      1140,
+      600,
+      20
+     ],
+     "fills": [
+      {
+       "t": "SOLID",
+       "a": 1,
+       "c": "#ffffff",
+       "v": "color/text/inverse"
+      }
+     ],
+     "text": {
+      "s": "예시 파빌리온 안내",
+      "n": 10,
+      "fonts": [
+       "Noto Sans KR"
+      ],
+      "min": 16,
+      "max": 16,
+      "vars": [],
+      "ts": "type/small"
+     }
+    }
+   ]
+  }
+ ],
+ "sizes": {
+  "hash-hero": [
+   1440,
+   1600
+  ],
+  "hash-mark": [
+   400,
+   400
+  ],
+  "hash-home": [
+   2752,
+   960
+  ]
+ }
+}

@@ -1,0 +1,114 @@
+/* The example's screen, written the way the screen path asks (rules.md sections 4 and 6): flex from the auto layout,
+   every colour, size and gap from the tokens of styles/tokens.css, pad and phone derived by the patterns of section 6. */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--ex-color-bg-page);
+  color: var(--ex-color-text-primary);
+  font-family: var(--ex-type-body-font-family), system-ui, sans-serif;
+  font-size: var(--ex-type-body-font-size);
+  line-height: 1.6;
+}
+p,
+h1,
+h2 {
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ex-spacing-8);
+  padding: var(--ex-spacing-4) var(--ex-spacing-8);
+}
+#brand {
+  font-size: var(--ex-type-h4-font-size);
+  font-weight: var(--ex-type-h4-font-weight);
+}
+nav {
+  display: flex;
+  gap: var(--ex-spacing-4);
+}
+/* a touch target is the link's own box, grown by padding (rules F2 and section 6): never an overlay */
+nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--ex-spacing-4);
+  color: inherit;
+  font-size: var(--ex-type-label-font-size);
+  font-weight: var(--ex-type-label-font-weight);
+}
+main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ex-spacing-12);
+  padding: var(--ex-spacing-12) var(--ex-spacing-8);
+}
+h1 {
+  font-size: var(--ex-type-h1-font-size);
+  line-height: 1.25;
+}
+h2 {
+  font-size: var(--ex-type-h3-font-size);
+  line-height: 1.3;
+}
+#lead,
+#about-body {
+  max-width: 900px;
+}
+main img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--ex-radius-md);
+}
+section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ex-spacing-4);
+}
+footer {
+  background: var(--ex-color-bg-strong);
+  color: var(--ex-color-text-inverse);
+  padding: var(--ex-spacing-8);
+  font-size: var(--ex-type-small-font-size);
+}
+
+/* pad: headings one step down the scale, section gaps x 0.75 */
+@media (max-width: 1023px) {
+  h1 {
+    font-size: var(--ex-type-h2-font-size);
+  }
+  h2 {
+    font-size: var(--ex-type-h4-font-size);
+  }
+  main {
+    gap: calc(var(--ex-spacing-12) * 0.75);
+  }
+}
+/* phone: headings two steps down, one column, page margin 16 px, section gaps x 0.5 */
+@media (max-width: 599px) {
+  header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--ex-spacing-4);
+    padding: var(--ex-spacing-4);
+  }
+  nav a {
+    padding-left: 0;
+  }
+  h1 {
+    font-size: var(--ex-type-h3-font-size);
+  }
+  main {
+    gap: calc(var(--ex-spacing-12) * 0.5);
+    padding: var(--ex-spacing-8) var(--ex-spacing-4);
+  }
+  footer {
+    padding: var(--ex-spacing-4);
+  }
+}

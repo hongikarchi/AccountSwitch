@@ -1234,3 +1234,59 @@ test('the calendar skill keeps its limits, and the rules only point at it', () =
   assert.match(skill, /the `slack-in-project` skill's; this skill adds nothing to it/);
   assert.match(skill, /Nothing in this skill has been run against a real calendar yet/);
 });
+
+// Figma to HTML (#118): the skill ships its tool, not only its rules.
+test('figma-to-html ships its tool, its Figma scripts, the map schema and an example that runs offline', () => {
+  const real = loadAiContent();
+  const base = 'claude/skills/figma-to-html/';
+  for (const file of [
+    'scripts/figma_to_html.py',
+    'scripts/fth_common.py',
+    'scripts/fth_preflight.py',
+    'scripts/fth_convert.py',
+    'scripts/fth_tokens.py',
+    'scripts/fth_example.py',
+    'scripts/js/read_page.js',
+    'scripts/js/shot_frame.js',
+    'scripts/js/export_svg.js',
+    'scripts/js/heavy_copy.js',
+    'scripts/js/heavy_drop.js',
+    'scripts/js/stage.js',
+    'scripts/js/stage.css',
+    'references/rules.md',
+    'references/figma-map.schema.json',
+    'examples/config.yaml',
+    'examples/read_pavilion.json',
+    'examples/faulty/read_faulty.json',
+  ])
+    assert.ok(real.has(base + file), file);
+  const skill = real.get(base + 'SKILL.md');
+  assert.doesNotMatch(skill, /rules only/i);
+  // Every command the tool has is named in the skill.
+  for (const cmd of [
+    'figma-js',
+    'preflight',
+    'take',
+    'heavy',
+    'convert',
+    'map',
+    'tokens',
+    'measure',
+    'check',
+    'example',
+  ])
+    assert.match(skill, new RegExp('`' + cmd + '[ `]'), cmd);
+  // The one script that writes to Figma adds only a temporary copy, and its partner deletes it.
+  assert.match(real.get(base + 'scripts/js/heavy_copy.js'), /__fth_read_copy__/);
+  assert.match(real.get(base + 'scripts/js/heavy_drop.js'), /indexOf\('__fth_read_copy__'\) === 0/);
+  for (const name of ['read_page.js', 'shot_frame.js', 'export_svg.js'])
+    assert.doesNotMatch(
+      real.get(base + 'scripts/js/' + name),
+      /\.remove\(|create[A-Z]\w*\(|appendChild|\.name\s*=[^=]/,
+      name,
+    );
+  // The example carries no real Figma file.
+  assert.match(real.get(base + 'examples/config.yaml'), /file_key: null/);
+  const schema = JSON.parse(real.get(base + 'references/figma-map.schema.json'));
+  assert.deepEqual(schema.required, ['version', 'figma', 'widths', 'pages']);
+});
