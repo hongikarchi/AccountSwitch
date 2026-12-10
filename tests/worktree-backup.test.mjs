@@ -77,6 +77,21 @@ function run(worktree, ...args) {
   return { code: result.status, out: result.stdout, err: result.stderr };
 }
 
+// As Paseo runs it: in the worktree, with Paseo's variables and no arguments.
+function teardown(worktree, main) {
+  const env = { ...process.env };
+  for (const name of Object.keys(env)) if (name.startsWith('PASEO_')) delete env[name];
+  Object.assign(env, {
+    PASEO_WORKTREE_PATH: worktree,
+    PASEO_SOURCE_CHECKOUT_PATH: main,
+    PASEO_BRANCH_NAME: 'team_task',
+  });
+  const result = spawnSync(process.execPath, [SCRIPT], { cwd: worktree, encoding: 'utf8', env });
+  return { code: result.status, out: result.stdout, err: result.stderr };
+}
+
+const status = (worktree) => git(worktree, 'status', '--porcelain');
+
 test('copies what git does not keep, with Korean names and spaces, and verifies it', (t) => {
   const { main, worktree, backup } = scratch(t);
   write(worktree, 'renders/최종 렌더 1.png', 'picture');
@@ -188,6 +203,114 @@ test('the backup folder may be written with ~ or %NAME%', (t) => {
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(filesUnder(path.join(home, 'out')), [`team_task/${TODAY}/renders/a.png`]);
+});
+
+// #124, ADR-025: Paseo 0.20 keeps a worktree with untracked files, so its teardown deletes them
+// once they are backed up and checked.
+test('as Paseo teardown it deletes the backed-up untracked files, so git sees a clean worktree', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  write(worktree, 'shots/화면 1.png', 'picture');
+  write(worktree, 'shots/sub/b.png', 'b');
+  write(worktree, 'renders/r.png', 'ignored render');
+  write(worktree, 'node_modules/x/index.js', 'x');
+
+  const result = teardown(worktree, main);
+  assert.equal(result.code, 0, result.err);
+  assert.deepEqual(filesUnder(backup), [
+    `team_task/${TODAY}/renders/r.png`,
+    `team_task/${TODAY}/shots/sub/b.png`,
+    `team_task/${TODAY}/shots/화면 1.png`,
+  ]);
+  assert.equal(status(worktree), '');
+  assert.ok(!fs.existsSync(path.join(worktree, 'shots')), 'empty folders go too');
+  // Ignored files do not hold Paseo back: they stay for Paseo to remove with the worktree.
+  assert.ok(fs.existsSync(path.join(worktree, 'renders/r.png')));
+  assert.ok(fs.existsSync(path.join(worktree, 'node_modules/x/index.js')));
+  assert.ok(fs.existsSync(path.join(worktree, '.env')));
+});
+
+test('as Paseo teardown it deletes nothing when a tracked file is changed', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  write(worktree, 'shots/a.png', 'picture');
+  write(worktree, 'src/app.txt', 'tracked, changed\n');
+  const result = teardown(worktree, main);
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.out, /nothing deleted/);
+  assert.deepEqual(filesUnder(backup), [`team_task/${TODAY}/shots/a.png`]);
+  assert.ok(fs.existsSync(path.join(worktree, 'shots/a.png')));
+});
+
+test('as Paseo teardown it deletes nothing when the backup fails', (t) => {
+  const { main, worktree } = scratch(t);
+  write(worktree, 'shots/a.png', 'picture');
+  const result = teardown(worktree, main);
+  assert.equal(result.code, 2);
+  assert.ok(fs.existsSync(path.join(worktree, 'shots/a.png')));
+});
+
+test('--keep never deletes; --clear deletes when run by hand; a plain run only copies', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  write(worktree, 'shots/a.png', 'picture');
+  assert.equal(run(worktree).code, 0);
+  assert.ok(fs.existsSync(path.join(worktree, 'shots/a.png')));
+
+  const env = { ...process.env, PASEO_WORKTREE_PATH: worktree };
+  const kept = spawnSync(process.execPath, [SCRIPT, '--keep'], { cwd: worktree, env });
+  assert.equal(kept.status, 0);
+  assert.ok(fs.existsSync(path.join(worktree, 'shots/a.png')));
+
+  const cleared = run(worktree, '--clear');
+  assert.equal(cleared.code, 0, cleared.err);
+  assert.equal(status(worktree), '');
+  assert.deepEqual(filesUnder(backup), [`team_task/${TODAY}/shots/a.png`]);
+});
+
+test('--verify passes only when every file is in a backup of the branch', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  write(worktree, 'shots/a.png', 'picture');
+  write(worktree, 'renders/r.png', 'render');
+
+  const before = run(worktree, '--verify');
+  assert.equal(before.code, 1);
+  assert.match(before.err, /not in the backup: renders\/r\.png/);
+  assert.deepEqual(filesUnder(backup), [], '--verify copies nothing');
+
+  // A backup that went to another dated folder counts too.
+  write(backup, 'team_task/2026-01-01-2/shots/a.png', 'picture');
+  write(backup, `team_task/${TODAY}/renders/r.png`, 'render');
+  const after = run(worktree, '--verify');
+  assert.equal(after.code, 0, after.err);
+
+  write(worktree, 'renders/r.png', 'render, now longer');
+  assert.equal(run(worktree, '--verify').code, 1, 'a size that differs fails');
+});
+
+test('--verify exits 3 for changed tracked files and unpushed commits', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  const remote = path.join(path.dirname(main), 'origin.git');
+  git(path.dirname(main), 'init', '-q', '--bare', remote);
+  git(main, 'remote', 'add', 'origin', remote);
+  git(main, 'push', '-q', 'origin', 'main', 'team_task');
+  assert.equal(run(worktree, '--verify').code, 0);
+
+  write(worktree, 'src/app.txt', 'changed\n');
+  const changed = run(worktree, '--verify');
+  assert.equal(changed.code, 3);
+  assert.match(changed.err, /changed: src\/app\.txt/);
+  git(worktree, 'checkout', '--', 'src/app.txt');
+
+  write(worktree, 'src/new.txt', 'new\n');
+  git(worktree, 'add', 'src/new.txt');
+  assert.equal(run(worktree, '--verify').code, 3, 'a staged file');
+  git(worktree, 'commit', '-q', '-m', 'local only');
+  const unpushed = run(worktree, '--verify');
+  assert.equal(unpushed.code, 3);
+  assert.match(unpushed.err, /not pushed: \w+ local only/);
 });
 
 test('the skill ships the script, and both teardown lines point at it', () => {
