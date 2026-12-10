@@ -24,7 +24,7 @@ import { hasBlenderStartupScript } from './blender-startup.ts';
 import { stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
-import { pendingRows, planAiSettings, rowLabel } from './ai-settings.ts';
+import { pendingRows, planAiSettings, planSummary, type PlannedRow } from './ai-settings.ts';
 import { catalogFor } from './manifest.ts';
 import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
 import { runsLauncher, rhinomcpLauncher } from './rhinomcp-launcher.ts';
@@ -553,59 +553,6 @@ async function checkMcp(
   return mcpOutcome(context, spec, server);
 }
 
-export const PLUGIN_SIGN_IN_UNKNOWN =
-  '설치되어 있어요. 로그인했는지는 여기서 알 수 없어요. Claude Code에서 /mcp 로 확인하세요.';
-export const PLUGIN_OFF = '설치되어 있지만 꺼져 있어요. Claude Code에서 /plugin 으로 켜 주세요.';
-
-/** JSON of a file under ~/.claude. Undefined: no file. Null: it cannot be understood. */
-function claudeJson(context: Context, ...parts: string[]) {
-  const file = context.deps.readFile(
-    pathsOf(context.deps).join(context.deps.home, '.claude', ...parts),
-  );
-  if (!file) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(file.toString('utf8').replace(/^\uFEFF/, ''));
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * SPEC 3.3, Slack: the plugin is there for the user, and not turned off. Two files Claude Code
- * writes and an account switch never touches, so no lock. Neither holds a credential.
- */
-function checkClaudePlugin(
-  context: Context,
-  spec: Extract<CheckSpec, { kind: 'claude-plugin' }>,
-): Outcome {
-  if (!context.deps.executable('claude-cli')) return { status: 'missing' };
-  const installed = claudeJson(context, 'plugins', 'installed_plugins.json');
-  if (installed === null)
-    return { status: 'error', message: 'Claude Code의 플러그인 목록을 읽지 못했어요.' };
-  const plugins = installed?.plugins;
-  const records =
-    plugins && typeof plugins === 'object' ? (plugins as Record<string, unknown>) : {};
-  const forUser = (id: string) => {
-    const entries = Object.hasOwn(records, id) ? records[id] : undefined;
-    return (
-      Array.isArray(entries) &&
-      entries.some((entry) => (entry as { scope?: unknown } | null)?.scope === 'user')
-    );
-  };
-  const id = [spec.id, ...(spec.orIds ?? [])].find(forUser);
-  if (!id) return { status: 'missing' };
-  const enabled = claudeJson(context, 'settings.json')?.enabledPlugins;
-  const off =
-    !!enabled &&
-    typeof enabled === 'object' &&
-    Object.hasOwn(enabled, id) &&
-    (enabled as Record<string, unknown>)[id] === false;
-  return off
-    ? { status: 'version-mismatch', message: PLUGIN_OFF }
-    : { status: 'installed', message: PLUGIN_SIGN_IN_UNKNOWN };
-}
-
 /** What a registered server is, against what the catalog expects of it. */
 function mcpOutcome(
   context: Context,
@@ -733,10 +680,30 @@ function checkBlenderAddon(
   return { status: present && listed === true ? 'installed' : 'missing', parts };
 }
 
+/** The plan's rows as a few parts of the row, so thirty skills are one line (SPEC 3.11). */
+function aiParts(rows: PlannedRow[], pending: ReadonlySet<string>): CheckPart[] {
+  const kinds: [id: string, label: string, mine: (row: PlannedRow) => boolean][] = [
+    ['rules:claude', '전체 규칙', (row) => row.id === 'rules:claude'],
+    ['rules:codex', 'GPT 규칙', (row) => row.id === 'rules:codex'],
+    ['settings', 'Claude 설정', (row) => row.id === 'settings'],
+    ['skills', '스킬', (row) => row.id.startsWith('skill:')],
+    ['agents-skills', 'GPT 스킬', (row) => row.id.startsWith('agents-skill')],
+    ['paseo', 'Paseo 설정', (row) => row.id === 'paseo'],
+  ];
+  return kinds.flatMap(([id, label, mine]) => {
+    // A part whose program is missing is not this PC's to do.
+    const own = rows.filter((row) => mine(row) && row.action !== 'skip');
+    if (!own.length) return [];
+    const left = own.filter((row) => pending.has(row.id)).length;
+    const count = own.length > 1 ? ` ${own.length}개${left ? ` 중 ${left}개 남음` : ''}` : '';
+    return [{ id, label: label + count, ok: !left }];
+  });
+}
+
 /**
- * SPEC 3.11: installed when every row of the plan, with the saved mode, is 같음,
- * 건너뜀 or 내 것 유지, or switched to 내 것 유지 by the user. Reads only; Paseo's config through
- * Paseo's own CLI.
+ * SPEC 3.11: installed when no row of the plan is left to write: each is 같음 or 건너뜀. The
+ * message says what a press of 설치 would do, the files it would back up and replace first. Reads only;
+ * Paseo's config through Paseo's own CLI.
  */
 async function checkAiSettings(context: Context): Promise<Outcome> {
   const { deps } = context;
@@ -749,13 +716,13 @@ async function checkAiSettings(context: Context): Promise<Outcome> {
     }),
   );
   const rows = planAiSettings(loadAiContent(), reader, prefs, paseoHome(deps));
-  const pending = new Set(pendingRows(rows, prefs.keep).map((row) => row.id));
-  const parts: CheckPart[] = rows.map((row) => ({
-    id: row.id,
-    label: rowLabel(row),
-    ok: !pending.has(row.id),
-  }));
-  return { status: pending.size ? 'missing' : 'installed', parts };
+  const pending = new Set(pendingRows(rows).map((row) => row.id));
+  const message = planSummary(rows);
+  return {
+    status: pending.size ? 'missing' : 'installed',
+    ...(message ? { message } : {}),
+    parts: aiParts(rows, pending),
+  };
 }
 
 function checkRhinoSettings(
@@ -822,8 +789,6 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkVersionedFolder(context, check);
     case 'mcp':
       return checkMcp(context, check);
-    case 'claude-plugin':
-      return checkClaudePlugin(context, check);
     case 'blender':
       return checkBlender(context, check, item.pinnedVersion);
     case 'blender-addon':
@@ -935,9 +900,7 @@ export async function runChecks(
           ? item.check.client === 'codex'
             ? 'codex'
             : 'claude'
-          : item.check.kind === 'claude-plugin'
-            ? 'claude'
-            : '';
+          : '';
       if (needs && waitingFor.includes(needs))
         return {
           ...base,

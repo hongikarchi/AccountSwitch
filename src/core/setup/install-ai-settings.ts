@@ -9,12 +9,14 @@ import {
   planAiSettings,
   PREFS_FILE,
   prefsText,
+  resultSummary,
   type AiWriter,
 } from './ai-settings.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 
-// SPEC 3.11: apply the AI work settings with the mode and kept rows the user saved. Each
-// file is backed up before it is replaced; the plan is made again here, so it is never stale.
+// SPEC 3.11: apply the AI work settings. One way only (ADR-024): rule files and shipped skills
+// become the shipped version, settings files get the keys they lack. Each file is backed up
+// before it is replaced; the plan is made here, at the press, so it is never stale.
 
 const stamp = (date: Date) =>
   date
@@ -34,7 +36,7 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
   const home = paseoHome(check);
   const places = placesOf(check.platform, check.home, home);
   const rows = planAiSettings(loadAiContent(), reader, prefs, home);
-  if (!pendingRows(rows, prefs.keep).length) return { ran: true };
+  if (!pendingRows(rows).length) return { ran: true };
 
   const backupFolder = places.join(
     check.home,
@@ -55,21 +57,13 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
       const bytes = files.read(from);
       if (bytes) files.write(to, bytes);
     },
-    exists: check.exists,
     filesUnder,
     paseo: async (args) => (cli ? exec(cli(args)) : { code: 1 }),
     log: (line) => context.log.line(line),
     backupFolder,
   };
-  const outcome = await applyAiSettings(
-    rows,
-    prefs.keep,
-    writer,
-    places,
-    check.home,
-    prefs.written,
-  );
-  files.write(prefsPath, prefsText({ ...prefs, written: outcome.written }));
+  const outcome = await applyAiSettings(rows, writer, places, check.home, prefs.written);
+  files.write(prefsPath, prefsText({ written: outcome.written }));
   if (outcome.failed.length)
     return {
       ran: true,
@@ -80,8 +74,11 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
     };
   return {
     ran: true,
-    note: outcome.backedUp
-      ? `넣었어요. 바꾼 파일은 ${places.show(backupFolder)}에 백업했어요.`
-      : '넣었어요.',
+    // The result the row shows (SPEC 3.11): what was put in, what was replaced, the backup.
+    note: resultSummary(
+      rows,
+      outcome.done,
+      outcome.backedUp ? places.show(backupFolder) : undefined,
+    ),
   };
 }

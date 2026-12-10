@@ -250,7 +250,7 @@ test('the 계정 tab hears when Claude Code is missing only because its update s
   }
 });
 
-test('the AI work settings: a plan with nothing typed, saved choices, and no prefix (SPEC 3.11)', async () => {
+test('the AI work settings: no plan and no choices to save, only the check and a run (SPEC 3.11)', async () => {
   const server = await setupServer({
     // Only the data folder is real here; everything of the pretend PC is absent.
     readFile: (path) => {
@@ -262,59 +262,37 @@ test('the AI work settings: a plan with nothing typed, saved choices, and no pre
     },
   });
   try {
-    // Before anything is saved there is already a plan, for 채워 넣기.
-    const first = await (await server.api('/setup/ai-settings')).json();
-    assert.deepEqual(Object.keys(first).sort(), ['mode', 'rows']);
-    assert.equal(first.mode, 'fill');
-    assert.ok(first.rows.length > 0);
-    const bad = await server.api('/setup/ai-settings?mode=other');
-    assert.deepEqual([bad.status, (await bad.json()).code], [400, 'INVALID_INPUT']);
-    const plan = await (await server.api('/setup/ai-settings?mode=replace')).json();
-    assert.equal(plan.mode, 'fill', 'the saved mode, not the asked one');
+    // #114: the routes of the panel are gone. Nothing is chosen, so nothing is asked or saved.
+    for (const [path, method, body] of [
+      ['/setup/ai-settings', 'GET'],
+      ['/setup/ai-settings?mode=replace', 'GET'],
+      ['/setup/ai-settings', 'PUT', { mode: 'replace', keep: [] }],
+    ]) {
+      const answer = await server.api(path, method, body);
+      assert.deepEqual([answer.status, (await answer.json()).code], [404, 'NOT_FOUND'], path);
+    }
+    // The check is where the row's lines come from: what a press would do, in a few parts.
+    const ai = async () =>
+      (await (await server.check()).json()).results.find((result) => result.id === 'ai-settings');
+    const first = await ai();
+    assert.equal(first.status, 'missing');
+    assert.match(first.message, /^설치를 누르면: 새로 넣기 \d+개\.$/);
     assert.deepEqual(
-      plan.rows.find((row) => row.id === 'rules:claude'),
-      {
-        id: 'rules:claude',
-        part: 'rules',
-        target: '~/.claude/CLAUDE.md',
-        action: 'add',
-        canKeep: true,
-      },
+      first.parts.map((part) => [part.id, part.ok]),
+      [
+        ['rules:claude', false],
+        ['settings', false],
+        ['skills', false],
+      ],
     );
-    assert.ok(
-      plan.rows.every((row) => !('apply' in row)),
-      'what would be written stays in the engine',
-    );
-    // A state file from before #83 names a prefix: it is read without it and saved without it.
+    assert.match(first.parts.at(-1).label, /^스킬 \d+개 중 \d+개 남음$/);
+    // A state file of an earlier version (a prefix, 바꾸기, kept rows) changes nothing of it.
     const statePath = join(server.directory, 'ai-settings.json');
-    writeFileSync(
-      statePath,
-      JSON.stringify({ version: 1, branchPrefix: 'team', mode: 'fill', keep: [], written: {} }),
-    );
-    const old = await (await server.api('/setup/ai-settings')).json();
-    assert.deepEqual(
-      [Object.keys(old).sort(), old.rows.length],
-      [['mode', 'rows'], first.rows.length],
-    );
-    const saved = await server.api('/setup/ai-settings', 'PUT', {
-      mode: 'replace',
-      keep: ['settings'],
-    });
-    assert.equal(saved.status, 200);
-    const file = JSON.parse(readFileSync(join(server.directory, 'ai-settings.json'), 'utf8'));
-    assert.deepEqual(await saved.json(), { mode: 'replace' });
-    assert.deepEqual([file.mode, file.keep], ['replace', ['settings']]);
-    assert.equal('branchPrefix' in file, false);
-    const again = await (await server.api('/setup/ai-settings')).json();
-    assert.equal(again.mode, 'replace');
-    assert.ok(again.rows.length > 0);
-    // The page no longer sends a prefix; a body that does is not one of this version's.
-    const refused = await server.api('/setup/ai-settings', 'PUT', {
-      branchPrefix: 'team',
-      mode: 'fill',
-      keep: [],
-    });
-    assert.deepEqual([refused.status, (await refused.json()).code], [400, 'INVALID_INPUT']);
+    const old = { version: 1, branchPrefix: 'team', mode: 'replace', keep: ['settings'] };
+    writeFileSync(statePath, JSON.stringify({ ...old, written: {} }));
+    assert.deepEqual(await ai(), first);
+    // A check writes nothing, so the old file is still as it was.
+    assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { ...old, written: {} });
   } finally {
     await server.close();
   }
@@ -337,7 +315,7 @@ test('GET /api/v1/setup gives the catalog, the state, and whether the wizard ope
       stateFileExists: false,
       claudeInstalled: false,
     });
-    assert.equal(setup.catalog.items.length, 30);
+    assert.equal(setup.catalog.items.length, 29);
     assert.equal(setup.catalog.groups.length, 8);
     assert.equal(setup.catalog.items[0].id, 'git');
     // Asking must not create the file that decides the rule.
@@ -391,13 +369,13 @@ test('POST /api/v1/setup/check runs the checks, with or without a body, and writ
       const report = await response.json();
       assert.equal(report.supported, true);
       assert.equal(report.pathSource, 'registry');
-      assert.equal(report.results.length, 30);
+      assert.equal(report.results.length, 29);
       assert.equal(report.results.find((result) => result.id === 'git').status, 'missing');
     }
     assert.ok(server.calls.length >= 2);
     assert.equal(existsSync(join(server.directory, 'setup-state.json')), false);
     const setup = await (await server.get()).json();
-    assert.equal(setup.lastCheck.results.length, 30);
+    assert.equal(setup.lastCheck.results.length, 29);
   } finally {
     await server.close();
   }

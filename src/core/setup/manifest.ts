@@ -192,14 +192,6 @@ function codexMcpInstall(summary: string, args: string[]) {
   return { summary, automatic: true, steps: [step] };
 }
 
-const SLACK_PLUGIN = 'slack@claude-plugins-official';
-/**
- * What only the user can do (SPEC 3.3, Slack). Paseo's agents cannot open the sign-in, so it is
- * done once in a terminal; they then use the same sign-in.
- */
-export const SLACK_SIGN_IN =
-  '이제 슬랙 로그인만 직접 해 주세요. ① 터미널에서 Claude Code를 열어요(터미널 열기). ② /mcp 를 입력하고 slack을 골라 로그인을 눌러요. ③ 열리는 브라우저에서 쓸 슬랙 워크스페이스를 고르고 "허용"을 눌러요. 워크스페이스 관리자의 승인이 필요하다고 나오면 관리자가 슬랙에서 Claude 앱을 승인한 뒤 다시 해요. 한 번 하면 Paseo 안의 Claude Code도 같이 써요.';
-
 const groups: SetupGroup[] = [
   {
     id: 'base',
@@ -243,8 +235,7 @@ const groups: SetupGroup[] = [
   {
     id: 'slack',
     label: 'Slack',
-    description:
-      'Claude Code가 슬랙의 글을 읽고 쓸 수 있게 연결해요. PC 전체에서 워크스페이스 하나를 써요.',
+    description: '사람이 슬랙 대화를 보고 쓰는 프로그램을 설치해요.',
     optional: true,
   },
   {
@@ -860,37 +851,10 @@ const items: SetupItem[] = [
     },
     pinnedVersion: 'latest',
     mayElevate: false,
-    presenceIsNoChoice: true,
     platforms: ['win32', 'darwin'],
   },
   {
-    id: 'slack-plugin',
-    label: 'Slack 연결 (Claude Code)',
-    description:
-      'Slack이 만든 공식 플러그인을 Claude Code에 넣어요. PC 전체에서 슬랙 워크스페이스 하나를 쓸 때 맞아요. 프로젝트마다 워크스페이스가 다르면 이 항목 대신, 그 프로젝트에서 Claude에게 "슬랙 연결해줘"라고 하세요.',
-    group: 'slack',
-    dependsOn: ['git', 'claude'],
-    // Slack's own marketplace carries the same plugin; one of the two is enough (SPEC 3.3).
-    check: { kind: 'claude-plugin', id: SLACK_PLUGIN, orIds: ['slack@slack'] },
-    install: {
-      summary: 'Claude Code의 공식 플러그인 목록에서 설치해요. 로그인 정보는 건드리지 않아요.',
-      automatic: true,
-      steps: [
-        {
-          kind: 'claude-plugin-install',
-          plugin: 'slack',
-          marketplace: 'claude-plugins-official',
-          source: 'anthropics/claude-plugins-official',
-          signIn: SLACK_SIGN_IN,
-        },
-      ],
-    },
-    pinnedVersion: 'latest',
-    mayElevate: false,
-    platforms: ['win32', 'darwin'],
-  },
-  {
-    // SPEC 3.11: the content of setup-content/, with the mode the user chose.
+    // SPEC 3.11: the content of setup-content/. One press, one way (ADR-024).
     id: 'ai-settings',
     label: 'AI 작업 설정',
     description: '전체 규칙, Claude 설정, 스킬, Paseo 설정을 넣어요.',
@@ -898,7 +862,8 @@ const items: SetupItem[] = [
     dependsOn: [],
     check: { kind: 'ai-settings' },
     install: {
-      summary: '방식을 고르고 계획을 본 뒤 넣어요. 바꾸는 파일은 먼저 백업해요.',
+      summary:
+        '규칙과 스킬을 최신으로 맞추고, 설정은 없는 것만 채워요. 바꾸는 파일은 먼저 백업해요.',
       automatic: true,
       steps: [{ kind: 'ai-settings' }],
     },

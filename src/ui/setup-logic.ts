@@ -108,20 +108,20 @@ const isOptional = (groups: SetupGroup[], id: string) =>
   groups.find((group) => group.id === id)?.optional ?? false;
 
 /**
- * An item set up in its own panel under its row (SPEC 3.11), never by a card, a checkbox, a group's
- * button or auto mode. Known by its check, so no item id is named here.
+ * An item that only its own row's 설치 runs (SPEC 3.11, AI 작업 설정): never a card, a group's
+ * button, 전체 설치 or auto mode. Known by its check, so no item id is named here.
  */
-export const hasPanel = (item: SetupItem) => item.check.kind === 'ai-settings';
+export const hasOwnRow = (item: SetupItem) => item.check.kind === 'ai-settings';
 
-/** A group whose items all have their own panel: listed as those rows, not as a program. */
-export function isPanelGroup(catalog: SetupCatalog, id: string) {
+/** A group whose items all run from their own rows: listed as those rows, not as a program. */
+export function isOwnRowGroup(catalog: SetupCatalog, id: string) {
   const items = catalog.items.filter((item) => item.group === id);
-  return items.length > 0 && items.every(hasPanel);
+  return items.length > 0 && items.every(hasOwnRow);
 }
 
-/** The cards of the program screen: the optional groups, but none that is set up in a panel. */
+/** The cards of the program screen: the optional groups, but none that runs from its own rows. */
 export function cardGroups(catalog: SetupCatalog) {
-  return catalog.groups.filter((group) => group.optional && !isPanelGroup(catalog, group.id));
+  return catalog.groups.filter((group) => group.optional && !isOwnRowGroup(catalog, group.id));
 }
 
 /** The cards ticked when the program screen opens (SPEC 3.2): only groups that say so, Paseo. */
@@ -152,8 +152,8 @@ export function visibleItems(catalog: SetupCatalog, openGroups: ReadonlySet<stri
  * What auto mode's 다음 runs: what is missing, in the groups on screen. 버전 다름 and unknown stay
  * out. A missing item only the user can install goes along: the run reports it as `needs-user`, and
  * what depends on it then says what it waits for (SPEC 3.4). An item that needs a group the user did
- * not pick stays out too (SPEC 3.2), and so does an item with its own panel, which only its panel's
- * 설치 runs (SPEC 3.11).
+ * not pick stays out too (SPEC 3.2), and so does an item that only its own row's 설치 runs
+ * (SPEC 3.11).
  */
 export function missingItems(
   catalog: SetupCatalog,
@@ -167,7 +167,7 @@ export function missingItems(
       .filter(
         (item) =>
           results.get(item.id)?.status === 'missing' &&
-          !hasPanel(item) &&
+          !hasOwnRow(item) &&
           !needsClosedGroup(catalog, item, using),
       )
       .map((item) => item.id),
@@ -346,8 +346,7 @@ export function installPlan(
 /**
  * The groups 전체 설치 serves (SPEC 3.2): the ones ticked on the cards, and every optional group
  * with an item already there, so a program the user has keeps its plugins after a restart, when
- * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards. An
- * item with `presenceIsNoChoice` (the Slack app) says nothing about its group.
+ * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards.
  */
 export function installAllGroups(
   catalog: SetupCatalog,
@@ -357,8 +356,7 @@ export function installAllGroups(
   const results = resultsById(report);
   const using = usingGroups(catalog, report, picked);
   for (const item of catalog.items)
-    if (!hasPanel(item) && !item.presenceIsNoChoice && isThere(results.get(item.id)?.status))
-      using.add(item.group as string);
+    if (!hasOwnRow(item) && isThere(results.get(item.id)?.status)) using.add(item.group as string);
   return using;
 }
 
@@ -370,7 +368,7 @@ export interface InstallAll {
 
 /**
  * What 전체 설치 runs (SPEC 3.2): the recommended list, which is what auto mode's 다음 runs for the
- * groups in use. Nothing of a program the user did not choose; no item with its own panel. An item
+ * groups in use. Nothing of a program the user did not choose; no item run from its own row. An item
  * only the user can install goes along and ends `needs-user`.
  */
 export function installAll(
@@ -497,7 +495,14 @@ export function stepFromCheck(
           : action.kind === 'manual'
             ? 'needs-user'
             : 'pending';
-  if (result.message) notes.push({ text: result.message, tone: 'muted' });
+  // What the last run said when it finished this item stays until the next run (SPEC 3.2): the
+  // result of AI 작업 설정 is read after the run, not during it. It replaces the check's line.
+  const finished =
+    options.lastRun?.status === 'done' && result.status === 'installed'
+      ? options.lastRun.message
+      : undefined;
+  if (finished ?? result.message)
+    notes.push({ text: (finished ?? result.message) as string, tone: 'muted' });
   if (result.notOnPath)
     notes.push({
       text: '설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있어요.',
@@ -666,8 +671,8 @@ export function checkSummary(
   const counted = (item: SetupItem) =>
     chosen
       ? !isOptional(catalog.groups, item.group) ||
-        // A panel's row counts once it has been part of a run, as before.
-        (using.has(item.group) && (!hasPanel(item) || openGroups.has(item.group)))
+        // Such a row counts once it has been part of a run, as before.
+        (using.has(item.group) && (!hasOwnRow(item) || openGroups.has(item.group)))
       : isListed(catalog, item.group, openGroups);
   const items = catalog.items.filter(
     (item) => counted(item) && !needsClosedGroup(catalog, item, using),

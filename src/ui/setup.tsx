@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
-  AiSettingsSave,
   CheckReport,
   RunProgress,
   SetupItem,
   SetupMode,
   SetupOverview,
 } from '../core/setup/types.ts';
-import { AiSettingsPanel } from './ai-settings.tsx';
 import { api, errors } from './gateway.ts';
 import {
   actionFor,
@@ -20,13 +18,13 @@ import {
   failureMessage,
   groupItems,
   groupsOfRun,
-  hasPanel,
+  hasOwnRow,
   hasPrograms,
   inCatalogOrder,
   initialPicks,
   installAll,
   installPlan,
-  isPanelGroup,
+  isOwnRowGroup,
   isRunActive,
   missingItems,
   parseLog,
@@ -226,8 +224,6 @@ export function SetupTab({ active }: { active: boolean }) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   // The "설치된 항목 N개" rows the user unfolded, by list (SPEC 3.2, #35).
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
-  // Items whose own panel is unfolded (SPEC 3.11). On macOS it always is.
-  const [panels, setPanels] = useState<ReadonlySet<string>>(new Set());
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState<{
     items: string[];
@@ -248,12 +244,6 @@ export function SetupTab({ active }: { active: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   // Moves the keyboard to the new screen's title, only after the user's own press.
   const focusTitle = useRef(false);
-  // A panel's button is replaced by the panel and back: the keyboard follows, after a press only.
-  const focusPanel = useRef<string | null>(null);
-  const focusOpener = useRef<string | null>(null);
-  useEffect(() => {
-    focusPanel.current = null;
-  }, [panels]);
 
   const chooseGroups = (next: ReadonlySet<string>) => {
     groups.current = next;
@@ -405,20 +395,13 @@ export function SetupTab({ active }: { active: boolean }) {
   };
 
   /**
-   * The one way into a run: after a press, with the items that button names. `prepare` goes
-   * first and fails the same way (a panel saving its choices). True when the run was started.
+   * The one way into a run: after a press, with the items that button names.
    */
-  const startRun = async (
-    items: string[],
-    runMode: SetupMode,
-    confirmed: Confirmation[] = [],
-    prepare?: () => Promise<unknown>,
-  ) => {
+  const startRun = async (items: string[], runMode: SetupMode, confirmed: Confirmation[] = []) => {
     setBusy(true);
     setActionError('');
     setConfirming(null);
     try {
-      if (prepare) await prepare();
       await api('/setup/run', 'POST', runRequest(items, runMode, confirmed));
       focusTitle.current = true;
       setPicking(false);
@@ -426,7 +409,6 @@ export function SetupTab({ active }: { active: boolean }) {
       setLog(null);
       setMode(runMode);
       applyRun(await fetchRun(), true);
-      return true;
     } catch (error) {
       // 409: another window started a run first, so this page follows that one.
       const current = await fetchRun().catch(() => null);
@@ -434,24 +416,9 @@ export function SetupTab({ active }: { active: boolean }) {
         setMode(current.mode);
         applyRun(current);
       } else setActionError(message(error));
-      return false;
     } finally {
       setBusy(false);
     }
-  };
-  /** A panel's 설치 (SPEC 3.11): save its choices, then run its item like any 점검만 install. */
-  const startPanelRun = async (item: SetupItem, save: AiSettingsSave) => {
-    // The screen's own mode, so applying these settings does not turn an auto run into a check.
-    const started = await startRun([item.id], mode ?? 'check', [], () =>
-      api('/setup/ai-settings', 'PUT', save),
-    );
-    // The row follows the run; folded, it shows the result like every other row.
-    if (started)
-      setPanels((current) => {
-        const next = new Set(current);
-        next.delete(item.id);
-        return next;
-      });
   };
   /** Asks first when these items change something the user already has. */
   const requestRun = (items: string[], runMode: SetupMode) => {
@@ -628,94 +595,9 @@ export function SetupTab({ active }: { active: boolean }) {
         </>
       ) : undefined;
     /**
-     * A row with its own panel (SPEC 3.11). Its 설치 unfolds the panel, whose 설치 starts the run;
-     * once there, 설정 보기 unfolds it again. Never part of 전체 설치 or an auto-mode run.
-     */
-    const panelRow = (item: SetupItem) => {
-      const result = results.get(item.id);
-      const last = lastItems.get(item.id);
-      const open = !picks || panels.has(item.id);
-      const step = stepFromCheck(catalog, item, result, last ? { lastRun: last } : {});
-      // Open, the plan says the same row by row.
-      const view = open ? { ...step, parts: [] } : step;
-      const missing = actionFor(item, result).kind === 'install';
-      const fold = (unfold: boolean) => {
-        const next = new Set(panels);
-        if (unfold) {
-          next.add(item.id);
-          focusPanel.current = item.id;
-        } else {
-          next.delete(item.id);
-          focusOpener.current = item.id;
-        }
-        setPanels(next);
-      };
-      // The button that comes back after 접기 takes the keyboard, once.
-      const opener = (element: HTMLButtonElement | null) => {
-        if (!element || focusOpener.current !== item.id) return;
-        focusOpener.current = null;
-        element.focus();
-      };
-      return (
-        <StepRow
-          key={item.id}
-          view={view}
-          active={open}
-          describe={open}
-          control={
-            !open && missing ? (
-              <button
-                ref={opener}
-                type="button"
-                aria-label={`${item.label} 설치`}
-                aria-expanded={false}
-                disabled={!!run}
-                onClick={() => fold(true)}
-              >
-                설치
-              </button>
-            ) : undefined
-          }
-          actions={
-            !picks ? undefined : open ? (
-              <button
-                type="button"
-                className="text-button"
-                aria-expanded={true}
-                onClick={() => fold(false)}
-              >
-                접기
-              </button>
-            ) : missing ? undefined : (
-              <button
-                ref={opener}
-                type="button"
-                className="text-button"
-                aria-expanded={false}
-                onClick={() => fold(true)}
-              >
-                설정 보기
-              </button>
-            )
-          }
-        >
-          {open ? (
-            <AiSettingsPanel
-              label={item.label}
-              autoFocus={focusPanel.current === item.id}
-              locked={!!run}
-              blocked={busy || checking}
-              stamp={report?.finishedAt}
-              install={(save) => void startPanelRun(item, save)}
-            />
-          ) : null}
-        </StepRow>
-      );
-    };
-
-    /**
      * One item's row. `nested`: it sits inside an unfolded row, so its description shows. Its 설치
-     * runs it at once with the dependencies it misses (SPEC 3.2).
+     * runs it at once with the dependencies it misses (SPEC 3.2); AI 작업 설정 is such a row too,
+     * and that one press is all it takes (SPEC 3.11).
      */
     const row = (item: SetupItem, nested = false) => {
       const progress = inRun.get(item.id);
@@ -728,7 +610,6 @@ export function SetupTab({ active }: { active: boolean }) {
             actions={runActions(item.id)}
           />
         );
-      if (hasPanel(item)) return panelRow(item);
       const result = results.get(item.id);
       const action = actionFor(item, result, listMode);
       const canInstall = action.kind === 'install' || action.kind === 'register-again';
@@ -754,11 +635,11 @@ export function SetupTab({ active }: { active: boolean }) {
     };
     const nestedRow = (item: SetupItem) => row(item, true);
 
-    // A group set up in a panel lists its rows after the programs (SPEC 3.11).
-    const panelled = catalog.items.filter((item) => isPanelGroup(catalog, item.group));
+    // A group whose items run from their own rows lists them after the programs (SPEC 3.11).
+    const ownRows = catalog.items.filter((item) => isOwnRowGroup(catalog, item.group));
     const listed = catalog.items.filter((item) => {
       const group = catalog.groups.find((entry) => entry.id === item.group);
-      return (!group?.optional || group.cli) && !panelled.includes(item);
+      return (!group?.optional || group.cli) && !ownRows.includes(item);
     });
     const programs = cardGroups(catalog).filter((group) => !group.cli);
     const lastByItem = new Map((lastRun?.items ?? []).map((entry) => [entry.id, entry]));
@@ -768,7 +649,7 @@ export function SetupTab({ active }: { active: boolean }) {
     const itemSettled = (item: SetupItem) =>
       !inRun.has(item.id) &&
       !lastItems.has(item.id) &&
-      !hasPanel(item) &&
+      !hasOwnRow(item) &&
       isSettled(stepFromCheck(catalog, item, results.get(item.id), { mode: listMode }));
     const groupStep = (group: (typeof programs)[number]) =>
       stepFromGroup(catalog, group, report, lastByItem, listMode, openGroups);
@@ -911,15 +792,15 @@ export function SetupTab({ active }: { active: boolean }) {
               </ol>
             </section>
           ) : null}
-          {programs.length || panelled.length ? (
+          {programs.length || ownRows.length ? (
             <section className="step-section">
               <GroupLabel
                 label={picks ? '필요하면 더 고르세요' : '필요하면 고르세요'}
-                count={programs.length + panelled.length}
+                count={programs.length + ownRows.length}
               />
               <ol className="step-list">
                 {programFold.shown.map((group) => programRow(group))}
-                {panelled.map((item) => row(item))}
+                {ownRows.map((item) => row(item))}
                 {programFold.folded.length
                   ? foldRow(
                       'installed-programs',

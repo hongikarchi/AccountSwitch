@@ -39,23 +39,26 @@ const reader = (text) => async () => Buffer.from(text);
 
 // --- The catalog
 
-test('the Slack app is the first item of the Slack group on both systems and needs nothing', () => {
+test('the Slack app is the one item of the Slack group on both systems and needs nothing', () => {
   for (const [items, item] of [
     [catalog.items, windows],
     [mac.items, macItem],
   ]) {
-    const ids = items.map((entry) => entry.id);
-    assert.equal(ids.indexOf('slack-plugin'), ids.indexOf(ID) + 1);
+    // The plugin item was withdrawn (#113, ADR-019): the group holds the program alone.
+    assert.deepEqual(
+      items.filter((entry) => entry.group === 'slack').map((entry) => entry.id),
+      [ID],
+    );
+    assert.doesNotMatch(JSON.stringify(items), /plugin install|claude-plugin|slack-plugin/);
     assert.equal(item.label, 'Slack 프로그램');
     assert.equal(item.group, 'slack');
     assert.deepEqual(item.dependsOn, []);
     assert.equal(item.mayElevate, false);
     assert.equal(item.install.automatic, true);
-    assert.equal(item.presenceIsNoChoice, true);
   }
-  // Claude Code reaches Slack without the desktop app.
-  for (const items of [catalog.items, mac.items])
-    assert.equal(items.find((entry) => entry.id === 'slack-plugin').dependsOn.includes(ID), false);
+  // The group speaks of the program, not of connecting Claude Code.
+  for (const of of [catalog, mac])
+    assert.doesNotMatch(of.groups.find((group) => group.id === 'slack').description, /Claude|연결/);
 });
 
 test('Windows installs it through winget alone: no installer of ours, only a link', () => {
@@ -361,29 +364,26 @@ function report(of, overrides = {}) {
 }
 const missing = { status: 'missing' };
 
-test('a Slack app that is there does not bring the Claude Code plugin along', () => {
+test('a Slack app that is there counts as done and leaves 전체 설치 nothing to add', () => {
   for (const of of [catalog, mac]) {
-    const total = (state) => Number(checkSummary(of, state, none).match(/\d+/)[0]);
-    const everything = total(report(of));
-    // Slack is there, the plugin is not, and the Slack card was never ticked.
-    const state = report(of, { 'slack-plugin': missing });
-    assert.equal(installAll(of, state, none).items.has('slack-plugin'), false);
-    assert.equal(total(state), everything - 2);
-    // Ticked: both count, and the plugin installs.
-    const ticked = new Set(['slack']);
-    assert.deepEqual([...installAll(of, state, ticked).items], ['slack-plugin']);
-    assert.equal(Number(checkSummary(of, state, ticked).match(/\d+/)[0]), everything);
+    const total = (state, picked = none) => Number(checkSummary(of, state, picked).match(/\d+/)[0]);
+    const everything = report(of);
+    assert.deepEqual([...installAll(of, everything, none).items], []);
+    const [all, done] = checkSummary(of, everything, none).match(/\d+/g).map(Number);
+    assert.equal(all, done);
+    // Without Slack and without its card ticked, it is neither counted nor installed.
+    const without = report(of, { [ID]: missing });
+    assert.deepEqual([...installAll(of, without, none).items], []);
+    assert.equal(total(without), all - 1);
   }
 });
 
-test('with the plugin there, or the Slack card ticked, a missing Slack app installs and counts', () => {
+test('with the Slack card ticked, a missing Slack app installs and counts', () => {
   for (const of of [catalog, mac]) {
     const state = report(of, { [ID]: missing });
-    assert.deepEqual([...installAll(of, state, none).items], [ID]);
-    const [total, done] = checkSummary(of, state, none).match(/\d+/g).map(Number);
+    const ticked = new Set(['slack']);
+    assert.deepEqual([...installAll(of, state, ticked).items], [ID]);
+    const [total, done] = checkSummary(of, state, ticked).match(/\d+/g).map(Number);
     assert.equal(total - done, 1);
-    const neither = report(of, { [ID]: missing, 'slack-plugin': missing });
-    assert.deepEqual([...installAll(of, neither, none).items], []);
-    assert.deepEqual([...installAll(of, neither, new Set(['slack'])).items], [ID, 'slack-plugin']);
   }
 });

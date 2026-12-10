@@ -37,7 +37,6 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'blender-mcp',
       'blender-mcp-codex',
       'slack-app',
-      'slack-plugin',
       'ai-settings',
     ],
   );

@@ -50,8 +50,6 @@ export interface StepFailure {
  * - `needsUser`: the same, when it is up to the user.
  * - `stop`: the same, and no later step may run: the reason would only be bypassed by one.
  * - `note`: said along with `done`, when that check does say installed.
- * - `userNext`: when that check does say installed, the item still ends `needs-user` with this:
- *   what is left only the user can do (a sign-in).
  */
 export interface StepResult {
   ran: boolean;
@@ -59,7 +57,6 @@ export interface StepResult {
   needsUser?: StepFailure;
   stop?: StepFailure & { status: 'failed' | 'needs-user' };
   note?: string;
-  userNext?: StepFailure;
 }
 
 export interface ExecOptions {
@@ -625,40 +622,6 @@ async function runCodexMcp(
   return judge(result, [], { reason: 'MCP_FAILED', message: CODEX_MCP_FAILED });
 }
 
-const PLUGIN_FAILED: StepFailure = {
-  reason: 'PLUGIN_FAILED',
-  message: 'Claude Code에 플러그인을 설치하지 못했어요. 인터넷 연결과 로그를 확인해 보세요.',
-};
-
-/**
- * Inside DefaultLogin.exclusive: every `claude` command may rewrite ~/.claude.json (SPEC 3.7). The
- * plugin's own sign-in is never started here; the item ends by telling the user to do it.
- */
-async function runClaudePlugin(
-  context: StepContext,
-  step: Extract<InstallStep, { kind: 'claude-plugin-install' }>,
-) {
-  const { check } = context.deps;
-  return context.claudeLock(async (): Promise<StepResult> => {
-    const claude = check.executable('claude-cli');
-    if (!claude) throw new StepStop('failed', 'CLAUDE_MISSING', CLAUDE_MISSING);
-    const install = (args: string[]) =>
-      context.exec({
-        program: claude,
-        args: ['plugin', 'install', ...args, '--scope', 'user'],
-        cwd: check.home,
-      });
-    let result = await install([`${step.plugin}@${step.marketplace}`]);
-    // A Claude Code that does not know the marketplace yet: name where it lives, which adds it.
-    if (result.code !== 0 && !result.spawnError)
-      result = await install([step.plugin, '--marketplace', step.source]);
-    return {
-      ...judge(result, [], PLUGIN_FAILED),
-      userNext: { reason: 'SIGN_IN_NEEDED', message: step.signIn },
-    };
-  });
-}
-
 export async function executeStep(context: StepContext, step: InstallStep): Promise<StepResult> {
   switch (step.kind) {
     case 'winget': {
@@ -707,8 +670,6 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return runCodexMcp(context, step);
     case 'claude-mcp-add':
       return runClaudeMcp(context, step);
-    case 'claude-plugin-install':
-      return runClaudePlugin(context, step);
     case 'environment':
       return applyEnvironment(context, step);
     case 'blender-addon':

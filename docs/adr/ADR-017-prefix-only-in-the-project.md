@@ -10,7 +10,7 @@ Status: accepted, 2026-12-10 (#83, SPEC 3.11). Amends ADR-008 (the content has n
 
 ## Decision
 
-- **AI 작업 설정 asks for nothing.** The panel has 방식 and 계획 only, and installs with nothing typed. The field, its validation, the saved value, the `prefix` query and body fields, and the placeholder are removed. The content is written exactly as it is in `setup-content/`.
+- **AI 작업 설정 asks for nothing.** The panel has 방식 and 계획 only (both gone since ADR-024: the row has only 설치), and installs with nothing typed. The field, its validation, the saved value, the `prefix` query and body fields, and the placeholder are removed. The content is written exactly as it is in `setup-content/`.
 - **The prefix is the project's** (user, 2026-12-10):
 
   | Project | Prefix |
