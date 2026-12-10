@@ -448,6 +448,11 @@ test('the bundled content has the rules, settings, sixteen skills and Paseo, and
   assert.doesNotMatch(real.get('claude/skills/slack-in-project/scripts/slack-bot.mjs'), /canvas/i);
   assert.match(bot, /## Taking the canvas scopes out again/);
   assert.match(bot, /There is no way to remove scopes from an existing token without revoking it/);
+  assert.match(bot, /\*\*`scopes` tells what the token holds now\.\*\*/);
+  assert.match(bot, /\*\*This is the user's decision\.\*\*/);
+  assert.match(bot, /schedule the click with `setTimeout` inside the script and return at once/);
+  assert.match(slack, /\| What the bot may really do \| `scopes` \|/);
+  assert.match(webApp, /\*\*Pick a dialog by its text, not by being the only one\.\*\*/);
   assert.match(bot, /deleted only after the user's go-ahead in that repository/);
   // Every real run was inside a paid trial, and the skill says so instead of "free".
   assert.match(slack, /\*\*Every real run so far was in a workspace inside a paid trial\*\*/);

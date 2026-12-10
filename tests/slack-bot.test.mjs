@@ -634,6 +634,32 @@ test('a post makes no preview cards unless asked, and whoami gives the name post
   assert.ok(!who.out.includes('example.com'));
 });
 
+test('scopes answers what the token was granted, from Slack’s own header, and never the token', async (t) => {
+  let header = 'chat:write, channels:read,canvases:read';
+  const slack = await pretendSlack(t, {
+    'auth.test': () => ({
+      ok: true,
+      team: 'Example',
+      headers: header === undefined ? {} : { 'x-oauth-scopes': header },
+    }),
+  });
+  const { bot } = await pc(t, slack);
+  const asked = await bot('scopes');
+  // Sorted, so that two answers can be compared; a scope the manifest dropped still shows here.
+  assert.deepEqual(asked.json, {
+    ok: true,
+    scopes: ['canvases:read', 'channels:read', 'chat:write'],
+  });
+  assert.equal(slack.requests.length, 1);
+  assert.equal(slack.requests[0].method, 'auth.test');
+  assert.ok(!asked.out.includes(TOKEN));
+  // No header, no guess.
+  header = undefined;
+  const silent = await bot('scopes');
+  assert.equal(silent.code, 1);
+  assert.equal(silent.json.error, 'no scopes in the answer');
+});
+
 test('text read from Slack comes back ready to be posted again, with nothing lost', async (t) => {
   const asSlackGivesIt = [
     '#120 예약 취소 버튼 - 찾기 쉬운 위치로',

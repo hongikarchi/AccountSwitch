@@ -13,6 +13,7 @@
 //                    a prompt that does not show it. Nothing but a token of a bot (xoxb-…) is taken.
 //   forget           remove the kept token
 //   whoami           which workspace and which bot the token belongs to
+//   scopes           what the token may really do: the scopes Slack names for it in its answer
 //   channels         the channels the bot can see           [--include-archived true]
 //   users            the people and bots of the workspace (no e-mail addresses)
 //   members          --channel
@@ -80,6 +81,8 @@ const SHAPES = {
 const MAX_TEXT = 12000;
 
 let token = '';
+/** The scopes of the token, as Slack names them in the header of its last answer. */
+let granted;
 /** One line out. The token can never be part of it, whatever Slack answered. */
 const say = (value) => {
   const line = JSON.stringify(value);
@@ -252,6 +255,7 @@ async function call(method, params = {}) {
       await sleep(Math.min(Number.isFinite(wait) ? wait : 1, 30) * 1000);
       continue;
     }
+    granted = response.headers.get('x-oauth-scopes') ?? granted;
     const answer = await response.json().catch(() => undefined);
     if (!answer) throw new Failure('no answer from Slack', { method, status: response.status });
     if (!answer.ok)
@@ -391,6 +395,19 @@ const commands = {
         user_id: a.user_id,
         bot_id: a.bot_id,
       };
+    },
+  },
+  scopes: {
+    // What was granted to the token, which is not always what the app's manifest lists now.
+    async run() {
+      await call('auth.test');
+      if (granted === undefined) throw new Failure('no scopes in the answer');
+      const scopes = granted
+        .split(',')
+        .map((scope) => scope.trim())
+        .filter(Boolean)
+        .sort();
+      return { scopes };
     },
   },
   channels: {
