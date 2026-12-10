@@ -13,8 +13,9 @@
 //       adds the missing files. --offline leaves the package versions unchosen.
 //   node code-manager.mjs deps <folder> [--template <name>]
 //       Chooses the newest versions of the template's packages now and writes the lockfile.
-//   node code-manager.mjs check <folder> [--json]
-//       The structure rules. Exit code 1 on an error.
+//   node code-manager.mjs check <folder> [--json] [--all]
+//       The structure rules. Exit code 1 on an error. --all then runs every part's own checks
+//       (the commands its entry in `structure.json` states under `check`).
 //   node code-manager.mjs plan <folder> [--out <folder>]
 //       What would move where, what looks like a leftover, what the person must decide, as
 //       `structure-plan.md` and `structure-plan.json` (default: the project's scratch folder).
@@ -301,6 +302,10 @@ const CHOICES = {
     'Add the scratch folder to `.gitignore`, and take its tracked files out of git (`git rm -r --cached`).',
   built: 'Add it to `.gitignore` and take it out of git (`git rm -r --cached`).',
   config: 'Correct `structure.json`.',
+  language:
+    "State the part's language in `structure.json`, chosen by the table of the skill's `references/languages.md`: `language` in the part's entry under `parts`, and `why` wherever the language is not typescript, rust or csharp (Python: the library, host or study that requires it).",
+  scripts:
+    "Move the code the product runs out of `scripts/`, by hand: into the part's source, or into a part of its own when it is a server, a program or a library. Then change the imports that named it.",
   document:
     'Keep the notes in `AGENTS.md` and make `CLAUDE.md` the one line `@AGENTS.md`; or keep only one of the two files.',
 };

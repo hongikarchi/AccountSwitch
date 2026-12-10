@@ -6,18 +6,22 @@
 // check runs on any PC and in CI without the skill. It needs only Node 22 or newer; with git it
 // looks at what git keeps or would keep, without git at every file.
 //
-//   node check-structure.mjs [<folder>] [--json]
+//   node check-structure.mjs [<folder>] [--json] [--all]
 //
 //   <folder>  the project's root. Default: the current folder.
 //   --json    print the result as JSON instead of lines.
+//   --all     after the structure rules, run every part's own checks: the commands each part
+//             states under `check` in `structure.json`, in the part's folder. The one command
+//             for a project with several parts.
 //
-// Which kind of project it is comes from `structure.json` at the root (its parts, their templates,
-// the project's exceptions). Without that file the checker detects the parts and says what it
-// assumed.
+// Which kind of project it is comes from `structure.json` at the root (its parts, their templates
+// and languages, the project's exceptions). Without that file the checker detects the parts and
+// says what it assumed.
 //
-// Exit codes: 0 no error (warnings do not count). 1 at least one error. 2 it could not run.
+// Exit codes: 0 no error (warnings do not count). 1 at least one error, or with --all a part's
+// check that failed. 2 it could not run.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,7 +51,16 @@ export const ROOT_FILES = [
   '.env.example',
 ];
 /** Folders any project may have at its root, also where a template fixes the tree. */
-export const ROOT_FOLDERS = ['src', 'scripts', 'tests', 'docs', 'LICENSES', '.github', '.claude'];
+export const ROOT_FOLDERS = [
+  'src',
+  'scripts',
+  'tests',
+  'docs',
+  'contracts',
+  'LICENSES',
+  '.github',
+  '.claude',
+];
 
 /**
  * Files known everywhere by a name in capitals, with or without an ending (`LICENSE`, `OFL.txt`,
@@ -174,6 +187,63 @@ export const LANGUAGES = {
       '.xlsx': 'data',
     },
   },
+  rust: {
+    markers: ['Cargo.toml'],
+    rootFiles: [
+      'Cargo.toml',
+      'Cargo.lock',
+      'rust-toolchain.toml',
+      'rustfmt.toml',
+      'clippy.toml',
+      'build.rs',
+    ],
+    rootPatterns: [],
+    loose: {},
+    // A workspace's crates belong to the part that holds the workspace.
+    within: true,
+  },
+  dotnet: {
+    markers: [],
+    // A solution or a project file, whatever its name.
+    markerPatterns: ['\\.(sln|slnx|csproj)$'],
+    rootFiles: [
+      'Directory.Build.props',
+      'Directory.Build.targets',
+      'Directory.Packages.props',
+      'global.json',
+      'nuget.config',
+      'NuGet.Config',
+    ],
+    rootPatterns: ['^[A-Za-z0-9_.-]+\\.(sln|slnx|csproj)$'],
+    loose: {},
+    // A solution's projects belong to the part that holds the solution.
+    within: true,
+  },
+};
+
+/**
+ * The names a part's language is recorded under in `structure.json` (`languages.md` says which
+ * one a part gets), each with the language above whose marker a part written in it holds. A
+ * name that is not listed is accepted with its reason.
+ */
+export const PART_LANGUAGES = {
+  typescript: 'node',
+  javascript: 'node',
+  python: 'python',
+  rust: 'rust',
+  csharp: 'dotnet',
+  cpp: null,
+};
+/**
+ * The languages a row of the table gives by the kind of work alone: recorded without a reason.
+ * Every other one is recorded with what requires it (Python: the library, the host or the
+ * study; C++: the library it links).
+ */
+export const LANGUAGES_BY_KIND = ['typescript', 'rust', 'csharp'];
+const REASON = {
+  python:
+    'Python is chosen only where something requires it, and the record names that thing: the library that has no equal elsewhere, the host that takes only Python, or the study an exploratory analysis is for',
+  cpp: 'C++ is chosen only to link an existing C++ library or SDK that has no binding, and the record names it',
 };
 
 /** Files smaller than this are not compared: a one-line file can be the same as another by chance. */
@@ -191,7 +261,7 @@ const MEDIA_EXT = new Set(
 const SCRIPT_EXT = new Set(['.mjs', '.js', '.cjs', '.ts', '.py', '.sh', '.ps1', '.bat', '.cmd']);
 // Source files whose language names them otherwise: with underscores, or with capitals.
 const SNAKE_EXT = new Set('.py .pyi .ipynb .rs .rb .go .c .h .cpp .hpp .sql .r .rmd'.split(' '));
-const CAPITAL_EXT = new Set('.cs .java .kt .swift .vb .fs'.split(' '));
+const CAPITAL_EXT = new Set('.cs .java .kt .swift .vb .fs .csproj .sln .slnx'.split(' '));
 // What is source code also inside a data folder, and so follows the naming rule there.
 const SOURCE_EXT = new Set([
   ...SCRIPT_EXT,
@@ -200,6 +270,12 @@ const SOURCE_EXT = new Set([
   ...'.mts .cts .tsx .jsx .css .scss .html .vue .svelte'.split(' '),
 ]);
 const DATA_EXT = new Set(DATA_ENDINGS);
+// What a language's own tools name: such a file keeps that name wherever it lies.
+const TOOL_NAMED = new Set(Object.values(LANGUAGES).flatMap((language) => language.rootFiles));
+// Source whose imports are read, and how an import names a file of the part's `scripts/`.
+const IMPORTING_EXT = new Set('.ts .tsx .mts .cts .js .jsx .mjs .cjs .py'.split(' '));
+const JS_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]/g;
+const PY_IMPORT = /^[ \t]*(?:from|import)[ \t]+scripts\.([A-Za-z0-9_]+)/gm;
 const FONT_FOLDER = /^fonts?$/i;
 const NAME_TAIL = '([-_.][A-Za-z0-9]+)*$';
 const CONVENTIONAL = new RegExp(`^(${CONVENTIONAL_NAMES.join('|')})${NAME_TAIL}`);
@@ -517,22 +593,45 @@ export function readProject(root) {
     findings.push({ level: 'error', rule: 'config', path: CONFIG, message: 'Not valid JSON.' });
   const templates = loadTemplates();
   const at = (partRoot, file) => (partRoot === '.' ? file : `${partRoot}/${file}`);
+  const lying = new Map(); // a folder, and the names of the files directly in it
+  for (const file of all) lying.set(dirOf(file), [...(lying.get(dirOf(file)) ?? []), baseOf(file)]);
+  const isMarker = (language, name) =>
+    language.markers.includes(name) ||
+    (language.markerPatterns ?? []).some((pattern) => new RegExp(pattern).test(name));
   const languagesAt = (partRoot) =>
     Object.keys(LANGUAGES).filter((name) =>
-      LANGUAGES[name].markers.some((marker) => has(at(partRoot, marker))),
+      (lying.get(partRoot) ?? []).some((file) => isMarker(LANGUAGES[name], file)),
     );
 
   let stated = Array.isArray(config?.parts) ? config.parts : null;
   if (!stated) {
     // Detected: the root, and every folder up to two levels down that holds a language's marker.
-    const markers = Object.values(LANGUAGES).flatMap((language) => language.markers);
     const roots = new Set(['.']);
     for (const file of all) {
       const parts = file.split('/');
-      if (parts.length >= 2 && parts.length <= 3 && markers.includes(parts.at(-1)))
+      if (
+        parts.length >= 2 &&
+        parts.length <= 3 &&
+        Object.values(LANGUAGES).some((language) => isMarker(language, parts.at(-1)))
+      )
         roots.add(parts.slice(0, -1).join('/'));
     }
-    stated = [...roots].sort().map((partRoot) => ({ root: partRoot }));
+    // A solution's projects and a workspace's crates are of the part that holds them, not parts.
+    const inside = (partRoot) =>
+      languagesAt(partRoot).every(
+        (name) =>
+          LANGUAGES[name].within &&
+          [...roots].some(
+            (other) =>
+              other !== partRoot &&
+              (other === '.' || under(partRoot, other)) &&
+              languagesAt(other).includes(name),
+          ),
+      );
+    stated = [...roots]
+      .sort()
+      .filter((partRoot) => partRoot === '.' || !inside(partRoot))
+      .map((partRoot) => ({ root: partRoot }));
   }
 
   const parts = [];
@@ -568,10 +667,30 @@ export function readProject(root) {
     ]
       .filter(Boolean)
       .join(', ');
+    // The language the part is written in, as recorded: stated for the part, or by the template
+    // it states. What the checker finds by a marker is detected, not recorded.
+    const text = (value) => (typeof value === 'string' ? value.trim() : '');
+    const commands = (Array.isArray(entry.check) ? entry.check : [entry.check ?? '']).map(text);
+    if (
+      (entry.language !== undefined && !text(entry.language)) ||
+      (entry.check !== undefined && commands.some((command) => !command))
+    )
+      findings.push({
+        level: 'error',
+        rule: 'config',
+        path: CONFIG,
+        message: `The part \`${partRoot}\` states a \`language\` or a \`check\` that is not text: \`language\` is one name, \`check\` one command or a list of commands.`,
+      });
     parts.push({
       root: partRoot,
       template,
       languages,
+      language:
+        text(entry.language).toLowerCase() ||
+        (config && template && templates.get(template).language) ||
+        null,
+      why: text(entry.why),
+      check: commands.filter(Boolean),
       rules: mergeRules(languages, [template && templates.get(template), entry.rules]),
       at: (file) => at(partRoot, file),
       rel: (file) => (partRoot === '.' ? file : file.slice(partRoot.length + 1)),
@@ -622,6 +741,52 @@ export function readProject(root) {
   if (!config)
     assumed.push(`no \`${CONFIG}\`: write one to state the parts instead of having them detected`);
 
+  // The language of a part is a choice that is written down (`languages.md`). An error, not a
+  // warning: a warning does not fail the check, and a choice nobody has to write down is the
+  // silent default this rule is there to stop. The fix is one line of `structure.json`.
+  const withCode = described.filter(
+    (part) => part.language || part.template || part.languages.length,
+  );
+  for (const part of described) {
+    const where = part.root === '.' ? CONFIG : part.root + '/';
+    const entry = `the entry of the part \`${part.root}\` under \`parts\` in \`${CONFIG}\``;
+    const say = (message) =>
+      findings.push({ level: 'error', rule: 'language', path: where, message });
+    if (!part.language) {
+      // One part alone may go unstated; a second part is where another language could have been
+      // chosen, so from then on every part says its own.
+      if (withCode.length < 2 || !withCode.includes(part)) continue;
+      const names = Object.keys(PART_LANGUAGES);
+      const found = part.languages.map((name) => names.find((n) => PART_LANGUAGES[n] === name));
+      const line = part.template
+        ? `"template": "${part.template}"`
+        : `"language": "${found.length === 1 ? found[0] : 'the language it is written in'}"`;
+      say(
+        `The language of this part is not recorded${part.languages.length ? ` (the checker only found ${part.languages.join(' and ')} by a marker file)` : ''}. In a project with more than one part every part states its own, chosen by the table of the code-manager skill's \`references/languages.md\`: add ${line} to ${entry}.`,
+      );
+      continue;
+    }
+    if (!LANGUAGES_BY_KIND.includes(part.language) && !part.why)
+      say(
+        `\`${part.language}\` without its reason. ${REASON[part.language] ?? 'A language the table does not give for a kind of work is recorded with why it was chosen'}: add "why" to ${entry}.`,
+      );
+    const marker = PART_LANGUAGES[part.language];
+    if (marker && part.languages.length && !part.languages.includes(marker))
+      say(
+        `Recorded as \`${part.language}\`, but the part holds the marker file of ${part.languages.join(' and ')} and none of ${marker}. Correct \`language\` in ${entry}.`,
+      );
+  }
+  // The root command runs what the parts state: a part with code and no command is not checked.
+  if (Array.isArray(config?.parts) && withCode.length > 1)
+    for (const part of withCode)
+      if (!part.check.length)
+        findings.push({
+          level: 'warning',
+          rule: 'check',
+          path: part.root === '.' ? CONFIG : part.root + '/',
+          message: `No check is stated for this part, so the root command (\`--all\`) runs none of its tests. Add "check" to the entry of the part \`${part.root}\` under \`parts\` in \`${CONFIG}\`: the command that runs the part's own checks, or a list of them.`,
+        });
+
   const allowed = [];
   for (const entry of Array.isArray(config?.allow) ? config.allow : []) {
     const where = typeof entry?.path === 'string' ? entry.path.replace(/\/+$/, '') : '';
@@ -657,7 +822,7 @@ function nameOk(project, file) {
   const rel = part.rel(file);
   const dir = path.posix.dirname(rel);
   const name = path.posix.basename(rel);
-  if (CAPITAL_DOC.test(name) || isPaper(name)) return true;
+  if (CAPITAL_DOC.test(name) || isPaper(name) || TOOL_NAMED.has(name)) return true;
   if (dir === '.') return true; // the root rule decides about a part's root files
   // Received data is not renamed, and a licence text keeps the name its publisher gave it.
   if (isData(part, rel) || licenceFolderAt(rel)) return true;
@@ -1135,6 +1300,39 @@ export function checkStructure(root) {
       'Fonts in more than one folder. Fonts live in one place.',
     );
 
+  // `scripts/` holds tools a person runs, never code the product runs. The one sign of it that
+  // can be told dependably: the part's own source under `src/` imports a file from `scripts/`.
+  for (const file of files) {
+    const part = project.partOf(file);
+    const e = ext(file);
+    if (!under(part.rel(file), 'src') || !IMPORTING_EXT.has(e) || leftovers.has(file)) continue;
+    if (fs.statSync(path.join(root, file)).size > 512 * 1024) continue;
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    const imported = [];
+    if (e === '.py')
+      for (const match of text.matchAll(PY_IMPORT)) imported.push(part.at(`scripts/${match[1]}`));
+    else
+      for (const match of text.matchAll(JS_IMPORT))
+        if (match[1].startsWith('.'))
+          imported.push(path.posix.normalize(path.posix.join(dirOf(file), match[1])));
+    for (const target of imported) {
+      if (!target.split('/').includes('scripts')) continue;
+      // The file as the import names it: with its ending, without it, or as a folder.
+      const found =
+        files.find((f) => f === target) ??
+        files.find((f) => f.startsWith(target + '.') || f.startsWith(target + '/'));
+      // Only the `scripts/` at a part's root is the place for tools.
+      if (!found || !under(project.partOf(found).rel(found), 'scripts')) continue;
+      if (once('scripts:' + found))
+        add(
+          'error',
+          'scripts',
+          found,
+          `Imported by \`${file}\`, so the product runs it: it is not a tool. \`scripts/\` holds only tools a person or an agent runs by hand. Move it into the part's source, or into a part of its own when it is a server, a program or a library.`,
+        );
+    }
+  }
+
   // Units (a template's one-folder-each rule, such as components).
   for (const part of project.parts)
     for (const [folder, unit] of Object.entries(part.rules.units)) {
@@ -1280,12 +1478,46 @@ export function report(result) {
   return lines.join('\n');
 }
 
+/**
+ * Runs every part's own checks: the commands it states under `check`, in its folder, each to
+ * the end so that one run shows everything. Returns whether one failed.
+ */
+function runPartChecks(result, print) {
+  const failed = [];
+  let ran = 0;
+  const parts = result.parts.filter((part) => part.check?.length);
+  for (const part of parts.sort((a, b) => a.root.localeCompare(b.root)))
+    for (const command of part.check) {
+      ran += 1;
+      const run = spawnSync(command, {
+        cwd: path.join(result.root, part.root),
+        shell: true,
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+      });
+      const ok = run.status === 0;
+      if (!ok) failed.push(`part \`${part.root}\`: ${command}`);
+      print(`\n${ok ? 'passed ' : 'FAILED '} part \`${part.root}\`: ${command}`);
+      const said = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? String(run.error) : ''}`;
+      if (said.trim()) print(said.trimEnd());
+    }
+  print(
+    `\nparts: ${ran} check${ran === 1 ? '' : 's'} run, ${failed.length} failed${failed.map((line) => `\n  ${line}`).join('')}`,
+  );
+  return failed.length > 0;
+}
+
 /** Runs the check as a command. Returns the exit code. */
 export function runCheck(argv, print = console.log) {
   const json = argv.includes('--json');
-  const unknown = argv.find((arg) => arg.startsWith('--') && arg !== '--json');
+  const all = argv.includes('--all');
+  const unknown = argv.find((arg) => arg.startsWith('--') && arg !== '--json' && arg !== '--all');
   if (unknown) {
     console.error(`unknown argument: ${unknown}`);
+    return 2;
+  }
+  if (json && all) {
+    console.error("--all prints what each part's checks say, so it cannot be combined with --json");
     return 2;
   }
   const root = path.resolve(argv.find((arg) => !arg.startsWith('--')) ?? '.');
@@ -1308,7 +1540,8 @@ export function runCheck(argv, print = console.log) {
         )
       : report(result),
   );
-  return result.findings.some((f) => f.level === 'error') ? 1 : 0;
+  const wrong = result.findings.some((f) => f.level === 'error');
+  return (all && runPartChecks(result, print)) || wrong ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href)

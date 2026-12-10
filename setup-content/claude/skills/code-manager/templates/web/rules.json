@@ -1,6 +1,7 @@
 {
   "name": "web",
   "description": "A web app: Vite, React and TypeScript (strict), with tokens, components, pages and lib.",
+  "language": "typescript",
   "detect": {
     "dependencies": ["react", "vite"],
     "looksLike": {
