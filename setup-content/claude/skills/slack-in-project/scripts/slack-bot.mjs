@@ -17,10 +17,14 @@
 //   users            the people and bots of the workspace (no e-mail addresses)
 //   members          --channel
 //   join             --channel                              a public channel; a private one invites it
-//   read             --channel [--oldest ts] [--latest ts] [--limit n]     newest first
-//   thread           --channel --ts
-//   post             --channel [--thread ts] --text-file <path> | --text <text>  [--format mrkdwn]
-//   edit             --channel --ts --text-file <path> | --text <text>  [--format mrkdwn]
+//   read             --channel [--oldest ts] [--latest ts] [--limit n] [--for-post true]   newest first
+//   thread           --channel --ts [--for-post true]
+//                    --for-post adds `repost` to each message: its text in the form `post` takes
+//   post             --channel [--thread ts] --text-file <path> | --text <text>
+//                    [--format mrkdwn] [--previews true]
+//   edit             --channel --ts --text-file <path> | --text <text>
+//                    [--format mrkdwn] [--previews true]
+//                    without --previews no preview card is made for the addresses in a post
 //   delete           --channel --ts                         the bot's own posts only (Slack's rule)
 //   react, unreact   --channel --ts --emoji <name>
 //   upload           --channel --file <path> [--thread ts] [--title t] [--comment c]
@@ -70,6 +74,8 @@ const SHAPES = {
   name: /^[\p{Ll}\p{Lo}\p{N}_-]{1,80}$/u,
   format: /^(markdown|mrkdwn)$/,
   'include-archived': /^(true|false)$/,
+  previews: /^(true|false)$/,
+  'for-post': /^(true|false)$/,
 };
 /** Slack's limit for `markdown_text`; `text` is cut by Slack far later. */
 const MAX_TEXT = 12000;
@@ -335,6 +341,38 @@ async function canvasOf(channel) {
   return SHAPES.canvas.test(id ?? '') ? { canvas: id, kind: 'tab', tabs: tabs.length } : {};
 }
 
+/**
+ * A message's text as Slack gives it back, turned into what `post` takes, so that a thread can be
+ * written again with nothing lost: Slack answers bullets as "•", links in angle brackets, `&`,
+ * `<` and `>` as entities, and an empty line after a first line that a list follows. Mentions of
+ * channels and people (`<#C…>`, `<@U…>`) are left as they are: `post` takes them.
+ */
+function postReady(text = '') {
+  const lines = text
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^(\s*)[•◦▪]\s+/, '$1- ')
+        .replace(/<(https?:\/\/[^|>\s]+)\|([^>]+)>/g, '[$2]($1)')
+        .replace(/<((?:https?:\/\/|mailto:)[^|>\s]+)>/g, '$1')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&'),
+    );
+  // Only the empty line Slack puts between a first line and a list; a break between paragraphs stays.
+  if (lines.length > 2 && lines[1].trim() === '' && /^\s*(- |\d+\. )/.test(lines[2]))
+    lines.splice(1, 1);
+  return lines.join('\n');
+}
+const messages = (items, o) =>
+  items.map((m) =>
+    o['for-post'] === 'true' ? { ...message(m), repost: postReady(m.text) } : message(m),
+  );
+/** No preview card per address unless it was asked for: a post full of links stays a post. */
+const previews = (o) =>
+  o.previews === 'true' ? {} : { unfurl_links: 'false', unfurl_media: 'false' };
+
 function textOf(options) {
   const text =
     options['text-file'] === undefined
@@ -350,11 +388,17 @@ const commands = {
   whoami: {
     async run() {
       const a = await call('auth.test');
+      // `bot` is the handle Slack derived from the app's name; posts show the display name.
+      const profile = await call('users.info', { user: a.user_id }).then(
+        (found) => found.user?.profile,
+        () => undefined,
+      );
       return {
         team: a.team,
         team_id: a.team_id,
         url: a.url,
         bot: a.user,
+        display_name: profile?.display_name || profile?.real_name || undefined,
         user_id: a.user_id,
         bot_id: a.bot_id,
       };
@@ -414,7 +458,7 @@ const commands = {
   },
   read: {
     needs: ['channel'],
-    may: ['oldest', 'latest', 'limit'],
+    may: ['oldest', 'latest', 'limit', 'for-post'],
     async run(o) {
       const { items, last, more } = await all(
         'conversations.history',
@@ -423,7 +467,7 @@ const commands = {
         Number(o.limit ?? 100),
       );
       return {
-        messages: items.map(message),
+        messages: messages(items, o),
         more: more || Boolean(last.has_more) || undefined,
         // A free workspace: older messages exist but are beyond what Slack shows.
         beyond_free_limit: last.is_limited || undefined,
@@ -432,29 +476,37 @@ const commands = {
   },
   thread: {
     needs: ['channel', 'ts'],
+    may: ['for-post'],
     run: async (o) => ({
-      messages: (
-        await all('conversations.replies', { channel: o.channel, ts: o.ts }, 'messages')
-      ).items.map(message),
+      messages: messages(
+        (await all('conversations.replies', { channel: o.channel, ts: o.ts }, 'messages')).items,
+        o,
+      ),
     }),
   },
   post: {
     needs: ['channel'],
-    may: ['thread', 'text', 'text-file', 'format'],
+    may: ['thread', 'text', 'text-file', 'format', 'previews'],
     async run(o) {
       const a = await call('chat.postMessage', {
         channel: o.channel,
         thread_ts: o.thread,
         ...textOf(o),
+        ...previews(o),
       });
       return { channel: a.channel, ts: a.ts };
     },
   },
   edit: {
     needs: ['channel', 'ts'],
-    may: ['text', 'text-file', 'format'],
+    may: ['text', 'text-file', 'format', 'previews'],
     async run(o) {
-      const a = await call('chat.update', { channel: o.channel, ts: o.ts, ...textOf(o) });
+      const a = await call('chat.update', {
+        channel: o.channel,
+        ts: o.ts,
+        ...textOf(o),
+        ...previews(o),
+      });
       return { channel: a.channel, ts: a.ts };
     },
   },
