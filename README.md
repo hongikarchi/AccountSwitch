@@ -31,7 +31,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | Blender | Blender 5.2.3, 애드온, Claude Code·GPT 연결(blender-mcp) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
 | Slack (Windows·Mac) | Slack 프로그램(사람이 슬랙을 보는 데스크톱 프로그램. 이미 있으면 그대로 둡니다), Claude Code에 슬랙 연결(Slack 공식 플러그인). PC 전체에서 워크스페이스 하나를 쓸 때 맞습니다. 슬랙 로그인은 직접 한 번 합니다(아래) |
-| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 18개(아래), Paseo 설정 |
+| AI 작업 설정 (Windows·Mac) | Claude·GPT·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 16개(아래), Paseo 설정 |
 
 - **Mac에서는** 같은 항목을 Mac 방식으로 설치합니다. Homebrew를 쓰지 않고 각 프로그램의 공식 배포처에서 바로 받아, 관리자 암호 없이 내 계정 폴더에만 넣습니다. Apple 칩 Mac, macOS 13 이상에서 됩니다.
 
@@ -64,7 +64,6 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
     - Figma와 PDF: figma-to-pdf(Figma 페이지를 PDF 하나로), compress-pdf(PDF 가볍게), print-check(인쇄 전 점검)
     - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
     - 도면과 연결: dwg-to-figma(CAD 도면을 Figma 칸에), link-to-figma(공유 폴더 그림을 Figma에 연결), link-figma-and-html(Figma와 웹 페이지 맞추기)
-    - Figma와 코드: figma-to-html(Figma를 HTML이나 TypeScript 코드로 바꾸는 규칙), html-to-figma(만든 화면을 Figma에 올리는 규칙). 지금은 규칙만 들어 있고, 변환기는 아직 없습니다.
     - 그 밖: media-to-web(웹용 그림·영상 가볍게), code-to-kakao(바뀐 내용을 카톡 메모로), output-to-server(결과물을 날짜 이름으로 서버에)
     - print-check, link-to-figma, dwg-to-figma, link-figma-and-html, talk-to-figma, prompt-in-figma의 Figma 쪽 스크립트는 아직 실제 Figma 파일에서 돌려 보지 않았습니다.
   - 스킬은 우리가 넣은 뒤 고치지 않았으면 새 버전으로 바꾸고, 직접 고쳤거나 다른 곳에서 온 같은 이름의 스킬은 "바꾸기"를 고르기 전에는 그대로 둡니다.
