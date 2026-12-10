@@ -1,0 +1,661 @@
+{
+  "pages": [
+    {
+      "id": "0:1",
+      "name": "Screens",
+      "children": [
+        {
+          "id": "1:2",
+          "name": "sketch by hand",
+          "type": "FRAME",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900,
+          "children": [
+            { "id": "1:3", "name": "note", "type": "TEXT", "x": 40, "y": 40, "w": 300, "h": 24, "text": "Do not move" },
+            {
+              "id": "1:4",
+              "name": "img:old-plan",
+              "type": "RECTANGLE",
+              "x": 40,
+              "y": 100,
+              "w": 400,
+              "h": 300,
+              "annotations": [{"label": "an old plan"}]
+            }
+          ]
+        },
+        {
+          "name": "body",
+          "type": "FRAME",
+          "children": [
+            {
+              "name": "main",
+              "type": "FRAME",
+              "children": [
+                { "name": "About the room", "type": "TEXT", "text": "About the room", "children": [], "id": "7:182", "x": 64, "y": 64, "w": 568, "h": 64 },
+                { "name": "Opened by neighbours who", "type": "TEXT", "text": "Opened by neighbours who wanted a calm place to read. Everything here is invented for the example.", "children": [], "id": "7:183", "x": 64, "y": 146, "w": 568, "h": 56 },
+                {
+                  "name": "a",
+                  "type": "FRAME",
+                  "children": [
+                    { "name": "Back to the first page", "type": "TEXT", "text": "Back to the first page", "children": [], "id": "7:185", "x": 12, "y": 8, "w": 169.1, "h": 28 }
+                  ],
+                  "id": "7:184",
+                  "x": 64,
+                  "y": 220,
+                  "w": 193.1,
+                  "h": 44
+                }
+              ],
+              "id": "7:181",
+              "x": 0,
+              "y": 0,
+              "w": 720,
+              "h": 328
+            }
+          ],
+          "id": "7:180",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 328
+        },
+        {
+          "name": "body",
+          "type": "FRAME",
+          "children": [
+            {
+              "name": "main",
+              "type": "FRAME",
+              "children": [
+                { "name": "Opened by neighbours who", "type": "TEXT", "text": "Opened by neighbours who wanted a calm place to read. Everything here is invented for the example.", "children": [], "id": "7:188", "x": 32, "y": 134, "w": 632, "h": 56 },
+                { "name": "About the room", "type": "TEXT", "text": "About the room", "children": [], "id": "7:189", "x": 32, "y": 64, "w": 632, "h": 52 },
+                {
+                  "name": "a",
+                  "type": "FRAME",
+                  "children": [
+                    { "name": "Back to the first page", "type": "TEXT", "text": "Back to the first page", "children": [], "id": "7:191", "x": 12, "y": 8, "w": 169.1, "h": 28 }
+                  ],
+                  "id": "7:190",
+                  "x": 32,
+                  "y": 208,
+                  "w": 193.1,
+                  "h": 44
+                }
+              ],
+              "id": "7:187",
+              "x": 0,
+              "y": 0,
+              "w": 720,
+              "h": 316
+            }
+          ],
+          "id": "7:186",
+          "x": 0,
+          "y": 0,
+          "w": 820,
+          "h": 316
+        },
+        {
+          "name": "body",
+          "type": "FRAME",
+          "children": [
+            { "name": "main", "type": "FRAME", "children": [], "id": "7:193", "x": 0, "y": 0, "w": 390, "h": 316 },
+            { "name": "Opened by neighbours who", "type": "TEXT", "text": "Opened by neighbours who wanted a calm place to read. Everything here is invented for the example.", "children": [], "id": "7:194", "x": 16, "y": 120, "w": 334, "h": 72 },
+            { "name": "About the room", "type": "TEXT", "text": "About the room", "children": [], "id": "7:195", "x": 16, "y": 64, "w": 334, "h": 40 },
+            {
+              "name": "a",
+              "type": "FRAME",
+              "children": [
+                { "name": "Back to the first page", "type": "TEXT", "text": "Back to the first page", "children": [], "id": "7:197", "x": 12, "y": 8, "w": 150.3, "h": 28 }
+              ],
+              "id": "7:196",
+              "x": 16,
+              "y": 208,
+              "w": 174.3,
+              "h": 44
+            }
+          ],
+          "id": "7:192",
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 316
+        }
+      ]
+    },
+    {
+      "id": "0:2",
+      "name": "html import",
+      "children": [
+        {
+          "name": "body",
+          "type": "FRAME",
+          "children": [
+            {
+              "name": "main",
+              "type": "FRAME",
+              "children": [
+                {
+                  "name": "section",
+                  "type": "FRAME",
+                  "children": [
+                    {
+                      "name": "ul",
+                      "type": "FRAME",
+                      "children": [
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Weekdays 9 to 20", "type": "TEXT", "text": "Weekdays 9 to 20", "children": [], "id": "7:106", "x": 12, "y": 8, "w": 397.3, "h": 92 }
+                          ],
+                          "id": "7:105",
+                          "x": 0,
+                          "y": 0,
+                          "w": 421.3,
+                          "h": 108
+                        },
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Saturday 10 to 18", "type": "TEXT", "text": "Saturday 10 to 18", "children": [], "id": "7:108", "x": 12.0, "y": 8, "w": 397.3, "h": 92 }
+                          ],
+                          "id": "7:107",
+                          "x": 445.3,
+                          "y": 0,
+                          "w": 421.3,
+                          "h": 108
+                        },
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Sunday Closed", "type": "TEXT", "text": "Sunday Closed", "children": [], "id": "7:110", "x": 12.0, "y": 8, "w": 397.3, "h": 92 }
+                          ],
+                          "id": "7:109",
+                          "x": 890.7,
+                          "y": 0,
+                          "w": 421.3,
+                          "h": 108
+                        }
+                      ],
+                      "id": "7:104",
+                      "x": 64,
+                      "y": 64,
+                      "w": 1312,
+                      "h": 108
+                    },
+                    { "name": "Opening hours", "type": "TEXT", "text": "Opening hours", "children": [], "id": "7:111", "x": 64, "y": 0, "w": 1288, "h": 40 }
+                  ],
+                  "id": "7:103",
+                  "x": 0,
+                  "y": 528,
+                  "w": 1440,
+                  "h": 236
+                },
+                {
+                  "name": "img",
+                  "type": "RECTANGLE",
+                  "children": [],
+                  "fills": [
+                    { "type": "IMAGE", "imageHash": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f", "scaleMode": "FILL" }
+                  ],
+                  "id": "7:112",
+                  "x": 736,
+                  "y": 64,
+                  "w": 640,
+                  "h": 400
+                },
+                { "name": "A quiet room by the wate", "type": "TEXT", "text": "A quiet room by the water", "children": [], "id": "7:113", "x": 64, "y": 142, "w": 600, "h": 128 },
+                { "name": "Borrow a book, take a se", "type": "TEXT", "text": "Borrow a book, take a seat by the window, and stay as long as you like.", "children": [], "id": "7:114", "x": 64, "y": 286, "w": 600, "h": 28 },
+                {
+                  "name": "button",
+                  "type": "FRAME",
+                  "children": [
+                    { "name": "Get a card", "type": "TEXT", "text": "Get a card", "children": [], "id": "7:116", "x": 12, "y": 8, "w": 108, "h": 32 }
+                  ],
+                  "id": "7:115",
+                  "x": 64,
+                  "y": 338,
+                  "w": 132,
+                  "h": 48
+                }
+              ],
+              "id": "7:102",
+              "x": 0,
+              "y": 72,
+              "w": 1440,
+              "h": 764
+            },
+            {
+              "name": "footer",
+              "type": "FRAME",
+              "children": [
+                { "name": "A made-up place", "type": "TEXT", "text": "A made-up place for an example page.", "children": [], "id": "7:118", "x": 16, "y": 24, "w": 300, "h": 28 }
+              ],
+              "id": "7:117",
+              "x": 0,
+              "y": 836,
+              "w": 1440,
+              "h": 77
+            },
+            {
+              "name": "header",
+              "type": "FRAME",
+              "children": [
+                {
+                  "name": "nav",
+                  "type": "FRAME",
+                  "children": [
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "Catalog", "type": "TEXT", "text": "Catalog", "children": [], "id": "7:122", "x": 12, "y": 8.0, "w": 62, "h": 28 }
+                      ],
+                      "id": "7:121",
+                      "x": 159.1,
+                      "y": 0.0,
+                      "w": 86,
+                      "h": 44
+                    },
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "Home", "type": "TEXT", "text": "Home", "children": [], "id": "7:124", "x": 12.0, "y": 8.0, "w": 48, "h": 28 }
+                      ],
+                      "id": "7:123",
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 72,
+                      "h": 44
+                    },
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "About", "type": "TEXT", "text": "About", "children": [], "id": "7:126", "x": 12.0, "y": 8.0, "w": 47, "h": 28 }
+                      ],
+                      "id": "7:125",
+                      "x": 80.0,
+                      "y": 0.0,
+                      "w": 71,
+                      "h": 44
+                    }
+                  ],
+                  "id": "7:120",
+                  "x": 1130.9,
+                  "y": 13.5,
+                  "w": 245.1,
+                  "h": 44
+                },
+                { "name": "Harbor Reading Room", "type": "TEXT", "text": "Harbor Reading Room", "children": [], "id": "7:127", "x": 16, "y": 22, "w": 180, "h": 28 }
+              ],
+              "id": "7:119",
+              "x": 0,
+              "y": 0,
+              "w": 1440,
+              "h": 72
+            }
+          ],
+          "id": "7:101",
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 913
+        },
+        {
+          "name": "body",
+          "type": "FRAME",
+          "children": [
+            {
+              "name": "main",
+              "type": "FRAME",
+              "children": [
+                {
+                  "name": "img",
+                  "type": "RECTANGLE",
+                  "children": [],
+                  "fills": [
+                    { "type": "IMAGE", "imageHash": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f", "scaleMode": "FILL" }
+                  ],
+                  "id": "7:130",
+                  "x": 32,
+                  "y": 248,
+                  "w": 756,
+                  "h": 472.5
+                },
+                {
+                  "name": "section",
+                  "type": "FRAME",
+                  "children": [
+                    {
+                      "name": "ul",
+                      "type": "FRAME",
+                      "children": [
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Weekdays 9 to 20", "type": "TEXT", "text": "Weekdays 9 to 20", "children": [], "id": "7:134", "x": 12, "y": 8.0, "w": 342, "h": 92 }
+                          ],
+                          "id": "7:133",
+                          "x": 0,
+                          "y": 0.0,
+                          "w": 366,
+                          "h": 108
+                        },
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Saturday 10 to 18", "type": "TEXT", "text": "Saturday 10 to 18", "children": [], "id": "7:136", "x": 12, "y": 8.0, "w": 342, "h": 92 }
+                          ],
+                          "id": "7:135",
+                          "x": 390,
+                          "y": 0.0,
+                          "w": 366,
+                          "h": 108
+                        },
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Sunday Closed", "type": "TEXT", "text": "Sunday Closed", "children": [], "id": "7:138", "x": 12, "y": 8.0, "w": 342, "h": 92 }
+                          ],
+                          "id": "7:137",
+                          "x": 0,
+                          "y": 132.0,
+                          "w": 366,
+                          "h": 108
+                        }
+                      ],
+                      "id": "7:132",
+                      "x": 32,
+                      "y": 64.0,
+                      "w": 756,
+                      "h": 240
+                    },
+                    { "name": "Opening hours", "type": "TEXT", "text": "Opening hours", "children": [], "id": "7:139", "x": 32, "y": 0.0, "w": 732, "h": 40 }
+                  ],
+                  "id": "7:131",
+                  "x": 0,
+                  "y": 768.5,
+                  "w": 820,
+                  "h": 368
+                },
+                { "name": "A quiet room by the wate", "type": "TEXT", "text": "A quiet room by the water", "children": [], "id": "7:140", "x": 32, "y": 48, "w": 732, "h": 52 },
+                { "name": "Borrow a book, take a se", "type": "TEXT", "text": "Borrow a book, take a seat by the window, and stay as long as you like.", "children": [], "id": "7:141", "x": 32, "y": 116, "w": 732, "h": 28 },
+                {
+                  "name": "button",
+                  "type": "FRAME",
+                  "children": [
+                    { "name": "Get a card", "type": "TEXT", "text": "Get a card", "children": [], "id": "7:143", "x": 12, "y": 8, "w": 108, "h": 32 }
+                  ],
+                  "id": "7:142",
+                  "x": 32,
+                  "y": 168,
+                  "w": 132,
+                  "h": 48
+                }
+              ],
+              "id": "7:129",
+              "x": 0,
+              "y": 72,
+              "w": 820,
+              "h": 1136.5
+            },
+            {
+              "name": "footer",
+              "type": "FRAME",
+              "children": [
+                { "name": "A made-up place", "type": "TEXT", "text": "A made-up place for an example page.", "children": [], "id": "7:145", "x": 16, "y": 24.0, "w": 300, "h": 28 }
+              ],
+              "id": "7:144",
+              "x": 0,
+              "y": 1208.5,
+              "w": 820,
+              "h": 77
+            },
+            {
+              "name": "header",
+              "type": "FRAME",
+              "children": [
+                {
+                  "name": "nav",
+                  "type": "FRAME",
+                  "children": [
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "Catalog", "type": "TEXT", "text": "Catalog", "children": [], "id": "7:149", "x": 12, "y": 8.0, "w": 62, "h": 28 }
+                      ],
+                      "id": "7:148",
+                      "x": 159.1,
+                      "y": 0.0,
+                      "w": 86,
+                      "h": 44
+                    },
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "Home", "type": "TEXT", "text": "Home", "children": [], "id": "7:151", "x": 12.0, "y": 8.0, "w": 48, "h": 28 }
+                      ],
+                      "id": "7:150",
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 72,
+                      "h": 44
+                    },
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "About", "type": "TEXT", "text": "About", "children": [], "id": "7:153", "x": 12.0, "y": 8.0, "w": 47, "h": 28 }
+                      ],
+                      "id": "7:152",
+                      "x": 80.0,
+                      "y": 0.0,
+                      "w": 71,
+                      "h": 44
+                    }
+                  ],
+                  "id": "7:147",
+                  "x": 542.9,
+                  "y": 13.5,
+                  "w": 245.1,
+                  "h": 44
+                },
+                { "name": "Harbor Reading Room", "type": "TEXT", "text": "Harbor Reading Room", "children": [], "id": "7:154", "x": 16, "y": 22, "w": 180, "h": 28 }
+              ],
+              "id": "7:146",
+              "x": 0,
+              "y": 0,
+              "w": 820,
+              "h": 72
+            }
+          ],
+          "id": "7:128",
+          "x": 1640,
+          "y": 0,
+          "w": 820,
+          "h": 1286
+        },
+        {
+          "name": "body",
+          "type": "FRAME",
+          "children": [
+            {
+              "name": "main",
+              "type": "FRAME",
+              "children": [
+                {
+                  "name": "section",
+                  "type": "FRAME",
+                  "children": [
+                    {
+                      "name": "ul",
+                      "type": "FRAME",
+                      "children": [
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Weekdays 9 to 20", "type": "TEXT", "text": "Weekdays 9 to 20", "children": [], "id": "7:160", "x": 12, "y": 8.0, "w": 334, "h": 84 }
+                          ],
+                          "id": "7:159",
+                          "x": 0,
+                          "y": 0.0,
+                          "w": 358,
+                          "h": 100
+                        },
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Saturday 10 to 18", "type": "TEXT", "text": "Saturday 10 to 18", "children": [], "id": "7:162", "x": 12, "y": 8.0, "w": 334, "h": 84 }
+                          ],
+                          "id": "7:161",
+                          "x": 0,
+                          "y": 124.0,
+                          "w": 358,
+                          "h": 100
+                        },
+                        {
+                          "name": "li",
+                          "type": "FRAME",
+                          "children": [
+                            { "name": "Sunday Closed", "type": "TEXT", "text": "Sunday Closed", "children": [], "id": "7:164", "x": 12, "y": 8.0, "w": 334, "h": 84 }
+                          ],
+                          "id": "7:163",
+                          "x": 0,
+                          "y": 248.0,
+                          "w": 358,
+                          "h": 100
+                        }
+                      ],
+                      "id": "7:158",
+                      "x": 16,
+                      "y": 56.0,
+                      "w": 358,
+                      "h": 348
+                    },
+                    { "name": "Opening hours", "type": "TEXT", "text": "Opening hours", "children": [], "id": "7:165", "x": 16, "y": 0.0, "w": 334, "h": 32 }
+                  ],
+                  "id": "7:157",
+                  "x": 0,
+                  "y": 535.8,
+                  "w": 390,
+                  "h": 468
+                },
+                {
+                  "name": "img",
+                  "type": "RECTANGLE",
+                  "children": [],
+                  "fills": [
+                    { "type": "IMAGE", "imageHash": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f", "scaleMode": "FILL" }
+                  ],
+                  "id": "7:166",
+                  "x": 16,
+                  "y": 280,
+                  "w": 358,
+                  "h": 223.8
+                },
+                { "name": "A quiet room by the wate", "type": "TEXT", "text": "A quiet room by the water", "children": [], "id": "7:167", "x": 16, "y": 32, "w": 334, "h": 80 },
+                { "name": "Borrow a book, take a se", "type": "TEXT", "text": "Borrow a book, take a seat by the window, and stay as long as you like.", "children": [], "id": "7:168", "x": 16, "y": 128, "w": 334, "h": 48 },
+                {
+                  "name": "button",
+                  "type": "FRAME",
+                  "children": [
+                    { "name": "Get a card", "type": "TEXT", "text": "Get a card", "children": [], "id": "7:170", "x": 12, "y": 8, "w": 98.7, "h": 32 }
+                  ],
+                  "id": "7:169",
+                  "x": 16,
+                  "y": 200,
+                  "w": 122.7,
+                  "h": 48
+                }
+              ],
+              "id": "7:156",
+              "x": 0,
+              "y": 72,
+              "w": 390,
+              "h": 1003.8
+            },
+            {
+              "name": "footer",
+              "type": "FRAME",
+              "children": [
+                { "name": "A made-up place", "type": "TEXT", "text": "A made-up place for an example page.", "children": [], "id": "7:172", "x": 16, "y": 24.0, "w": 300, "h": 28 }
+              ],
+              "id": "7:171",
+              "x": 0,
+              "y": 1075.8,
+              "w": 390,
+              "h": 73
+            },
+            {
+              "name": "header",
+              "type": "FRAME",
+              "children": [
+                {
+                  "name": "nav",
+                  "type": "FRAME",
+                  "children": [
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "Catalog", "type": "TEXT", "text": "Catalog", "children": [], "id": "7:176", "x": 12.0, "y": 8.0, "w": 55.2, "h": 28 }
+                      ],
+                      "id": "7:175",
+                      "x": 74.6,
+                      "y": 0.0,
+                      "w": 79.2,
+                      "h": 44
+                    },
+                    {
+                      "name": "a",
+                      "type": "FRAME",
+                      "children": [
+                        { "name": "Home", "type": "TEXT", "text": "Home", "children": [], "id": "7:178", "x": 12.0, "y": 8.0, "w": 42.7, "h": 28 }
+                      ],
+                      "id": "7:177",
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 66.7,
+                      "h": 44
+                    }
+                  ],
+                  "id": "7:174",
+                  "x": 220.2,
+                  "y": 13.5,
+                  "w": 153.8,
+                  "h": 44
+                },
+                { "name": "Harbor Reading Room", "type": "TEXT", "text": "Harbor Reading Room", "children": [], "id": "7:179", "x": 16, "y": 22, "w": 180, "h": 28 }
+              ],
+              "id": "7:173",
+              "x": 0,
+              "y": 0,
+              "w": 390,
+              "h": 72
+            }
+          ],
+          "id": "7:155",
+          "x": 2660,
+          "y": 0,
+          "w": 390,
+          "h": 1149
+        }
+      ]
+    }
+  ]
+}
