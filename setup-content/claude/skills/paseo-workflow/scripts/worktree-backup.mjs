@@ -2,16 +2,29 @@
 //
 // Paseo runs this as `worktree.teardown` when a workspace is archived (SKILL.md, section 3).
 // A non-zero exit makes Paseo keep the worktree on disk, so nothing is lost when the copy fails.
-// It needs only Node and git. It never deletes or overwrites anything.
+// It needs only Node and git. It never overwrites anything.
 //
-//   node worktree-backup.mjs [--worktree <folder>] [--to <backup folder>] [--list]
+// Paseo 0.20 keeps a worktree that `git status` shows as changed, untracked files included,
+// even after a teardown that succeeded (ADR-025). So when it runs as Paseo's teardown
+// (PASEO_WORKTREE_PATH is set) or with --clear, and every file arrived with the same content,
+// it deletes the untracked, not ignored files it has just copied, so Paseo sees a clean
+// worktree and removes it. It deletes nothing when any copy or check failed, or when a
+// tracked file is changed or staged (the worktree stays then anyway).
+//
+//   node worktree-backup.mjs [--worktree <folder>] [--to <backup folder>]
+//                            [--list | --verify | --clear | --keep]
 //
 //   --worktree  the worktree to back up. Default: PASEO_WORKTREE_PATH, then the current folder.
 //   --to        the backup folder. Default: `git config paseo-workflow.backupDir`.
 //   --list      only print what would be copied.
+//   --verify    copy nothing; check that every file is in an earlier backup of this branch with
+//               the same size, and that no tracked change or unpushed commit is in the worktree.
+//   --clear     delete the copied untracked files after the check, also when run by hand.
+//   --keep      never delete, also when run as Paseo's teardown.
 //
 // Exit codes: 0 copied and verified, or nothing to copy. 1 a copy or a check failed.
-// 2 there are files to copy and no backup folder is set.
+// 2 there are files to copy and no backup folder is set. 3 (--verify only) every file is backed
+// up, but the worktree has tracked changes or unpushed commits: it must not be removed.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -46,10 +59,10 @@ class Stop extends Error {
 }
 
 function parseArgs(argv) {
-  const args = { list: false };
+  const args = { list: false, verify: false, clear: false, keep: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--list') args.list = true;
+    if (['--list', '--verify', '--clear', '--keep'].includes(arg)) args[arg.slice(2)] = true;
     else if (arg === '--worktree' || arg === '--to') {
       const value = argv[i + 1];
       if (!value) throw new Stop(1, `${arg} needs a folder`);
@@ -189,6 +202,91 @@ function chooseTarget(base, worktree, files) {
   throw new Stop(1, `no free folder next to ${base}`);
 }
 
+// What the backup does not cover: changed or staged tracked files, and commits that no remote
+// branch holds. A worktree with any of these is never deleted on the strength of a backup.
+function notBackedUp(worktree) {
+  const changes = nulList(
+    gitOrNull(worktree, ['status', '--porcelain=v1', '-z', '--untracked-files=no']) ?? '',
+  ).filter((entry) => /^[ MADRCUT?!]{2} /.test(entry));
+  const hasRemote = Boolean(gitOrNull(worktree, ['remote'])?.trim());
+  const commits = hasRemote
+    ? (gitOrNull(worktree, ['log', '--format=%h %s', 'HEAD', '--not', '--remotes']) ?? '')
+        .split('\n')
+        .filter(Boolean)
+    : [];
+  return { changes, commits };
+}
+
+// --verify: is every file already in one of this branch's dated backup folders, with the same
+// size? Any dated folder counts, since the real run may have gone to `<date>-2` or another day.
+function verify(worktree, backupBranch, files) {
+  const runs = fs.existsSync(backupBranch)
+    ? fs
+        .readdirSync(backupBranch, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => path.join(backupBranch, entry.name))
+    : [];
+  const missing = files.filter((rel) => {
+    const size = fs.statSync(path.join(worktree, rel)).size;
+    return !runs.some((folder) => {
+      const to = path.join(folder, rel);
+      return fs.existsSync(to) && fs.statSync(to).size === size;
+    });
+  });
+  if (missing.length > 0) {
+    for (const rel of missing) console.error(`  not in the backup: ${rel}`);
+    throw new Stop(1, `${missing.length} of ${files.length} file(s) are not in ${backupBranch}`);
+  }
+  console.log(`worktree-backup: all ${files.length} file(s) are in ${backupBranch}`);
+}
+
+// After a verified copy: delete the untracked, not ignored files that were copied, so Paseo's
+// check sees a clean worktree. Ignored files do not hold Paseo back and are left to it. All
+// files are compared by content first; one that differs stops the run before anything goes.
+function clearCopied(worktree, target, files) {
+  const { changes } = notBackedUp(worktree);
+  if (changes.length > 0) {
+    console.log(
+      `worktree-backup: nothing deleted: ${changes.length} tracked file(s) are changed, so the worktree stays`,
+    );
+    return;
+  }
+  const untracked = new Set(
+    nulList(git(worktree, ['ls-files', '-z', '--others', '--exclude-standard'])).map(key),
+  );
+  const doomed = files.filter((rel) => untracked.has(key(rel)));
+  const differ = doomed.filter(
+    (rel) => !sameFile(path.join(worktree, rel), path.join(target, rel)),
+  );
+  if (differ.length > 0) {
+    for (const rel of differ) console.error(`  differs from the backup: ${rel}`);
+    throw new Stop(1, `${differ.length} file(s) differ from the backup; nothing was deleted`);
+  }
+  const stuck = [];
+  for (const rel of doomed) {
+    try {
+      fs.rmSync(path.join(worktree, rel));
+    } catch (error) {
+      stuck.push(`${rel}: ${error.message}`);
+      continue;
+    }
+    // Empty folders left behind go too, up to the worktree's root.
+    let folder = path.dirname(path.join(worktree, rel));
+    while (folder !== worktree && isInside(worktree, folder)) {
+      try {
+        fs.rmdirSync(folder);
+      } catch {
+        break;
+      }
+      folder = path.dirname(folder);
+    }
+  }
+  for (const line of stuck) console.error(`  not deleted: ${line}`);
+  console.log(
+    `worktree-backup: deleted ${doomed.length - stuck.length} backed-up untracked file(s) from the worktree`,
+  );
+}
+
 function today() {
   const now = new Date();
   const two = (n) => String(n).padStart(2, '0');
@@ -221,13 +319,32 @@ function run() {
   );
   const fromMain = copiedIn(worktree, source);
   const files = untrackedFiles(worktree, tracked).filter((rel) => !fromMain.has(key(rel)));
+  const configured = args.to ?? gitOrNull(worktree, ['config', '--get', CONFIG_KEY])?.trim();
+
+  if (args.verify) {
+    if (files.length > 0) {
+      if (!configured) throw new Stop(2, `${files.length} file(s) and no backup folder is set`);
+      const safe = branch.replace(/[\\/:*?"<>|]+/g, '-');
+      verify(worktree, path.join(expandFolder(configured), safe), files);
+    } else console.log(`worktree-backup: nothing to back up in ${worktree}`);
+    const { changes, commits } = notBackedUp(worktree);
+    if (changes.length > 0 || commits.length > 0) {
+      for (const entry of changes) console.error(`  changed: ${entry.slice(3)}`);
+      for (const line of commits) console.error(`  not pushed: ${line}`);
+      throw new Stop(
+        3,
+        `${changes.length} changed tracked file(s) and ${commits.length} unpushed commit(s) ` +
+          `are not in any backup: keep this worktree`,
+      );
+    }
+    return;
+  }
 
   if (files.length === 0) {
     console.log(`worktree-backup: nothing to copy from ${worktree}`);
     return;
   }
 
-  const configured = args.to ?? gitOrNull(worktree, ['config', '--get', CONFIG_KEY])?.trim();
   if (!configured) {
     for (const rel of files) console.log(`  ${rel}`);
     throw new Stop(
@@ -279,6 +396,8 @@ function run() {
   }
   console.log(`worktree-backup: ${files.length} file(s), ${bytes} bytes copied to ${target}`);
   for (const rel of files) console.log(`  ${rel}`);
+  if (!args.keep && (args.clear || Boolean(process.env.PASEO_WORKTREE_PATH)))
+    clearCopied(worktree, target, files);
 }
 
 try {

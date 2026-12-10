@@ -141,17 +141,36 @@ Independent tasks can run in parallel. Before handing out two tasks that may cla
 2. Report to the user in plain words: what changed, what they should check, and anything the agent chose for them.
 3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the Changes panel first, wait for their word.
    1. See what will be copied: `node "$HOME/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs" --worktree <worktree> --list`. If it says no backup folder is set on this PC, ask the user and set it (section 1, step 3).
-   2. Archive the workspace (`mcp__paseo__archive_workspace`). Paseo runs the teardown in the worktree and then removes it.
-   3. Read `removedDirectory` in the answer. `true`: the backup succeeded, or there was nothing to copy. `false`: the teardown failed or ran out of time, and the worktree is still on disk with everything in it. Run the script by hand without `--list` to see why, fix that, and when it exits 0 remove the leftover worktree with `git worktree remove --force <worktree>` from the main checkout. Never remove a worktree whose backup did not exit 0.
-   4. Tell the user what was copied and where. Say so when there was nothing to copy.
+   2. Archive the workspace (`mcp__paseo__archive_workspace`, without `force`). Paseo runs the teardown in the worktree, then removes the worktree only if `git status` shows nothing. The teardown has already deleted the untracked files it backed up and checked, so a worktree that held only outputs is clean by then.
+   3. Read the answer:
+      - `removedDirectory: true`: done. The local branch stays; Paseo never deletes it.
+      - `removedDirectory: false` with no `directoryLeftBehind.reason`: the teardown failed or ran out of time, and everything is still there. Run the script by hand without `--list` to see why, and fix that.
+      - `removedDirectory: false` with the reason "The worktree has uncommitted changes.": something the teardown did not delete is left (a changed or staged tracked file, or an untracked file in a rebuildable folder).
+   4. For a worktree that was left, check it against the backup: `node "$HOME/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs" --worktree <worktree> --verify`. It copies nothing.
+      - Exit 0: every untracked and ignored file outside the rebuildable folders is in the backup with the same size, and there is no tracked change or unpushed commit. From the main checkout: `git worktree remove --force <worktree>`, `git worktree prune`, and `git branch -d <branch>` (never `-D`: an unmerged branch is refused, and then you tell the user).
+      - Exit 1 or 2: a file is not in the backup. Run the script without `--verify` to copy it, then verify again.
+      - Exit 3: it lists changed tracked files or commits no remote holds. The backup does not cover these. Never remove this worktree; tell the user what is there and let them decide.
+   5. Tell the user what was copied and where, and what was left and why. Say so when there was nothing to copy.
 
-   **By hand**, only when the worktree's `paseo.json` has no teardown (a project not set up this way, or a worktree older than the setup): run the script without `--list` before archiving, and archive only when it exits 0.
+   **By hand**, only when the worktree's `paseo.json` has no teardown (a project not set up this way, or a worktree older than the setup): run the script with `--clear` before archiving, and archive only when it exits 0.
 
 What the script does (`scripts/worktree-backup.mjs`, Node and git only):
 - It copies the worktree's untracked and ignored files to `<backup folder>/<task branch>/<YYYY-MM-DD>/`, keeping relative paths, and checks that every file arrived with the same size.
 - It leaves out folders that an install or a build makes again, at any depth: `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `release`, `.build`, `.next`, `.turbo`, `.cache`, `target`, `.pytest_cache`. It also leaves out the gitignored files that `.worktreeinclude` copied in; the main checkout still has them.
-- It never deletes or overwrites: a file already there with other content sends the run to `<YYYY-MM-DD>-2`.
-- It exits non-zero when a copy fails, a size differs, or there are files to copy and no backup folder is set. Paseo then keeps the worktree.
+- It never overwrites: a file already there with other content sends the run to `<YYYY-MM-DD>-2`.
+- It exits non-zero when a copy fails, a size differs, or there are files to copy and no backup folder is set. Paseo then keeps the worktree, untouched.
+- Run as Paseo's teardown, after every file arrived, it compares each untracked, not ignored file with its copy by content and then deletes them, so Paseo finds a clean worktree. It deletes nothing when one differs, when a copy failed, or when a tracked file is changed or staged. Ignored files are left for Paseo. `--keep` turns this off; `--clear` turns it on in a run by hand.
+
+What Paseo 0.20.3 does on archive (measured on Windows, 2026-12-10): the teardown runs first in every case, then Paseo checks the worktree.
+
+| Worktree holds | Removed |
+|---|---|
+| nothing, or only ignored files | yes |
+| untracked files (before the teardown deleted them) | no, "uncommitted changes" |
+| changed or staged tracked files | no, "uncommitted changes" |
+| commits not pushed | yes; the local branch keeps them |
+
+`force: true` (MCP) or `--force` (`paseo workspace archive`) removes a worktree with changes, but still keeps it when the teardown fails. It is not used here: it would delete changed tracked files, which no backup holds.
 
 Limits of Paseo's teardown (measured with Paseo 0.18.1 on Windows):
 - All teardown commands share `teardownTimeoutMs` (one minute when it is not set). Raise it in `paseo.json` for a project with heavy outputs or a slow network share.
