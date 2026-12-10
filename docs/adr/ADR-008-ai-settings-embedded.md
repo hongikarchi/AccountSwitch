@@ -1,6 +1,6 @@
 # ADR-008 The AI work settings live in this repository and are applied by the engine
 
-Status: accepted, 2026-11-26 (#30)
+Status: accepted, 2026-11-26 (#30). Amended by ADR-017: the content has no placeholder, and no branch prefix is asked for.
 
 ## Context
 

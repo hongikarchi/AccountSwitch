@@ -11,13 +11,10 @@ import {
   prefsText,
   type AiWriter,
 } from './ai-settings.ts';
-import { StepStop } from './install-deps.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 
-// SPEC 3.11: apply the AI work settings with the prefix, mode and kept rows the user saved. Each
+// SPEC 3.11: apply the AI work settings with the mode and kept rows the user saved. Each
 // file is backed up before it is replaced; the plan is made again here, so it is never stale.
-
-const UNSET = '브랜치 접두어를 정하고 다시 눌러 주세요.';
 
 const stamp = (date: Date) =>
   date
@@ -30,19 +27,13 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
   const { check, files, directory } = context.deps;
   const prefsPath = join(directory, PREFS_FILE);
   const prefs = parsePrefs(files.read(prefsPath));
-  if (!prefs.branchPrefix) throw new StepStop('needs-user', 'AI_SETTINGS_UNSET', UNSET);
   const cli = paseoCli(check);
   const exec = (request: { program: string; args: string[]; env?: NodeJS.ProcessEnv }) =>
     context.exec({ ...request, env: { ...context.childEnv(), ...request.env } }, { quiet: true });
   const reader = await aiReader(check, exec);
   const home = paseoHome(check);
   const places = placesOf(check.platform, check.home, home);
-  const rows = planAiSettings(
-    loadAiContent(),
-    reader,
-    { ...prefs, branchPrefix: prefs.branchPrefix },
-    home,
-  );
+  const rows = planAiSettings(loadAiContent(), reader, prefs, home);
   if (!pendingRows(rows, prefs.keep).length) return { ran: true };
 
   const backupFolder = places.join(

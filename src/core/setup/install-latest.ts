@@ -27,15 +27,22 @@ function json(bytes: Buffer): unknown {
   }
 }
 
+/** The file of one Node release, by platform (SPEC 3.3, 3.12). */
+const NODE_FILES = {
+  'node-lts': (version: string) => `node-v${version}-x64.msi`,
+  'node-lts-mac': (version: string) => `node-v${version}-darwin-arm64.tar.gz`,
+};
+type NodeSource = keyof typeof NODE_FILES;
+
 /** The newest LTS on nodejs.org, and its line in that release's SHASUMS256.txt. */
-async function nodeLts(read: ReadText): Promise<LatestInstaller> {
+async function nodeLts(read: ReadText, source: NodeSource): Promise<LatestInstaller> {
   const index = json(await read('https://nodejs.org/dist/index.json'));
   if (!Array.isArray(index)) throw unknown();
   // The index lists the newest release first.
   const entry = index.find((release) => release && typeof release === 'object' && release.lts);
   const version = typeof entry?.version === 'string' ? entry.version.replace(/^v/, '') : '';
   if (!VERSION.test(version)) throw unknown();
-  const file = `node-v${version}-x64.msi`;
+  const file = NODE_FILES[source](version);
   const sums = (await read(`https://nodejs.org/dist/v${version}/SHASUMS256.txt`)).toString('utf8');
   const sha256 = sums
     .split(/\r?\n/)
@@ -45,13 +52,16 @@ async function nodeLts(read: ReadText): Promise<LatestInstaller> {
   return { url: `https://nodejs.org/dist/v${version}/${file}`, sha256, version };
 }
 
-type GithubSource = Exclude<LatestSource, 'node-lts'>;
+type GithubSource = Exclude<LatestSource, NodeSource>;
 
 const RELEASES: Record<GithubSource, { repo: string; asset: RegExp }> = {
   'git-for-windows': { repo: 'git-for-windows/git', asset: /^Git-(\d+\.\d+\.\d+)-64-bit\.exe$/ },
   gh: { repo: 'cli/cli', asset: /^gh_(\d+\.\d+\.\d+)_windows_amd64\.msi$/ },
   // Not `Paseo-Setup-<version>.exe`, which holds every architecture.
   paseo: { repo: 'getpaseo/paseo', asset: /^Paseo-Setup-(\d+\.\d+\.\d+)-x64\.exe$/ },
+  // macOS, Apple silicon (SPEC 3.12).
+  'gh-mac': { repo: 'cli/cli', asset: /^gh_(\d+\.\d+\.\d+)_macOS_arm64\.zip$/ },
+  'paseo-mac': { repo: 'getpaseo/paseo', asset: /^Paseo-(\d+\.\d+\.\d+)-arm64\.dmg$/ },
 };
 
 /** The newest GitHub release's installer asset, by name, with the digest GitHub publishes for it. */
@@ -75,5 +85,7 @@ async function githubRelease(read: ReadText, source: GithubSource): Promise<Late
 }
 
 export function findLatest(source: LatestSource, read: ReadText): Promise<LatestInstaller> {
-  return source === 'node-lts' ? nodeLts(read) : githubRelease(read, source);
+  return source === 'node-lts' || source === 'node-lts-mac'
+    ? nodeLts(read, source)
+    : githubRelease(read, source);
 }

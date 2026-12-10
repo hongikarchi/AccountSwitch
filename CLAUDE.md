@@ -26,7 +26,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 - **Work is tracked in GitHub issues**, not in a file. Open an issue for new work, tick its checklist and comment as it goes, and close it from the commit or PR that finishes it (`Closes #N`). Issues are public like the code.
 - **Never break account switching.** `src/core/default-login.ts`, `account-profiles.ts`, `token-refresh.ts`, `keychain.ts`, `restore.ts` change only with tests that cover the change. The setup wizard never reads or writes credentials.
 - Every write to `~/.claude.json` made by the setup wizard (for example `claude mcp add`) runs inside `DefaultLogin.exclusive('claude-cli', …)` so it cannot interleave with an account switch (SPEC 3.7).
-- Installs never start on their own. They run only after the user presses a button, and only the items the user left checked.
+- Installs never start on their own. They run only after the user presses a button, and only the items that button names (SPEC 3.2).
 - Pinned versions live in one place, the setup manifest (SPEC 3.3). Change the manifest and SPEC together.
 - **Public repository.** No personal paths, names, e-mail addresses, client or project names, or keys in code, docs, tests, commit messages, or issues. Design references are linked by URL; never commit other people's images.
 - Do not launch or kill Rhino or Blender by process name while testing. A killed Rhino leaves `.rhl` lock files that make files open read-only (ADR-003).
@@ -35,14 +35,14 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 
 ## Workspaces (Paseo)
 
-This project uses the branch prefix `accountswitch_` instead of the global one (user, 2026-11-26).
+This project's branch prefix is `accountswitch` (user, 2026-11-26). Work is tracked in GitHub issues (Rules). Names of workspaces, tabs, commits and pull requests follow the naming table in `setup-content/claude/skills/paseo-workflow/SKILL.md`; `paseo.json` `metadataGeneration` tells Paseo the same rule (ADR-014, ADR-018).
 
-- Branches: the integration branch is `accountswitch_develop`. Task branches are `accountswitch_<task>` (lowercase letters, digits, hyphens). `main` is for releases: `accountswitch_develop` reaches `main` through a PR, and tags are pushed from `main`.
-- The coordinator tab works in the main checkout, which stays on `accountswitch_develop`. It talks with the user, writes issues, and merges. It changes no code there, and never stashes, resets, or switches branches there; it updates only with a fast-forward pull when clean.
-- Each task gets its own Paseo workspace on a new worktree, branched off `origin/accountswitch_develop`, on a branch `accountswitch_<task>`, with its own agent. Its PR targets `accountswitch_develop`.
+- Branches: this project uses the **direct flow** (user, 2026-12-09, #77, ADR-015). Task branches are `accountswitch_<task>` (lowercase letters, digits, hyphens), and their PRs target `main`. There is no integration branch. Merging to `main` releases nothing: a release is a tag `vX.Y.Z` pushed from `main`, only when the user asks (Rules).
+- The coordinator tab works in the main checkout, which stays on `main`. It talks with the user, writes issues, and merges. It changes no code there, and never stashes, resets, or switches branches there; it updates only with a fast-forward pull when clean.
+- Each task gets its own Paseo workspace on a new worktree, branched off `origin/main`, on a branch `accountswitch_<task>`, with its own agent. Its PR targets `main`.
 - An agent that is already in a worktree works in place and opens its PR from it. It does not make another worktree and does not touch the main checkout.
-- `paseo.json` holds the worktree install command. `.worktreeinclude` lists gitignored local files to copy into new worktrees; Paseo's built-in `worktree-include` plugin copies them when Paseo's plugin switch (`pluginsEnabled`) is on (#44).
-- Backup folder for outputs git does not keep: `%USERPROFILE%\Desktop\AccountSwitch-backup`. After a task's PR is merged, copy the worktree's untracked and ignored files (except `node_modules`, `dist`, `release`, `.build`, and other rebuildable folders) to `<backup folder>\<task branch>\<YYYY-MM-DD>\`, check the sizes, and only then archive the workspace.
+- `paseo.json` holds the worktree install command, the naming instructions, and the teardown backup. `.worktreeinclude` lists gitignored local files to copy into new worktrees; Paseo's built-in `worktree-include` plugin copies them when Paseo's plugin switch (`pluginsEnabled`) is on (#44).
+- Archiving a workspace backs up what git does not keep. `paseo.json` `worktree.teardown` runs this repository's own copy of the skill's script, `setup-content/claude/skills/paseo-workflow/scripts/worktree-backup.mjs`; what it copies, what it leaves out, and what to do when it fails are in the skill, section 3. The backup folder is set per PC with `git config paseo-workflow.backupDir`; on the user's PCs it is `%USERPROFILE%\Desktop\AccountSwitch-backup`. A worktree made before #75 has no teardown: run the script by hand before archiving it.
 
 ## Environment
 

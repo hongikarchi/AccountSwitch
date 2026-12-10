@@ -662,12 +662,17 @@ test('on macOS only its own items are checked, and nothing of Windows runs', asy
   const report = await runChecks(deps);
   assert.equal(report.supported, true);
   assert.equal(report.pathSource, 'none');
-  assert.deepEqual(
-    report.results.map((result) => result.id),
-    ['ai-settings'],
+  const ids = report.results.map((result) => result.id);
+  assert.ok(ids.includes('git') && ids.includes('ai-settings'));
+  assert.equal(
+    ids.some((id) => /rhino|blender|cordyceps/.test(id)),
+    false,
   );
-  assert.equal(calls.length, 0);
-  assert.equal(deps.env.PATH, 'C:\\stale');
+  // No PowerShell and no registry: the only command is Apple's own, asking where its tools are.
+  assert.deepEqual(
+    calls.map((call) => call.program),
+    ['/usr/bin/xcode-select'],
+  );
 });
 
 test('elsewhere than Windows and macOS nothing runs and every item says unsupported', async () => {
@@ -841,4 +846,66 @@ test('a Blender connection registered without its MCP SDK pin is to be added aga
     assert.equal(result.status, status, args.join(' '));
     if (status !== 'installed') assert.match(result.message, /다시 등록/);
   }
+});
+
+// --- A Claude Code plugin (SPEC 3.3, Slack)
+
+const PLUGINS_FILE = `${HOME}\\.claude\\plugins\\installed_plugins.json`;
+const CLAUDE_SETTINGS = `${HOME}\\.claude\\settings.json`;
+const installedPlugins = (...ids) =>
+  JSON.stringify({
+    version: 2,
+    plugins: Object.fromEntries(ids.map(([id, scope = 'user']) => [id, [{ scope }]])),
+  });
+
+function pluginPc(contents) {
+  const pc = fakePc({ contents, answers: { claude: () => ok('2.1.5') } });
+  pc.deps.executable = (provider) => (provider === 'claude-cli' ? 'C:\\c\\claude.exe' : undefined);
+  return pc;
+}
+const slack = async (contents) => {
+  const pc = pluginPc(contents);
+  const result = statusOf(await runChecks(pc.deps), 'slack-plugin');
+  // Reading two files is all it takes: no `claude` command, so no server and no sign-in is touched.
+  assert.equal(
+    pc.calls.filter((call) => call.args[0] === 'plugin' || call.args[0] === 'mcp').length,
+    0,
+  );
+  return result;
+};
+
+test('the Slack plugin check: there for the user or not, and never whether it is signed in', async () => {
+  assert.equal((await slack({})).status, 'missing');
+  const there = await slack({
+    [PLUGINS_FILE]: installedPlugins(['slack@claude-plugins-official']),
+  });
+  assert.equal(there.status, 'installed');
+  assert.match(there.message, /로그인했는지는 여기서 알 수 없어요/);
+  // Slack's own marketplace carries the same plugin.
+  assert.equal(
+    (await slack({ [PLUGINS_FILE]: installedPlugins(['slack@slack']) })).status,
+    'installed',
+  );
+  // Installed for one project only, or another plugin: not there for every project.
+  for (const ids of [
+    [['slack@claude-plugins-official', 'project']],
+    [['figma@claude-plugins-official']],
+  ])
+    assert.equal((await slack({ [PLUGINS_FILE]: installedPlugins(...ids) })).status, 'missing');
+  const off = await slack({
+    [PLUGINS_FILE]: installedPlugins(['slack@claude-plugins-official']),
+    [CLAUDE_SETTINGS]: JSON.stringify({
+      enabledPlugins: { 'slack@claude-plugins-official': false },
+    }),
+  });
+  assert.equal(off.status, 'version-mismatch');
+  assert.match(off.message, /꺼져 있어요/);
+  assert.equal((await slack({ [PLUGINS_FILE]: '{ not json' })).status, 'error');
+});
+
+test('without Claude Code the Slack plugin is missing and waits for it', async () => {
+  const pc = fakePc({ contents: { [PLUGINS_FILE]: installedPlugins(['slack@slack']) } });
+  const result = statusOf(await runChecks(pc.deps), 'slack-plugin');
+  assert.equal(result.status, 'missing');
+  assert.ok(result.waitingFor.includes('claude'));
 });

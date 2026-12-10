@@ -11,7 +11,7 @@ import {
   type StepContext,
   type StepFailure,
 } from './install-steps.ts';
-import { ensureItemOnPath, isProgramRunning } from './install-windows.ts';
+import { ensureOnPathHere, isRunningHere } from './install-mac.ts';
 import { catalog, catalogFor } from './manifest.ts';
 import { setRunMarker } from './run-marker.ts';
 import { finishSetupState, recordSetupItem } from './state.ts';
@@ -69,8 +69,6 @@ function validated(request: RunRequest, own = catalog) {
   };
 }
 
-const itemOf = (id: string) => catalog.items.find((item) => item.id === id) as SetupItem;
-
 export class SetupRunner {
   private deps: InstallDeps;
   private run: Run | undefined;
@@ -79,6 +77,11 @@ export class SetupRunner {
 
   constructor(deps: InstallDeps) {
     this.deps = deps;
+  }
+
+  /** The item as this platform has it: macOS installs the same ids another way (SPEC 3.12). */
+  private itemOf(id: string) {
+    return catalogFor(this.deps.check.platform).items.find((item) => item.id === id) as SetupItem;
   }
 
   /** Whether a run's phase is `running` or `waiting` (SPEC 3.4). */
@@ -270,7 +273,7 @@ export class SetupRunner {
   }
 
   private async runItem(run: Run, progress: RunItemProgress) {
-    const item = itemOf(progress.id);
+    const item = this.itemOf(progress.id);
     progress.status = 'running';
     progress.startedAt = this.deps.now().toISOString();
     if (item.mayElevate) progress.message = ELEVATION_HINT;
@@ -303,7 +306,7 @@ export class SetupRunner {
   /** The item and whatever it needs that is not in this run; PATH is rebuilt first (SPEC 3.5). */
   private async checkFor(run: Run, item: SetupItem) {
     const inRun = new Set(run.progress.items.map((entry) => entry.id));
-    const outside = item.dependsOn.filter((id) => !inRun.has(id)).map(itemOf);
+    const outside = item.dependsOn.filter((id) => !inRun.has(id)).map((id) => this.itemOf(id));
     const report = await runChecks(this.deps.check, [item, ...outside], {
       requireCommand: this.unconfirmed.has(item.id),
     });
@@ -325,7 +328,7 @@ export class SetupRunner {
         if (entry.status === 'done') return false;
         return !(entry.status === 'skipped' && entry.reason === OTHER_VERSION_KEPT);
       })
-      .map((id) => itemOf(id).label);
+      .map((id) => this.itemOf(id).label);
   }
 
   private async installItem(
@@ -377,6 +380,13 @@ export class SetupRunner {
             reason: 'REPLACE_NOT_CONFIRMED',
             message: `${precheck.message ?? '다른 설정으로 등록되어 있어요.'} 바꾸려면 확인해 주세요.`,
           };
+    // Turned off by the user in Claude Code: theirs to turn on again (SPEC 3.3, Slack).
+    if (item.check.kind === 'claude-plugin')
+      return {
+        status: 'needs-user',
+        reason: 'PLUGIN_OFF',
+        message: precheck.message ?? '꺼져 있어요.',
+      };
     if (run.progress.mode !== 'auto') return undefined;
     return {
       status: 'skipped',
@@ -416,6 +426,8 @@ export class SetupRunner {
         if (after.status === 'installed') {
           this.unconfirmed.delete(item.id);
           await this.fixPath(context, item);
+          // Installed, and still not usable until the user does their part (SPEC 3.3, Slack).
+          if (outcome.userNext) return { status: 'needs-user', ...outcome.userNext };
           const message = [outcome.note, await this.restartNote(context, item)]
             .filter(Boolean)
             .join(' ');
@@ -455,9 +467,9 @@ export class SetupRunner {
    */
   private async restartNote(context: StepContext, item: SetupItem) {
     const watch = item.install.noteIfRunning;
-    if (!watch || this.deps.check.platform !== 'win32' || context.cancelSignal.aborted) return '';
+    if (!watch || context.cancelSignal.aborted) return '';
     try {
-      return (await isProgramRunning(context, watch.image)) ? watch.message : '';
+      return (await isRunningHere(context, watch.image)) ? watch.message : '';
     } catch {
       return '';
     }
@@ -470,7 +482,7 @@ export class SetupRunner {
   private async fixPath(context: StepContext, item: SetupItem) {
     if (context.cancelSignal.aborted) return;
     try {
-      await ensureItemOnPath(context, item);
+      await ensureOnPathHere(context, item);
     } catch (error) {
       if (error instanceof StepStop && ['CANCELLED', 'TIMEOUT'].includes(error.reason)) return;
       context.log.line(`${item.id}: PATH에 추가하지 못했어요.`);

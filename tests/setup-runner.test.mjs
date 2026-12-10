@@ -203,7 +203,7 @@ test('one run at a time; after it ends another may start', async () => {
   );
 });
 
-test('elsewhere than Windows and macOS no run starts, and macOS has only its own items', async () => {
+test('elsewhere than Windows and macOS no run starts, and macOS refuses a Windows-only item', async () => {
   const pc = fakePc();
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-mac-'));
   try {
@@ -224,7 +224,7 @@ test('elsewhere than Windows and macOS no run starts, and macOS has only its own
       pc.overrides,
     );
     assert.throws(
-      () => mac.startRun(auto('git')),
+      () => mac.startRun(auto('rhino')),
       (error) => error.code === 'INVALID_INPUT',
     );
     assert.equal(pc.calls.length, 0);
@@ -2019,4 +2019,94 @@ test('a pretend home is all the fakes know', () => {
   assert.notEqual(pc.check.home, homedir());
   assert.notEqual(pc.check.env, process.env);
   assert.notEqual(pc.check.run, runCommand);
+});
+
+// --- The Slack plugin (SPEC 3.3)
+
+const PLUGINS_FILE = `${HOME}\\.claude\\plugins\\installed_plugins.json`;
+const CLAUDE_SETTINGS = `${HOME}\\.claude\\settings.json`;
+const SLACK_ID = 'slack@claude-plugins-official';
+const pluginRecord = JSON.stringify({ version: 2, plugins: { [SLACK_ID]: [{ scope: 'user' }] } });
+const pluginCalls = (pc) => pc.named('claude').filter((call) => call.args[0] === 'plugin');
+/** A pretend `claude plugin install`: it succeeds when `accepts(args)` and records the plugin. */
+const installsPlugin =
+  (accepts = () => true) =>
+  (request, name, pc) => {
+    if (name !== 'claude' || request.args[0] !== 'plugin') return undefined;
+    if (!accepts(request.args)) return exit(1, 'unknown marketplace');
+    pc.files.write(PLUGINS_FILE, pluginRecord);
+    return ok();
+  };
+
+test('the Slack plugin installs inside the lock and ends needs-user with the sign-in steps', () =>
+  withRunner({ present: [GIT, CLAUDE], on: installsPlugin() }, async ({ runner, pc }) => {
+    runner.start(auto('slack-plugin'));
+    await until(() => runner.progress().phase !== 'running');
+    const item = itemOf(runner.progress(), 'slack-plugin');
+    assert.equal(item.status, 'needs-user');
+    assert.equal(item.reason, 'SIGN_IN_NEEDED');
+    assert.match(item.message, /\/mcp/);
+    assert.match(item.message, /허용/);
+    const calls = pluginCalls(pc);
+    assert.deepEqual(
+      calls.map((call) => call.args),
+      [['plugin', 'install', SLACK_ID, '--scope', 'user']],
+    );
+    // Every `claude` command may rewrite ~/.claude.json (SPEC 3.7), and none runs as an account.
+    assert.ok(calls.every((call) => pc.insideLock.includes(call)));
+    assert.ok(calls.every((call) => !('CLAUDE_CONFIG_DIR' in call.env)));
+    // The wizard starts no sign-in and reads no credential.
+    assert.equal(pc.named('claude').filter((call) => call.args[0] === 'mcp').length, 0);
+    assert.ok(![...pc.files.store.keys()].some((path) => /credentials/i.test(path)));
+  }));
+
+test('a Claude Code that does not know the marketplace gets it named, once', () =>
+  withRunner(
+    {
+      present: [GIT, CLAUDE],
+      on: installsPlugin((args) => args.includes('--marketplace')),
+    },
+    async ({ runner, pc }) => {
+      runner.start(auto('slack-plugin'));
+      await until(() => runner.progress().phase !== 'running');
+      assert.equal(statusOf(runner.progress(), 'slack-plugin'), 'needs-user');
+      assert.deepEqual(pluginCalls(pc)[1].args, [
+        'plugin',
+        'install',
+        'slack',
+        '--marketplace',
+        'anthropics/claude-plugins-official',
+        '--scope',
+        'user',
+      ]);
+      assert.equal(pluginCalls(pc).length, 2);
+    },
+  ));
+
+test('a Slack plugin that cannot be installed is failed, and one turned off is left to the user', async () => {
+  await withRunner(
+    { present: [GIT, CLAUDE], on: installsPlugin(() => false) },
+    async ({ runner }) => {
+      runner.start(auto('slack-plugin'));
+      await until(() => runner.progress().phase === 'waiting');
+      assert.equal(itemOf(runner.progress(), 'slack-plugin').reason, 'PLUGIN_FAILED');
+    },
+  );
+  await withRunner(
+    {
+      present: [GIT, CLAUDE],
+      files: {
+        [PLUGINS_FILE]: pluginRecord,
+        [CLAUDE_SETTINGS]: JSON.stringify({ enabledPlugins: { [SLACK_ID]: false } }),
+      },
+    },
+    async ({ runner, pc }) => {
+      runner.start({ items: ['slack-plugin'], mode: 'check' });
+      await until(() => runner.progress().phase !== 'running');
+      const item = itemOf(runner.progress(), 'slack-plugin');
+      assert.equal(item.status, 'needs-user');
+      assert.equal(item.reason, 'PLUGIN_OFF');
+      assert.equal(pluginCalls(pc).length, 0);
+    },
+  );
 });

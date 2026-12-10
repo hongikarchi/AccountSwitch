@@ -1,7 +1,15 @@
 // The shapes of the setup catalog and of /api/v1/setup. Types only and no Node imports, so the page
 // can `import type` from here. Everything in the catalog is plain data that survives JSON.
 
-export type SetupGroupId = 'base' | 'claude' | 'codex' | 'paseo' | 'rhino' | 'blender' | 'ai';
+export type SetupGroupId =
+  | 'base'
+  | 'claude'
+  | 'codex'
+  | 'paseo'
+  | 'rhino'
+  | 'blender'
+  | 'slack'
+  | 'ai';
 
 /** Where an item applies; without `platforms`, Windows only (SPEC 1, 3.11). */
 export type SetupPlatform = 'win32' | 'darwin';
@@ -27,17 +35,14 @@ export interface AiSettingsRow {
 
 /** GET /api/v1/setup/ai-settings */
 export interface AiSettingsPlan {
-  /** The saved prefix; null before the first save. */
-  branchPrefix: string | null;
   /** The saved mode; `fill` before the first save. */
   mode: AiSettingsMode;
-  /** The plan for the asked prefix and mode. */
+  /** The plan for the asked mode, or for the saved one. */
   rows: AiSettingsRow[];
 }
 
 /** PUT /api/v1/setup/ai-settings */
 export interface AiSettingsSave {
-  branchPrefix: string;
   mode: AiSettingsMode;
   /** Row ids switched to 내 것 유지 for the next run. */
   keep: string[];
@@ -62,7 +67,8 @@ export interface VersionCommand {
   versionPattern?: string;
 }
 
-// Paths below may hold %NAME% variables, plus %DOCUMENTS% for the user's real Documents folder.
+// Paths below may hold %NAME% variables, plus %DOCUMENTS% for the user's real Documents folder. macOS
+// paths use %HOME% (SPEC 3.12).
 export type CheckSpec =
   /** Every command must succeed; the first one gives the version. */
   | {
@@ -80,6 +86,12 @@ export type CheckSpec =
        * newest LTS, but any `>=22` is left alone. Without it, the item's `pinnedVersion`.
        */
       acceptVersion?: string;
+      /**
+       * macOS: `stub` exists before Apple's developer tools do, and running it opens Apple's install
+       * window. It counts as a program only when `selector -p` succeeds and the folder it prints
+       * holds `tool` (SPEC 3.12).
+       */
+      developerTools?: { selector: string; stub: string; tool: string };
     }
   /** Installed when `executable(provider)` in src/core/cli.ts resolves. */
   | { kind: 'cli'; provider: 'claude-cli' | 'codex-cli'; versionPattern: string }
@@ -100,6 +112,10 @@ export type CheckSpec =
       python: string;
       packages: string[];
     }
+  /** macOS: `<program> -c <script> <packages>` must find every package, without pip (SPEC 3.12). */
+  | { kind: 'python-packages'; program: string; knownFolders: string[]; packages: string[] }
+  /** macOS: every folder is on the PATH of new terminals (SPEC 3.12). */
+  | { kind: 'shell-path'; folders: string[] }
   /** Installed when `path`, or one of `orPaths`, exists. */
   | { kind: 'file'; path: string; orPaths?: string[] }
   /**
@@ -125,6 +141,13 @@ export type CheckSpec =
       /** Address expected of an HTTP server. */
       url?: string;
     }
+  /**
+   * A Claude Code plugin installed for the user: `id` (`<plugin>@<marketplace>`), or one of `orIds`
+   * (the same plugin from another marketplace), in `~/.claude/plugins/installed_plugins.json` with
+   * scope `user`, and not turned off in `~/.claude/settings.json` (SPEC 3.3, Slack). It says nothing
+   * about a sign-in: that lives with Claude Code's credentials, which no check reads.
+   */
+  | { kind: 'claude-plugin'; id: string; orIds?: string[] }
   /**
    * Blender only ever runs from its known folder, `--version` only. One elsewhere is only read about
    * in the registry's Uninstall keys, by a `DisplayName` matching `uninstallNamePattern` (SPEC 3.3).
@@ -203,7 +226,49 @@ export type InstallStep =
       args: string[];
       declinedExitCodes: number[];
     }
-  | { kind: 'npm-global'; package: string }
+  /** `prefix`: where npm installs, in place of the prefix of the Node that runs it (SPEC 3.12). */
+  | { kind: 'npm-global'; package: string; prefix?: string }
+  /** macOS: open Apple's install window for its developer tools; the user presses 설치 there. */
+  | { kind: 'developer-tools'; program: string }
+  /**
+   * macOS: save the install script through the host list, then run the saved copy with `shell`.
+   * `insideClaudeLock`: inside DefaultLogin.exclusive (SPEC 3.7).
+   */
+  | {
+      kind: 'shell-script';
+      url: string;
+      shell: string;
+      env?: Record<string, string>;
+      insideClaudeLock?: boolean;
+    }
+  /**
+   * macOS: the newest archive of `source`, checked against its publisher's hash, unpacked without
+   * its top folder. `file`: one file of it goes to `to`. `folder`: the whole of it becomes `to`,
+   * which is never replaced when it exists (SPEC 3.12).
+   */
+  | {
+      kind: 'unpack-latest';
+      source: LatestSource;
+      place: { file: string; to: string } | { folder: string };
+    }
+  /** macOS: the newest disk image of `source`; `app` of it is copied into `folder` (SPEC 3.12). */
+  | { kind: 'mac-app'; source: LatestSource; app: string; folder: string }
+  /**
+   * macOS: the newest disk image of `release`, which has no hash from its publisher. Its signature
+   * is checked in place of one before it is attached, then as `mac-app` (SPEC 3.12, ADR-020).
+   */
+  | { kind: 'mac-signed-app'; release: SignedRelease; app: string; folder: string }
+  /**
+   * Ends the item `needs-user` with `message` while `image` runs: the name `tasklist` shows on
+   * Windows, the process name `pgrep -x` takes on macOS. Nothing is stopped (SPEC 3.3, Slack app).
+   */
+  | { kind: 'stop-if-running'; image: string; message: string }
+  /** `uv python install <version>`, with the uv found on PATH or in `folders`. */
+  | { kind: 'uv-python'; version: string; folders: string[] }
+  /** `uv pip install --python <program> --break-system-packages <missing>` (SPEC 3.12). */
+  | { kind: 'uv-pip'; program: string; folders: string[]; packages: string[] }
+  /** macOS: add the folders the terminal PATH lacks to the shell profile (SPEC 3.12). */
+  | { kind: 'shell-path'; folders: string[] }
   | { kind: 'pip'; launcher: string; python: string; packages: string[] }
   /** `<program> install <package> [<version>]`; without a version, the newest on Yak. */
   | { kind: 'yak'; program: string; package: string; version?: string }
@@ -211,6 +276,18 @@ export type InstallStep =
   | { kind: 'claude-mcp-add'; args: string[] }
   /** `codex <args>`; it replaces an entry of the same name in place (SPEC 3.7). */
   | { kind: 'codex-mcp-add'; args: string[] }
+  /**
+   * `claude plugin install <plugin>@<marketplace> --scope user` inside DefaultLogin.exclusive, and
+   * when the marketplace is not known yet, the same with `--marketplace <source>`. The item then
+   * ends `needs-user` with `signIn`: only the user can sign in (SPEC 3.3, Slack).
+   */
+  | {
+      kind: 'claude-plugin-install';
+      plugin: string;
+      marketplace: string;
+      source: string;
+      signIn: string;
+    }
   | {
       kind: 'environment';
       userPathFolder: string;
@@ -238,7 +315,7 @@ export type InstallStep =
   | { kind: 'blender-startup'; file: string; module: string }
   /** Write `rhinomcpLauncher()` to `file`, replacing what is there. */
   | { kind: 'launcher'; file: string }
-  /** Apply the AI work settings with the saved prefix, mode and kept rows (SPEC 3.11). */
+  /** Apply the AI work settings with the saved mode and kept rows (SPEC 3.11). */
   | { kind: 'ai-settings' }
   | { kind: 'rhino-settings' }
   /** Turn on `keepRunningAfterQuit` in the check's file, only while Paseo is closed (SPEC 3.3). */
@@ -247,7 +324,17 @@ export type InstallStep =
   | { kind: 'manual'; message: string; url?: string };
 
 /** Whose newest installer `download-latest` looks up (SPEC 3.3). */
-export type LatestSource = 'node-lts' | 'git-for-windows' | 'gh' | 'paseo';
+export type LatestSource =
+  | 'node-lts'
+  | 'git-for-windows'
+  | 'gh'
+  | 'paseo'
+  | 'node-lts-mac'
+  | 'gh-mac'
+  | 'paseo-mac';
+
+/** Whose disk image `mac-signed-app` looks up (SPEC 3.12). */
+export type SignedRelease = 'slack-mac';
 
 export interface InstallSpec {
   /** One Korean line on how this gets installed. */
@@ -265,7 +352,8 @@ export interface InstallSpec {
   pathFolders?: { folder: string; program: string }[];
   /**
    * Said along with `done` after a step ran, while this program runs: it keeps the PATH it started
-   * with and has to start again to find this one (SPEC 3.3, Paseo).
+   * with and has to start again to find this one (SPEC 3.3, Paseo). `image` is the name `tasklist`
+   * shows on Windows and the process name `pgrep -x` takes on macOS.
    */
   noteIfRunning?: { image: string; message: string };
 }
@@ -281,9 +369,18 @@ export interface SetupItem {
   /** `latest`, a series such as `24.x`, an exact version, or null when versions do not apply. */
   pinnedVersion: string | null;
   mayElevate: boolean;
+  /**
+   * Being there does not put its group in use (SPEC 3.3, Slack app): a program many PCs have, whose
+   * group holds a connection that is a choice of its own.
+   */
+  presenceIsNoChoice?: boolean;
   /** Without it, Windows only. The engine sends the page only the items of its own platform. */
   platforms?: SetupPlatform[];
 }
+
+/** What an item is on macOS, where it differs from Windows (SPEC 3.12). */
+export type MacVariant = Pick<SetupItem, 'check' | 'install'> &
+  Partial<Pick<SetupItem, 'label' | 'description' | 'dependsOn' | 'mayElevate'>>;
 
 export interface SetupCatalog {
   groups: SetupGroup[];

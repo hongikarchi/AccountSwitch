@@ -1,11 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { join, win32 } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
 import { rawUserMcpServer } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import type { CommandRequest, CommandResult } from './commands.ts';
 import { expandPath, findProgram, powershellPath } from './environment.ts';
 import { applyAiSettingsStep } from './install-ai-settings.ts';
+import {
+  applyShellPath,
+  installMacApp,
+  installSignedMacApp,
+  isRunningHere,
+  openDeveloperTools,
+  runShellScript,
+  runUvPip,
+  runUvPython,
+  unpackLatest,
+} from './install-mac.ts';
+import { MAC_FOLDERS } from './manifest.ts';
 import { installBlenderAddon, writeBlenderStartup } from './install-blender.ts';
 import { cleanUp, StepStop, type InstallDeps } from './install-deps.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
@@ -38,6 +50,8 @@ export interface StepFailure {
  * - `needsUser`: the same, when it is up to the user.
  * - `stop`: the same, and no later step may run: the reason would only be bypassed by one.
  * - `note`: said along with `done`, when that check does say installed.
+ * - `userNext`: when that check does say installed, the item still ends `needs-user` with this:
+ *   what is left only the user can do (a sign-in).
  */
 export interface StepResult {
   ran: boolean;
@@ -45,6 +59,7 @@ export interface StepResult {
   needsUser?: StepFailure;
   stop?: StepFailure & { status: 'failed' | 'needs-user' };
   note?: string;
+  userNext?: StepFailure;
 }
 
 export interface ExecOptions {
@@ -165,7 +180,7 @@ const REBOOT_SOON = 'PC가 곧 다시 시작될 수 있어요. 열어 둔 파일
 const REBOOT_PENDING: Record<number, string> = { 3010: REBOOT_RETRY, 1641: REBOOT_SOON };
 
 /** A step's exit code and what it says. Windows codes can arrive as negative numbers. */
-function judge(
+export function judge(
   result: CommandResult,
   declined: number[] = [],
   failure: StepFailure = { reason: 'INSTALL_FAILED', message: INSTALL_FAILED },
@@ -339,7 +354,7 @@ async function runScript(
 }
 
 /** On the bytes about to run, as late as possible, so nothing can change between this and the run. */
-async function verifyInstaller(context: StepContext, file: string, sha256: string) {
+export async function verifyInstaller(context: StepContext, file: string, sha256: string) {
   let actual: string;
   try {
     actual = await context.deps.files.hash(file);
@@ -404,20 +419,34 @@ async function runInstaller(context: StepContext, step: Installer) {
  */
 async function runNpm(context: StepContext, step: Extract<InstallStep, { kind: 'npm-global' }>) {
   const { check } = context.deps;
+  const windows = check.platform === 'win32';
   const node = findProgram(
     'node',
-    [context.path('%ProgramFiles%\\nodejs')],
+    (windows ? ['%ProgramFiles%\\nodejs'] : MAC_FOLDERS).map(context.path),
     check.env,
     check.exists,
+    check.platform,
   );
+  // Windows keeps npm next to node.exe; elsewhere it is in `lib` beside the `bin` that holds node.
   const script =
-    node && win32.join(win32.dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    node &&
+    (windows
+      ? win32.join(win32.dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js')
+      : posix.join(posix.dirname(node), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'));
   if (!node || !script || !check.exists(script))
     throw new StepStop('failed', 'NODE_MISSING', 'Node.js를 찾지 못했어요. 먼저 설치해 주세요.');
   return judge(
     await context.exec({
       program: node,
-      args: [script, 'install', '-g', step.package, '--no-audit', '--no-fund'],
+      args: [
+        script,
+        'install',
+        '-g',
+        ...(step.prefix ? ['--prefix', context.path(step.prefix)] : []),
+        step.package,
+        '--no-audit',
+        '--no-fund',
+      ],
     }),
   );
 }
@@ -535,7 +564,8 @@ async function runClaudeMcp(
       if (!replace || item.check.kind !== 'mcp')
         throw new StepStop('failed', 'REPLACE_NOT_CONFIRMED', MCP_FAILED);
       const { name } = item.check;
-      const config = check.readFile(win32.join(check.home, '.claude.json'));
+      const paths = check.platform === 'win32' ? win32 : posix;
+      const config = check.readFile(paths.join(check.home, '.claude.json'));
       const entry = config ? rawUserMcpServer(config, name) : null;
       // Nothing to put back later means nothing may be taken away now.
       if (entry === null) throw new StepStop('failed', 'MCP_FAILED', MCP_CONFIG_UNREADABLE);
@@ -595,6 +625,40 @@ async function runCodexMcp(
   return judge(result, [], { reason: 'MCP_FAILED', message: CODEX_MCP_FAILED });
 }
 
+const PLUGIN_FAILED: StepFailure = {
+  reason: 'PLUGIN_FAILED',
+  message: 'Claude Code에 플러그인을 설치하지 못했어요. 인터넷 연결과 로그를 확인해 보세요.',
+};
+
+/**
+ * Inside DefaultLogin.exclusive: every `claude` command may rewrite ~/.claude.json (SPEC 3.7). The
+ * plugin's own sign-in is never started here; the item ends by telling the user to do it.
+ */
+async function runClaudePlugin(
+  context: StepContext,
+  step: Extract<InstallStep, { kind: 'claude-plugin-install' }>,
+) {
+  const { check } = context.deps;
+  return context.claudeLock(async (): Promise<StepResult> => {
+    const claude = check.executable('claude-cli');
+    if (!claude) throw new StepStop('failed', 'CLAUDE_MISSING', CLAUDE_MISSING);
+    const install = (args: string[]) =>
+      context.exec({
+        program: claude,
+        args: ['plugin', 'install', ...args, '--scope', 'user'],
+        cwd: check.home,
+      });
+    let result = await install([`${step.plugin}@${step.marketplace}`]);
+    // A Claude Code that does not know the marketplace yet: name where it lives, which adds it.
+    if (result.code !== 0 && !result.spawnError)
+      result = await install([step.plugin, '--marketplace', step.source]);
+    return {
+      ...judge(result, [], PLUGIN_FAILED),
+      userNext: { reason: 'SIGN_IN_NEEDED', message: step.signIn },
+    };
+  });
+}
+
 export async function executeStep(context: StepContext, step: InstallStep): Promise<StepResult> {
   switch (step.kind) {
     case 'winget': {
@@ -614,6 +678,27 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return runLatestInstaller(context, step);
     case 'npm-global':
       return runNpm(context, step);
+    case 'developer-tools':
+      return openDeveloperTools(context, step);
+    case 'shell-script':
+      return runShellScript(context, step);
+    case 'unpack-latest':
+      return unpackLatest(context, step);
+    case 'mac-app':
+      return installMacApp(context, step);
+    case 'mac-signed-app':
+      return installSignedMacApp(context, step);
+    case 'stop-if-running':
+      // Only a certain yes stops it: the check found no such program (SPEC 3.3, Slack app).
+      if ((await isRunningHere(context, step.image)) === true)
+        throw new StepStop('needs-user', 'APP_RUNNING', step.message);
+      return { ran: false };
+    case 'uv-python':
+      return runUvPython(context, step);
+    case 'uv-pip':
+      return runUvPip(context, step);
+    case 'shell-path':
+      return applyShellPath(context, step);
     case 'pip':
       return runPip(context, step);
     case 'yak':
@@ -622,6 +707,8 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return runCodexMcp(context, step);
     case 'claude-mcp-add':
       return runClaudeMcp(context, step);
+    case 'claude-plugin-install':
+      return runClaudePlugin(context, step);
     case 'environment':
       return applyEnvironment(context, step);
     case 'blender-addon':
