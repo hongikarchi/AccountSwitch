@@ -1,11 +1,11 @@
 {
   "version": 1,
   "frames": [
-    { "page": "home", "width": "pc", "node": "7:101", "derived": null },
-    { "page": "home", "width": "pad", "node": "7:128", "derived": null },
-    { "page": "home", "width": "phone", "node": "7:155", "derived": null },
-    { "page": "about", "width": "pc", "node": "7:180", "derived": null },
-    { "page": "about", "width": "pad", "node": "7:186", "derived": null },
-    { "page": "about", "width": "phone", "node": "7:192", "derived": null }
+    { "page": "home", "width": "pc", "node": "32:2", "derived": null },
+    { "page": "home", "width": "pad", "node": "33:2", "derived": null },
+    { "page": "home", "width": "phone", "node": "34:2", "derived": null },
+    { "page": "about", "width": "pc", "node": "35:2", "derived": null },
+    { "page": "about", "width": "pad", "node": "36:2", "derived": null },
+    { "page": "about", "width": "phone", "node": "37:2", "derived": null }
   ]
 }

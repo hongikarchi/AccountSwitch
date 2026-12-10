@@ -1,6 +1,9 @@
-"""Freeze one built page at one width into a self-contained HTML document, the form Figma's html_to_figma takes:
-every stylesheet inside the document, every picture and font as a data URI, no scripts, the layout of that width fixed
-(media queries resolved for the width, viewport-width units turned into px, the root element pinned to the width).
+"""Freeze one built page at one width into a self-contained HTML document for Figma's capture (generate_figma_design):
+every stylesheet inside the document, every picture and font as a data URI, no scripts of the page, the layout of that
+width fixed (media queries resolved for the width, viewport-width units turned into px, the root element pinned to the
+width: the captured frame takes the root element's width, whatever the browser window's). Every element of the map gets
+its role name as `aria-label` (a picture also as `alt`), because that is what the capture writes into the layer's name;
+`id` and `data-name` do not reach Figma (references/figma-tools.md).
 
 Used by html_to_figma.py `prepare`. Two ways to get the page:
 - as written (a plain HTML+CSS page): the file, or the address on a local server, is read and its files are inlined;
@@ -371,9 +374,10 @@ def squash(text):
     return re.sub(r"\s+", " ", text or "").strip()
 
 
-def build_document(html, loc, px, elements, src, sheets=None):
+def build_document(html, loc, px, elements, src, sheets=None, capture_script=None):
     """(the self-contained document for one width, its report, a hint per element found: tag, text, picture file).
-    `sheets` is given when a browser took the page: the style sheets in force, [{href, css}], in order."""
+    `sheets` is given when a browser took the page: the style sheets in force, [{href, css}], in order.
+    `capture_script` is the address of Figma's capture script, added as the document's only script."""
     from bs4 import BeautifulSoup
     rep = new_report()
     soup = BeautifulSoup(html, "html.parser")
@@ -388,6 +392,10 @@ def build_document(html, loc, px, elements, src, sheets=None):
         if seen.get(el["id"], 0) > 1:
             rep["duplicate"].append(el["id"])
         t["data-name"] = el["name"]
+        # the capture names a layer by its aria-label (a picture by its alt); the real alt text is in the map
+        t["aria-label"] = f"{el['role']}:{el['name']}"
+        if t.name == "img":
+            t["alt"] = t["aria-label"]
         written = t.get("data-written-src") or t.get("src") or ""
         hints[el["id"]] = {"tag": t.name, "text": squash(t.get_text(" "))[:200] or None,
                            "src": written if t.name == "img" and written and not written.startswith("data:") else None}
@@ -493,6 +501,10 @@ def build_document(html, loc, px, elements, src, sheets=None):
     pin["data-html-to-figma"] = "width"
     pin.string = f"html{{width:{px}px;min-width:{px}px;max-width:{px}px}}"
     head.append(pin)
+    if capture_script:
+        tag = soup.new_tag("script")
+        tag["src"], tag["async"] = capture_script, ""
+        head.append(tag)
     return str(soup).replace("\r\n", "\n"), rep, hints
 
 

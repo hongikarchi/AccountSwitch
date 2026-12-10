@@ -7,11 +7,12 @@
 - the offline chain on the saved fixtures of examples/fixtures: prepare -> uploaded -> read-js -> name-js -> verify ->
   record, and the faults verify must catch;
 - the two Figma scripts, run by Node against fake_figma.mjs, a stand-in for the plugin API (skipped without Node). Their
-  returns must equal the saved fixtures, so the fixtures cannot drift from the scripts.
+  returns must equal the saved fixtures, so the stand-in and the scripts cannot drift from what Figma did.
 
-The fixtures are made up: canvas.json is a canvas as an importer might leave it (one frame a person drew, six frames
-from the example pages, three of them on another page), built by fake_canvas() below from the example map. They were
-not read from a real Figma file. `python test_html_to_figma.py --write-fixtures` writes them again (needs Node).
+The fixtures are real: they were read from a Figma page on 2026-12-10, where the example site was captured at three
+widths beside one frame drawn by hand (references/formats.md, "The example and its fixtures"). before.json, named.json
+and after.json are the returns of read.js and name.js as Figma gave them; canvas.json is the same page's layers, which
+the stand-in loads. They are not written again by a test: a new set comes from a new run against Figma.
 """
 import contextlib
 import copy
@@ -36,8 +37,7 @@ import prepare_page as P  # noqa: E402
 SITE = SKILL / "examples" / "site"
 FIX = SKILL / "examples" / "fixtures"
 NODE = shutil.which("node")
-TAGS = {"header": "header", "nav": "nav", "footer": "footer", "section": "section", "page": "main", "link": "a",
-        "button": "button", "list": "ul", "item": "li"}
+SKETCH = "13:2"   # the frame drawn by hand on the fixtures' page; 13:3 is the text layer inside it
 
 
 def run(*args):
@@ -133,6 +133,8 @@ def test_prepare_writes_one_self_contained_document_per_width(site, tmp_path):
         assert "data:image/svg+xml;base64," in text and "data:image/png;base64," in text
         assert f'content="width={px}"' in text and f"html{{width:{px}px" in text
         assert 'data-name="title"' in text and 'id="title"' in text
+        # the role name is what Figma's capture writes into the layer's name: aria-label, and alt on a picture
+        assert 'aria-label="h1:title"' in text and 'aria-label="link:nav-home"' in text and 'alt="img:reading-room"' in text
         d = docs[("home", w)]
         assert d["px"] == px and d["bytes"] == (out / f"home@{w}.html").stat().st_size and d["fonts"] == ["Inter"]
         assert {p["src"] for p in d["pictures"]} == {"media/reading-room.svg", "../media/dot.png"}
@@ -144,6 +146,23 @@ def test_prepare_writes_one_self_contained_document_per_width(site, tmp_path):
     assert "#nav-about" in phone and "#nav-about" not in pc
     assert ".only-small{color:red}" in phone and "only-small" not in pc and "@import" not in phone + pc
     assert "far.png" in said and "another host" in said
+
+
+def test_prepare_adds_the_capture_script_when_asked_and_gives_the_page_no_layer(site, tmp_path):
+    m = json.loads((site / "figma-map.json").read_text(encoding="utf-8"))
+    m["pages"][0]["elements"].append({"id": "home", "role": "page", "name": "home", "node": None, "href": None, "alt": None,
+                                      "box": {"pc": [0, 72, 1440, 764], "pad": None, "phone": None}})
+    (site / "figma-map.json").write_text(json.dumps(m), encoding="utf-8")
+    out = tmp_path / "run"
+    code, said = run("prepare", "--map", site / "figma-map.json", "--out", out, "--page", "home", "--widths", "pc", "--capture-script")
+    assert code == 0, said
+    text = (out / "home@pc.html").read_text(encoding="utf-8")
+    assert text.count("<script") == 1 and f'src="{H.CAPTURE_SCRIPT}"' in text
+    assert "capture script" not in said
+    # the frame carries page:<name> (rules section 2): an element with the role `page` marks no layer
+    assert "page:home" not in text and 'aria-label="header:top"' in text
+    code, said = run("prepare", "--map", site / "figma-map.json", "--out", out, "--page", "home", "--widths", "pc")
+    assert "carry no capture script" in said
 
 
 def test_prepare_stops_on_an_element_whose_id_is_not_in_the_page(site, tmp_path):
@@ -206,6 +225,41 @@ def test_layers_with_one_box_are_settled_only_when_nested():
     assert H.match_layer(el("t", "text"), [0, 498, 60, 24], {"text": "Home"}, twins, 4)[0] == twins[1]
 
 
+def test_a_layer_is_found_by_the_role_name_the_capture_wrote():
+    assert H.carries("link:more", "link:more") and H.carries("Link - link:more", "link:more")
+    assert H.carries("Image (img:plan)", "img:plan")
+    assert not H.carries("List - list:hours:margin", "list:hours") and not H.carries("Link - link:more-info", "link:more")
+    assert not H.carries("Link - link:more", "link:mor") and not H.carries("xlink:more", "nav:more")
+    layers = [L("1", "Heading 1 - h1:title", "FRAME", [0, 0, 600, 100]), L("2", "A title", "TEXT", [0, 0, 300, 100], parent="1", text="A title"),
+              L("3", "Link - link:more", "FRAME", [0, 200, 90, 44]), L("4", "More", "TEXT", [12, 208, 60, 28], parent="3", text="More"),
+              L("5", "Image (img:plan)", "FRAME", [0, 300, 400, 300], images=["aa"]),
+              L("6", "Paragraph - text:two", "FRAME", [0, 700, 600, 60]), L("7", "One", "TEXT", [0, 700, 50, 28], parent="6", text="One"),
+              L("8", "Two", "TEXT", [0, 730, 50, 28], parent="6", text="Two"), L("9", "Paragraph - text:none", "FRAME", [0, 800, 600, 60])]
+    # a text role is a text layer: the name goes to the one text layer inside the layer that carried it
+    assert H.match_layer(el("title", "h1"), [0, 0, 600, 100], None, layers, 4)[:2] == (layers[1], "name (the text layer inside)")
+    assert H.match_layer(el("more", "link"), None, None, layers, 4)[:2] == (layers[2], "name")   # no box needed
+    assert H.match_layer(el("plan", "img"), [9, 9, 9, 9], None, layers, 4)[:2] == (layers[4], "name")   # the name wins over the box
+    assert H.match_layer(el("two", "text"), None, None, layers, 4)[1] == "2 text layers lie in the layer that carries its name"
+    assert H.match_layer(el("none", "text"), None, None, layers, 4)[1] == "the layer that carries its name holds no text layer"
+    # a second run: the text layer has the name already, and the layer that carried it was made plain
+    again = [L("1", "Heading 1", "FRAME", [0, 0, 600, 100]), L("2", "h1:title", "TEXT", [0, 0, 300, 100], parent="1", text="A title")]
+    assert H.match_layer(el("title", "h1"), None, None, again, 4)[:2] == (again[1], "name")
+
+
+def test_names_of_the_capture_that_read_as_roles_are_made_plain():
+    layers = [L("1", "Heading 1 - h1:title", "FRAME", [0, 0, 600, 100]), L("2", "h1:title", "TEXT", [0, 0, 300, 100], parent="1"),
+              L("3", "List - list:hours:margin", "FRAME", [0, 100, 600, 100]), L("4", "List - list:hours", "FRAME", [0, 110, 600, 80], parent="3"),
+              L("5", "Container:margin", "FRAME", [0, 300, 10, 10]), L("6", "text:lead:margin", "FRAME", [0, 400, 10, 10]),
+              L("7", "Section - section:other", "FRAME", [0, 500, 10, 10]), L("8", "Body", "FRAME", [0, 0, 600, 900]),
+              L("9", "https://example.org/catalog", "TEXT", [0, 600, 200, 20], text="https://example.org/catalog"),
+              L("10", "note: bring a card", "TEXT", [0, 630, 200, 20], text="note: bring a card"),
+              L("11", "link:kept", "FRAME", [0, 660, 200, 20]), L("12", "Open 10:30", "TEXT", [0, 690, 200, 20], text="Open 10:30")]
+    got = {t["id"]: t["name"] for t in H.tidy_jobs("f", layers, ["h1:title", "list:hours", "text:lead"], {"2", "4"})}
+    # the layers that got a job (2, 4) keep their role names; a name of an element that was not found (7) is left alone;
+    # words that read as a role prefix (9) get a space, words that do not (10, 12) and a frame's own role name (11) stay
+    assert got == {"1": "Heading 1", "3": "List margin", "5": "Container margin", "6": "Text margin", "9": "https: //example.org/catalog"}
+
+
 def test_an_href_becomes_a_frame_or_a_url():
     m = H.load_map(SITE / "figma-map.json")
     home, about = m["pages"]
@@ -218,6 +272,10 @@ def test_an_href_becomes_a_frame_or_a_url():
     assert H.resolve_link(m, home, "pc", "#hours", new) == ({"url": "#hours"}, None)
     assert H.resolve_link(m, home, "pc", "other.html", new) == ({"url": "other.html"}, None)
     assert H.resolve_link(m, home, "pc", "about.html", {}) == (None, "its target page about has no frame in Figma yet")
+    # Figma refuses a navigation to the frame the layer is in (measured): a link to its own page opens its address
+    link, note = H.resolve_link(m, home, "pc", "index.html", new)
+    assert link == {"url": "index.html"} and "its own page" in note
+    assert H.resolve_link(m, about, "pad", "./about.html#history", new)[0] == {"url": "./about.html#history"}
     about["frames"]["pc"] = "3:3"
     assert H.resolve_link(m, home, "pad", "about.html", {}) == ({"frame": "3:3", "page": "about"}, None)
 
@@ -225,85 +283,17 @@ def test_an_href_becomes_a_frame_or_a_url():
 def test_frames_are_derived_only_beside_a_frame_someone_drew():
     m = H.load_map(SITE / "figma-map.json")
     home = m["pages"][0]
-    assert H.frame_name(home, "pad", H.is_derived(home, "pad", {})) == "home@pad"            # code first: nothing drawn
+    # the top frame carries the page's role (rules section 2)
+    assert H.frame_name(home, "pad", H.is_derived(home, "pad", {})) == "page:home@pad"            # code first: nothing drawn
     home["frames"]["pc"] = "3:1"
-    assert H.frame_name(home, "pad", H.is_derived(home, "pad", {})) == "home@pad (derived)"  # the PC frame was drawn
-    assert H.frame_name(home, "pc", H.is_derived(home, "pc", {})) == "home@pc"               # a new build of a width that has a frame
+    assert H.frame_name(home, "pad", H.is_derived(home, "pad", {})) == "page:home@pad (derived)"  # the PC frame was drawn
+    assert H.frame_name(home, "pc", H.is_derived(home, "pc", {})) == "page:home@pc"               # a new build of a width that has a frame
     assert H.is_derived(home, "pad", {"derived": False}) is False
 
 
-# --- the made-up canvas ---------------------------------------------------------------------------------------------
-def site_words():
-    """The words of each element of the example pages, as prepare reads them."""
-    words = {}
-    for pg in H.load_map(SITE / "figma-map.json")["pages"]:
-        src = P.Source(SITE)
-        _, _, hints = P.build_document((SITE / pg["html"]).read_text(encoding="utf-8"), src.page(pg["html"]), 1440, pg["elements"], src)
-        words[pg["name"]] = {k: v["text"] or "" for k, v in hints.items()}
-    return words
-
-
-def imported(pg, w, px, words):
-    """One page at one width as an importer might draw it: a frame per box, text layers a little narrower than their
-    element, a picture as a rectangle with an image fill, and two layers the map does not know."""
-    boxed = [(e, e["box"][w]) for e in pg["elements"] if e["box"][w]]
-    root = {"name": "body", "type": "FRAME", "abs": [0, 0, px, round(max(b[1] + b[3] for _, b in boxed))], "children": []}
-    nodes = []
-    for e, b in boxed:
-        t = words[pg["name"]][e["id"]]
-        if e["role"] in H.TEXT_ROLES:
-            nodes.append({"name": t[:24], "type": "TEXT", "abs": [b[0], b[1], max(b[2] - 24, 8), b[3]], "text": t, "children": []})
-        elif e["role"] == "img":
-            nodes.append({"name": "img", "type": "RECTANGLE", "abs": b, "children": [],
-                          "fills": [{"type": "IMAGE", "imageHash": "0f" * 20, "scaleMode": "FILL"}]})
-        else:
-            nodes.append({"name": TAGS[e["role"]], "type": "FRAME", "abs": b, "children": []})
-            if e["role"] in ("link", "button", "item"):
-                nodes.append({"name": t[:24], "type": "TEXT", "abs": [b[0] + 12, b[1] + 8, b[2] - 24, b[3] - 16], "text": t, "children": []})
-    if pg["name"] == "home":
-        top, bottom = (next(b for e, b in boxed if e["id"] == i) for i in ("top", "bottom"))
-        nodes.append({"name": "Harbor Reading Room", "type": "TEXT", "abs": [top[0] + 16, top[1] + 22, 180, 28], "text": "Harbor Reading Room", "children": []})
-        nodes.append({"name": "A made-up place", "type": "TEXT", "abs": [bottom[0] + 16, bottom[1] + 24, 300, 28],
-                      "text": "A made-up place for an example page.", "children": []})
-    placed = [root]
-    for n in sorted(nodes, key=lambda n: -n["abs"][2] * n["abs"][3]):
-        a = n["abs"]
-        holds = [p for p in placed if p["type"] == "FRAME" and H.inside(a, p["abs"], 0.05)]
-        min(holds, key=lambda p: p["abs"][2] * p["abs"][3])["children"].append(n)
-        placed.append(n)
-    return root
-
-
-def fake_canvas():
-    """(canvas, uploads): the page 'Screens' with a frame a person drew and the three `about` frames dropped on top of
-    it, and a page 'html import' with the three `home` frames, as if Figma had put them on a new page."""
-    m = H.load_map(SITE / "figma-map.json")
-    words = site_words()
-    count = [100]
-
-    def finish(n, parent_abs, at=None):
-        count[0] += 1
-        n["id"] = f"7:{count[0]}"
-        a = n.pop("abs")
-        n["x"], n["y"] = (at if at else (round(a[0] - parent_abs[0], 1), round(a[1] - parent_abs[1], 1)))
-        n["w"], n["h"] = a[2], a[3]
-        for c in n["children"]:
-            finish(c, a)
-        return n
-    sketch = {"id": "1:2", "name": "sketch by hand", "type": "FRAME", "x": 0, "y": 0, "w": 1440, "h": 900, "children": [
-        {"id": "1:3", "name": "note", "type": "TEXT", "x": 40, "y": 40, "w": 300, "h": 24, "text": "Do not move"},
-        {"id": "1:4", "name": "img:old-plan", "type": "RECTANGLE", "x": 40, "y": 100, "w": 400, "h": 300,
-         "annotations": [{"label": "an old plan"}]}]}
-    home, about = m["pages"]
-    uploads, tops = [], {"home": [], "about": []}
-    for pg, xs in ((home, {"pc": 0, "pad": 1640, "phone": 2660}), (about, {"pc": 0, "pad": 0, "phone": 0})):
-        for w in ("pc", "pad", "phone"):
-            fr = finish(imported(pg, w, m["widths"][w], words), [0, 0], at=(xs[w], 0))
-            tops[pg["name"]].append(fr)
-            uploads.append({"page": pg["name"], "width": w, "node": fr["id"], "derived": None})
-    canvas = {"pages": [{"id": "0:1", "name": "Screens", "children": [sketch] + tops["about"]},
-                        {"id": "0:2", "name": "html import", "children": tops["home"]}]}
-    return canvas, {"version": 1, "frames": uploads}
+# --- the offline chain on the saved fixtures ------------------------------------------------------------------------
+def fixture(name):
+    return json.loads((FIX / name).read_text(encoding="utf-8"))
 
 
 def node(canvas_file, *scripts):
@@ -316,7 +306,7 @@ def node(canvas_file, *scripts):
 def chain(site, out, before=None, after=None):
     """prepare, uploaded x 6, read-js, name-js on the saved read; then verify when `after` is given."""
     assert run("prepare", "--map", site / "figma-map.json", "--out", out)[0] == 0
-    for f in json.loads((FIX / "uploads.json").read_text(encoding="utf-8"))["frames"]:
+    for f in fixture("uploads.json")["frames"]:
         assert run("uploaded", "--map", site / "figma-map.json", "--out", out, "--page", f["page"], "--width", f["width"], "--node", f["node"])[0] == 0
     assert run("read-js", "--map", site / "figma-map.json", "--out", out)[0] == 0
     code, said = run("name-js", "--map", site / "figma-map.json", "--out", out, "--read", before or FIX / "before.json")
@@ -326,57 +316,70 @@ def chain(site, out, before=None, after=None):
     return code, said
 
 
-def write_fixtures(work):
-    canvas, uploads = fake_canvas()
-    FIX.mkdir(parents=True, exist_ok=True)
-    H.write(FIX / "canvas.json", H.dump(canvas))
-    H.write(FIX / "uploads.json", H.dump(uploads))
-    shutil.copytree(SITE, work / "site")
-    out = work / "run"
-    before = out / "before.json"
-    assert run("prepare", "--map", work / "site" / "figma-map.json", "--out", out)[0] == 0
-    for f in uploads["frames"]:
-        run("uploaded", "--map", work / "site" / "figma-map.json", "--out", out, "--page", f["page"], "--width", f["width"], "--node", f["node"])
-    run("read-js", "--map", work / "site" / "figma-map.json", "--out", out)
-    H.write(before, H.dump(node(FIX / "canvas.json", out / "read.js")[0]))
-    print(run("name-js", "--map", work / "site" / "figma-map.json", "--out", out, "--read", before)[1])
-    named, after = node(FIX / "canvas.json", out / "name.js", out / "read.js")
-    for name, data in (("before.json", json.loads(before.read_text(encoding="utf-8"))), ("named.json", named), ("after.json", after)):
-        H.write(FIX / name, H.dump(data))
-    print(f"fixtures written to {FIX}")
+def test_the_fixtures_hold_no_file_key():
+    for f in FIX.glob("*.json"):
+        assert "fileKey" not in f.read_text(encoding="utf-8"), f.name
+    assert json.loads((SITE / "figma-map.json").read_text(encoding="utf-8"))["figma"]["fileKey"] == "EXAMPLE-FILE-KEY"
 
 
-# --- the offline chain on the saved fixtures ------------------------------------------------------------------------
 def test_the_chain_runs_offline_and_fills_the_map(site, tmp_path):
     out = tmp_path / "run"
     code, said = chain(site, out, after=FIX / "after.json")
     assert code == 0, said
     plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
-    assert [f["name"] for f in plan["frames"]] == ["home@pc", "home@pad", "home@phone", "about@pc", "about@pad", "about@phone"]
-    assert plan["unmatched"] == [] and len(plan["jobs"]) == 17 + 17 + 16 + 4 * 3   # nav-about is not shown on a phone
+    assert [f["name"] for f in plan["frames"]] == ["page:home@pc", "page:home@pad", "page:home@phone",
+                                                   "page:about@pc", "page:about@pad", "page:about@phone"]
+    assert plan["unmatched"] == [] and len(plan["jobs"]) == 16 + 16 + 15 + 3 * 3   # nav-about is not shown on a phone
+    assert not any(j["name"].startswith("page:") for j in plan["jobs"])           # no layer inside a frame is the page
     jobs = {(j["page"], j["width"], j["element"]): j for j in plan["jobs"]}
     ids = {(f["page"], f["width"]): f["id"] for f in plan["frames"]}
-    assert jobs[("home", "pc", "title")]["name"] == "h1:title" and jobs[("home", "pc", "title")]["how"] == "text"
-    assert jobs[("home", "pad", "reading-room")]["alt"] == "A long table with lamps under three tall windows"
-    assert jobs[("home", "pad", "reading-room")]["how"] == "box, picture"
+    title = jobs[("home", "pc", "title")]
+    assert title["name"] == "h1:title" and title["how"] == "name (the text layer inside)" and title["was"] == "A quiet room by the water"
+    room = jobs[("home", "pad", "reading-room")]
+    assert room["alt"] == "A long table with lamps under three tall windows" and room["how"] == "name" and room["was"] == "Image (img:reading-room)"
     assert jobs[("home", "pad", "nav-about")]["link"] == {"frame": ids[("about", "pad")], "page": "about"}
     assert jobs[("home", "pc", "nav-catalog")]["link"] == {"url": "https://example.org/catalog"}
+    assert jobs[("home", "pc", "nav-home")]["link"] == {"url": "index.html"}      # a link to its own page
     assert jobs[("about", "phone", "back")]["link"] == {"frame": ids[("home", "phone")], "page": "home"}
+    tidy = {t["was"]: t["name"] for t in plan["tidy"]}
+    assert len(plan["tidy"]) == 18 and tidy["Heading 1 - h1:title"] == "Heading 1" and tidy["List - list:hours-list:margin"] == "List margin"
     js = (out / "name.js").read_text(encoding="utf-8")
-    assert js.startswith("const C={") and '"name":"h1:title"' in js and "setReactionsAsync" in js
+    assert js.startswith("const C={") and '"name":"h1:title"' in js and '"name":"page:home@pc"' in js and "setReactionsAsync" in js
     result = json.loads((out / "verify" / "result.json").read_text(encoding="utf-8"))
     assert result["ok"] and result["counts"]["fix"] == 0 and len(result["matched"]) == len(plan["jobs"])
     review = (out / "verify" / "review.html").read_text(encoding="utf-8")
-    assert "통과" in review and "home@phone" in review
+    assert "통과" in review and "page:home@phone" in review
+    # what the real page showed and verify lists without failing: Figma has no Arial, so words are wider and the
+    # menu moved; and the three links to their own page
+    assert "page:home@pc: Figma에 없는 글꼴이 있습니다: Arial (글자 층 15개)" in said
+    assert "page:home@pc: nav:main: 위치나 크기가 다릅니다" in said and result["counts"] == {"fix": 0, "check": 20, "info": 3}
 
     code, said = run("record", "--map", site / "figma-map.json", "--out", out)
-    assert code == 0 and "6 frames and 21 layer ids written" in said
+    assert code == 0 and "6 frames and 19 layer ids written" in said
     m = json.loads((site / "figma-map.json").read_text(encoding="utf-8"))
     assert m["pages"][0]["frames"] == {"pc": ids[("home", "pc")], "pad": ids[("home", "pad")], "phone": ids[("home", "phone")]}
     assert list(m["pages"][0]["frames"]) == ["pc", "pad", "phone"]   # the map's own key order is kept
     assert all(e["node"] == jobs[("home", "pc", e["id"])]["id"] for e in m["pages"][0]["elements"])
-    assert m["pages"][1]["elements"][3]["node"] == jobs[("about", "pc", "back")]["id"]
+    assert m["pages"][1]["elements"][2]["node"] == jobs[("about", "pc", "back")]["id"]
     assert run("record", "--map", site / "figma-map.json", "--out", out)[1].startswith("nothing to write")
+
+
+def test_a_null_box_means_not_shown_only_where_the_width_was_measured(site, tmp_path):
+    """rules section 8: at a width where an element of the page has a box, one without a box is not shown there; a
+    width where none has a box was not measured (a fixed document carries PC boxes only), so every element is looked for."""
+    m = json.loads((site / "figma-map.json").read_text(encoding="utf-8"))
+    home = m["pages"][0]
+    assert next(e for e in home["elements"] if e["id"] == "nav-about")["box"]["phone"] is None
+    for e in home["elements"]:
+        e["box"]["pad"] = None
+    (site / "figma-map.json").write_text(json.dumps(m), encoding="utf-8")
+    out = tmp_path / "run"
+    code, said = chain(site, out, after=FIX / "after.json")
+    assert code == 0, said
+    plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
+    count = {w: sum(1 for j in plan["jobs"] if (j["page"], j["width"]) == ("home", w)) for w in ("pc", "pad", "phone")}
+    assert count == {"pc": 16, "pad": 16, "phone": 15} and plan["unmatched"] == []
+    assert all(j["expect"] is None for j in plan["jobs"] if (j["page"], j["width"]) == ("home", "pad"))
 
 
 def test_verify_lists_what_does_not_match(site, tmp_path):
@@ -384,26 +387,27 @@ def test_verify_lists_what_does_not_match(site, tmp_path):
     chain(site, out)
     m = H.load_map(site / "figma-map.json")
     plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
-    before = json.loads((FIX / "before.json").read_text(encoding="utf-8"))
-    good = json.loads((FIX / "after.json").read_text(encoding="utf-8"))
-    assert [x for x in H.check(m, plan, before, good, 2)[0] if x["level"] != "info"] == []
+    before, good = fixture("before.json"), fixture("after.json")
+    base = [(x["level"], x["what"]) for x in H.check(m, plan, before, good, 2)[0]]
+    assert not any(level == "fix" for level, _ in base)
     by = {(j["page"], j["width"], j["element"]): j["id"] for j in plan["jobs"]}
 
     def faults(change):
+        """What a change to the real read adds to the findings."""
         after = copy.deepcopy(good)
         change(after, {x["id"]: x for x in after["layers"]}, {t["id"]: t for t in after["tops"]})
-        return [(x["level"], x["what"]) for x in H.check(m, plan, before, after, 2)[0] if x["level"] != "info"]
+        return [f for f in ((x["level"], x["what"]) for x in H.check(m, plan, before, after, 2)[0]) if f not in base]
 
     def touched(after, layers, tops):
-        tops["1:2"]["hash"] = "changed"
+        tops[SKETCH]["hash"] = "changed"
     assert faults(touched) == [("fix", "원래 있던 층의 안쪽이 바뀌었습니다: sketch by hand")]
 
     def moved(after, layers, tops):
-        tops["1:2"]["box"][0] = 10
+        tops[SKETCH]["box"][0] = 10
     assert ("fix", "원래 있던 층의 위치나 크기가 바뀌었습니다: sketch by hand") in faults(moved)
 
     def deleted(after, layers, tops):
-        after["tops"] = [t for t in after["tops"] if t["id"] != "1:2"]
+        after["tops"] = [t for t in after["tops"] if t["id"] != SKETCH]
     assert faults(deleted) == [("fix", "원래 있던 층이 없어졌습니다: sketch by hand")]
 
     def unnamed(after, layers, tops):
@@ -428,37 +432,46 @@ def test_verify_lists_what_does_not_match(site, tmp_path):
         extra["name"] = "text:brand"
     assert faults(stray) == [("fix", "연결 표에 없는 층의 이름이 바뀌었습니다: Harbor Reading Room → text:brand")]
 
+    def not_plain(after, layers, tops):
+        layers[next(t["id"] for t in plan["tidy"] if t["was"] == "Heading 1 - h1:title")]["name"] = "Heading 1 - h1:title"
+    assert faults(not_plain) == [("check", "가져오기가 붙인 이름이 그대로 남아 있습니다: Heading 1 - h1:title")]
+
     def stacked(after, layers, tops):
-        fr = next(f for f in after["frames"] if f["name"] == "about@pc")
+        fr = next(f for f in after["frames"] if f["name"] == "page:about@pc")
         fr["box"][0] = tops[fr["id"]]["box"][0] = 100
     assert ("fix", "다른 층과 겹쳐 있습니다: sketch by hand") in faults(stacked)
 
     def wide(after, layers, tops):
-        next(f for f in after["frames"] if f["name"] == "home@phone")["box"][2] = 1440
+        next(f for f in after["frames"] if f["name"] == "page:home@phone")["box"][2] = 1440
     assert ("fix", "화면 폭이 다릅니다") in faults(wide)
+
+    def old_name(after, layers, tops):
+        next(f for f in after["frames"] if f["name"] == "page:home@pc")["name"] = "home@pc"
+    assert faults(old_name) == [("fix", "화면 이름이 다릅니다")]
 
     bad = tmp_path / "bad.json"
     after = copy.deepcopy(good)
     unnamed(after, {x["id"]: x for x in after["layers"]}, None)
     bad.write_text(json.dumps(after), encoding="utf-8")
     code, said = run("verify", "--map", site / "figma-map.json", "--out", out, "--before", FIX / "before.json", "--after", bad)
-    assert code == 1 and "고칠 것  home@pc: h1:title: 이름이 붙지 않았습니다" in said
+    assert code == 1 and "고칠 것  page:home@pc: h1:title: 이름이 붙지 않았습니다" in said
     assert "고칠 것 1건" in (out / "verify" / "review.html").read_text(encoding="utf-8")
     assert run("record", "--map", site / "figma-map.json", "--out", out)[0] == 1
 
 
 def test_an_element_with_no_layer_is_reported_not_guessed(site, tmp_path):
     out = tmp_path / "run"
-    before = json.loads((FIX / "before.json").read_text(encoding="utf-8"))
+    before = fixture("before.json")
     title = next(x for x in before["layers"] if x.get("text") == "A quiet room by the water")
     before["layers"] = [x for x in before["layers"] if x["id"] != title["id"]]
-    join = next(x for x in before["layers"] if x["name"] == "button" and x["frame"] == title["frame"])
-    before["layers"].append({**join, "id": "7:999"})   # a second layer on the button's box, not nested in the first
+    join = next(x for x in before["layers"] if x["name"] == "Button - button:join" and x["frame"] == title["frame"])
+    before["layers"].append({**join, "id": "32:999"})   # a second layer that carries the button's name
     cut = tmp_path / "before.json"
     cut.write_text(json.dumps(before), encoding="utf-8")
     code, said = chain(site, out, before=cut)
     plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
-    assert {(u["element"], u["why"]) for u in plan["unmatched"]} == {("title", "no text layer found for it"), ("join", "2 layers share its box")}
+    assert {(u["element"], u["why"]) for u in plan["unmatched"]} == {
+        ("title", "the layer that carries its name holds no text layer"), ("join", "2 layers carry its name")}
     assert "not found: home@pc h1:title" in said and "--pick" in said
     code, said = run("name-js", "--map", site / "figma-map.json", "--out", out, "--read", cut, "--pick", f"home/pc/join={join['id']}")
     assert [u["element"] for u in json.loads((out / "plan.json").read_text(encoding="utf-8"))["unmatched"]] == ["title"]
@@ -466,12 +479,48 @@ def test_an_element_with_no_layer_is_reported_not_guessed(site, tmp_path):
     assert code == 1 and "h1:title: 층을 찾지 못했습니다" in said
 
 
+def test_one_layer_for_a_wrapper_and_its_child_goes_to_the_name_it_carries(site, tmp_path):
+    """Measured: the capture makes one layer of a wrapper and its only child when their boxes are the same, and the
+    layer keeps one of the two names. That element has the layer; the other is reported, with the reason."""
+    m = json.loads((site / "figma-map.json").read_text(encoding="utf-8"))
+    hours = next(e for e in m["pages"][0]["elements"] if e["id"] == "hours-list")
+    m["pages"][0]["elements"].append({**copy.deepcopy(hours), "id": "hours-wrap", "role": "slot", "name": "hours-wrap"})
+    (site / "figma-map.json").write_text(json.dumps(m), encoding="utf-8")
+    page = site / "index.html"
+    text = page.read_text(encoding="utf-8")
+    assert 'id="hours-list"' in text
+    page.write_text(text.replace("</body>", '<div id="hours-wrap"></div></body>'), encoding="utf-8")
+    out = tmp_path / "run"
+    chain(site, out)
+    plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
+    assert sum(1 for j in plan["jobs"] if j["element"] == "hours-list") == 3
+    assert {(u["element"], u["why"]) for u in plan["unmatched"]} == {
+        ("hours-wrap", "the layer at its box carries the name of hours-list: the capture made one layer of both")}
+
+
+def test_a_picture_file_named_otherwise_is_noted(site, tmp_path):
+    m = json.loads((site / "figma-map.json").read_text(encoding="utf-8"))
+    next(e for e in m["pages"][0]["elements"] if e["id"] == "reading-room")["name"] = "room"
+    (site / "figma-map.json").write_text(json.dumps(m), encoding="utf-8")
+    out = tmp_path / "run"
+    before = json.loads((FIX / "before.json").read_text(encoding="utf-8").replace("img:reading-room", "img:room"))
+    (tmp_path / "before.json").write_text(json.dumps(before), encoding="utf-8")
+    chain(site, out, before=tmp_path / "before.json")
+    plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
+    notes = {j["element"]: j.get("file_note") for j in plan["jobs"] if j["width"] == "pc" and j["page"] == "home"}
+    assert notes["reading-room"] == "the picture's file is reading-room, the layer is named room (rules F5: one name)"
+    assert all(v is None for k, v in notes.items() if k != "reading-room")
+
+
 def test_a_long_plan_is_split_into_several_scripts():
-    plan = {"page": "Screens", "frames": [{"id": "1:1", "name": "home@pc", "page": "home", "ref": None}],
-            "jobs": [{"frame": "1:1", "id": f"2:{i}", "was": "div", "name": f"section:s{i}", "alt": None, "link": None} for i in range(60)]}
+    plan = {"page": "h2f-test", "frames": [{"id": "1:1", "name": "page:home@pc", "page": "home", "ref": None}],
+            "jobs": [{"frame": "1:1", "id": f"2:{i}", "was": "div", "name": f"section:s{i}", "alt": None, "link": None} for i in range(60)],
+            "tidy": [{"frame": "1:1", "id": f"3:{i}", "was": "List:margin", "name": "List margin"} for i in range(10)]}
     parts = H.name_scripts(plan, 200, max_chars=len(H.NAMEJS) + 1500)
-    assert len(parts) > 2 and all('"name":"home@pc"' in p for p in parts)
+    assert len(parts) > 2 and all('"name":"page:home@pc"' in p for p in parts)
     assert sum(p.count('"was":"div"') for p in parts) == 60 and '"part":2' in parts[1]
+    assert sum(p.count('"was":"List:margin"') for p in parts) == 10 and '"was":"List:margin"' not in parts[0]   # the jobs first
+    assert len(H.name_scripts(plan, 200)) == 1 and H.SCRIPT_CHARS < 50000 and H.READ_BUDGET < H.RETURN_MAX_BYTES == 64000
 
 
 # --- the Figma scripts, on the stand-in -----------------------------------------------------------------------------
@@ -479,25 +528,43 @@ needs_node = pytest.mark.skipif(not NODE, reason="Node is not installed")
 
 
 @needs_node
-def test_the_scripts_give_the_saved_fixtures(site, tmp_path):
-    canvas, uploads = fake_canvas()
-    assert canvas == json.loads((FIX / "canvas.json").read_text(encoding="utf-8"))
-    assert uploads == json.loads((FIX / "uploads.json").read_text(encoding="utf-8"))
+def test_the_scripts_give_what_figma_gave(site, tmp_path):
+    """read.js and name.js, run on the stand-in loaded with the real page's layers, return what they returned in Figma."""
     out = tmp_path / "run"
     chain(site, out)
-    assert node(FIX / "canvas.json", out / "read.js")[0] == json.loads((FIX / "before.json").read_text(encoding="utf-8"))
+    assert node(FIX / "canvas.json", out / "read.js")[0] == fixture("before.json")
     named, after, again, last = node(FIX / "canvas.json", out / "name.js", out / "read.js", out / "name.js", out / "read.js")
-    assert named == json.loads((FIX / "named.json").read_text(encoding="utf-8"))
-    assert after == json.loads((FIX / "after.json").read_text(encoding="utf-8"))
-    assert named["errors"] == [] and named["skipped"] == [] and len(named["named"]) == 62
-    assert len(named["annotated"]) == 3 and len(named["linked"]) == 2 + 3 + 3 + 3
+    assert named == fixture("named.json")
+    assert after == fixture("after.json")
+    assert named["errors"] == [] and named["skipped"] == [] and len(named["named"]) == 56 and len(named["tidied"]) == 18
+    assert len(named["annotated"]) == 3 and len(named["linked"]) == 3 + 3 + 2 + 3
     frames = {f["name"]: f for f in named["frames"]}
-    assert frames["home@pc"]["from"] == "html import" and frames["home@pc"]["box"][:2] == [1640, 0]   # beside the sketch, 200 apart
-    assert [frames[n]["box"][0] for n in ("home@pad", "home@phone", "about@pc", "about@pad", "about@phone")] == [3280, 4300, 4890, 6530, 7550]
+    assert frames["page:home@pc"]["was"] == "Harbor Reading Room" and frames["page:home@pc"]["box"][:2] == [1640, 0]   # beside the sketch, 200 apart
+    assert [frames[f"page:{n}"]["box"][0] for n in ("home@pad", "home@phone", "about@pc", "about@pad", "about@phone")] == [3280, 4300, 4890, 6530, 7550]
     assert all(f["moved"] and f["box"][1] == 0 for f in named["frames"])
-    # a second run changes nothing: no frame moves, no layer is renamed, annotated or linked again
-    assert not any(f["moved"] for f in again["frames"]) and again["named"] == again["annotated"] == again["linked"] == []
-    assert len(again["kept"]) == 62 and last == after
+    # a second run changes nothing: no frame moves, no layer is renamed, annotated, linked or made plain again
+    assert not any(f["moved"] for f in again["frames"]) and again["named"] == again["annotated"] == again["linked"] == again["tidied"] == []
+    assert len(again["kept"]) == 56 and again["errors"] == again["skipped"] == [] and last == after
+
+
+@needs_node
+def test_frames_on_another_page_are_moved_onto_the_map_page(site, tmp_path):
+    """Made up from the real canvas: the three `home` frames lie on a page Figma made for the import."""
+    out = tmp_path / "run"
+    chain(site, out)
+    canvas = fixture("canvas.json")
+    home = {f["node"] for f in fixture("uploads.json")["frames"] if f["page"] == "home"}
+    kids = canvas["pages"][0]["children"]
+    canvas["pages"][0]["children"] = [n for n in kids if n["id"] not in home]
+    canvas["pages"].append({"id": "0:9", "name": "html import", "children": [n for n in kids if n["id"] in home]})
+    elsewhere = tmp_path / "canvas.json"
+    elsewhere.write_text(json.dumps(canvas), encoding="utf-8")
+    before, named, after = node(elsewhere, out / "read.js", out / "name.js", out / "read.js")
+    assert {f["page"] for f in before["frames"]} == {"h2f-test", "html import"}
+    assert [f["from"] for f in named["frames"]] == ["html import"] * 3 + ["h2f-test"] * 3
+    assert [f["box"] for f in named["frames"]] == [f["box"] for f in fixture("named.json")["frames"]]
+    assert {f["page"] for f in after["frames"]} == {"h2f-test"} and all(f["top"] for f in after["frames"])
+    assert [t["id"] for t in after["tops"]][0] == SKETCH and len(after["tops"]) == 7
 
 
 @needs_node
@@ -517,7 +584,7 @@ def test_a_large_read_comes_in_parts(site, tmp_path):
         parts.append(p)
         start = got["next"]
     assert len(parts) > 2
-    whole = json.loads((FIX / "before.json").read_text(encoding="utf-8"))
+    whole = fixture("before.json")
     merged = H.load_read(parts)
     assert merged["layers"] == whole["layers"] and merged["tops"] == whole["tops"]
     code, said = run("name-js", "--map", site / "figma-map.json", "--out", out, "--read", parts[0])
@@ -528,9 +595,10 @@ def test_a_large_read_comes_in_parts(site, tmp_path):
 def test_name_js_leaves_what_it_cannot_settle(site, tmp_path):
     out = tmp_path / "run"
     chain(site, out)
-    canvas = json.loads((FIX / "canvas.json").read_text(encoding="utf-8"))
+    canvas = fixture("canvas.json")
     plan = json.loads((out / "plan.json").read_text(encoding="utf-8"))
     by = {(j["page"], j["width"], j["element"]): j["id"] for j in plan["jobs"]}
+    frame = plan["frames"][0]["id"]
 
     def find(n, i):
         if n.get("id") == i:
@@ -540,9 +608,14 @@ def test_name_js_leaves_what_it_cannot_settle(site, tmp_path):
     find(root, by[("home", "pc", "title")])["name"] = "renamed by a person"
     find(root, by[("home", "pc", "reading-room")])["annotations"] = [{"label": "a person's note"}]
     find(root, by[("home", "pc", "nav-catalog")])["reactions"] = [{"trigger": {"type": "ON_CLICK"}, "actions": [{"type": "URL", "url": "https://example.org/other"}]}]
-    find(root, by[("home", "pc", "join")])["type"] = "GROUP"
-    plan["jobs"].append({"frame": plan["frames"][0]["id"], "id": "1:3", "was": "note", "name": "text:note", "alt": None, "link": None})
-    plan["jobs"].append({"frame": plan["frames"][0]["id"], "id": by[("home", "pc", "join")], "was": "button:join", "name": "button:join", "alt": "x", "link": None})
+    find(root, by[("home", "pc", "join")])["noAnnotations"] = True   # a kind of layer that takes no annotation
+    plain = next(t for t in plan["tidy"] if t["was"] == "Heading 2 - h2:hours-title" and t["frame"] == frame)
+    find(root, plain["id"])["name"] = "My heading"
+    plan["jobs"].append({"frame": frame, "id": "13:3", "was": "note", "name": "text:note", "alt": None, "link": None})
+    plan["jobs"].append({"frame": frame, "id": by[("home", "pc", "join")], "was": "button:join", "name": "button:join", "alt": "x", "link": None})
+    # Figma refuses a navigation to the frame the layer is in (measured), and the stand-in does too
+    plan["jobs"].append({"frame": frame, "id": by[("home", "pc", "weekdays")], "was": "item:weekdays", "name": "item:weekdays", "alt": None,
+                         "link": {"frame": frame, "page": "home"}})
     changed = tmp_path / "canvas.json"
     changed.write_text(json.dumps(canvas), encoding="utf-8")
     js = tmp_path / "name.js"
@@ -550,14 +623,12 @@ def test_name_js_leaves_what_it_cannot_settle(site, tmp_path):
     named = node(changed, js)[0]
     why = {(s[1], s[2].split(":")[0]) for s in named["skipped"]}
     assert why == {("h1:title", "renamed since the read"), ("img:reading-room", "another annotation is on it, kept"),
-                   ("link:nav-catalog", "another prototype link is on it, kept"), ("text:note", "layer is outside its frame")}
-    assert [e[2] for e in named["errors"]] == ["this kind of layer (GROUP) takes no annotation"]
+                   ("link:nav-catalog", "another prototype link is on it, kept"), ("text:note", "layer is outside its frame"),
+                   ("Heading 2", "renamed since the read")}
+    assert [e[1] for e in named["errors"]] == ["button:join", "item:weekdays"]
+    assert named["errors"][0][2] == "this kind of layer (FRAME) takes no annotation"
+    assert named["errors"][1][2].startswith("link: ") and "a different top-level frame" in named["errors"][1][2]
 
 
 if __name__ == "__main__":
-    if "--write-fixtures" in sys.argv:
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            write_fixtures(pathlib.Path(d))
-    else:
-        sys.exit(pytest.main(["-p", "no:cacheprovider", str(TESTS)]))
+    sys.exit(pytest.main(["-p", "no:cacheprovider", str(TESTS)]))
