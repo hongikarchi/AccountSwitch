@@ -1,0 +1,507 @@
+import { spawn } from 'node:child_process';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DomainError } from './errors.ts';
+
+// Keys and data-site logins that skills use (SPEC 8, ADR-026). One file in the data folder:
+// names in plain JSON, every value sealed with AES-256-GCM under one key per store, and that key
+// protected by the OS for the current user (Windows DPAPI, macOS login keychain).
+//
+// This is not account switching and not the setup wizard: it never holds a Claude, Codex, GitHub
+// or AccountSwitch login, and nothing here logs, returns or sends a value. The shipped reader,
+// setup-content/claude/skills/secret-store/scripts/secret.mjs, reads the same format; the two are
+// kept in step by tests/secret-store.test.mjs.
+
+export type SecretKind = 'key' | 'login';
+
+interface Known {
+  name: string;
+  kind: SecretKind;
+  description: string;
+  site?: string;
+}
+
+/** Entries shipped with an explanation and no value (SPEC 8.1). */
+export const KNOWN_SECRETS: readonly Known[] = [
+  {
+    name: 'VWORLD_KEY',
+    kind: 'key',
+    description:
+      '브이월드(vworld.kr) 오픈API 인증키. 브이월드에 로그인한 뒤 인증키 발급에서 받아요.',
+  },
+  {
+    name: 'VWORLD_DOMAIN',
+    kind: 'key',
+    description: '브이월드 인증키를 받을 때 적은 서비스 URL. 키가 그 주소에 묶여 있을 때만 넣어요.',
+  },
+  {
+    name: 'DATA_GO_KR_KEY',
+    kind: 'key',
+    description:
+      '공공데이터포털(data.go.kr) 일반 인증키. 쓰려는 API를 활용 신청한 뒤 마이페이지에서 확인해요.',
+  },
+  {
+    name: 'NGII_LOGIN',
+    kind: 'login',
+    site: 'https://map.ngii.go.kr',
+    description: '국토정보플랫폼 아이디와 비밀번호. 자료를 내려받을 때 에이전트가 대신 로그인해요.',
+  },
+];
+
+const NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
+const RESERVED_NAMES = [
+  'ANTHROPIC_',
+  'CLAUDE_',
+  'OPENAI_',
+  'CODEX_',
+  'GITHUB_',
+  'GH_',
+  'ACCOUNTSWITCH_',
+];
+const RESERVED_HOSTS = [
+  'claude.ai',
+  'claude.com',
+  'anthropic.com',
+  'chatgpt.com',
+  'openai.com',
+  'github.com',
+];
+const FIELDS: Record<SecretKind, readonly string[]> = { key: ['value'], login: ['id', 'password'] };
+const MAX_VALUE = 4096;
+const HINT_FROM = 12;
+
+const FILE = 'secrets.json';
+const AAD = 'accountswitch-secret-v1';
+const ENTROPY = 'AccountSwitch secret store';
+const SERVICE = 'accountswitch-secret-store';
+
+type SealedKey =
+  | { protection: 'dpapi-user'; sealed: string }
+  | { protection: 'macos-keychain'; account: string };
+
+interface StoredEntry {
+  name: string;
+  kind: SecretKind;
+  description?: string;
+  site?: string;
+  agentUse?: boolean;
+  updatedAt: string;
+  fields: Record<string, string>;
+}
+
+interface StoreFile {
+  version: 1;
+  key?: SealedKey;
+  entries: StoredEntry[];
+}
+
+/** One row of the 키 tab. Never a value: at most the last characters of a long key. */
+export interface SecretRow {
+  name: string;
+  kind: SecretKind;
+  known: boolean;
+  description: string;
+  site?: string;
+  agentUse?: boolean;
+  stored: boolean;
+  hint?: string;
+  updatedAt?: string;
+}
+
+export interface SecretList {
+  supported: boolean;
+  error?: string;
+  entries: SecretRow[];
+}
+
+export interface SaveInput {
+  name: string;
+  kind: SecretKind;
+  description?: string;
+  site?: string;
+  agentUse?: boolean;
+  value?: string;
+  id?: string;
+  password?: string;
+}
+
+export interface SecretStoreOptions {
+  /** The data folder. */
+  directory: string;
+  /** Tests: another platform's protection. */
+  platform?: NodeJS.Platform;
+  /** Tests: the PowerShell to run (a `.mjs` runs through Node). */
+  powershell?: string;
+  /** Tests: the `security` program to run (a `.mjs` runs through Node). */
+  security?: string;
+}
+
+/** A child program with input on its standard input; its error output is dropped, never logged. */
+function run(program: string, args: string[], input: string) {
+  const viaNode = /\.m?js$/i.test(program);
+  return new Promise<{ code: number | null; out: string }>((resolve) => {
+    const child = spawn(viaNode ? process.execPath : program, viaNode ? [program, ...args] : args, {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      windowsHide: true,
+      timeout: 30_000,
+    });
+    let out = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (part: string) => (out += part));
+    child.on('error', () => resolve({ code: null, out: '' }));
+    child.on('close', (code) => resolve({ code, out }));
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+}
+
+// Windows PowerShell's DPAPI, current-user scope. The key goes in and out through the pipes of
+// that one process, as base64; the script holds no value, and an encoded command needs no quoting.
+const READ_INPUT =
+  '$v = [Console]::In.ReadToEnd(); if (-not $v) { $v = ($input | Out-String) }; $v = $v.Trim();';
+const DPAPI = (call: 'Protect' | 'Unprotect') =>
+  `Add-Type -AssemblyName System.Security; ${READ_INPUT} $e = [Text.Encoding]::UTF8.GetBytes('${ENTROPY}'); [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${call}([Convert]::FromBase64String($v), $e, 'CurrentUser')))`;
+
+function powershellProgram(override?: string) {
+  if (override) return override;
+  const windows = process.env.SystemRoot;
+  return windows
+    ? join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    : 'powershell.exe';
+}
+
+async function dpapi(program: string, call: 'Protect' | 'Unprotect', base64: string) {
+  const encoded = Buffer.from(DPAPI(call), 'utf16le').toString('base64');
+  const { code, out } = await run(
+    program,
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+    base64,
+  );
+  const answer = out.trim();
+  if (code !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(answer)) return undefined;
+  return answer;
+}
+
+const HEX_KEY = /^[0-9a-f]{64}$/;
+
+function seal(key: Buffer, name: string, field: string, value: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(`${AAD}\0${name}\0${field}`, 'utf8'));
+  const body = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
+}
+
+function open(key: Buffer, name: string, field: string, sealed: string) {
+  const raw = Buffer.from(sealed, 'base64');
+  if (raw.length < 29) throw new DomainError('SECRET_STORE_LOCKED');
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+    decipher.setAAD(Buffer.from(`${AAD}\0${name}\0${field}`, 'utf8'));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+  } catch {
+    throw new DomainError('SECRET_STORE_LOCKED');
+  }
+}
+
+function singleLine(value: unknown, trim: boolean) {
+  if (typeof value !== 'string') throw new DomainError('SECRET_VALUE_INVALID');
+  const text = trim ? value.trim() : value;
+  if (!text || text.length > MAX_VALUE || /[\r\n]/.test(text))
+    throw new DomainError('SECRET_VALUE_INVALID');
+  return text;
+}
+
+function checkSite(site: unknown) {
+  if (typeof site !== 'string' || site.length > 2048) throw new DomainError('SECRET_SITE_INVALID');
+  let url: URL;
+  try {
+    url = new URL(site.trim());
+  } catch {
+    throw new DomainError('SECRET_SITE_INVALID');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname)
+    throw new DomainError('SECRET_SITE_INVALID');
+  const host = url.hostname.toLowerCase();
+  if (RESERVED_HOSTS.some((reserved) => host === reserved || host.endsWith('.' + reserved)))
+    throw new DomainError('SECRET_SITE_RESERVED');
+  return url.href.replace(/\/$/, '');
+}
+
+/** Whether a name may be an entry; the same check the page makes before sending. */
+export function checkName(name: unknown) {
+  if (typeof name !== 'string' || !NAME.test(name)) throw new DomainError('SECRET_NAME_INVALID');
+  if (RESERVED_NAMES.some((prefix) => name.startsWith(prefix)))
+    throw new DomainError('SECRET_NAME_RESERVED');
+  return name;
+}
+
+export class SecretStore {
+  private readonly file: string;
+  private readonly directory: string;
+  private readonly platform: NodeJS.Platform;
+  private readonly powershell: string;
+  private readonly security: string;
+  private cached?: { id: string; key: Buffer };
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(options: SecretStoreOptions) {
+    this.directory = options.directory;
+    this.file = join(options.directory, FILE);
+    this.platform = options.platform ?? process.platform;
+    this.powershell = powershellProgram(options.powershell);
+    // The absolute path, never one found on PATH: the reader runs the same program, so the
+    // keychain item it reads was written by a program it trusts and asks nothing.
+    this.security = options.security ?? '/usr/bin/security';
+  }
+
+  get supported() {
+    return this.platform === 'win32' || this.platform === 'darwin';
+  }
+
+  /** The rows of the tab: the known entries in their order, then the user's by name. */
+  async list(): Promise<SecretList> {
+    if (!this.supported) return { supported: false, entries: rows([], new Map()) };
+    let data: StoreFile;
+    try {
+      data = this.read();
+    } catch (error) {
+      return { supported: true, error: codeOf(error), entries: rows([], new Map()) };
+    }
+    const hints = new Map<string, string>();
+    let error: string | undefined;
+    const long = data.entries.filter(
+      (entry) => entry.kind === 'key' && typeof entry.fields.value === 'string',
+    );
+    if (long.length && data.key) {
+      try {
+        const key = await this.unsealKey(data.key);
+        for (const entry of long) {
+          const value = open(key, entry.name, 'value', entry.fields.value!);
+          if (value.length >= HINT_FROM) hints.set(entry.name, value.slice(-4));
+        }
+      } catch (failure) {
+        error = codeOf(failure);
+      }
+    }
+    return { supported: true, ...(error ? { error } : {}), entries: rows(data.entries, hints) };
+  }
+
+  /** Create or replace one whole entry. */
+  save(input: SaveInput): Promise<SecretList> {
+    return this.serial(async () => {
+      if (!this.supported) throw new DomainError('SECRET_STORE_UNAVAILABLE');
+      const entry = this.entryFrom(input);
+      const data = this.read();
+      const reuse = data.key && data.entries.length > 0;
+      const key = reuse ? await this.unsealKey(data.key!) : randomBytes(32);
+      if (!reuse) data.key = await this.sealKey(key, data.key);
+      const fields: Record<string, string> = {};
+      for (const [field, value] of Object.entries(entry.values))
+        fields[field] = seal(key, entry.name, field, value);
+      const stored: StoredEntry = {
+        name: entry.name,
+        kind: entry.kind,
+        ...(entry.description ? { description: entry.description } : {}),
+        ...(entry.site ? { site: entry.site } : {}),
+        ...(entry.kind === 'login' ? { agentUse: true } : {}),
+        updatedAt: new Date().toISOString(),
+        fields,
+      };
+      data.entries = [...data.entries.filter((other) => other.name !== entry.name), stored];
+      this.write(data);
+      return this.list();
+    });
+  }
+
+  /** Delete one entry; needs no key, so a store that cannot be unlocked can still be emptied. */
+  remove(name: string): Promise<SecretList> {
+    return this.serial(async () => {
+      if (!this.supported) throw new DomainError('SECRET_STORE_UNAVAILABLE');
+      checkName(name);
+      const data = this.read();
+      if (!data.entries.some((entry) => entry.name === name))
+        throw new DomainError('SECRET_NOT_FOUND');
+      data.entries = data.entries.filter((entry) => entry.name !== name);
+      this.write(data);
+      return this.list();
+    });
+  }
+
+  private serial<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(task, task);
+    this.queue = next.catch(() => {});
+    return next;
+  }
+
+  private entryFrom(input: SaveInput) {
+    const name = checkName(input.name);
+    const known = KNOWN_SECRETS.find((entry) => entry.name === name);
+    const kind = input.kind;
+    if (kind !== 'key' && kind !== 'login') throw new DomainError('SECRET_VALUE_INVALID');
+    if (known && known.kind !== kind) throw new DomainError('SECRET_KIND_FIXED');
+    let description: string | undefined;
+    if (!known && input.description !== undefined) {
+      if (typeof input.description !== 'string') throw new DomainError('SECRET_VALUE_INVALID');
+      description = input.description.trim();
+      if (description.length > 200 || /[\r\n]/.test(description))
+        throw new DomainError('SECRET_VALUE_INVALID');
+    }
+    if (kind === 'key')
+      return { name, kind, description, values: { value: singleLine(input.value, true) } };
+    const site = checkSite(input.site ?? known?.site);
+    if (input.agentUse !== true) throw new DomainError('SECRET_AGENT_USE_REQUIRED');
+    return {
+      name,
+      kind,
+      description,
+      site,
+      values: { id: singleLine(input.id, true), password: singleLine(input.password, false) },
+    };
+  }
+
+  private read(): StoreFile {
+    let text: string;
+    try {
+      text = readFileSync(this.file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, entries: [] };
+      throw new DomainError('SECRET_STORE_UNREADABLE');
+    }
+    const data = parseFile(text);
+    if (!data) throw new DomainError('SECRET_STORE_UNREADABLE');
+    return data;
+  }
+
+  private write(data: StoreFile) {
+    mkdirSync(this.directory, { recursive: true });
+    const temporary = `${this.file}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      writeFileSync(temporary, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+      renameSync(temporary, this.file);
+    } catch {
+      rmSync(temporary, { force: true });
+      throw new DomainError('SECRET_STORE_UNREADABLE');
+    }
+  }
+
+  private async sealKey(key: Buffer, previous?: SealedKey): Promise<SealedKey> {
+    if (this.platform === 'win32') {
+      const sealed = await dpapi(this.powershell, 'Protect', key.toString('base64'));
+      if (!sealed) throw new DomainError('SECRET_STORE_UNAVAILABLE');
+      const result: SealedKey = { protection: 'dpapi-user', sealed };
+      this.remember(result, key);
+      return result;
+    }
+    // The same account again when there was one, so a renewed key leaves no stray item behind.
+    const account =
+      previous?.protection === 'macos-keychain' && /^[0-9a-f]{32}$/.test(previous.account)
+        ? previous.account
+        : randomBytes(16).toString('hex');
+    // `security -i` takes its command from standard input, so the key is on no command line; hex
+    // and the fixed names hold nothing its command reader could take for syntax.
+    const command = `add-generic-password -U -a ${account} -s ${SERVICE} -l ${SERVICE} -w ${key.toString('hex')}\n`;
+    await run(this.security, ['-i'], command);
+    const result: SealedKey = { protection: 'macos-keychain', account };
+    this.cached = undefined;
+    const back = await this.unsealKey(result).catch(() => undefined);
+    if (!back || !back.equals(key)) throw new DomainError('SECRET_STORE_UNAVAILABLE');
+    return result;
+  }
+
+  private async unsealKey(sealed: SealedKey): Promise<Buffer> {
+    const id = JSON.stringify(sealed);
+    if (this.cached?.id === id) return this.cached.key;
+    let key: Buffer | undefined;
+    if (sealed.protection === 'dpapi-user' && this.platform === 'win32') {
+      const answer = await dpapi(this.powershell, 'Unprotect', sealed.sealed);
+      key = answer ? Buffer.from(answer, 'base64') : undefined;
+    } else if (sealed.protection === 'macos-keychain' && this.platform === 'darwin') {
+      const { code, out } = await run(
+        this.security,
+        ['find-generic-password', '-a', sealed.account, '-s', SERVICE, '-w'],
+        '',
+      );
+      const hex = out.trim();
+      key = code === 0 && HEX_KEY.test(hex) ? Buffer.from(hex, 'hex') : undefined;
+    }
+    if (!key || key.length !== 32) throw new DomainError('SECRET_STORE_LOCKED');
+    this.remember(sealed, key);
+    return key;
+  }
+
+  private remember(sealed: SealedKey, key: Buffer) {
+    this.cached = { id: JSON.stringify(sealed), key };
+  }
+}
+
+function codeOf(error: unknown) {
+  return error instanceof DomainError ? error.code : 'SECRET_STORE_UNREADABLE';
+}
+
+/** The file, or undefined when it is not one this version writes. */
+function parseFile(text: string): StoreFile | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!data || typeof data !== 'object') return undefined;
+  const file = data as Partial<StoreFile>;
+  if (file.version !== 1 || !Array.isArray(file.entries)) return undefined;
+  const key = file.key as SealedKey | undefined;
+  // Sealed values without their key could never be read again, and a new key would hide that.
+  if (file.entries.length && !key) return undefined;
+  if (
+    key !== undefined &&
+    !(key?.protection === 'dpapi-user' && typeof key.sealed === 'string') &&
+    !(key?.protection === 'macos-keychain' && typeof key.account === 'string')
+  )
+    return undefined;
+  for (const entry of file.entries) {
+    if (
+      !entry ||
+      typeof entry.name !== 'string' ||
+      !NAME.test(entry.name) ||
+      (entry.kind !== 'key' && entry.kind !== 'login') ||
+      !entry.fields ||
+      typeof entry.fields !== 'object' ||
+      FIELDS[entry.kind].some((field) => typeof entry.fields[field] !== 'string')
+    )
+      return undefined;
+  }
+  return { version: 1, ...(key ? { key } : {}), entries: file.entries };
+}
+
+function rows(entries: StoredEntry[], hints: Map<string, string>): SecretRow[] {
+  const byName = new Map(entries.map((entry) => [entry.name, entry]));
+  const row = (name: string, known?: Known): SecretRow => {
+    const entry = byName.get(name);
+    const kind = known?.kind ?? entry!.kind;
+    const site = entry?.site ?? known?.site;
+    const hint = hints.get(name);
+    return {
+      name,
+      kind,
+      known: !!known,
+      description: known?.description ?? entry?.description ?? '',
+      ...(site ? { site } : {}),
+      ...(kind === 'login' ? { agentUse: entry?.agentUse === true } : {}),
+      stored: !!entry,
+      ...(hint ? { hint } : {}),
+      ...(entry ? { updatedAt: entry.updatedAt } : {}),
+    };
+  };
+  const knownNames = new Set(KNOWN_SECRETS.map((entry) => entry.name));
+  return [
+    ...KNOWN_SECRETS.map((known) => row(known.name, known)),
+    ...entries
+      .filter((entry) => !knownNames.has(entry.name))
+      .map((entry) => entry.name)
+      .sort()
+      .map((name) => row(name)),
+  ];
+}

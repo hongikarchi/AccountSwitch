@@ -13,6 +13,7 @@ Status: draft for 0.3.0 (Windows). Values marked **verify** are believed correct
 | C | Black-and-white redesign of every screen, animated theme toggle | 5, `DESIGN.md` |
 | D | Logo, app and tray icons | 6, `DESIGN.md` §8 |
 | E | Ship the unreleased 0.2.2 fixes | 7 |
+| F | 키: API keys and data-site logins for skills, encrypted per user (#151, #152, ADR-026) | 8 |
 
 macOS keeps the account features. Since #30 it also has the 설치 tab, with the items of the catalog that apply to `darwin`: the AI work settings (3.11) and, since #31, the base programs, Claude Code, Codex CLI and Paseo, installed the Mac way (3.12). The Rhino and Blender groups are still Windows-only. The launcher stays hidden there (`navigator.userAgent` contains `Mac OS X`, or the engine reports `platform !== 'win32'`). The redesign applies to both.
 
@@ -33,7 +34,7 @@ New features add files and endpoints; they do not edit the account modules excep
 
 ### 3.1 Entry and navigation
 
-- The header gets two tabs: **계정** and **설치**. The selected tab is kept in `localStorage` (`accountswitch-tab`).
+- The header gets two tabs: **계정** and **설치**, and since #151 a third, **키** (8). The selected tab is kept in `localStorage` (`accountswitch-tab`).
 - On start the page asks `GET /api/v1/setup`. The wizard opens by itself only when `setup-state.json` does not exist **and** Claude Code is not installed. Otherwise the 계정 tab opens as today. Existing users are never forced through the wizard.
 - The 설치 tab can be opened at any time and shows the same checklist with current status.
 
@@ -309,7 +310,7 @@ The rules, settings and skills for working with Claude Code, Codex CLI and Paseo
 | `claude/skills/<name>/…` | `~/.claude/skills/<name>/`; also `~/.agents/skills/<name>/` when Codex CLI is installed | folder by folder (below) |
 | `paseo/config.json` | Paseo's daemon config | key by key, through Paseo's own CLI (below) |
 
-The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `slack-in-project` added by #87; `calendar-in-project` added by #106; `figma-to-html` and `html-to-figma` added by #72; `code-manager` added by #125; `rhino-to-render` added by #136; `site-to-rhino` added by #135):
+The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `slack-in-project` added by #87; `calendar-in-project` added by #106; `figma-to-html` and `html-to-figma` added by #72; `code-manager` added by #125; `rhino-to-render` added by #136; `site-to-rhino` added by #135; `secret-store` added by #151):
 
 | Skill | What it does |
 |---|---|
@@ -324,6 +325,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 | `code-manager` | the folder tree and the documents of any code project: the general rules and one section per template in `references/structure.md`, the document set in `references/documents.md`, which language a part is written in and how parts in different languages meet in `references/languages.md` (#130), and a tool that scaffolds (`init`, with the `web` template for Vite, React and strict TypeScript), checks (`check`, and with `--all` every part's own checks), lists what an untidy repository would move (`plan`), moves only what was approved (`apply`), and brings a design system into a web project (`design-system add`, `update`) (#125, below) |
 | `rhino-to-render` | photographic stills from the named views of a hand-made Rhino model: the model's copy is meshed by a windowless Rhino 8 (positions and triangles per layer; no UVs, no image textures, which its SKILL.md states), each view is rendered by Blender Cycles without a window, a material board of tileable textures is agreed first and laid on the model, one image-generator pass (Codex CLI) draws the picture with the materials matched, then a local enlargement and one grade. Every project value (model, Blender's path, site, views, materials, looks, grade, the `confidential` switch that stops anything leaving the PC) is in the project's own render folder, whose form is `config.example/`; results and the ledger go there, and a run that would write into the skill's folder stops. Every generator step has a `--dry-run` that lays out and prints exactly what would be sent and sends nothing. Run on 2026-12-10 with a made-up model: meshing, review and final renders, enlargement and grade. No generator call has been run from this bundle: each needs the user's word (**verify**, #136) |
 | `site-to-rhino` | a Korean site from the national map data into Rhino 8 and Grasshopper, with four Python script components: an importer of the SHP files of the continuous topographic and cadastral maps (the coordinate system from the `.prj`, the encoding from the `.cpg`, one anchor per folder, the layer and code abbreviations explained from a dictionary), the site's parcel by lot number, address, PNU or building name, the surrounding buildings as masses from their storeys, and a terrain mesh from contours and spot heights. A picture seen straight down that the user has the right to use (with coordinates, or placed by picked points) is cut to the site and laid on the terrain by world coordinates: `ortho.json`, the sidecar beside the picture, holds six numbers that map model metres to the picture, so the picture is never warped and another program can lay it again from that file alone (its format is stated in the skill). The skill calls no map service and ships no map data: its tests run on made-up data in the same schema. The dictionary was taken from the institute's published specification and ships with its source line; the page carries no open-licence mark, which the skill says, with the parser to build it again. Its SKILL.md lists every rule and trap of the set it was bundled from, what the picture's sources allow (checked 2026-12-10), and what must hold for the textured terrain to reach Blender. Run on 2026-12-10 on made-up data: the checks on stand-ins, the same sources on the real RhinoCommon in a windowless Rhino 8, and the terrain's picture in Blender without a window. The terrain component, its picture and `bake` have not been run on a live Grasshopper canvas (**verify**, #135) |
+| `secret-store` | how a skill reads a key or a site login the user entered in AccountSwitch's 키 tab, with `scripts/secret.mjs` (Node only): a key as an environment variable of a child program, a site login only to type into that site's fields in Paseo's browser, and the rules around both (8.4, ADR-026) |
 | `calendar-in-project` | putting events into Google Calendar and reading it through the Google Calendar connector of the user's Claude account, with the user confirming each event and its calendar (#106, ADR-023, below) |
 
 Every file of a skill is UTF-8 text (the loader reads text only). `slack-in-project` carries two Node scripts, `scripts/secret-relay.mjs` and `scripts/slack-bot.mjs` (both below), and two reference files that the skill reads only when their work starts: `references/web-app.md`, the steps in Slack's web app for a tidy-up, a deletion or an edit of posts, and `references/bot.md`, setting up the project's bot and moving a connected project to it (both below). A skill keeps its project values out of its folder (its `SKILLS.md` rule) and its scripts fetch their Python packages through `uv run --with`. `paseo-workflow` also carries a Node script, `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014). It needs only Node and git. Paseo 0.20 removes a worktree only when `git status` shows nothing, and checks after the teardown; so the teardown, once every file arrived and matches its copy by content, deletes the untracked, not ignored files it copied, and deletes nothing when a copy failed or a tracked file is changed (#124, ADR-025). Its `--verify` mode copies nothing and tells whether a worktree that was left anyway may be removed by hand. `code-manager` carries Node scripts as well (`scripts/code-manager.mjs`, `scripts/check-structure.mjs`, `templates/web/design-system.mjs`): Node 22 and git, and npm with the network only when `init` chooses a template's package versions. `rhino-to-render` carries Python scripts (`scripts/`, with their tests in `scripts/tests/`), Python because Blender's scripting takes only Python and the other parts need `rhinoinside`, `torch` or `numpy` (its SKILL.md says which part needs which); they need `uv`, Rhino 8 and Blender on the PC, and the Codex CLI only for the generator steps (#136). `site-to-rhino` carries Python as well: the four components (`components/`) because Grasshopper's Script component of Rhino 8 takes them with no plugin to install, and the tools that build and test them (`scripts/`), which run the component sources unchanged; its SKILL.md holds that record. The components and `build.py`, `selftest.py` need only Python; `ortho.py` fetches Pillow through `uv run --with`; `rhino_check.py` needs Rhino 8 and `blender_check.py` Blender, each without a window. `components/1_importer.py` is the source without its dictionary and refuses to run: `scripts/build.py --out <a folder outside the skill>` writes the copy to paste, and every tool refuses to write into the skill's folder (#135). The Figma-side scripts of `print-check`, `link-to-figma`, `dwg-to-figma`, `link-figma-and-html`, `talk-to-figma` and `prompt-in-figma` have not yet been run against a live Figma file from this bundle (**verify**, #70).
@@ -420,7 +422,7 @@ Further parts of the skill, each from use in two real repositories (user, 2026-1
 
 It ships no channel set, no topic format, no status marks and no sorting procedure: those are each project's own, decided in its repository. The global rules hold only a pointer to the skill. Run in real repositories (2026-12-10, macOS; workspaces on the free plan but inside the trial of a paid plan that Slack gives a new workspace, so every item is to be run again after the trial, **verify**), and corrected from those rounds: the whole own-connection procedure with Paseo's browser, the user only signing in to Slack; `is_mcp_enabled`; a one-time local receiver for the secret with no value in any tool result (written by a session; the shipped relay is its reviewed form); the sign-in started and approved by Claude; two repositories on two workspaces at the same moment, each listing only its own connection as connected; the registration by hand, the `/mcp` sign-in, a full round of posting, reading, replies, reactions and a marker post, uploading and reading a PNG, `claude -p … --allowedTools "mcp__<name>"` from a session older than the connection, and a git worktree of the repository (a Paseo task tab) showing the connection as connected. Not run yet (**verify**, #87): the shipped relay itself in a real run, for any of its targets (the real runs used receivers those sessions wrote), and anything on Windows.
 
-**Browser** (user, 2026-12-10, #90). The global rules say: inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, browser work uses them first; another browser tool only when Paseo's cannot do the job at all, and Claude says why before switching; outside Paseo the rule does not apply. The rule says in so many words that it wins over another browser tool's own skill: such tools install skills whose descriptions tell Claude to prefer them over every other browser tool, which is why sessions kept choosing them (user, 2026-12-10). Those skills are not AccountSwitch's and are left installed; they apply outside Paseo, or when Paseo's browser cannot do the job. A project's own CLAUDE.md may name another tool for that project. A site that needs a sign-in Paseo's browser does not have is no such case: Claude opens the sign-in page in Paseo's browser, in the tab that will do the work, and the user signs in there once. That another tool already holds the sign-in is not a reason to switch (user, 2026-12-10, deciding against a first reading that allowed it). No browser tool is added to the 설치 tab. The rules name what Paseo's documentation supports (read 2026-12-10): the browser lives in the desktop app, so with none connected the tools answer with an error; only http and https addresses; `confirm` and `prompt` dialogs are dismissed; an upload must lie inside the workspace; tabs share one profile, so a sign-in the user made stays for later tabs. They name as not known: signing in with Google, passkeys, extensions, whether a sign-in made in one Paseo workspace shows in another (measured once, 2026-12-10: not seen from a second workspace some minutes later; not conclusive), and whether a sign-in survives a restart of Paseo. `ui-review` and `slack-in-project` point at that rule instead of naming a tool. Paseo's documentation now turns these tools on with `daemon.tools.enabled` and `daemon.tools.groups.browser`, while the content sets `daemon.browserTools.enabled` (measured with Paseo 0.17.4, where the tools are there); **verify** against a newer Paseo which key it reads (#90).
+**Browser** (user, 2026-12-10, #90). The global rules say: inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, browser work uses them first; another browser tool only when Paseo's cannot do the job at all, and Claude says why before switching; outside Paseo the rule does not apply. The rule says in so many words that it wins over another browser tool's own skill: such tools install skills whose descriptions tell Claude to prefer them over every other browser tool, which is why sessions kept choosing them (user, 2026-12-10). Those skills are not AccountSwitch's and are left installed; they apply outside Paseo, or when Paseo's browser cannot do the job. A project's own CLAUDE.md may name another tool for that project. A site that needs a sign-in Paseo's browser does not have is no such case: Claude opens the sign-in page in Paseo's browser, in the tab that will do the work, and the user signs in there once; or, when the user stored that site's login in AccountSwitch with the agent-use mark (8, user 2026-12-11, ADR-026), Claude reads it with the `secret-store` skill and types it into that page's login fields, and nowhere else. That another tool already holds the sign-in is not a reason to switch (user, 2026-12-10, deciding against a first reading that allowed it). No browser tool is added to the 설치 tab. The rules name what Paseo's documentation supports (read 2026-12-10): the browser lives in the desktop app, so with none connected the tools answer with an error; only http and https addresses; `confirm` and `prompt` dialogs are dismissed; an upload must lie inside the workspace; tabs share one profile, so a sign-in the user made stays for later tabs. They name as not known: signing in with Google, passkeys, extensions, whether a sign-in made in one Paseo workspace shows in another (measured once, 2026-12-10: not seen from a second workspace some minutes later; not conclusive), and whether a sign-in survives a restart of Paseo. `ui-review` and `slack-in-project` point at that rule instead of naming a tool. Paseo's documentation now turns these tools on with `daemon.tools.enabled` and `daemon.tools.groups.browser`, while the content sets `daemon.browserTools.enabled` (measured with Paseo 0.17.4, where the tools are there); **verify** against a newer Paseo which key it reads (#90).
 
 The content has no placeholder: the files are written as they are (user, 2026-12-10, #83, ADR-017). No branch prefix is asked for, saved or written by AccountSwitch. A prefix belongs to a project: the `paseo-workflow` skill asks for it once when a project is set up the Paseo way, offering the repository's name first, and writes it into that project's `CLAUDE.md` and `paseo.json`; a project that was never set up uses its repository's name. The content holds no personal, firm, client or project name, path or address (public repository).
 
@@ -658,3 +660,86 @@ The shell picks the tray icon from `HKCU\Software\Microsoft\Windows\CurrentVersi
 - Includes the 0.2.2 commits not yet released (latest release is 0.2.1): every account can sign in again (the one in use in place), a signed-out account shows 로그인 instead of 사용, "MM.DD 로그인 만료" within three days of a Claude login's end, errors in red, install hint for a missing CLI.
 - Regression to check by hand before tagging: an added account whose login expired can be signed in again from its ⋯ menu, and, once signed out and not in use, removed.
 - Version `0.3.0` in `package.json`; README updated for the new tabs; tag only after the user confirms (CLAUDE.md).
+
+## 8. Keys and site logins (#151, #152)
+
+Each person enters, in AccountSwitch, the API keys their skills need and the id and password of the data sites they allow an agent to use. AccountSwitch keeps them in its data folder, encrypted for the current user by the operating system. Skills read them through the `secret-store` skill's script. Why, and the trade-off: ADR-026 (user, 2026-12-11).
+
+**Not account switching, not the setup wizard.** The store never holds a login of Claude, Codex or GPT, GitHub or AccountSwitch itself, and it does not touch the account modules (2.) or `~/.claude.json`. Its code is `src/core/secret-store.ts`, outside `src/core/setup/`, so the setup wizard still never reads or writes credentials (CLAUDE.md).
+
+### 8.1 Entries
+
+| Kind | Fields | Rules |
+|---|---|---|
+| `key` | `value` | a key or a setting that goes with one. Agent-use by being there: it is entered for skills |
+| `login` | `id`, `password`, plus `site` (plain) | saved only with `agentUse: true`, the mark "에이전트가 이 계정으로 로그인해도 괜찮아요" |
+
+- **Name**: `^[A-Z][A-Z0-9_]{1,63}$`, the name of the environment variable it becomes. Refused (`SECRET_NAME_RESERVED`): names starting `ANTHROPIC_`, `CLAUDE_`, `OPENAI_`, `CODEX_`, `GITHUB_`, `GH_`, `ACCOUNTSWITCH_`.
+- **Site**: an `https://` address. Refused (`SECRET_SITE_RESERVED`): `claude.ai`, `claude.com`, `anthropic.com`, `chatgpt.com`, `openai.com`, `github.com` and their subdomains. Mail and banking cannot be told by address; the screen says never to store them.
+- **Values**: 1 to 4096 characters, no line break. A key and an id are trimmed; a password is kept exactly.
+- **Description**: optional, 200 characters at most, for an entry the user adds.
+- **Known entries** ship with a one-line Korean explanation of where to get each and no value. They are listed even when empty, and their kind cannot change. The list lives in `KNOWN_SECRETS` of `src/core/secret-store.ts`:
+
+| Name | Kind | Says |
+|---|---|---|
+| `VWORLD_KEY` | key | 브이월드(vworld.kr) 오픈API 인증키. 브이월드에 로그인한 뒤 인증키 발급에서 받아요. |
+| `VWORLD_DOMAIN` | key | 브이월드 인증키를 받을 때 적은 서비스 URL. 키가 그 주소에 묶여 있을 때만 넣어요. |
+| `DATA_GO_KR_KEY` | key | 공공데이터포털(data.go.kr) 일반 인증키. 쓰려는 API를 활용 신청한 뒤 마이페이지에서 확인해요. |
+| `NGII_LOGIN` | login, `https://map.ngii.go.kr` | 국토정보플랫폼 아이디와 비밀번호. 자료를 내려받을 때 에이전트가 대신 로그인해요. |
+
+### 8.2 The file
+
+`secrets.json` in the data folder (`%LOCALAPPDATA%\AccountSwitch`, `~/Library/Application Support/AccountSwitch`, or `ACCOUNTSWITCH_DATA`), UTF-8 JSON, written to a temporary file and renamed, mode 600 where the system has modes:
+
+```json
+{
+  "version": 1,
+  "key": { "protection": "dpapi-user", "sealed": "<base64>" },
+  "entries": [
+    { "name": "VWORLD_KEY", "kind": "key", "updatedAt": "<ISO>", "fields": { "value": "<sealed>" } },
+    { "name": "NGII_LOGIN", "kind": "login", "site": "https://map.ngii.go.kr", "agentUse": true,
+      "updatedAt": "<ISO>", "fields": { "id": "<sealed>", "password": "<sealed>" } }
+  ]
+}
+```
+
+- **The store key**: 32 random bytes, made when the first entry is saved into a store with none.
+  - Windows, `"protection": "dpapi-user"`: `sealed` is the key protected by `ProtectedData.Protect` with scope `CurrentUser` and the entropy bytes of the UTF-8 text `AccountSwitch secret store`, through Windows PowerShell (`-EncodedCommand`, the key through standard input and output, never an argument).
+  - macOS, `"protection": "macos-keychain"`, `"account": "<32 hex>"`: the key in hex is a generic password of the login keychain, service `accountswitch-secret-store`, that account (random per store, so a scratch `ACCOUNTSWITCH_DATA` has its own). It is written by `/usr/bin/security -i` (the command through standard input; the hex has nothing the command reader could take for syntax) and read by `/usr/bin/security find-generic-password -w`, so the reader, which runs the same program, gets no access prompt.
+- **A sealed field**: base64 of the 12-byte IV, the 16-byte tag and the ciphertext of AES-256-GCM, with the additional data `accountswitch-secret-v1`, NUL, the entry's name, NUL, the field's name. A field copied into another entry or field does not decrypt.
+- A file that does not parse, or has another `version`, is never overwritten: listing says so (`SECRET_STORE_UNREADABLE`) and saving is refused.
+- When the key cannot be unsealed (a Windows password reset by an administrator, the keychain item deleted, another user's file), saving is refused with `SECRET_STORE_LOCKED`. Deleting needs no key; once no entry is left, the next save makes a new key.
+- Any other platform: `supported: false`, nothing is written.
+
+### 8.3 Engine
+
+| Method, path | Body | Answer |
+|---|---|---|
+| `GET /api/v1/secrets` | | `{ supported, error?, entries: [{ name, kind, known, description, site?, agentUse?, stored, hint?, updatedAt? }] }`: the known entries in the order above, then the user's, by name |
+| `POST /api/v1/secrets` | `{ name, kind, description?, site?, agentUse?, value? , id?, password? }` | the same as `GET`. Creates or replaces the whole entry: every value of its kind is required |
+| `POST /api/v1/secrets/remove` | `{ name }` | the same as `GET`; `SECRET_NOT_FOUND` when there is none |
+
+- **No value ever leaves the engine through a route.** `hint` is the last four characters of a `key` value of 12 characters or more, and nothing for anything else.
+- Errors are codes without values (`SECRET_NAME_INVALID`, `SECRET_NAME_RESERVED`, `SECRET_SITE_INVALID`, `SECRET_SITE_RESERVED`, `SECRET_AGENT_USE_REQUIRED`, `SECRET_VALUE_INVALID`, `SECRET_KIND_FIXED`, `SECRET_NOT_FOUND`, `SECRET_STORE_UNREADABLE`, `SECRET_STORE_LOCKED`, `SECRET_STORE_UNAVAILABLE`). Nothing of the store is logged; a failed PowerShell or `security` call becomes one of these codes, its output dropped. Writes are serialized.
+- AccountSwitch sends no value anywhere: the engine only decrypts to make a hint.
+
+### 8.4 Reading, for skills
+
+The shipped skill `secret-store` (3.11) carries `scripts/secret.mjs`, installed by AI 작업 설정 to `~/.claude/skills/secret-store/scripts/secret.mjs` (and `~/.agents/skills/…` with Codex CLI). It needs only Node and reads the same file the same way, with the same data folder rule as the engine (`ACCOUNTSWITCH_DATA` first). Its `SKILL.md` is the one place that says how a skill uses it; the global rules point there.
+
+| Command | Does |
+|---|---|
+| `node secret.mjs get <NAME>` | prints a `key`'s value on standard output, exactly, with no newline |
+| `node secret.mjs get <NAME> id` / `password` | the same for a `login`'s field, refused without its agent-use mark |
+| `node secret.mjs get <NAME> site` | a `login`'s site address |
+| `node secret.mjs list` | one line per entry, `name`, `kind` and for a login its site, tab-separated; never a value |
+| `node secret.mjs run <NAME>… -- <program> [args…]` | runs the program with each named `key` as an environment variable of that name, its own input and output, and exits with its code; nothing is printed. No shell: on Windows the program must be an `.exe` (`uv`, `py`, `node`), not a `.cmd` |
+
+- A missing name, an empty entry or a refused field prints one plain line on standard error naming what is missing and where to enter it (the 키 tab), never a value, and exits 1; a usage mistake exits 2; a store that cannot be read or unlocked exits 3.
+- The usual way for a skill to use a key is an environment variable of a child process (`run`), so the value is never printed into the session. `get` is for the site login Claude types into Paseo's browser, and for a program that cannot take an environment variable.
+
+### 8.5 Screen
+
+A third top-level tab **키**, after 계정 and 설치 (user, 2026-12-11; DESIGN 5.8), on Windows and macOS. It lists the entries in two parts, API 키 and 사이트 로그인. Each row: name, its line of explanation, and 저장됨 (with `····abcd` when there is a hint) or 비어 있음; **입력** or **바꾸기**, and **지우기** for a stored entry. Pressing 입력 or 바꾸기 opens the fields under the row: the value (a password field) for a key; site address, 아이디, 비밀번호 and the agent-use checkbox for a login, whose 저장 stays off until the box is ticked. Fields always start empty: a stored value is never shown back or filled in. 지우기 asks once in place. **+ 직접 추가** under each part adds an entry with a name and a line of its own.
+
+The top of the tab says, in plain Korean: values are locked so only this user on this PC can open them; the screen shows at most the last four characters; a value the agent reads or types stays in the conversation record and goes to the AI company, so use a password not used anywhere else; Claude·GPT·GitHub·메일·은행 accounts are never stored here and stay your own sign-in.

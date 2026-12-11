@@ -6,7 +6,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 
 ## 화면
 
-- 위쪽에 **계정**과 **설치** 탭이 있습니다. Mac의 설치 탭에는 기본 프로그램, Claude Code, GPT, Paseo, "AI 작업 설정"이 있고, Rhino와 Blender 묶음은 아직 Windows에만 있습니다.
+- 위쪽에 **계정**, **설치**, **키** 탭이 있습니다. Mac의 설치 탭에는 기본 프로그램, Claude Code, GPT, Paseo, "AI 작업 설정"이 있고, Rhino와 Blender 묶음은 아직 Windows에만 있습니다.
 - 서비스(Claude·ChatGPT)마다 계정 목록이 있고, 각 계정 아래에 사용량 막대가 붙습니다. 화면은 흑백이고, 색은 서비스 구분(Claude 주황, ChatGPT 초록)과 오류·한도(빨강)에만 씁니다. 사용량은 한도에 닿으면 빨갛게 바뀝니다.
 - 계정 줄을 끌어다 다른 계정 위에 놓으면 순서가 바뀝니다("기본 계정" 포함). 순서는 서비스별로 `profiles.json`에 저장됩니다.
 - 계정의 "사용"으로 기본 로그인을 바꾸고, `⋯` 메뉴에서 이름 변경·로그인·로그아웃·제거를 합니다(메뉴 항목은 모든 계정에 같고, 쓸 수 없는 항목은 비활성이며 그 이유가 메뉴 아래에 나옵니다). 로그인이 풀린 계정에는 "사용" 대신 "로그인" 버튼이 나옵니다.
@@ -106,6 +106,16 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 - 권한 확인 창이 뜨면 "예"를 누르세요. 실패한 항목은 다시 시도·건너뛰기·로그 보기를 할 수 있고, 로그는 데이터 폴더의 `logs\setup-날짜.log`에 있습니다. 설치 중에 프로그램을 끝내려 하면 먼저 물어봅니다.
 - **Claude Code가 갑자기 사라졌다면** 업데이트가 중간에 멈춘 것일 수 있습니다. Claude Code는 스스로 업데이트하는데, 그때 Claude가 꺼지면(창을 닫는 등) `claude.exe`가 빠진 채로 남습니다(Claude Code의 알려진 문제, anthropics/claude-code#105554). 이때 계정 탭은 계정을 그대로 보여 주고 "Claude Code 업데이트가 중간에 멈췄어요"와 **고치기**를 띄웁니다. 고치기는 이미 받아 둔 새 버전을 제자리에 넣을 뿐이라 금방 끝나고, 로그인은 건드리지 않습니다. 설치 탭의 Claude Code 설치도 같은 일을 합니다.
 
+## 키 탭
+
+스킬이 쓰는 API 키(`VWORLD_KEY`, `VWORLD_DOMAIN`, `DATA_GO_KR_KEY` 등)와, 에이전트가 대신 로그인해도 되는 자료 사이트(국토정보플랫폼 등)의 아이디·비밀번호를 각자 이 탭에 넣습니다.
+
+- 값은 AccountSwitch 데이터 폴더의 `secrets.json`에 잠가서 저장합니다. Windows는 사용자 계정 보호(DPAPI), Mac은 키체인으로 잠그므로, 파일을 복사하거나 다른 사용자가 열어도 읽히지 않습니다.
+- 화면에는 값이 다시 나오지 않습니다. 긴 키만 끝 네 글자까지 보입니다. AccountSwitch는 값을 기록(로그)에 남기거나 어디로 보내지 않습니다.
+- 스킬은 AI 작업 설정이 넣어 주는 `secret-store` 스킬의 작은 명령으로 값을 받습니다. 키는 프로그램에 환경 변수로 넘겨 화면에 찍히지 않습니다.
+- 사이트 로그인은 "에이전트가 이 계정으로 로그인해도 괜찮아요"에 체크해야 저장됩니다. Claude가 그 값을 읽어 Paseo 브라우저의 로그인 칸에만 입력합니다. 이렇게 읽거나 입력한 값은 대화 기록에 남고 AI 회사로 전송되므로, 다른 곳에 쓰지 않는 비밀번호만 넣으세요.
+- Claude·GPT·GitHub·메일·은행 계정은 넣지 않습니다(Claude·GPT·GitHub 이름과 주소는 저장을 거부합니다). 그런 로그인은 지금처럼 직접 하세요.
+
 ## Paseo 열기, 터미널 열기 (Windows)
 
 계정 탭 아래쪽, 새로고침 왼쪽에 두 버튼이 있습니다.
@@ -123,7 +133,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 
 ## 어떻게 동작하나
 
-- 계정 하나 = 공식 CLI의 설정 폴더 하나입니다. Claude는 `CLAUDE_CONFIG_DIR`, Codex는 `CODEX_HOME`으로 그 폴더를 지정해 **공식 CLI가 직접** 로그인·토큰 저장을 합니다. 이 앱은 비밀번호나 토큰을 따로 저장하지 않습니다.
+- 계정 하나 = 공식 CLI의 설정 폴더 하나입니다. Claude는 `CLAUDE_CONFIG_DIR`, Codex는 `CODEX_HOME`으로 그 폴더를 지정해 **공식 CLI가 직접** 로그인·토큰 저장을 합니다. 이 앱은 계정의 비밀번호나 토큰을 따로 저장하지 않습니다(키 탭의 값은 이와 별개입니다).
 - "기본 계정"은 원래 쓰던 `~/.claude`·`~/.codex` 로그인입니다.
 - 계정 데이터 폴더는 Windows `%LOCALAPPDATA%\AccountSwitch`, macOS `~/Library/Application Support/AccountSwitch`입니다. 계정 목록(이름·ID)은 그 안의 `profiles\profiles.json`, 추가한 계정의 CLI 폴더는 `profiles\<ID>\`입니다.
 - 프로그램은 자기 창과 트레이(macOS는 메뉴 막대) 아이콘을 가진 작은 프로그램(Windows: C#·WebView2, macOS: Swift·WKWebView)이고, 안에서 앱 서버(`AccountSwitch-engine`)를 창 없이 실행합니다. 화면과 기능은 이 서버가 두 OS에 똑같이 제공합니다. 서버는 `127.0.0.1`에서만 열리고, 실행할 때 만든 일회용 토큰으로 로그인한 창만 API를 쓸 수 있습니다.
