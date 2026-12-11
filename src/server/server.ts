@@ -15,6 +15,7 @@ import { DefaultLogin } from '../core/default-login.ts';
 import { AutoSwitch } from '../core/auto-switch.ts';
 import { Launcher, type LauncherOptions } from '../core/launcher.ts';
 import { PaseoLauncher, type PaseoLauncherOptions } from '../core/launcher-paseo.ts';
+import { SecretStore, type SecretStoreOptions } from '../core/secret-store.ts';
 import { SetupService } from '../core/setup/service.ts';
 import type { CheckDeps } from '../core/setup/checks.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
@@ -94,6 +95,8 @@ export interface Options {
   setupChecks?: Partial<CheckDeps>;
   /** Replaces the downloads and files of the installs; `setupChecks.run` starts their commands. */
   setupInstall?: InstallOverrides;
+  /** Tests: another platform's protection, or stand-in programs for it (SPEC 8). */
+  secretStore?: Omit<SecretStoreOptions, 'directory'>;
 }
 
 export async function startServer({
@@ -103,6 +106,7 @@ export async function startServer({
   launcherPaseo,
   setupChecks,
   setupInstall,
+  secretStore,
 }: Options) {
   const launcher = new Launcher({ spawnProcess: launcherSpawn });
   const paseoLauncher = new PaseoLauncher(launcherPaseo);
@@ -131,6 +135,7 @@ export async function startServer({
     setupChecks,
     setupInstall,
   );
+  const secrets = new SecretStore({ directory, ...secretStore });
   const bootstrap = randomBytes(32).toString('base64url');
   const session = randomBytes(32).toString('base64url');
   let authority = '';
@@ -418,6 +423,37 @@ export async function startServer({
             }),
           ),
         );
+        return;
+      }
+      // 키 (SPEC 8): names and states only; a value goes in and never comes back out.
+      if (url.pathname === '/api/v1/secrets' && request.method === 'GET') {
+        send(200, await secrets.list());
+        return;
+      }
+      if (url.pathname === '/api/v1/secrets' && request.method === 'POST') {
+        const value = z.string().max(4096).optional();
+        const input = z
+          .object({
+            name: z.string().max(64),
+            kind: z.enum(['key', 'login']),
+            description: z.string().max(200).optional(),
+            site: z.string().max(2048).optional(),
+            agentUse: z.boolean().optional(),
+            value,
+            id: value,
+            password: value,
+          })
+          .strict()
+          .parse(await body(request));
+        send(200, await secrets.save(input));
+        return;
+      }
+      if (url.pathname === '/api/v1/secrets/remove' && request.method === 'POST') {
+        const input = z
+          .object({ name: z.string().max(64) })
+          .strict()
+          .parse(await body(request));
+        send(200, await secrets.remove(input.name));
         return;
       }
       if (url.pathname === '/api/v1/setup' && request.method === 'GET') {

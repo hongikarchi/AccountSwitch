@@ -6,6 +6,7 @@ import { AccountSettings, ServiceHead } from './account-settings.tsx';
 import { ClaudeRepairNotice } from './claude-repair.tsx';
 import { EmptyState, UsageToolbar, useUsage } from './usage.tsx';
 import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher.tsx';
+import { SecretsTab } from './secrets.tsx';
 import { SetupTab, useSetupAutoOpen } from './setup.tsx';
 import { api, connect } from './gateway.ts';
 import { providers, type Provider } from '../core/providers.ts';
@@ -103,11 +104,12 @@ const installedSchema = z.array(
 
 const mac = navigator.userAgent.includes('Mac OS X');
 
-type Tab = 'accounts' | 'setup';
+type Tab = 'accounts' | 'setup' | 'secrets';
 const TAB_KEY = 'accountswitch-tab';
 const tabs: { id: Tab; label: string }[] = [
   { id: 'accounts', label: '계정' },
   { id: 'setup', label: '설치' },
+  { id: 'secrets', label: '키' },
 ];
 function savedTab(): Tab {
   try {
@@ -325,6 +327,15 @@ function App() {
           hidden={tab !== 'setup'}
         >
           <SetupTab active={tab === 'setup'} />
+        </div>
+        <div
+          className="tab-panel"
+          role="tabpanel"
+          id="panel-secrets"
+          aria-labelledby="tab-secrets"
+          hidden={tab !== 'secrets'}
+        >
+          <SecretsTab active={tab === 'secrets'} />
         </div>
       </main>
     </>

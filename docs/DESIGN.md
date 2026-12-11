@@ -85,7 +85,7 @@ A superscript count at 0.75 em, top-aligned, in the stepper group label only. It
 
 ### 5.1 Header
 
-Two things only. Left: tabs 계정 · 설치 as text with a 2 px underline on the active tab (on macOS 설치 holds only AI 작업 설정, 5.6). Right: the theme toggle (5.2). Header height 64 px, hairline below. The launch buttons sit with 새로고침 (5.3).
+Two things only. Left: tabs 계정 · 설치 · 키 as text with a 2 px underline on the active tab (on macOS 설치 holds only AI 작업 설정, 5.6; 키 is 5.8). Right: the theme toggle (5.2). Header height 64 px, hairline below. The launch buttons sit with 새로고침 (5.3).
 
 The window's title bar right above already carries the icon and the name "AccountSwitch", so the page has no logo (user, 2026-11-07). The name stays in the page as a heading hidden from view.
 
@@ -159,6 +159,18 @@ Pressing 다음 without Claude Code or GPT opens a warning window, the one modal
 ### 5.7 Empty and error states
 
 After the chart-card reference: a small outlined illustration tile, one bold line, one muted line, one secondary button. No color.
+
+### 5.8 키 tab (SPEC 8.5)
+
+The third tab of the header, after 계정 and 설치 (user, 2026-12-11). Black, white and greys only, by sections 2 to 5.7: no color but `--danger` for errors and the 지우기 confirmation, no boxes around rows, no icons.
+
+- Page head as on the 설치 tab: title "키와 로그인" (H1), one line under it (Body, `--muted`). Under it, a short list of what to know (Small, `--muted`, no box, no icon): locked for this user on this PC; at most the last four characters shown; what the agent reads stays in the conversation record, so a password used nowhere else; Claude·GPT·GitHub·메일·은행 accounts never go here.
+- Two parts, each with a section title (H2): "API 키" and "사이트 로그인". Rows are separated by a hairline, as in a plain list; no boxes, so they do not read as accounts.
+- A row: the name in `--font-mono` (Body 500), and under it its line of explanation (Small, `--muted`); for a login the site address follows on the same line. At the right: the state (Small) — "저장됨" with `····abcd` in mono when there is a hint, or "비어 있음" in `--faint` — then **입력** or **바꾸기** (secondary) and, for a stored entry, **지우기** (text button).
+- 입력 or 바꾸기 unfolds the fields under the row, one per line, 28 px high (5.4): a password field for a key's value; 사이트 주소 (read-only text in `--muted` for a shipped site), 아이디, 비밀번호 and a checkbox "에이전트(Claude·GPT)가 이 계정으로 로그인해도 괜찮아요" for a login. Then **저장** (primary, off until every field is filled and, for a login, the box is ticked; "저장하는 중…" while it saves, which takes a few seconds on Windows) and 취소 (text). One row open at a time. Fields always start empty.
+- 지우기 turns the row's right side into "지울까요?" with **지우기** (text, `--danger`) and 취소 (text).
+- "+ 직접 추가" (text button) under each part opens the same fields with 이름 (mono, uppercase) and 설명 above them.
+- Errors sit under the fields in `--danger` (Small). The whole tab's error (store unreadable or locked, or not available on this system) is the empty-state of 5.7 at the top, and the rows below still show.
 
 ## 6. Motion
 

@@ -1,0 +1,436 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
+import { startServer } from '../src/server/server.ts';
+import {
+  canSave,
+  emptyDraft,
+  nameProblem,
+  parseSecrets,
+  saveRequest,
+  stateText,
+} from '../src/ui/secrets-logic.ts';
+
+// The 키 store (SPEC 8, ADR-026). Every value here is made up for the test.
+
+const READER = fileURLToPath(
+  new URL('../setup-content/claude/skills/secret-store/scripts/secret.mjs', import.meta.url),
+);
+const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
+const KEY = 'fake-vworld-key-0000-test-only-abcd';
+const SHORT = 'tiny-fake';
+const USER = 'example-user';
+// Spaces, quotes, a backslash, a dollar sign and Korean: a password is kept exactly.
+const PASSWORD = ' not real "pass" \\ $HOME 가나다 ';
+
+async function scratch() {
+  return mkdtemp(join(tmpdir(), 'accountswitch-secrets-'));
+}
+
+/** A store on the fake keychain, which works on any OS (macOS's path of SPEC 8.2). */
+async function keychainStore() {
+  const directory = await scratch();
+  const keychain = join(directory, 'fake-keychain.json');
+  process.env.FAKE_KEYCHAIN_FILE = keychain;
+  const store = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
+  return { directory, keychain, store };
+}
+
+function reader(directory, args, extra = {}) {
+  const result = spawnSync(process.execPath, [READER, ...args], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ACCOUNTSWITCH_DATA: directory,
+      ACCOUNTSWITCH_SECRET_SECURITY: FAKE_SECURITY,
+      ...extra,
+    },
+  });
+  return { code: result.status, out: result.stdout, err: result.stderr };
+}
+
+const fileText = (directory) => readFileSync(join(directory, 'secrets.json'), 'utf8');
+
+function assertNoValue(text, label) {
+  for (const value of [KEY, USER, PASSWORD.trim(), 'not real', SHORT])
+    assert.ok(!text.includes(value), `${label} holds a value`);
+}
+
+async function fill(store) {
+  await store.save({ name: 'VWORLD_KEY', kind: 'key', value: `  ${KEY}  ` });
+  await store.save({ name: 'MY_SHORT', kind: 'key', value: SHORT, description: '테스트용' });
+  return store.save({
+    name: 'NGII_LOGIN',
+    kind: 'login',
+    agentUse: true,
+    id: USER,
+    password: PASSWORD,
+  });
+}
+
+test('values are sealed in the file, and the list shows names and a hint only', async () => {
+  const { directory, keychain, store } = await keychainStore();
+  const list = await fill(store);
+  const text = fileText(directory);
+  assertNoValue(text, 'secrets.json');
+  assertNoValue(JSON.stringify(list), 'the list');
+  // The store key is in the (fake) keychain, not in the file.
+  const data = JSON.parse(text);
+  assert.equal(data.version, 1);
+  assert.equal(data.key.protection, 'macos-keychain');
+  assert.match(data.key.account, /^[0-9a-f]{32}$/);
+  assert.ok(!text.includes(Object.values(JSON.parse(readFileSync(keychain, 'utf8')))[0]));
+
+  const byName = Object.fromEntries(list.entries.map((entry) => [entry.name, entry]));
+  assert.deepEqual(
+    list.entries.slice(0, KNOWN_SECRETS.length).map((entry) => entry.name),
+    KNOWN_SECRETS.map((known) => known.name),
+  );
+  assert.equal(list.entries.at(-1).name, 'MY_SHORT');
+  assert.equal(byName.VWORLD_KEY.hint, 'abcd');
+  assert.equal(byName.MY_SHORT.hint, undefined, 'a short key shows no characters');
+  assert.equal(byName.MY_SHORT.description, '테스트용');
+  assert.equal(byName.NGII_LOGIN.hint, undefined, 'a login shows no characters');
+  assert.equal(byName.NGII_LOGIN.site, 'https://map.ngii.go.kr');
+  assert.equal(byName.NGII_LOGIN.agentUse, true);
+  assert.equal(byName.DATA_GO_KR_KEY.stored, false);
+  assert.ok(byName.DATA_GO_KR_KEY.description.includes('data.go.kr'));
+});
+
+test('the shipped reader prints exactly one value, and nothing else', async () => {
+  const { directory, store } = await keychainStore();
+  await fill(store);
+  const key = reader(directory, ['get', 'VWORLD_KEY']);
+  assert.deepEqual(key, { code: 0, out: KEY, err: '' }, 'a key is trimmed, with no newline');
+  assert.deepEqual(reader(directory, ['get', 'NGII_LOGIN', 'id']), { code: 0, out: USER, err: '' });
+  assert.deepEqual(reader(directory, ['get', 'NGII_LOGIN', 'password']), {
+    code: 0,
+    out: PASSWORD,
+    err: '',
+  });
+  assert.equal(reader(directory, ['get', 'NGII_LOGIN', 'site']).out, 'https://map.ngii.go.kr');
+
+  const list = reader(directory, ['list']);
+  assert.equal(list.code, 0);
+  assertNoValue(list.out, 'list');
+  assert.deepEqual(list.out.trim().split('\n').sort(), [
+    'MY_SHORT\tkey\t',
+    'NGII_LOGIN\tlogin\thttps://map.ngii.go.kr',
+    'VWORLD_KEY\tkey\t',
+  ]);
+
+  // Missing, wrong field, a login through run, a mistaken value as a name: a plain line, no value.
+  const missing = reader(directory, ['get', 'DATA_GO_KR_KEY']);
+  assert.equal(missing.code, 1);
+  assert.equal(missing.out, '');
+  assert.match(missing.err, /DATA_GO_KR_KEY is not stored.*키/);
+  assert.equal(reader(directory, ['get', 'NGII_LOGIN']).code, 2);
+  assert.equal(reader(directory, ['get', 'VWORLD_KEY', 'id']).code, 2);
+  const mistaken = reader(directory, ['get', 'sk-made-up-value']);
+  assert.equal(mistaken.code, 2);
+  assert.ok(!mistaken.err.includes('sk-made-up-value'), 'the argument is not repeated');
+  assert.equal(reader(directory, ['run', 'NGII_LOGIN', '--', process.execPath, '-e', '']).code, 2);
+  assert.equal(reader(directory, []).code, 2);
+});
+
+test('run hands keys to a program as environment variables and prints nothing', async () => {
+  const { directory, store } = await keychainStore();
+  await fill(store);
+  const check = `process.exit(process.env.VWORLD_KEY === ${JSON.stringify(KEY)} && process.env.MY_SHORT === ${JSON.stringify(SHORT)} ? 7 : 1)`;
+  const ran = reader(directory, [
+    'run',
+    'VWORLD_KEY',
+    'MY_SHORT',
+    '--',
+    process.execPath,
+    '-e',
+    check,
+  ]);
+  assert.deepEqual(ran, { code: 7, out: '', err: '' }, 'the program’s own exit code comes back');
+});
+
+test('a field moved into another entry does not decrypt', async () => {
+  const { directory, store } = await keychainStore();
+  await fill(store);
+  const data = JSON.parse(fileText(directory));
+  const short = data.entries.find((entry) => entry.name === 'MY_SHORT');
+  short.fields.value = data.entries.find((entry) => entry.name === 'VWORLD_KEY').fields.value;
+  writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
+  const moved = reader(directory, ['get', 'MY_SHORT']);
+  assert.equal(moved.code, 3);
+  assert.equal(moved.out, '');
+  assert.equal(
+    (await new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY }).list())
+      .error,
+    'SECRET_STORE_LOCKED',
+  );
+});
+
+test('a login without the agent-use mark is refused, on save and by the reader', async () => {
+  const { directory, store } = await keychainStore();
+  await assert.rejects(
+    store.save({ name: 'NGII_LOGIN', kind: 'login', id: USER, password: PASSWORD }),
+    { code: 'SECRET_AGENT_USE_REQUIRED' },
+  );
+  await fill(store);
+  const data = JSON.parse(fileText(directory));
+  data.entries.find((entry) => entry.name === 'NGII_LOGIN').agentUse = false;
+  writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
+  const refused = reader(directory, ['get', 'NGII_LOGIN', 'password']);
+  assert.equal(refused.code, 1);
+  assert.equal(refused.out, '');
+  assert.match(refused.err, /not marked for agent use/);
+});
+
+test('account logins, bad names, bad sites and bad values are refused', async () => {
+  const { directory, store } = await keychainStore();
+  const cases = [
+    [{ name: 'ANTHROPIC_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'GH_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'OPENAI_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'lower_case', kind: 'key', value: KEY }, 'SECRET_NAME_INVALID'],
+    [{ name: 'X', kind: 'key', value: KEY }, 'SECRET_NAME_INVALID'],
+    [{ name: 'MY_KEY', kind: 'key', value: 'two\nlines' }, 'SECRET_VALUE_INVALID'],
+    [{ name: 'MY_KEY', kind: 'key', value: '   ' }, 'SECRET_VALUE_INVALID'],
+    [{ name: 'MY_KEY', kind: 'key', value: 'x'.repeat(4097) }, 'SECRET_VALUE_INVALID'],
+    [
+      {
+        name: 'VWORLD_KEY',
+        kind: 'login',
+        agentUse: true,
+        site: 'https://example.com',
+        id: USER,
+        password: PASSWORD,
+      },
+      'SECRET_KIND_FIXED',
+    ],
+    ...[
+      'https://github.com',
+      'https://login.github.com/x',
+      'https://claude.ai',
+      'https://chatgpt.com',
+      'https://platform.openai.com',
+      'https://console.anthropic.com',
+    ].map((site) => [
+      { name: 'SOME_LOGIN', kind: 'login', agentUse: true, site, id: USER, password: PASSWORD },
+      'SECRET_SITE_RESERVED',
+    ]),
+    [
+      {
+        name: 'SOME_LOGIN',
+        kind: 'login',
+        agentUse: true,
+        site: 'http://example.com',
+        id: USER,
+        password: PASSWORD,
+      },
+      'SECRET_SITE_INVALID',
+    ],
+    [
+      { name: 'SOME_LOGIN', kind: 'login', agentUse: true, id: USER, password: PASSWORD },
+      'SECRET_SITE_INVALID',
+    ],
+  ];
+  for (const [input, code] of cases)
+    await assert.rejects(store.save(input), { code }, `${input.name} ${input.site ?? ''}`);
+  assert.equal(existsSync(join(directory, 'secrets.json')), false, 'nothing was written');
+});
+
+test('replace, remove, and a store that cannot be unlocked', async () => {
+  const { directory, keychain, store } = await keychainStore();
+  await fill(store);
+  const replaced = await store.save({
+    name: 'VWORLD_KEY',
+    kind: 'key',
+    value: 'another-fake-key-wxyz',
+  });
+  assert.equal(replaced.entries.find((entry) => entry.name === 'VWORLD_KEY').hint, 'wxyz');
+  assert.equal(reader(directory, ['get', 'VWORLD_KEY']).out, 'another-fake-key-wxyz');
+  await assert.rejects(store.remove('NOT_THERE'), { code: 'SECRET_NOT_FOUND' });
+
+  // The keychain item is gone: listing says so, saving is refused, deleting still works.
+  writeFileSync(keychain, '{}');
+  const fresh = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
+  assert.equal((await fresh.list()).error, 'SECRET_STORE_LOCKED');
+  await assert.rejects(fresh.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
+    code: 'SECRET_STORE_LOCKED',
+  });
+  assert.equal(reader(directory, ['get', 'VWORLD_KEY']).code, 3);
+  for (const name of ['VWORLD_KEY', 'MY_SHORT', 'NGII_LOGIN']) await fresh.remove(name);
+  // Empty again: the next save makes a new key, under the same keychain account.
+  const account = JSON.parse(fileText(directory)).key.account;
+  await fresh.save({ name: 'MY_KEY', kind: 'key', value: KEY });
+  assert.equal(JSON.parse(fileText(directory)).key.account, account);
+  assert.equal(reader(directory, ['get', 'MY_KEY']).out, KEY);
+});
+
+test('a file this version does not write is never overwritten', async () => {
+  const { directory, store } = await keychainStore();
+  writeFileSync(join(directory, 'secrets.json'), '{ not json');
+  assert.equal((await store.list()).error, 'SECRET_STORE_UNREADABLE');
+  await assert.rejects(store.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
+    code: 'SECRET_STORE_UNREADABLE',
+  });
+  assert.equal(fileText(directory), '{ not json');
+  assert.equal(reader(directory, ['get', 'MY_KEY']).code, 3);
+  // Values without a key would be lost under a new one.
+  writeFileSync(
+    join(directory, 'secrets.json'),
+    JSON.stringify({
+      version: 1,
+      entries: [{ name: 'MY_KEY', kind: 'key', fields: { value: 'x' } }],
+    }),
+  );
+  assert.equal((await store.list()).error, 'SECRET_STORE_UNREADABLE');
+});
+
+test('another platform has no store', async () => {
+  const directory = await scratch();
+  const store = new SecretStore({ directory, platform: 'linux' });
+  const list = await store.list();
+  assert.equal(list.supported, false);
+  assert.equal(list.entries.length, KNOWN_SECRETS.length);
+  await assert.rejects(store.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
+    code: 'SECRET_STORE_UNAVAILABLE',
+  });
+  assert.equal(existsSync(join(directory, 'secrets.json')), false);
+});
+
+test(
+  'Windows: the real DPAPI seals the key, and the shipped reader opens it',
+  { skip: process.platform !== 'win32' && 'Windows only' },
+  async () => {
+    const directory = await scratch();
+    const store = new SecretStore({ directory });
+    await fill(store);
+    const text = fileText(directory);
+    assertNoValue(text, 'secrets.json');
+    const data = JSON.parse(text);
+    assert.equal(data.key.protection, 'dpapi-user');
+    assert.match(data.key.sealed, /^[A-Za-z0-9+/]{100,}={0,2}$/);
+    assert.deepEqual(reader(directory, ['get', 'VWORLD_KEY']), { code: 0, out: KEY, err: '' });
+    assert.equal(reader(directory, ['get', 'NGII_LOGIN', 'password']).out, PASSWORD);
+    // A store sealed for nobody (made-up bytes) cannot be opened.
+    data.key.sealed = Buffer.alloc(200, 7).toString('base64');
+    writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
+    assert.equal(reader(directory, ['get', 'VWORLD_KEY']).code, 3);
+    assert.equal((await new SecretStore({ directory }).list()).error, 'SECRET_STORE_LOCKED');
+  },
+);
+
+test('the routes take values and never answer one, and nothing is logged', async () => {
+  const { directory } = await keychainStore();
+  const logged = [];
+  const original = { log: console.log, error: console.error, warn: console.warn };
+  for (const name of Object.keys(original))
+    console[name] = (...parts) => logged.push(parts.map(String).join(' '));
+  const app = await startServer({
+    directory,
+    secretStore: { platform: 'darwin', security: FAKE_SECURITY },
+  });
+  try {
+    const origin = new URL(app.url).origin;
+    const token = new URL(app.launchUrl).hash.slice(1);
+    const session = await fetch(origin + '/api/v1/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ token }),
+    });
+    const cookie = session.headers.get('set-cookie').split(';')[0];
+    const answers = [];
+    const call = async (path, data) => {
+      const response = await fetch(origin + '/api/v1' + path, {
+        method: data ? 'POST' : 'GET',
+        headers: data
+          ? { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin }
+          : { Cookie: cookie },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+      const text = await response.text();
+      answers.push(text);
+      return { status: response.status, body: JSON.parse(text) };
+    };
+    assert.equal((await call('/secrets')).body.entries.length, KNOWN_SECRETS.length);
+    assert.equal(
+      (await call('/secrets', { name: 'VWORLD_KEY', kind: 'key', value: KEY })).status,
+      200,
+    );
+    const login = await call('/secrets', {
+      name: 'NGII_LOGIN',
+      kind: 'login',
+      agentUse: true,
+      id: USER,
+      password: PASSWORD,
+    });
+    assert.equal(login.status, 200);
+    const refused = await call('/secrets', { name: 'GH_TOKEN', kind: 'key', value: KEY });
+    assert.deepEqual([refused.status, refused.body.code], [409, 'SECRET_NAME_RESERVED']);
+    const extra = await call('/secrets', { name: 'MY_KEY', kind: 'key', value: KEY, other: 1 });
+    assert.equal(extra.status, 400);
+    const listed = await call('/secrets');
+    assert.equal(listed.body.entries.find((entry) => entry.name === 'VWORLD_KEY').hint, 'abcd');
+    assert.equal((await call('/secrets/remove', { name: 'NGII_LOGIN' })).status, 200);
+    assert.equal(reader(directory, ['get', 'VWORLD_KEY']).out, KEY);
+    for (const text of answers) assertNoValue(text, 'an answer');
+  } finally {
+    await app.close();
+    Object.assign(console, original);
+  }
+  assertNoValue(logged.join('\n'), 'the console');
+  const logs = join(directory, 'logs');
+  if (existsSync(logs))
+    for (const name of readdirSync(logs))
+      assertNoValue(readFileSync(join(logs, name), 'utf8'), name);
+});
+
+test('the page: drafts, what 저장 needs, and the row state', () => {
+  const list = parseSecrets({
+    supported: true,
+    entries: [
+      { name: 'VWORLD_KEY', kind: 'key', known: true, description: '', stored: true, hint: 'abcd' },
+      { name: 'DATA_GO_KR_KEY', kind: 'key', known: true, description: '', stored: false },
+    ],
+  });
+  assert.equal(stateText(list.entries[0]), '저장됨 ····abcd');
+  assert.equal(stateText(list.entries[1]), '비어 있음');
+  assert.equal(stateText({ ...list.entries[0], hint: undefined }), '저장됨');
+
+  const taken = list.entries.map((entry) => entry.name);
+  assert.equal(nameProblem('', taken), '');
+  assert.match(nameProblem('my_key', taken), /대문자/);
+  assert.match(nameProblem('GITHUB_TOKEN', taken), /넣을 수 없어요/);
+  assert.match(nameProblem('VWORLD_KEY', taken), /이미/);
+
+  const key = { ...emptyDraft(), value: KEY };
+  assert.equal(canSave('key', emptyDraft(), false, taken), false);
+  assert.equal(canSave('key', key, false, taken), true);
+  assert.equal(canSave('key', key, true, taken), false, 'a new entry needs a name');
+  assert.equal(canSave('key', { ...key, name: 'MY_KEY' }, true, taken), true);
+  const login = { ...emptyDraft('https://map.ngii.go.kr'), id: USER, password: PASSWORD };
+  assert.equal(canSave('login', login, false, taken), false, 'the agent-use mark is required');
+  assert.equal(canSave('login', { ...login, agentUse: true }, false, taken), true);
+
+  assert.deepEqual(saveRequest('key', key, list.entries[0]), {
+    name: 'VWORLD_KEY',
+    kind: 'key',
+    value: KEY,
+  });
+  assert.deepEqual(
+    saveRequest('login', { ...login, name: 'MY_LOGIN', description: ' 메모 ', agentUse: true }),
+    {
+      name: 'MY_LOGIN',
+      kind: 'login',
+      description: '메모',
+      site: 'https://map.ngii.go.kr',
+      agentUse: true,
+      id: USER,
+      password: PASSWORD,
+    },
+  );
+});

@@ -23,6 +23,19 @@ export const errors: Record<string, string> = {
     '기본 로그인 파일을 쓰지 못했습니다. 그 파일을 연 프로그램을 닫고 다시 시도하세요.',
   LOGIN_NOT_WAITING: '지금은 코드를 받을 수 없습니다. 로그인을 다시 시작하세요.',
   INVALID_INPUT: '입력이 올바르지 않습니다.',
+  SECRET_NAME_INVALID: '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.',
+  SECRET_NAME_RESERVED: 'Claude·GPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요.',
+  SECRET_SITE_INVALID: '사이트 주소는 https://로 시작하는 주소여야 해요.',
+  SECRET_SITE_RESERVED: 'Claude·GPT·GitHub 계정은 여기에 넣지 않아요. 그 로그인은 직접 하세요.',
+  SECRET_AGENT_USE_REQUIRED: '에이전트가 이 계정으로 로그인해도 괜찮다고 표시해야 저장돼요.',
+  SECRET_VALUE_INVALID: '값이 비어 있거나 너무 길거나 줄바꿈이 들어 있어요.',
+  SECRET_KIND_FIXED: '이 항목은 종류를 바꿀 수 없어요.',
+  SECRET_NOT_FOUND: '이미 지워진 항목이에요.',
+  SECRET_STORE_UNREADABLE:
+    '저장 파일을 읽지 못했어요. 파일을 덮어쓰지 않았어요. AccountSwitch 데이터 폴더의 secrets.json을 확인하세요.',
+  SECRET_STORE_LOCKED:
+    '저장된 값을 이 사용자로는 열 수 없어요. 항목을 모두 지운 뒤 다시 입력하세요.',
+  SECRET_STORE_UNAVAILABLE: '이 PC에서는 값을 잠가 저장할 수 없어요. 저장하지 않았어요.',
 };
 export async function api(path: string, method = 'GET', data?: unknown): Promise<unknown> {
   let response;

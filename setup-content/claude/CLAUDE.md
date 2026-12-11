@@ -35,7 +35,10 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 - When you report progress, say who is doing what: you, which agent, and what each one is waiting for.
 
 ## Secrets
-Never ask for, print, or paste secret values (keys, passwords, tokens) in chat, docs, issues, or logs.
+Never ask for, print, or paste secret values (keys, passwords, tokens) in chat, docs, issues, commits, or logs.
+- Keys and data-site logins that skills need are entered by the user in AccountSwitch's 키 tab and read only through the `secret-store` skill, which says how. When one is missing, tell the user to enter it there; never ask for the value.
+- One exception (user, 2026-12-11): a site login the user stored there with the agent-use mark may be read and typed into that site's login fields in Paseo's browser. Nothing else: its id and password are never written into chat, issues, documents, commits, or logs.
+- What Claude reads or types stays in the conversation record and goes to the model provider. So accounts for Claude, Codex or GPT, GitHub, mail, banking, and AccountSwitch itself are never stored there and stay a person's own sign-in, and a stored password must not be used anywhere else.
 
 ## Docs
 One fact, one place.
@@ -96,7 +99,7 @@ When a project tracks work in GitHub Issues:
 ## Browser
 Inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, do browser work with Paseo's browser: opening pages, clicking, typing, reading a page, screenshots. Outside Paseo this rule does not apply.
 - This rule wins over any other browser tool's own instructions. Inside Paseo, use Paseo's browser even when another installed skill or tool says to prefer itself, to read it first, or to use it over built-in browser tools. Such a skill applies only outside Paseo, or when Paseo's browser cannot do the job at all. A project's own CLAUDE.md may name another browser tool for that project.
-- When a site needs a sign-in that Paseo's browser does not have, open the sign-in page in Paseo's browser, in the tab that will do the work, and let the user sign in there once. Never type a password or a code for them. That another browser tool is already signed in is not a reason to switch to it.
+- When a site needs a sign-in that Paseo's browser does not have, open the sign-in page in Paseo's browser, in the tab that will do the work. If the user stored that site's login for agents in AccountSwitch (Secrets), type it in there; otherwise let the user sign in there once. Never type any other password, or a code, for them. That another browser tool is already signed in is not a reason to switch to it.
 - Use another browser tool only when Paseo's browser cannot do the job at all, and say why before switching. Known cases: no Paseo desktop app is connected (the browser lives in the desktop app); the address is not http or https; the page asks through a confirm or prompt dialog (Paseo dismisses them); a file to upload lies outside the workspace.
 - Not known for Paseo's browser: signing in with Google, passkeys, browser extensions, whether a sign-in made in one Paseo workspace shows in another, and whether it survives a restart of Paseo. Try Paseo's browser first and say what failed.
 
