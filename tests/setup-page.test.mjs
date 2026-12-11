@@ -196,8 +196,8 @@ test('a row says what the check found', () => {
 });
 
 test('a row says in Korean which packages, parts and programs are missing', () => {
-  const packages = stepFromCheck(catalog, item('py-gis'), {
-    id: 'py-gis',
+  const packages = stepFromCheck(catalog, item('py-packages'), {
+    id: 'py-packages',
     pinnedVersion: 'latest',
     status: 'missing',
     missingPackages: ['pyproj', 'rtree'],
@@ -343,10 +343,10 @@ test('a run item the catalog does not know still gets a row', () => {
 test('counts', () => {
   // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '28개 중 26개 완료');
+  assert.equal(checkSummary(catalog, state, none), '26개 중 24개 완료');
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
-  assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
+  assert.equal(checkSummary(catalog, fresh, none), '9개 중 7개 완료');
   assert.equal(groupCount(catalog, report({ rhino: missing }), 'rhino'), '9개 중 8개 설치됨');
   assert.equal(groupCount(catalog, null, 'rhino'), '5개');
   const run = {
@@ -450,10 +450,9 @@ test('the cards are the optional groups in order, and the base group comes along
   // The AI work settings are optional too, but a panel of their own, not a card (SPEC 3.11).
   assert.deepEqual(
     cardGroups(catalog).map((group) => group.label),
-    ['Claude Code', 'GPT', 'Paseo', 'Rhino', 'Blender', 'Slack'],
+    ['Claude Code', 'Codex CLI', 'Paseo', 'Rhino', 'Blender', 'Slack'],
   );
-  for (const id of ['py-gis', 'py-3d'])
-    assert.equal(catalog.items.find((item) => item.id === id).group, 'base');
+  assert.equal(catalog.items.find((item) => item.id === 'py-packages').group, 'base');
   const state = report({
     git: missing,
     claude: missing,
@@ -474,7 +473,7 @@ test('the cards are the optional groups in order, and the base group comes along
   ]);
 });
 
-test('다음 needs Claude Code or GPT', () => {
+test('다음 needs Claude Code or Codex CLI', () => {
   assert.equal(picksCli(catalog, new Set()), false);
   assert.equal(picksCli(catalog, new Set(['rhino', 'blender'])), false);
   assert.equal(picksCli(catalog, new Set(['claude'])), true);
@@ -508,7 +507,7 @@ test('a terminal program already installed is in use without being picked', () =
 
 test('a card says 설치됨 when nothing applicable is left, and not for an unknown state', () => {
   const only = report({ codex: missing, 'rhinomcp-codex': missing, 'cordyceps-codex': missing });
-  // Without GPT its connections do not count; ticking GPT makes them something left to do.
+  // Without Codex CLI its connections do not count; ticking it makes them something left to do.
   assert.equal(cardDone(catalog, only, 'rhino', new Set()), true);
   assert.equal(cardDone(catalog, only, 'rhino', new Set(['codex'])), false);
   assert.equal(cardDone(catalog, only, 'codex', new Set()), false);
@@ -618,9 +617,11 @@ test('installed rows fold into one row, and nothing else does (#35)', () => {
 });
 
 test('a row’s 설치 brings the dependencies it misses, down the chain (#63)', () => {
-  // py-gis needs Python, and nothing else is missing.
-  const plan = installPlan(catalog, report({ python: missing, 'py-gis': missing }), ['py-gis']);
-  assert.deepEqual(plan.items, ['python', 'py-gis']);
+  // The Python packages need Python, and nothing else is missing.
+  const plan = installPlan(catalog, report({ python: missing, 'py-packages': missing }), [
+    'py-packages',
+  ]);
+  assert.deepEqual(plan.items, ['python', 'py-packages']);
   assert.deepEqual(plan.extra, ['python']);
   assert.deepEqual(plan.blockedBy, []);
   // Codex CLI needs Node.js; installed or of another version is enough.
@@ -693,8 +694,8 @@ test('전체 설치 takes what is missing in use, but no panel item and nothing 
   assert.equal(installAll(catalog, report(), none).items.size, 0);
 });
 
-test('전체 설치 never installs Codex CLI when GPT was not chosen (user, 2026-12-09)', () => {
-  // Claude Code chosen, GPT not; Rhino there, Paseo and Blender never chosen.
+test('전체 설치 never installs Codex CLI when it was not chosen (user, 2026-12-09)', () => {
+  // Claude Code chosen, Codex CLI not; Rhino there, Paseo and Blender never chosen.
   const state = report({
     ...without('claude', 'codex', 'paseo', 'blender'),
     'rhinomcp-mcp': missing,
@@ -708,7 +709,7 @@ test('전체 설치 never installs Codex CLI when GPT was not chosen (user, 2026
   assert.ok(ids.includes('rhinomcp-mcp'));
   for (const id of ids) {
     const entry = item(id);
-    assert.notEqual(entry.group, 'codex', `${id} is GPT's`);
+    assert.notEqual(entry.group, 'codex', `${id} is Codex CLI's`);
     assert.ok(!entry.dependsOn.includes('codex'), `${id} needs Codex CLI`);
     assert.ok(!['paseo', 'blender'].includes(entry.group), `${id} was not chosen`);
   }
@@ -725,7 +726,7 @@ test('전체 설치 sends to the cards when no terminal program is in use (#63)'
 });
 
 test('전체 설치 after a restart serves the programs already there (#63)', () => {
-  // No picks left in memory; Claude Code and Rhino are there, GPT, Paseo and Blender are not.
+  // No picks left in memory; Claude Code and Rhino are there, Codex CLI, Paseo and Blender are not.
   const state = report({
     ...without('codex', 'paseo', 'blender'),
     git: missing,

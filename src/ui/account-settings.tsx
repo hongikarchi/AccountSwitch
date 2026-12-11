@@ -33,10 +33,10 @@ const loginSchema = z.array(
 );
 type Login = z.infer<typeof loginSchema>[number];
 const failures: Record<string, string> = {
-  LOGIN_TIMEOUT: '10분 안에 로그인을 마치지 못했습니다.',
+  LOGIN_TIMEOUT: '10분 안에 로그인을 마치지 못했어요.',
   DEVICE_LOGIN_DISABLED:
-    '이 계정은 코드로 로그인하는 방식이 막혀 있습니다. 브라우저 로그인으로 다시 시도하세요.',
-  LOGIN_FAILED: '로그인을 확인하지 못했습니다.',
+    '이 계정은 코드로 로그인하는 방식이 막혀 있어요. 브라우저 로그인으로 다시 시도하세요.',
+  LOGIN_FAILED: '로그인을 확인하지 못했어요.',
 };
 const service = { 'claude-cli': 'Claude', 'codex-cli': 'ChatGPT' } as const;
 
@@ -48,7 +48,7 @@ function remaining(expiresAt?: string) {
 function copy(text: string, done: (message: string) => void) {
   void navigator.clipboard
     .writeText(text)
-    .then(() => done('복사했습니다.'))
+    .then(() => done('복사했어요.'))
     .catch(() => done('직접 선택해 복사하세요.'));
 }
 
@@ -115,7 +115,7 @@ function LoginPanel({
           </li>
           {provider === 'codex-cli' ? (
             <li>
-              <span>화면의 안내대로 이 코드를 입력하세요. 입력하면 자동으로 완료됩니다.</span>
+              <span>화면의 안내대로 이 코드를 입력하세요. 입력하면 자동으로 끝나요.</span>
               {prompt?.code ? (
                 <span className="login-actions">
                   <code className="login-code">{prompt.code}</code>
@@ -129,7 +129,7 @@ function LoginPanel({
             </li>
           ) : (
             <li>
-              <span>승인하면 화면에 코드가 나옵니다. 그 코드를 붙여 넣으세요.</span>
+              <span>승인하면 화면에 코드가 나와요. 그 코드를 붙여 넣으세요.</span>
               {prompt?.codeSent ? (
                 <small role="status">코드를 확인하는 중…</small>
               ) : (
@@ -139,9 +139,7 @@ function LoginPanel({
                     event.preventDefault();
                     void api('/accounts/login/code', 'POST', { provider, code }).catch(
                       (error: unknown) =>
-                        notify(
-                          error instanceof Error ? error.message : '코드를 보내지 못했습니다.',
-                        ),
+                        notify(error instanceof Error ? error.message : '코드를 보내지 못했어요.'),
                     );
                   }}
                 >
@@ -211,7 +209,6 @@ export function AccountSettings({
     setMessage(text);
     setMessageFailed(true);
   };
-  const [command, setCommand] = useState('');
   const [busy, setBusy] = useState(false);
   const [login, setLogin] = useState<Login>();
   // A failed login stays until dismissed or retried; success and cancel leave nothing behind.
@@ -250,7 +247,7 @@ export function AccountSettings({
         const value = schema.parse(await api('/accounts'));
         if (alive) setData(value);
       } catch {
-        if (alive) fail('계정 목록을 불러오지 못했습니다.');
+        if (alive) fail('계정 목록을 불러오지 못했어요.');
       }
       if (alive) timer = setTimeout(() => void poll(), 2000);
     };
@@ -281,11 +278,11 @@ export function AccountSettings({
             watching.current = undefined;
             window.dispatchEvent(new Event('accounts-changed'));
             if (status.state === 'succeeded')
-              notify(status.operation === 'logout' ? '로그아웃했습니다.' : '로그인했습니다.');
+              notify(status.operation === 'logout' ? '로그아웃했어요.' : '로그인했어요.');
           }
         }
       } catch {
-        if (alive) fail('로그인 상태를 확인하지 못했습니다. 새로고침하세요.');
+        if (alive) fail('로그인 상태를 확인하지 못했어요. 새로고침하세요.');
       }
       if (alive) timer = setTimeout(() => void poll(), 1000);
     };
@@ -349,7 +346,7 @@ export function AccountSettings({
     void api('/accounts/order', 'POST', { provider, ids })
       .then((value) => setData(schema.parse(value)))
       .catch((error: unknown) =>
-        fail(error instanceof Error ? error.message : '순서를 저장하지 못했습니다.'),
+        fail(error instanceof Error ? error.message : '순서를 저장하지 못했어요.'),
       );
   };
   const failed =
@@ -363,8 +360,8 @@ export function AccountSettings({
         <ServiceHead provider={provider} />
         <EmptyState
           kind="error"
-          title="계정 목록을 불러오지 못했습니다"
-          detail="AccountSwitch가 켜져 있는지 확인하세요. 저절로 다시 시도합니다."
+          title="계정 목록을 불러오지 못했어요"
+          detail="AccountSwitch가 켜져 있는지 확인하세요. 저절로 다시 시도해요."
         >
           <button type="button" onClick={() => void refresh().catch(() => undefined)}>
             다시 시도
@@ -480,7 +477,7 @@ export function AccountSettings({
                     ) : null}
                     {!active && signedIn !== false ? (
                       <button
-                        title="터미널·VS Code의 기본 로그인을 이 계정으로 바꿉니다"
+                        title="터미널·VS Code의 기본 로그인을 이 계정으로 바꿔요"
                         disabled={busy || loggingIn}
                         onClick={() =>
                           void action(async () => {
@@ -488,9 +485,9 @@ export function AccountSettings({
                             notify(
                               provider === 'claude-cli'
                                 ? navigator.userAgent.includes('Mac OS X')
-                                  ? '바꿨습니다. 켜져 있는 Claude Code도 30초쯤 뒤부터 이 계정을 씁니다.'
-                                  : '바꿨습니다. 켜져 있는 Claude Code도 다음 메시지부터 이 계정을 씁니다.'
-                                : '바꿨습니다. 켜져 있는 Codex는 다시 시작하면 이 계정을 씁니다.',
+                                  ? '바꿨어요. 켜져 있는 Claude Code도 30초쯤 뒤부터 이 계정을 써요.'
+                                  : '바꿨어요. 켜져 있는 Claude Code도 다음 메시지부터 이 계정을 써요.'
+                                : '바꿨어요. 켜져 있는 Codex CLI는 다시 시작하면 이 계정을 써요.',
                             );
                           })
                         }
@@ -535,29 +532,6 @@ export function AccountSettings({
                                 {signedIn !== false ? '다시 로그인' : '로그인'}
                               </button>
                               <button
-                                disabled={off}
-                                onClick={menu(() => startLogin(row.id, 'login', true))}
-                              >
-                                기본 브라우저로 로그인
-                              </button>
-                              <button
-                                disabled={off}
-                                onClick={menu(
-                                  () =>
-                                    void action(async () => {
-                                      const result = z.object({ command: z.string() }).parse(
-                                        await api('/accounts/login-command', 'POST', {
-                                          provider,
-                                          id: row.id,
-                                        }),
-                                      );
-                                      setCommand(result.command);
-                                    }),
-                                )}
-                              >
-                                명령으로 로그인
-                              </button>
-                              <button
                                 disabled={inUse}
                                 onClick={menu(() => startLogin(row.id, 'logout'))}
                               >
@@ -582,7 +556,6 @@ export function AccountSettings({
                                       id: row.id,
                                       deleteLocalData: true,
                                     });
-                                    setCommand('');
                                   });
                                 })}
                               >
@@ -668,21 +641,6 @@ export function AccountSettings({
           <button type="button" className="text-button" onClick={() => setAdding(true)}>
             + 계정 추가
           </button>
-        </div>
-      )}
-      {command && (
-        <div className="login-command">
-          <p>
-            {navigator.userAgent.includes('Mac OS X') ? '터미널' : '새 PowerShell 창'}에서 실행한 뒤
-            이 계정을 사용하세요.
-          </p>
-          <textarea aria-label="공식 CLI 로그인 명령" readOnly value={command} />
-          <span className="login-actions">
-            <button onClick={() => copy(command, notify)}>명령 복사</button>
-            <button className="text-button" onClick={() => setCommand('')}>
-              명령 닫기
-            </button>
-          </span>
         </div>
       )}
       {message ? (

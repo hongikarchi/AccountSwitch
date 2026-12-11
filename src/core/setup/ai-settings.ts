@@ -363,13 +363,13 @@ export function planAiSettings(
   ];
   rows.push(
     reader.codex
-      ? rulesRow('rules:codex', 'GPT 규칙', places.agentsRules, reader, places, rules, prefs)
+      ? rulesRow('rules:codex', 'Codex CLI 규칙', places.agentsRules, reader, places, rules, prefs)
       : {
           id: 'rules:codex',
           part: 'rules',
           target: places.show(places.agentsRules),
           action: 'skip',
-          detail: 'GPT(Codex CLI)가 없어서 건너뛰어요.',
+          detail: 'Codex CLI가 없어서 건너뛰어요.',
         },
   );
   rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}'));
@@ -393,7 +393,7 @@ export function planAiSettings(
       part: 'skill',
       target: places.show(places.agentsSkills),
       action: 'skip',
-      detail: 'GPT(Codex CLI)가 없어서 건너뛰어요.',
+      detail: 'Codex CLI가 없어서 건너뛰어요.',
     });
   rows.push(paseoRow(reader, places, content.get('paseo/config.json') ?? '{}'));
   return rows;
@@ -407,12 +407,12 @@ export const pendingRows = (rows: PlannedRow[]) =>
 /** What the check, the row's lines and the log call a row. */
 export function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
   if (row.id === 'rules:claude') return '전체 규칙';
-  if (row.id === 'rules:codex') return 'GPT 규칙';
+  if (row.id === 'rules:codex') return 'Codex CLI 규칙';
   if (row.id === 'settings') return 'Claude 설정';
   if (row.id === 'paseo') return 'Paseo 설정';
-  if (row.id === 'agents-skills') return 'GPT 스킬';
+  if (row.id === 'agents-skills') return 'Codex CLI 스킬';
   const [kind, name] = row.id.split(':');
-  return kind === 'agents-skill' ? `GPT 스킬 ${name}` : `스킬 ${name}`;
+  return kind === 'agents-skill' ? `Codex CLI 스킬 ${name}` : `스킬 ${name}`;
 }
 
 /** Where the backups of every run go, as the page says it. */

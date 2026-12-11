@@ -42,6 +42,7 @@ const mac = catalogFor('darwin');
 const macItem = (id) => mac.items.find((item) => item.id === id);
 const BLOCK = (folders) => `${PROFILE_START}\nexport PATH="$PATH:${folders}"\n${PROFILE_END}\n`;
 const resultOf = (report, id) => report.results.find((result) => result.id === id);
+const ALL_PACKAGES = macItem('py-packages').check.packages;
 
 // --- The catalog
 
@@ -55,9 +56,7 @@ test('macOS has the base programs, the terminals, Paseo and the AI settings, in 
       'uv',
       'python',
       'env',
-      'py-base',
-      'py-gis',
-      'py-3d',
+      'py-packages',
       'claude',
       'codex',
       'paseo',
@@ -96,12 +95,11 @@ test('a macOS item keeps its id, label and group, and nothing of it is a Windows
 
 test('macOS dependencies: Python comes through uv, and its packages need both', () => {
   assert.deepEqual(macItem('python').dependsOn, ['uv']);
-  for (const id of ['py-base', 'py-gis', 'py-3d']) {
-    assert.deepEqual(macItem(id).dependsOn, ['python', 'uv']);
-    const windows = catalog.items.find((entry) => entry.id === id);
-    assert.deepEqual(macItem(id).check.packages, windows.check.packages);
-    assert.deepEqual(macItem(id).install.steps[0].packages, windows.check.packages);
-  }
+  const packages = macItem('py-packages');
+  assert.deepEqual(packages.dependsOn, ['python', 'uv']);
+  const windows = catalog.items.find((entry) => entry.id === 'py-packages');
+  assert.deepEqual(packages.check.packages, windows.check.packages);
+  assert.deepEqual(packages.install.steps[0].packages, windows.check.packages);
   assert.deepEqual(macItem('codex').dependsOn, ['node']);
   assert.deepEqual(macItem('paseo-settings').dependsOn, ['paseo']);
 });
@@ -476,7 +474,7 @@ test('packages are asked of the interpreter itself, and only the missing ones ar
   withMacRunner(
     {
       present: [`${BIN}/uv`, `${BIN}/uvx`, `${BIN}/python3.13`],
-      packages: ['pyshp', 'pyproj'],
+      packages: ALL_PACKAGES.filter((name) => !['shapely', 'rtree'].includes(name)),
       on: (request, name, pc) => {
         if (name !== 'uv' || request.args[0] !== 'pip') return undefined;
         for (const package_ of request.args.slice(5)) pc.packages.add(package_);
@@ -484,11 +482,11 @@ test('packages are asked of the interpreter itself, and only the missing ones ar
       },
     },
     async ({ runner, mac }) => {
-      const run = await runItems(runner, ['py-gis']);
-      assert.equal(itemOf(run, 'py-gis').status, 'done');
+      const run = await runItems(runner, ['py-packages']);
+      assert.equal(itemOf(run, 'py-packages').status, 'done');
       const asked = mac.named('python3.13').find((call) => call.args[0] === '-c');
       assert.equal(asked.args[1], FIND_PACKAGES);
-      assert.deepEqual(asked.args.slice(2), ['pyshp', 'pyproj', 'shapely', 'rtree']);
+      assert.deepEqual(asked.args.slice(2), ALL_PACKAGES);
       const install = mac.named('uv').find((call) => call.args[0] === 'pip');
       assert.deepEqual(install.args, [
         'pip',
@@ -509,10 +507,10 @@ test('packages are asked of the interpreter itself, and only the missing ones ar
 
 test('a package check without Python says every package is missing and runs nothing', async () => {
   const pc = fakeMac();
-  const report = await runChecks(pc.check, [macItem('python'), macItem('py-3d')]);
-  assert.equal(resultOf(report, 'py-3d').status, 'missing');
-  assert.deepEqual(resultOf(report, 'py-3d').missingPackages, ['rhino3dm', 'trimesh']);
-  assert.deepEqual(resultOf(report, 'py-3d').waitingFor, ['python']);
+  const report = await runChecks(pc.check, [macItem('python'), macItem('py-packages')]);
+  assert.equal(resultOf(report, 'py-packages').status, 'missing');
+  assert.deepEqual(resultOf(report, 'py-packages').missingPackages, ALL_PACKAGES);
+  assert.deepEqual(resultOf(report, 'py-packages').waitingFor, ['python']);
   assert.equal(pc.calls.length, 0);
 });
 
@@ -521,7 +519,7 @@ test('a Python that cannot answer leaves the packages unknown, not missing', asy
     present: [`${BIN}/python3.13`],
     on: (request) => (request.args[0] === '-c' ? exit(1) : undefined),
   });
-  const report = await runChecks(pc.check, [macItem('py-3d')]);
+  const report = await runChecks(pc.check, [macItem('py-packages')]);
   assert.equal(report.results[0].status, 'error');
 });
 
@@ -840,7 +838,7 @@ test('a run on an empty Mac goes in catalog order and holds back what waits for 
       },
     },
     async ({ runner, mac }) => {
-      const ids = ['git', 'gh', 'node', 'uv', 'python', 'env', 'py-base', 'claude', 'codex'];
+      const ids = ['git', 'gh', 'node', 'uv', 'python', 'env', 'py-packages', 'claude', 'codex'];
       const run = await runItems(runner, ids, 'auto');
       assert.equal(run.phase, 'finished');
       assert.deepEqual(
@@ -852,7 +850,7 @@ test('a run on an empty Mac goes in catalog order and holds back what waits for 
           ['uv', 'done'],
           ['python', 'done'],
           ['env', 'done'],
-          ['py-base', 'done'],
+          ['py-packages', 'done'],
           ['claude', 'done'],
           ['codex', 'done'],
         ],
@@ -881,10 +879,18 @@ test('the page offers the cards and installs only what the chosen programs need 
   const picked = missingItems(mac, report, new Set(['claude', 'paseo']));
   assert.deepEqual(
     [...picked],
-    ['git', 'gh', 'node', 'uv', 'python', 'env', 'py-base', 'py-gis', 'py-3d', 'claude'].concat([
+    [
+      'git',
+      'gh',
+      'node',
+      'uv',
+      'python',
+      'env',
+      'py-packages',
+      'claude',
       'paseo',
       'paseo-settings',
-    ]),
+    ],
   );
   assert.equal(picked.has('codex'), false);
   assert.equal(picked.has('ai-settings'), false);
