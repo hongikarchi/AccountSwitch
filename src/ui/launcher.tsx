@@ -42,12 +42,6 @@ const shell = window.chrome?.webview;
 
 const RECHECK_MS = 5000;
 
-/** The choice of 터미널 열기, in the words of the buttons the user knew. */
-const programLabels: Record<Provider, string> = {
-  'claude-cli': 'Claude',
-  'codex-cli': 'GPT',
-};
-
 const problemOf = (error: unknown, provider?: Provider) => {
   const { code, message } = error as { code?: string; message?: string };
   // These two are about the engine, not the folder, and the gateway has put them in words.
@@ -360,7 +354,7 @@ export function PaseoButton({ launcher }: { launcher: Launcher }) {
   );
 }
 
-/** "터미널 열기": Claude or GPT when both are installed, then the folder (SPEC 4). */
+/** "터미널 열기": Claude Code or Codex CLI when both are installed, then the folder (SPEC 4). */
 export function TerminalButton({ launcher }: { launcher: Launcher }) {
   const [open, setOpen] = useState<Open>(null);
   const close = useCallback(() => setOpen(null), []);
@@ -396,7 +390,7 @@ export function TerminalButton({ launcher }: { launcher: Launcher }) {
               type="button"
               onClick={() => go(provider)}
             >
-              {programLabels[provider]}
+              {cliNames[provider]}
             </button>
           ))}
         </div>

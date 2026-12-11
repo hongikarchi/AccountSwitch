@@ -684,10 +684,10 @@ function checkBlenderAddon(
 function aiParts(rows: PlannedRow[], pending: ReadonlySet<string>): CheckPart[] {
   const kinds: [id: string, label: string, mine: (row: PlannedRow) => boolean][] = [
     ['rules:claude', '전체 규칙', (row) => row.id === 'rules:claude'],
-    ['rules:codex', 'GPT 규칙', (row) => row.id === 'rules:codex'],
+    ['rules:codex', 'Codex CLI 규칙', (row) => row.id === 'rules:codex'],
     ['settings', 'Claude 설정', (row) => row.id === 'settings'],
     ['skills', '스킬', (row) => row.id.startsWith('skill:')],
-    ['agents-skills', 'GPT 스킬', (row) => row.id.startsWith('agents-skill')],
+    ['agents-skills', 'Codex CLI 스킬', (row) => row.id.startsWith('agents-skill')],
     ['paseo', 'Paseo 설정', (row) => row.id === 'paseo'],
   ];
   return kinds.flatMap(([id, label, mine]) => {

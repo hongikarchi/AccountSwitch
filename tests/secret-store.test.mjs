@@ -13,6 +13,7 @@ import {
   emptyDraft,
   nameProblem,
   parseSecrets,
+  rowLines,
   saveRequest,
   stateText,
 } from '../src/ui/secrets-logic.ts';
@@ -100,7 +101,27 @@ test('values are sealed in the file, and the list shows names and a hint only', 
   assert.equal(byName.NGII_LOGIN.site, 'https://map.ngii.go.kr');
   assert.equal(byName.NGII_LOGIN.agentUse, true);
   assert.equal(byName.DATA_GO_KR_KEY.stored, false);
-  assert.ok(byName.DATA_GO_KR_KEY.description.includes('data.go.kr'));
+  // A known row has a Korean title and a page to open; the user's own takes its description.
+  assert.equal(byName.VWORLD_KEY.title, '브이월드 인증키');
+  assert.equal(byName.DATA_GO_KR_KEY.title, '공공데이터포털 인증키');
+  assert.equal(byName.NGII_LOGIN.title, '국토정보플랫폼 로그인');
+  for (const known of KNOWN_SECRETS) {
+    assert.equal(byName[known.name].title, known.title);
+    assert.equal(byName[known.name].url, known.url);
+    assert.match(known.url, /^https:\/\//);
+  }
+  assert.ok(byName.DATA_GO_KR_KEY.url.startsWith('https://www.data.go.kr/'));
+  assert.equal(byName.MY_SHORT.title, '테스트용');
+  assert.equal(byName.MY_SHORT.url, undefined, 'the user’s own entry has no page');
+  // The title is not stored: the file holds what it held before.
+  assert.ok(!text.includes('"title"') && !text.includes('"url"'));
+});
+
+test('the title of an entry the user added without a description is its name', async () => {
+  const { store } = await keychainStore();
+  const list = await store.save({ name: 'MY_PLAIN', kind: 'key', value: SHORT });
+  const row = list.entries.find((entry) => entry.name === 'MY_PLAIN');
+  assert.deepEqual([row.title, row.description, row.url], ['MY_PLAIN', '', undefined]);
 });
 
 test('the shipped reader prints exactly one value, and nothing else', async () => {
@@ -393,10 +414,54 @@ test('the page: drafts, what 저장 needs, and the row state', () => {
   const list = parseSecrets({
     supported: true,
     entries: [
-      { name: 'VWORLD_KEY', kind: 'key', known: true, description: '', stored: true, hint: 'abcd' },
-      { name: 'DATA_GO_KR_KEY', kind: 'key', known: true, description: '', stored: false },
+      {
+        name: 'VWORLD_KEY',
+        kind: 'key',
+        known: true,
+        title: '브이월드 인증키',
+        description: '받는 곳',
+        url: 'https://www.vworld.kr',
+        stored: true,
+        hint: 'abcd',
+      },
+      {
+        name: 'DATA_GO_KR_KEY',
+        kind: 'key',
+        known: true,
+        title: '공공데이터포털 인증키',
+        description: '',
+        stored: false,
+      },
+      {
+        name: 'MY_NOTE',
+        kind: 'key',
+        known: false,
+        title: '메모',
+        description: '메모',
+        stored: true,
+      },
+      {
+        name: 'MY_BARE',
+        kind: 'key',
+        known: false,
+        title: 'MY_BARE',
+        description: '',
+        stored: true,
+      },
     ],
   });
+  assert.equal(list.entries[0].url, 'https://www.vworld.kr');
+  assert.throws(() =>
+    parseSecrets({ supported: true, entries: [{ ...list.entries[1], title: 1 }] }),
+  );
+  // Line 2 repeats nothing of line 1.
+  assert.deepEqual(rowLines(list.entries[0]), {
+    title: '브이월드 인증키',
+    code: 'VWORLD_KEY',
+    description: '받는 곳',
+  });
+  assert.deepEqual(rowLines(list.entries[2]), { title: '메모', code: 'MY_NOTE', description: '' });
+  assert.deepEqual(rowLines(list.entries[3]), { title: 'MY_BARE', code: '', description: '' });
   assert.equal(stateText(list.entries[0]), '저장됨 ····abcd');
   assert.equal(stateText(list.entries[1]), '비어 있음');
   assert.equal(stateText({ ...list.entries[0], hint: undefined }), '저장됨');

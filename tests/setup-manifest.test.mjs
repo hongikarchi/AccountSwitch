@@ -15,9 +15,7 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'uv',
       'python',
       'env',
-      'py-base',
-      'py-gis',
-      'py-3d',
+      'py-packages',
       'claude',
       'codex',
       'paseo',
@@ -64,7 +62,7 @@ test('every item has Korean text and a known group, and dependencies come first'
 test('dependencies follow the spec rules', () => {
   const dependsOn = (id) => byId.get(id).dependsOn;
   assert.deepEqual(dependsOn('codex'), ['node']);
-  for (const id of ['py-base', 'py-gis', 'py-3d']) assert.deepEqual(dependsOn(id), ['python']);
+  assert.deepEqual(dependsOn('py-packages'), ['python']);
   assert.deepEqual(dependsOn('rhinomcp-launcher'), ['uv']);
   assert.deepEqual(dependsOn('rhinomcp-mcp'), [
     'claude',
@@ -146,14 +144,33 @@ test('the pins of the spec are what checks and installs use', () => {
   );
 });
 
-test('what the pip check looks for is what its install installs', () => {
-  for (const id of ['py-base', 'py-gis', 'py-3d']) {
-    const item = byId.get(id);
-    assert.deepEqual(item.install.steps[0].packages, item.check.packages);
-  }
+test('one Python item checks and installs every package, in one go (#155)', () => {
+  const item = byId.get('py-packages');
+  assert.equal(item.label, 'Python 패키지');
+  assert.equal(item.group, 'base');
+  assert.deepEqual(item.check.packages, [
+    'openpyxl',
+    'pypdf',
+    'pdfplumber',
+    'pymupdf',
+    'pillow',
+    'numpy',
+    'requests',
+    'beautifulsoup4',
+    'python-dotenv',
+    'pyshp',
+    'pyproj',
+    'shapely',
+    'rtree',
+    'rhino3dm',
+    'trimesh',
+  ]);
+  assert.equal(item.install.steps.length, 1);
+  assert.deepEqual(item.install.steps[0].packages, item.check.packages);
+  for (const id of ['py-base', 'py-gis', 'py-3d']) assert.equal(byId.has(id), false, id);
 });
 
-test("GPT's connections run the same servers, with telemetry off and the same pins", () => {
+test("Codex CLI's connections run the same servers, with telemetry off and the same pins", () => {
   const step = (id) => byId.get(id).install.steps[0];
   assert.deepEqual(step('rhinomcp-codex'), {
     kind: 'codex-mcp-add',

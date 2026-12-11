@@ -18,34 +18,47 @@ export type SecretKind = 'key' | 'login';
 interface Known {
   name: string;
   kind: SecretKind;
+  /** The row's plain Korean name. */
+  title: string;
+  /** What the title does not already say. */
   description: string;
+  /** The page where the user gets the key or logs in, opened by the row's 열기. */
+  url: string;
   site?: string;
 }
+
+const VWORLD_KEY_PAGE = 'https://www.vworld.kr/mypo/mypo_apiKey_i001.do';
 
 /** Entries shipped with an explanation and no value (SPEC 8.1). */
 export const KNOWN_SECRETS: readonly Known[] = [
   {
     name: 'VWORLD_KEY',
     kind: 'key',
-    description:
-      '브이월드(vworld.kr) 오픈API 인증키. 브이월드에 로그인한 뒤 인증키 발급에서 받아요.',
+    title: '브이월드 인증키',
+    description: '브이월드에 로그인한 뒤 인증키 발급에서 받아요.',
+    url: VWORLD_KEY_PAGE,
   },
   {
     name: 'VWORLD_DOMAIN',
     kind: 'key',
-    description: '브이월드 인증키를 받을 때 적은 서비스 URL. 키가 그 주소에 묶여 있을 때만 넣어요.',
+    title: '브이월드 서비스 주소',
+    description: '인증키를 받을 때 적은 주소예요. 키가 그 주소에 묶여 있을 때만 넣어요.',
+    url: VWORLD_KEY_PAGE,
   },
   {
     name: 'DATA_GO_KR_KEY',
     kind: 'key',
-    description:
-      '공공데이터포털(data.go.kr) 일반 인증키. 쓰려는 API를 활용 신청한 뒤 마이페이지에서 확인해요.',
+    title: '공공데이터포털 인증키',
+    description: '쓰려는 API를 활용 신청한 뒤 마이페이지에서 일반 인증키를 확인해요.',
+    url: 'https://www.data.go.kr/iim/main/mypageMain.do',
   },
   {
     name: 'NGII_LOGIN',
     kind: 'login',
+    title: '국토정보플랫폼 로그인',
     site: 'https://map.ngii.go.kr',
-    description: '국토정보플랫폼 아이디와 비밀번호. 자료를 내려받을 때 에이전트가 대신 로그인해요.',
+    description: '자료를 내려받을 때 에이전트가 이 아이디로 대신 로그인해요.',
+    url: 'https://map.ngii.go.kr',
   },
 ];
 
@@ -101,7 +114,11 @@ export interface SecretRow {
   name: string;
   kind: SecretKind;
   known: boolean;
+  /** A known entry's Korean name; for the user's own, its description, else its name. */
+  title: string;
   description: string;
+  /** Known entries only: where to get the key or log in. */
+  url?: string;
   site?: string;
   agentUse?: boolean;
   stored: boolean;
@@ -483,11 +500,14 @@ function rows(entries: StoredEntry[], hints: Map<string, string>): SecretRow[] {
     const kind = known?.kind ?? entry!.kind;
     const site = entry?.site ?? known?.site;
     const hint = hints.get(name);
+    const description = known?.description ?? entry?.description ?? '';
     return {
       name,
       kind,
       known: !!known,
-      description: known?.description ?? entry?.description ?? '',
+      title: known?.title ?? (description || name),
+      description,
+      ...(known?.url ? { url: known.url } : {}),
       ...(site ? { site } : {}),
       ...(kind === 'login' ? { agentUse: entry?.agentUse === true } : {}),
       stored: !!entry,

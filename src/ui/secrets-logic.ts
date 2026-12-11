@@ -8,7 +8,9 @@ const row = z.object({
   name: z.string(),
   kind: z.enum(['key', 'login']),
   known: z.boolean(),
+  title: z.string(),
   description: z.string(),
+  url: z.string().optional(),
   site: z.string().optional(),
   agentUse: z.boolean().optional(),
   stored: z.boolean(),
@@ -37,7 +39,7 @@ export function nameProblem(name: string, taken: readonly string[]) {
   if (!name) return '';
   if (!NAME_PATTERN.test(name)) return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.';
   if (RESERVED.some((prefix) => name.startsWith(prefix)))
-    return 'Claude·GPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요.';
+    return 'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요.';
   if (taken.includes(name)) return '같은 이름이 이미 있어요.';
   return '';
 }
@@ -88,6 +90,19 @@ export function saveRequest(kind: SecretKind, draft: Draft, existing?: SecretRow
       };
 }
 
+/**
+ * The left of a row: the title, then a line with the code name and the description. A part that
+ * would only repeat the title is left out, so the user's own entry without a description shows
+ * its name once.
+ */
+export function rowLines(entry: SecretRow) {
+  return {
+    title: entry.title,
+    code: entry.title === entry.name ? '' : entry.name,
+    description: entry.description === entry.title ? '' : entry.description,
+  };
+}
+
 /** The state at the right of a row. */
 export function stateText(entry: SecretRow) {
   if (!entry.stored) return '비어 있음';
@@ -103,5 +118,5 @@ export const KIND_TITLES: Record<SecretKind, string> = {
 export const NOTES = [
   '값은 이 PC의 이 사용자만 열 수 있게 잠가서 저장해요. 화면에는 끝 네 글자까지만 보여요.',
   '에이전트가 읽거나 입력한 값은 대화 기록에 남고 AI 회사로 전송돼요. 다른 곳에 쓰지 않는 비밀번호만 넣으세요.',
-  'Claude·GPT·GitHub·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하세요.',
+  'Claude·ChatGPT·GitHub·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하세요.',
 ];

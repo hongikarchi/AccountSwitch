@@ -22,13 +22,13 @@ import {
 const aiGroup = {
   id: 'ai',
   label: 'AI 작업 설정',
-  description: 'Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요.',
+  description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
   optional: true,
 };
 const aiItem = {
   id: 'ai-settings',
   label: 'AI 작업 설정',
-  description: 'Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요.',
+  description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
   group: 'ai',
   dependsOn: [],
   check: { kind: 'ai-settings' },
@@ -70,7 +70,7 @@ const none = new Set();
 test('the AI group is no program card, and its group is known by its item', () => {
   assert.deepEqual(
     cardGroups(windows).map((group) => group.label),
-    ['Claude Code', 'GPT', 'Paseo', 'Rhino', 'Blender', 'Slack'],
+    ['Claude Code', 'Codex CLI', 'Paseo', 'Rhino', 'Blender', 'Slack'],
   );
   assert.equal(isOwnRowGroup(windows, panelItem.group), true);
   assert.equal(isOwnRowGroup(windows, 'rhino'), false);

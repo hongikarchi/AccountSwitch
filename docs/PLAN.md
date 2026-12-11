@@ -9,9 +9,9 @@ Order is chosen so the riskiest unknowns are measured early and every milestone 
 | M0 | Docs: SPEC, DESIGN, PLAN, ADR, CLAUDE.md | Committed on a branch when the user asks |
 | M1 | Design system and redesign of the 계정 tab, theme toggle, header with tabs | Light and dark screenshots at 480 px and 1100 px match DESIGN; `src/core` and `src/server` unchanged |
 | M2 | Setup engine, read only: manifest, checks, PATH re-read, `GET /setup`, `POST /setup/check`; 설치 tab shows the stepper with real status | Correct status on the development PC (most items present) and in Windows Sandbox (nothing present) |
-| M3 | Installs, in this order: base (`git`, `node`, `uv`, `python`, `env`, `py-base`, `py-gis`, `py-3d`), then `claude`, `codex`, Blender group, Rhino group | Each item installs in Windows Sandbox from nothing (winget missing there, so the fallback path is exercised), re-check reports it installed, a new cmd window finds it on PATH |
+| M3 | Installs, in this order: base (`git`, `node`, `uv`, `python`, `env`, `py-packages`), then `claude`, `codex`, Blender group, Rhino group | Each item installs in Windows Sandbox from nothing (winget missing there, so the fallback path is exercised), re-check reports it installed, a new cmd window finds it on PATH |
 | M4 | Launcher: shell bridge, folder dialog, `cmd /K` running Claude Code or Codex CLI | Opens both in a folder with a Korean name and spaces |
-| M4b | Paseo 열기 and 터미널 열기 (SPEC 4, 4.1, #45): `launcher.pick`, `launcher.show-paseo`, engine route, program popover | With Paseo, Paseo 열기 on a scratch git folder with a Korean name, spaces and `&` registers one workspace, creates no agent, and brings the Paseo window forward; a second press adds no second workspace; with an agent in that workspace the window shows it. 터미널 열기 asks Claude or GPT (no popover with one installed) and opens the terminal as in M4; without Paseo both buttons show, and Paseo 열기 shows the install line whose 설치 탭으로 goes to the 설치 tab. Test workspaces and projects are deleted afterwards |
+| M4b | Paseo 열기 and 터미널 열기 (SPEC 4, 4.1, #45): `launcher.pick`, `launcher.show-paseo`, engine route, program popover | With Paseo, Paseo 열기 on a scratch git folder with a Korean name, spaces and `&` registers one workspace, creates no agent, and brings the Paseo window forward; a second press adds no second workspace; with an agent in that workspace the window shows it. 터미널 열기 asks Claude Code or Codex CLI (no popover with one installed) and opens the terminal as in M4; without Paseo both buttons show, and Paseo 열기 shows the install line whose 설치 탭으로 goes to the 설치 tab. Test workspaces and projects are deleted afterwards |
 | M5 | Logo and icons | Approved concept, hand-drawn SVG, ICO and tray icons legible at 16 px on light and dark taskbars |
 | M6 | Release 0.3.0 | §4 checklist passed, user confirms, tag pushed |
 | Later | CAD (ZWCAD) after a hands-on test (ADR-004); terminal per account | – |
@@ -39,7 +39,7 @@ Everything in M3 has so far run against fakes only. Windows Sandbox proves:
 4. Downloads pass the allowlist on the real redirects: github.com to release-assets, claude.ai to downloads.claude.ai, astral.sh.
 5. The `uv` and `claude` scripts work through `iex` on the saved copy with `-NonInteractive`. Record whether `claude.exe install` writes `~/.claude.json`; if it does not, drop the lock from that step (it can hold the account lock for up to 15 minutes, SPEC 3.7).
 6. `codex` installs through `node npm-cli.js`.
-7. `py-base`, `py-gis` and `py-3d` install. Note whether `rtree` builds on 3.13.
+7. `py-packages` installs. Note whether `rtree` builds on 3.13.
 8. `env`: the read-PATH script runs for real, the value stays `REG_EXPAND_SZ` with other entries untouched, the policy is `RemoteSigned`, `PYTHONUTF8=1`.
 9. A new `cmd` window finds git, node, uv, uvx, py, claude and codex.
 10. Blender group: MSI fallback, then the add-on command on 5.2.3. `userpref.blend` lists the module, the telemetry preference is off, existing preferences survive. `copy_prev` works under `-b` and old settings arrive; note how far back it accepts a version folder. Note the `DisplayName` of an LTS Blender if one can be installed.
@@ -60,12 +60,12 @@ The Sandbox cannot prove these; they need the user on a real PC:
 
 Every macOS step (SPEC 3.12) has run against fakes only; the read-only checks ran on one development Mac. No install is ever started on a development Mac by an agent: the user runs this, on a Mac (or a fresh user account on it) where the programs are missing.
 
-1. `npm run build:mac`, then open `release/mac/AccountSwitch.app` with a scratch `ACCOUNTSWITCH_DATA`. The 설치 tab shows the first screen ("이 Mac을 준비할게요"), then the cards Claude Code, GPT and Paseo; Rhino and Blender are not there.
+1. `npm run build:mac`, then open `release/mac/AccountSwitch.app` with a scratch `ACCOUNTSWITCH_DATA`. The 설치 tab shows the first screen ("이 Mac을 준비할게요"), then the cards Claude Code, Codex CLI and Paseo; Rhino and Blender are not there.
 2. 점검만: what is already on the Mac reads 설치됨 with its version, wherever it came from (Homebrew, nvm). No window from Apple opens during a check.
 3. Git on a Mac without the Command Line Tools: the check says missing, 설치 opens Apple's window, the row says to press 설치 there, and 다시 확인 afterwards reads 설치됨.
 4. `gh`, `node`, `uv`: each lands in `~/.local/bin` or `~/.local/node`, passes its hash check on the real file, and no password is asked. Downloads pass the host list on the real redirects (github.com to release-assets, claude.ai to downloads.claude.ai, astral.sh).
 5. `python`: `uv python install 3.13` puts `python3.13` in `~/.local/bin`; `python3` still answers what it did before.
-6. `py-base`, `py-gis`, `py-3d`: `uv pip install --python … --break-system-packages` installs into the uv-managed 3.13, and the check then finds every package. Note the macOS version if `pyproj` or `rhino3dm` fails.
+6. `py-packages`: `uv pip install --python … --break-system-packages` installs into the uv-managed 3.13, and the check then finds every package. Note the macOS version if `pyproj` or `rhino3dm` fails.
 7. `claude` and `codex`: installed, the 계정 tab finds both without a restart of the app, and `codex` is `~/.local/bin/codex`.
 8. `paseo`: `Paseo.app` is in `~/Applications`, opens without a Gatekeeper warning, and no disk image stays attached (`hdiutil info`). After one start and quit of Paseo, `paseo-settings` turns the setting on; with Paseo running it is `needs-user` and the file is unchanged.
 9. `env` and the PATH block: `~/.zshrc` has the block once, with a `.accountswitch-bak` of the file as it was; a second run changes nothing; a new Terminal window finds gh, node, uv, python3.13, claude and codex.

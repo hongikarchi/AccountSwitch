@@ -568,7 +568,7 @@ test('the bundled content has the rules, settings, twenty-one skills and Paseo, 
 
 // --- A new PC
 
-test('on a new PC every target is added, the content as it is; GPT and Paseo are skipped', () => {
+test('on a new PC every target is added, the content as it is; Codex CLI and Paseo are skipped', () => {
   const rows = plan(pc());
   assert.deepEqual(
     rows.map((row) => [row.id, row.action]),
@@ -591,7 +591,7 @@ test('on a new PC every target is added, the content as it is; GPT and Paseo are
   ]);
 });
 
-test('with Codex CLI the rules and skills get a copy for GPT too', () => {
+test('with Codex CLI the rules and skills get a copy for it too', () => {
   const rows = plan(pc({ codex: true }));
   assert.equal(rowOf(rows, 'rules:codex').action, 'add');
   assert.equal(rowOf(rows, 'rules:codex').target, '~/.codex/AGENTS.md');

@@ -172,7 +172,7 @@ function CliMissing({ provider }: { provider: Provider }) {
   return (
     <EmptyState
       kind="terminal"
-      title={`${names[provider].cli}가 설치되어 있지 않습니다.`}
+      title={`${names[provider].cli}가 설치되어 있지 않아요.`}
       detail={`${mac ? '터미널' : 'PowerShell'}에 붙여 넣어 설치하세요.`}
     >
       <code className="empty-command">{command}</code>
@@ -186,13 +186,13 @@ function CliMissing({ provider }: { provider: Provider }) {
             )
           }
         >
-          {copied ? '복사했습니다' : '명령 복사'}
+          {copied ? '복사했어요' : '명령 복사'}
         </button>
         <a href={guide} target="_blank" rel="noreferrer">
           설치 안내
         </a>
       </span>
-      {provider === 'codex-cli' ? <small>Node.js가 필요합니다 (nodejs.org).</small> : null}
+      {provider === 'codex-cli' ? <small>Node.js가 필요해요 (nodejs.org).</small> : null}
     </EmptyState>
   );
 }
@@ -351,7 +351,7 @@ connect()
         <EmptyState
           size="large"
           kind="error"
-          title="연결하지 못했습니다"
+          title="연결하지 못했어요"
           detail={error instanceof Error ? error.message : undefined}
         >
           <button type="button" onClick={() => location.reload()}>

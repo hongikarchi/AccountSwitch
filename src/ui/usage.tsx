@@ -109,7 +109,7 @@ export function useUsage() {
       setUsage(usageSchema.parse(await api('/accounts/usage' + (refresh ? '?refresh=1' : ''))));
       setFailure('');
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : '사용량을 불러오지 못했습니다.');
+      setFailure(error instanceof Error ? error.message : '사용량을 불러오지 못했어요.');
     }
   }, []);
   useEffect(() => {
@@ -159,8 +159,8 @@ export function AccountUsageLines({ account }: { account?: AccountUsage }) {
       {account.state === 'token-expired' ? (
         <small className="usage-note" data-error={String(account.error === 'LOGIN_EXPIRED')}>
           {account.error === 'LOGIN_EXPIRED'
-            ? '로그인이 만료됐습니다 · 이 계정에 다시 로그인하세요'
-            : '로그인을 갱신하지 못해 마지막 값입니다 · 잠시 뒤 다시 시도합니다'}
+            ? '로그인이 만료됐어요 · 이 계정에 다시 로그인하세요'
+            : '로그인을 갱신하지 못해 마지막 값이에요 · 잠시 뒤 다시 시도해요'}
         </small>
       ) : null}
       {account.state === 'error' ? (
@@ -212,7 +212,7 @@ export function UsageToolbar({
     <footer className="usage-toolbar">
       <label
         className="auto-switch"
-        title="쓰고 있는 계정이 기준을 넘으면 여유가 가장 많은 계정으로 바꿉니다"
+        title="쓰고 있는 계정이 기준을 넘으면 여유가 가장 많은 계정으로 바꿔요"
       >
         <input
           type="checkbox"
@@ -228,7 +228,7 @@ export function UsageToolbar({
             disabled={saving}
             onChange={(event) => void save({ threshold: Number(event.target.value) })}
           >
-            {[...new Set([80, 90, 95, settings.threshold])]
+            {[...new Set([80, 90, 95, 99, settings.threshold])]
               .sort((a, b) => a - b)
               .map((value) => (
                 <option key={value} value={value}>
