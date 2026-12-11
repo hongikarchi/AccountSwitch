@@ -44,7 +44,7 @@ A project keeps one folder for this skill, anywhere in it, and names it in its `
 |---|---|
 | `render.yaml` | `confidential`, `model`, `blender`, `site` (latitude, longitude, time zone, year, day, zero height), `terrain` layers, `looks`, and optionally `ortho` (The orthophoto on the terrain), `work`, `ledger`, `rhino_system`, `generator` |
 | `render_cameras.yaml` | suns, looks and exposure for the model's named views, and cameras fixed outside the model |
-| `render_materials.yaml` | rules from layer paths to material kinds |
+| `render_materials.yaml` | rules from layer paths to material kinds, and where a kind's base colour may come from the model (Colour from the model) |
 | `material_board.yaml` | the material board |
 | `render_grade.yaml` | the grade |
 | `prompts\<view>.md`, `prompts\_materials.md` | the view texts and the project's note on mask colours; a project's own `_photo.md`, `_light.md`, `_season_<name>.md` replace the shared texts in `templates/prompts/` |
@@ -106,7 +106,8 @@ The meshing step opens a local copy of the model in windowless Rhino and writes 
 | Breps, extrusions, SubDs, meshes and block instances on visible layers | yes: triangles in metres, one mesh object a layer (an object with its own Rhino material goes to `<layer>@<material name>`); the file's own frame, only scaled from its units |
 | a mesh object | its vertices and faces as they are (quads split in two), joined with the other meshes of its layer; it is not re-meshed |
 | the layer's full path | yes: it decides the material kind (`render_materials.yaml`, then the built-in words) |
-| the layer's colour | written to `layers.json`, not used by the render |
+| the layer's colour | written to `layers.json`; used only as a base colour where a rule asks for it (Colour from the model) |
+| an object's display colour, or a colour in its user text | only where a rule asks for it: the layer is then joined per colour, and its entry in `layers.json` carries `object_color` |
 | perspective named views | yes: eye, direction, 35 mm lens length, width over height |
 | texture coordinates (UVs) | no |
 | vertex normals and vertex colours | no |
@@ -115,6 +116,17 @@ The meshing step opens a local copy of the model in windowless Rhino and writes 
 | lights, sun, environment, curves, points, annotations, parallel views | no |
 
 So a terrain mesh that carries a draped picture in Rhino arrives as its shape only and is rendered in the flat colour of its kind (forest ground, rough grass, lawn). The board's textures are tileable pictures laid by box projection in metres, which needs no UVs; they are not draped pictures. The one exception is the orthophoto that the site-to-rhino skill drapes on its terrain.
+
+## Colour from the model
+
+A rule in `render_materials.yaml` may take a third value, so the kind's base colour comes from the model: `object` (each object's display colour, as Rhino draws it), `layer` (its layer's colour), or `"user:<key>"` (a colour written in the object's user text under that key, `#RRGGBB` or `R,G,B`). The form, with an example for each, is at the top of `config.example/render_materials.yaml`; the example model has a box for each (`site::colour`).
+
+- Only the colour changes. Roughness, metalness, transmission and the mask group stay the kind's, so the mask, depth and line pictures are as before.
+- A glass kind takes the colour as its tint: light crosses a pane's two faces, so each face takes the square root of the colour, and the pane shows it once.
+- One material is made a colour, not one an object. These materials take no picture from the material board: the colour wins.
+- An object whose user text holds no readable colour keeps the kind's colour; the meshing step prints how many, per layer. A layer decided by its object's own Rhino material name, before the rules, takes no colour.
+- Use it only where the model's colours are meant as material colours (colours read from photographs, a sign's colour). Working files often colour layers by trade, and a generator paints what it sees (Lessons).
+- A rule with `object` or `user:` changes how the layer is meshed, so a change to such rules meshes the copy again; rules without them never do.
 
 ## The orthophoto on the terrain
 
@@ -198,6 +210,7 @@ On 2026-12-10, on one Windows 11 PC (Rhino 8, Blender 5.2.3 LTS, uv 0.11.7), wit
 | Every generator step as a dry run, and against a stand-in program that writes a picture where the Codex CLI would | yes (the tests) |
 | A real call to the generator: the material board, the takes of a view, a second pass, a scene from a site photo | no. Not run from this skill; it waits for the user's word |
 | A real hand-made model: blocks, SubDs, a plug-in loaded with the file, a large terrain, Korean layer names | no, not from this skill |
+| Colour from the model (`object`, `layer`, `user:<key>`, a tinted glass) on the example's five boxes, review and final; the old example rendered again with fresh meshes | yes, 2026-12-11: each box showed its colour's hue, the glass stayed clear and green, the mask kept the kinds; the old example's mask, line and depth pictures were the same to the pixel and its renders differed by at most 2 of 255 on fewer than 600 pixels, the size of the difference between two runs of the same code |
 | `--publish-blend` | no |
 
 ## Lessons
