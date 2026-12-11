@@ -47,6 +47,12 @@ export const KNOWN_SECRETS: readonly Known[] = [
     site: 'https://map.ngii.go.kr',
     description: '국토정보플랫폼 아이디와 비밀번호. 자료를 내려받을 때 에이전트가 대신 로그인해요.',
   },
+  {
+    name: 'LAW_OC',
+    kind: 'key',
+    description:
+      '법제처 국가법령정보 오픈API(open.law.go.kr) 인증값(OC). 활용 신청한 아이디예요. 이메일이면 @ 앞부분만 넣어요.',
+  },
 ];
 
 const NAME = /^[A-Z][A-Z0-9_]{1,63}$/;

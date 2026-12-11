@@ -11,5 +11,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src/server/**/*", "src/core/**/*"]
+  "include": ["src/server/**/*", "src/core/**/*", "setup-content/claude/skills/law-db/scripts/**/*"]
 }
