@@ -98,6 +98,10 @@ interface StoredEntry {
   kind: SecretKind;
   description?: string;
   site?: string;
+  /**
+   * Written `true` on every login, and never read: saving a login in the 키 tab is the consent
+   * (#151). Readers shipped before that refuse a login without it, so it stays in the file.
+   */
   agentUse?: boolean;
   updatedAt: string;
   fields: Record<string, string>;
@@ -120,7 +124,6 @@ export interface SecretRow {
   /** Known entries only: where to get the key or log in. */
   url?: string;
   site?: string;
-  agentUse?: boolean;
   stored: boolean;
   hint?: string;
   updatedAt?: string;
@@ -137,7 +140,6 @@ export interface SaveInput {
   kind: SecretKind;
   description?: string;
   site?: string;
-  agentUse?: boolean;
   value?: string;
   id?: string;
   password?: string;
@@ -369,7 +371,6 @@ export class SecretStore {
     if (kind === 'key')
       return { name, kind, description, values: { value: singleLine(input.value, true) } };
     const site = checkSite(input.site ?? known?.site);
-    if (input.agentUse !== true) throw new DomainError('SECRET_AGENT_USE_REQUIRED');
     return {
       name,
       kind,
@@ -509,7 +510,6 @@ function rows(entries: StoredEntry[], hints: Map<string, string>): SecretRow[] {
       description,
       ...(known?.url ? { url: known.url } : {}),
       ...(site ? { site } : {}),
-      ...(kind === 'login' ? { agentUse: entry?.agentUse === true } : {}),
       stored: !!entry,
       ...(hint ? { hint } : {}),
       ...(entry ? { updatedAt: entry.updatedAt } : {}),

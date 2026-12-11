@@ -438,7 +438,6 @@ export async function startServer({
             kind: z.enum(['key', 'login']),
             description: z.string().max(200).optional(),
             site: z.string().max(2048).optional(),
-            agentUse: z.boolean().optional(),
             value,
             id: value,
             password: value,

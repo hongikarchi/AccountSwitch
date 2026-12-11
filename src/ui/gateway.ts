@@ -27,7 +27,6 @@ export const errors: Record<string, string> = {
   SECRET_NAME_RESERVED: 'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요.',
   SECRET_SITE_INVALID: '사이트 주소는 https://로 시작하는 주소여야 해요.',
   SECRET_SITE_RESERVED: 'Claude·ChatGPT·GitHub 계정은 여기에 넣지 않아요. 그 로그인은 직접 하세요.',
-  SECRET_AGENT_USE_REQUIRED: '에이전트가 이 계정으로 로그인해도 괜찮다고 표시해야 저장돼요.',
   SECRET_VALUE_INVALID: '값이 비어 있거나 너무 길거나 줄바꿈이 들어 있어요.',
   SECRET_KIND_FIXED: '이 항목은 종류를 바꿀 수 없어요.',
   SECRET_NOT_FOUND: '이미 지워진 항목이에요.',

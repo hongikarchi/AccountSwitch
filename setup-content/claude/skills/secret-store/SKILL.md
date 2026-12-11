@@ -41,7 +41,7 @@ A script of a skill may also call `get` itself and keep the value in memory. Nev
 
 ## Using a site login
 
-Only for a login the user stored with the agent-use mark (the reader refuses the others), and only to sign in to **that site** in Paseo's browser:
+For any login the user stored in the 키 tab (storing it is the consent), and only to sign in to **that site** in Paseo's browser:
 
 1. Open the site's sign-in page in Paseo's browser, in the tab that does the work. Check that the address is the stored site (`get <NAME> site`): never type a login into a page on another host.
 2. Read the id and the password with `get <NAME> id` and `get <NAME> password`, and type them into the page's login fields (`browser_fill` or `browser_type`). Nothing else: do not take a screenshot or snapshot while a password field shows its value.

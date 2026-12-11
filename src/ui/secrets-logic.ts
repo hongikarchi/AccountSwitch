@@ -12,7 +12,6 @@ const row = z.object({
   description: z.string(),
   url: z.string().optional(),
   site: z.string().optional(),
-  agentUse: z.boolean().optional(),
   stored: z.boolean(),
   hint: z.string().optional(),
   updatedAt: z.string().optional(),
@@ -51,7 +50,6 @@ export interface Draft {
   site: string;
   id: string;
   password: string;
-  agentUse: boolean;
 }
 
 export const emptyDraft = (site = ''): Draft => ({
@@ -61,16 +59,15 @@ export const emptyDraft = (site = ''): Draft => ({
   site,
   id: '',
   password: '',
-  agentUse: false,
 });
 
 const filled = (text: string) => text.trim().length > 0;
 
-/** Whether 저장 can be pressed: every field of the kind filled, and a login's mark ticked. */
+/** Whether 저장 can be pressed: every field of the kind filled. Saving a login is the consent. */
 export function canSave(kind: SecretKind, draft: Draft, adding: boolean, taken: readonly string[]) {
   if (adding && (!filled(draft.name) || nameProblem(draft.name, taken))) return false;
   if (kind === 'key') return filled(draft.value);
-  return filled(draft.site) && filled(draft.id) && draft.password.length > 0 && draft.agentUse;
+  return filled(draft.site) && filled(draft.id) && draft.password.length > 0;
 }
 
 /** The body of `POST /api/v1/secrets`. */
@@ -84,7 +81,6 @@ export function saveRequest(kind: SecretKind, draft: Draft, existing?: SecretRow
         kind,
         ...(description ? { description } : {}),
         site: draft.site.trim(),
-        agentUse: draft.agentUse,
         id: draft.id,
         password: draft.password,
       };

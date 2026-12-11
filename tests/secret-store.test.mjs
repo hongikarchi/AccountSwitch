@@ -69,7 +69,6 @@ async function fill(store) {
   return store.save({
     name: 'NGII_LOGIN',
     kind: 'login',
-    agentUse: true,
     id: USER,
     password: PASSWORD,
   });
@@ -99,7 +98,7 @@ test('values are sealed in the file, and the list shows names and a hint only', 
   assert.equal(byName.MY_SHORT.description, '테스트용');
   assert.equal(byName.NGII_LOGIN.hint, undefined, 'a login shows no characters');
   assert.equal(byName.NGII_LOGIN.site, 'https://map.ngii.go.kr');
-  assert.equal(byName.NGII_LOGIN.agentUse, true);
+  assert.equal('agentUse' in byName.NGII_LOGIN, false, 'there is no agent-use option (#151)');
   assert.equal(byName.DATA_GO_KR_KEY.stored, false);
   // A known row has a Korean title and a page to open; the user's own takes its description.
   assert.equal(byName.VWORLD_KEY.title, '브이월드 인증키');
@@ -193,20 +192,22 @@ test('a field moved into another entry does not decrypt', async () => {
   );
 });
 
-test('a login without the agent-use mark is refused, on save and by the reader', async () => {
+test('saving a login is the consent: no mark, and an old mark in the file is ignored (#151)', async () => {
   const { directory, store } = await keychainStore();
-  await assert.rejects(
-    store.save({ name: 'NGII_LOGIN', kind: 'login', id: USER, password: PASSWORD }),
-    { code: 'SECRET_AGENT_USE_REQUIRED' },
-  );
   await fill(store);
   const data = JSON.parse(fileText(directory));
-  data.entries.find((entry) => entry.name === 'NGII_LOGIN').agentUse = false;
-  writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
-  const refused = reader(directory, ['get', 'NGII_LOGIN', 'password']);
-  assert.equal(refused.code, 1);
-  assert.equal(refused.out, '');
-  assert.match(refused.err, /not marked for agent use/);
+  const login = data.entries.find((entry) => entry.name === 'NGII_LOGIN');
+  // Still written, for the readers installed before #151, which refuse a login without it.
+  assert.equal(login.agentUse, true);
+  for (const old of [false, undefined]) {
+    if (old === undefined) delete login.agentUse;
+    else login.agentUse = old;
+    writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
+    const read = reader(directory, ['get', 'NGII_LOGIN', 'password']);
+    assert.equal(read.code, 0, read.err);
+    assert.equal(read.out, PASSWORD);
+    assert.equal((await store.list()).entries.find((e) => e.name === 'NGII_LOGIN').stored, true);
+  }
 });
 
 test('account logins, bad names, bad sites and bad values are refused', async () => {
@@ -224,7 +225,6 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
       {
         name: 'VWORLD_KEY',
         kind: 'login',
-        agentUse: true,
         site: 'https://example.com',
         id: USER,
         password: PASSWORD,
@@ -239,24 +239,20 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
       'https://platform.openai.com',
       'https://console.anthropic.com',
     ].map((site) => [
-      { name: 'SOME_LOGIN', kind: 'login', agentUse: true, site, id: USER, password: PASSWORD },
+      { name: 'SOME_LOGIN', kind: 'login', site, id: USER, password: PASSWORD },
       'SECRET_SITE_RESERVED',
     ]),
     [
       {
         name: 'SOME_LOGIN',
         kind: 'login',
-        agentUse: true,
         site: 'http://example.com',
         id: USER,
         password: PASSWORD,
       },
       'SECRET_SITE_INVALID',
     ],
-    [
-      { name: 'SOME_LOGIN', kind: 'login', agentUse: true, id: USER, password: PASSWORD },
-      'SECRET_SITE_INVALID',
-    ],
+    [{ name: 'SOME_LOGIN', kind: 'login', id: USER, password: PASSWORD }, 'SECRET_SITE_INVALID'],
   ];
   for (const [input, code] of cases)
     await assert.rejects(store.save(input), { code }, `${input.name} ${input.site ?? ''}`);
@@ -385,7 +381,6 @@ test('the routes take values and never answer one, and nothing is logged', async
     const login = await call('/secrets', {
       name: 'NGII_LOGIN',
       kind: 'login',
-      agentUse: true,
       id: USER,
       password: PASSWORD,
     });
@@ -478,24 +473,20 @@ test('the page: drafts, what 저장 needs, and the row state', () => {
   assert.equal(canSave('key', key, true, taken), false, 'a new entry needs a name');
   assert.equal(canSave('key', { ...key, name: 'MY_KEY' }, true, taken), true);
   const login = { ...emptyDraft('https://map.ngii.go.kr'), id: USER, password: PASSWORD };
-  assert.equal(canSave('login', login, false, taken), false, 'the agent-use mark is required');
-  assert.equal(canSave('login', { ...login, agentUse: true }, false, taken), true);
+  assert.equal(canSave('login', login, false, taken), true, 'no mark to tick (#151)');
+  assert.equal(canSave('login', { ...login, password: '' }, false, taken), false);
 
   assert.deepEqual(saveRequest('key', key, list.entries[0]), {
     name: 'VWORLD_KEY',
     kind: 'key',
     value: KEY,
   });
-  assert.deepEqual(
-    saveRequest('login', { ...login, name: 'MY_LOGIN', description: ' 메모 ', agentUse: true }),
-    {
-      name: 'MY_LOGIN',
-      kind: 'login',
-      description: '메모',
-      site: 'https://map.ngii.go.kr',
-      agentUse: true,
-      id: USER,
-      password: PASSWORD,
-    },
-  );
+  assert.deepEqual(saveRequest('login', { ...login, name: 'MY_LOGIN', description: ' 메모 ' }), {
+    name: 'MY_LOGIN',
+    kind: 'login',
+    description: '메모',
+    site: 'https://map.ngii.go.kr',
+    id: USER,
+    password: PASSWORD,
+  });
 });

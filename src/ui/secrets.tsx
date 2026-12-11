@@ -110,14 +110,6 @@ function Fields({
               onChange={(event) => change({ password: event.target.value })}
             />
           </label>
-          <label className="secret-check">
-            <input
-              type="checkbox"
-              checked={draft.agentUse}
-              onChange={(event) => change({ agentUse: event.target.checked })}
-            />
-            <span>에이전트(Claude Code·Codex CLI)가 이 계정으로 로그인해도 괜찮아요</span>
-          </label>
         </>
       )}
     </div>
