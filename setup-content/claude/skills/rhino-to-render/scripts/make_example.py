@@ -5,7 +5,7 @@ with the rhino3dm library (no Rhino is started). Nothing in it is a real place o
 
 Writes <new folder>/render.yaml and the other example configs, and <new folder>/example.3dm: a small pavilion in millimetres,
 as a hand model is (walls and paving as Breps, the roof as an extrusion, the ground and stand-in trees as meshes, a scale
-figure on its own layer), with one perspective named view, `approach`. The folder must be new or empty, and outside the skill."""
+figure on its own layer, five boxes whose base colour comes from the object), with one perspective named view, `approach`. The folder must be new or empty, and outside the skill."""
 import math
 import pathlib
 import shutil
@@ -28,6 +28,18 @@ LAYERS = [  # full path, colour
     ("site::court", (170, 170, 165)),
     ("site::trees", (70, 130, 60)),
     ("site::figures", (220, 60, 60)),
+    ("site::colour", (160, 160, 160)),               # boxes whose base colour comes from the object (render_materials.yaml)
+    ("site::colour::painted", (160, 160, 160)),      # each box's own display colour
+    ("site::colour::banner", (230, 120, 170)),       # the layer's colour
+    ("site::colour::tagged", (160, 160, 160)),       # a colour written in the user text `colour`
+    ("site::colour::tinted", (160, 160, 160)),       # a glass box tinted by its display colour
+]
+COLOUR_BOXES = [  # layer, x of the box's centre (metres, on the court), display colour or user text
+    ("site::colour::painted", -6.0, {"colour": (200, 40, 40)}),
+    ("site::colour::painted", -4.2, {"colour": (120, 60, 170)}),
+    ("site::colour::banner", -2.4, {}),
+    ("site::colour::tagged", -0.6, {"text": "40,90,220"}),
+    ("site::colour::tinted", 1.2, {"colour": (60, 170, 90)}),
 ]
 
 
@@ -110,6 +122,14 @@ def write_model(path):
     for x, y, side, height in ((-14, 6, 2.4, 9), (-11, 12, 2.0, 7), (13, 4, 2.6, 10), (18, 14, 2.2, 8), (9, 16, 2.0, 7.5)):
         model.Objects.AddMesh(prism_mesh(x, y, side, height), on("site::trees"))
     model.Objects.AddBrep(r.Brep.CreateFromBox(box((2.0, -6.2, 0.05), (2.5, -5.9, 1.75))), on("site::figures"))
+    for full, x, how in COLOUR_BOXES:
+        attrs = on(full)
+        if "colour" in how:
+            attrs.ColorSource = r.ObjectColorSource.ColorFromObject
+            attrs.ObjectColor = (*how["colour"], 255)
+        if "text" in how:
+            attrs.SetUserString("colour", how["text"])
+        model.Objects.AddBrep(r.Brep.CreateFromBox(box((x - 0.6, -8.4, 0.05), (x + 0.6, -7.2, 1.85))), attrs)
     model.NamedViews.Add(named_view(VIEW))
     if not model.Write(str(path), 8):
         sys.exit(f"could not write {path}")

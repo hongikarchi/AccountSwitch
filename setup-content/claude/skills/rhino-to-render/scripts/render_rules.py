@@ -92,16 +92,53 @@ GROUP_OF = {"roof": "roof", "glass": "glass", "timber": "timber", "wall": "concr
 BUILT = ("glass", "roof", "stone", "timber", "concrete", "stonepave", "metal", "stonewall", "timberframe")  # groups whose creases are drawn as lines
 
 
+COLOUR_SOURCES = ("object", "layer", "user:<key>")   # where a rule's third value takes the base colour from (SKILL.md)
+
+
 def read_rules(path):
-    """`- [<text>, <kind>]` lines of a small YAML file, read line by line."""
+    """`- [<text>, <kind>]` or `- [<text>, <kind>, <colour source>]` lines of a small YAML file, read line by line. A rule is
+    (text, kind, source); source is None, "object", "layer" or "user:<key>"."""
     rules = []
     for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
-        m = re.match(r"""\s*-\s*\[\s*["']?(.+?)["']?\s*,\s*["']?([\w-]+)["']?\s*\]""", line)
+        m = re.match(r"""\s*-\s*\[\s*["']?(.+?)["']?\s*,\s*["']?([\w-]+)["']?\s*(?:,\s*["']?(.+?)["']?\s*)?\]""", line)
         if m:
             if m.group(2) not in KINDS:
                 sys.exit(f"{path}: unknown kind {m.group(2)}; kinds: {', '.join(sorted(KINDS))}")
-            rules.append((m.group(1), m.group(2)))
+            source = m.group(3)
+            if source is not None and source not in ("object", "layer") and not (source.startswith("user:") and source[5:].strip()):
+                sys.exit(f"{path}: unknown colour source {source}; sources: {', '.join(COLOUR_SOURCES)}")
+            rules.append((m.group(1), m.group(2), source))
     return rules
+
+
+def colour_source(layer, rules):
+    """The colour source of the rule that decides this mesh layer's kind, or None: a rule without one, or a layer decided by its
+    object's own material name before any rule (as in kind_for)."""
+    path, _, own = layer.partition("@")
+    if own and own.split()[-1] in BY_MATERIAL:
+        return None
+    for text, _kind, *source in rules:
+        if text in path:
+            return source[0] if source else None
+    return None
+
+
+def parse_colour(value):
+    """A colour written as `#RRGGBB`, or as three numbers 0 to 255 split by commas or spaces; None when it is neither."""
+    value = (value or "").strip()
+    if re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
+        h = value.lstrip("#")
+        return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    parts = [p for p in re.split(r"[,\s]+", value) if p]
+    if len(parts) == 3 and all(re.fullmatch(r"\d{1,3}", p) and int(p) <= 255 for p in parts):
+        return [int(p) for p in parts]
+    return None
+
+
+def glass_tint(rgb):
+    """The base colour of a tinted glass from an sRGB colour: light crosses a pane's two faces and takes the tint at each, so
+    each face takes the square root of the colour's linear value, and the pane shows the colour once."""
+    return tuple(c ** 0.5 for c in linear(rgb))
 
 
 def kind_for(layer, rules=(), terrain=TERRAIN, defaulted=None):
@@ -111,7 +148,7 @@ def kind_for(layer, rules=(), terrain=TERRAIN, defaulted=None):
     path, _, own = layer.partition("@")
     if own and own.split()[-1] in BY_MATERIAL:
         return KINDS[BY_MATERIAL[own.split()[-1]]]
-    for text, kind in rules:
+    for text, kind, *_ in rules:
         if text in path:
             return KINDS[kind]
     parts = path.split("::")
@@ -141,3 +178,11 @@ def picture_size(width, aspect):
 def sensor_fit(aspect):
     """Rhino's 35 mm lens length puts the frame's 24 mm side on the picture's shorter side; with a 24 mm sensor this fit does the same."""
     return "VERTICAL" if aspect >= 1 else "HORIZONTAL"
+
+
+def mesh_stamp(rules):
+    """What of the rules decides how the meshing step splits a layer: the whole rule list when a rule takes its colour from the
+    object or a user-text key (those split a layer by colour), else nothing. Kept beside the meshes; another stamp remeshes."""
+    if any(len(r) > 2 and r[2] and r[2] != "layer" for r in rules):
+        return [list(r) for r in rules]
+    return []

@@ -2,7 +2,7 @@
 for a Blender base render (SKILL.md, step 2). Windowless Rhino (Rhino.Inside) in this process, from a local copy of the model.
 
     uv run --no-project --python 3.12 --with rhinoinside --with numpy python -X utf8 mesh_3dm_layers.py <file.3dm> <out folder>
-        [--skip <text>,<text>] [--show <text>,<text>] [--terrain <text>,<text>] [--far <text>,<text>]
+        [--skip <text>,<text>] [--show <text>,<text>] [--terrain <text>,<text>] [--far <text>,<text>] [--materials <yaml>]
 
 Needs Rhino 8 installed and licensed on this PC. render_rhino_views.py starts it; it is its own Rhino without a window, apart from
 any Rhino a person has open, and it ends itself. Never stop it by process name.
@@ -14,6 +14,10 @@ large terrain, not wrong.
 What is kept: positions and triangles, joined per layer, the layer's full path and colour, and the name of an object's own
 material. What is not: texture coordinates (UVs), vertex normals and colours, a material's own colour or image textures, and
 which object a face came from.
+--materials is the project's render_materials.yaml: a layer whose deciding rule takes its colour from the object (its display
+colour, as Rhino draws it) or from a user-text key is joined per layer and colour instead, and its entry in layers.json carries
+`object_color`; an object whose key holds no colour keeps its kind's colour and is counted in a printed line. Other layers are
+joined as before. <out>/colour_rules.json records what of the rules decided that split (render_rhino_views.py remeshes when it changes).
 Out: <out>/<n>.npz (verts float32 Nx3 in metres, faces int32 Mx3), <out>/layers.json mapping n to the layer's full path and colour,
 and <out>/views.json with every perspective named view (eye, target 100 m along the view, lens, aspect), keyed by its name.
 Coordinates stay the file's own frame, only scaled from the file's units to metres. Block instances are exploded into their parts, each on its own
@@ -35,6 +39,9 @@ if len(sys.argv) < 3 or "--help" in sys.argv or "-h" in sys.argv:   # before Rhi
     sys.exit(0 if len(sys.argv) > 1 and sys.argv[1] in ("--help", "-h") else 2)
 
 import numpy as np  # noqa: E402
+
+sys.dont_write_bytecode = True   # before the local import below: no __pycache__ in the skill's folder
+from render_rules import colour_source, mesh_stamp, parse_colour, read_rules  # noqa: E402
 
 
 def release():
@@ -124,6 +131,7 @@ def main():
     show = sys.argv[sys.argv.index("--show") + 1].split(",") if "--show" in sys.argv else []
     terrain = tuple(sys.argv[sys.argv.index("--terrain") + 1].split(",")) if "--terrain" in sys.argv else ()
     distant = tuple(sys.argv[sys.argv.index("--far") + 1].split(",")) if "--far" in sys.argv else ()
+    rules = read_rules(sys.argv[sys.argv.index("--materials") + 1]) if "--materials" in sys.argv else []
     out.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     doc = Rhino.RhinoDoc.OpenHeadless(str(src))
@@ -134,6 +142,25 @@ def main():
     fine = G.MeshingParameters.FastRenderMesh
     near, far = terrain_params(10.0, scale), terrain_params(60.0, scale)
     breps, meshes, colors, shown = {}, {}, {}, {}
+    sources, missing = {}, {}   # a mesh layer's colour source (render_materials.yaml), and objects whose colour could not be read
+
+    def own_colour(path, attrs, parent):
+        """The object's colour for a layer whose rule takes it from the object or a user-text key, else (): one mesh a colour."""
+        if path not in sources:
+            sources[path] = colour_source(path, rules)
+        src = sources[path]
+        if src == "object":
+            if attrs.ColorSource == Rhino.DocObjects.ObjectColorSource.ColorFromParent and parent is not None:
+                return parent
+            c = attrs.DrawColor(doc)
+            return (c.R, c.G, c.B)
+        if src and src.startswith("user:"):
+            rgb = parse_colour(attrs.GetUserString(src[5:].strip()))
+            if rgb is None:
+                missing[path] = missing.get(path, 0) + 1
+                return ()
+            return tuple(rgb)
+        return ()
     every = Rhino.DocObjects.ObjectEnumeratorSettings()
     every.HiddenObjects = True  # objects on hidden layers too; visibility is decided below (--show)
     every.LockedObjects = True
@@ -161,6 +188,7 @@ def main():
             continue
         if isinstance(obj, Rhino.DocObjects.InstanceObject):
             # a block's parts keep their own layers and materials, as Rhino draws them; a part on a layer that is off is left out
+            c = obj.Attributes.DrawColor(doc)
             parts = []
             for o, attrs, xf in zip(*explode(obj)):
                 own = path_of(attrs)
@@ -168,9 +196,9 @@ def main():
                     continue
                 g = o.Geometry.Duplicate()
                 g.Transform(xf)
-                parts.append((own, g))
+                parts.append(((own, own_colour(own, attrs, (c.R, c.G, c.B))), g))
         else:
-            parts = [(path, obj.Geometry)]
+            parts = [((path, own_colour(path, obj.Attributes, None)), obj.Geometry)]
         for path, g in parts:
             if isinstance(g, G.Extrusion):
                 g = g.ToBrep()
@@ -182,13 +210,14 @@ def main():
                 meshes.setdefault(path, []).append(g)
     print("collected", sum(map(len, breps.values())), "breps", round(time.time() - t0), "s", flush=True)
     index = {}
-    for i, path in enumerate(sorted(set(breps) | set(meshes))):
+    for i, key in enumerate(sorted(set(breps) | set(meshes))):
         t1 = time.time()
+        path, rgb = key
         params = (far if distant and path.endswith(distant) else near) if terrain and path.startswith(terrain) else fine
-        ms = list(meshes.get(path, []))
-        if path in breps:
+        ms = list(meshes.get(key, []))
+        if key in breps:
             with concurrent.futures.ThreadPoolExecutor(16) as pool:
-                for made in pool.map(lambda b: G.Mesh.CreateFromBrep(b, params), breps[path]):
+                for made in pool.map(lambda b: G.Mesh.CreateFromBrep(b, params), breps[key]):
                     ms += [m for m in (made or []) if m is not None]
         if not ms:
             continue
@@ -201,7 +230,12 @@ def main():
             continue
         np.savez_compressed(out / f"{i:03d}.npz", verts=v.astype(np.float32), faces=f)
         index[f"{i:03d}"] = {"layer": path, "color": colors[path], "faces": int(len(f))}
-        print(i, path, len(f), round(time.time() - t1), "s", flush=True)
+        if rgb:
+            index[f"{i:03d}"]["object_color"] = list(rgb)   # the base colour its rule takes from the object or a user-text key
+        print(i, path, *([f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"] if rgb else []), len(f), round(time.time() - t1), "s", flush=True)
+    for path, n in missing.items():
+        print(f"no colour in user text {sources[path][5:].strip()} on {n} object(s) of {path}: they keep their kind's colour", flush=True)
+    (out / "colour_rules.json").write_text(json.dumps(mesh_stamp(rules), ensure_ascii=False), encoding="utf-8")
     views = named_views(doc, scale)
     (out / "views.json").write_text(json.dumps({"views": views}, ensure_ascii=False, indent=1), encoding="utf-8")
     print("views", ", ".join(views) or "none", flush=True)
