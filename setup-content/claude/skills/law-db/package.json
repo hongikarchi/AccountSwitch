@@ -1,0 +1,9 @@
+{
+  "name": "law-db",
+  "private": true,
+  "type": "module",
+  "description": "Korean laws from the 법제처 Open API in a local SQLite file. Run with node scripts/law-db.ts; no install step.",
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}
