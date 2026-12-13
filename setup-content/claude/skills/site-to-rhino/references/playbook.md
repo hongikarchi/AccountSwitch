@@ -9,8 +9,13 @@ Do not skip the **[check]** at the end of a step. The failures of this work most
 
 ## 0. The data
 
-**Continuous digital topographic map (연속수치지형도)**: 국토정보플랫폼 (map.ngii.go.kr) > 국토정보맵 >
-연속수치지형도 1:5,000 > the area > SHP. Unzipped it gives `N3A_*.shp`, `N3L_*.shp`, `N3P_*.shp`, each with
+**Continuous digital topographic map (연속수치지형도)**: start at the map page
+`https://map.ngii.go.kr/ms/map/NlipMap.do`; the menu path 국토정보플랫폼 (map.ngii.go.kr) > 국토정보맵 >
+연속수치지형도 1:5,000 > the area > SHP is the fallback. On the map page (seen 2026-12-14, #200): 로그인 (top right)
+opens a popup, then "아이디 로그인" opens another one, and the id and password fields are on
+`www.ngii.go.kr/member/login.do` (the agency's shared sign-in). Then search the place, pick a result, choose 수치지도,
+and the category (연속수치지형도(SHP파일) is listed there), tick the sheet and press 다운로드. An application form
+follows (birth date, purpose, consent), so the user fills it in and downloads. Unzipped it gives `N3A_*.shp`, `N3L_*.shp`, `N3P_*.shp`, each with
 `.dbf .shx .prj .cpg`. A free account of the platform is needed; the user downloads it.
 
 **Continuous cadastral map (연속지적도)**, when a lot is to be found: V-World's download service (it took over the
