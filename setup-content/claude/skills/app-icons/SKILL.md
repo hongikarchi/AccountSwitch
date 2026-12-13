@@ -44,6 +44,7 @@ A skill ships only text files, so the drawing program cannot be bundled. The scr
 
 ## Limits
 
+- Node 22.2 or newer (the setup wizard installs it).
 - The first run needs the internet once. When the fetch fails the script says so and writes nothing.
 - Text in the SVG is drawn with the PC's own fonts, so it can differ between PCs. Convert text to outlines first.
 - Small sizes are drawn from the same SVG, not redrawn by hand: thin lines blur at 16 px. A logo that must stay crisp at 16 px needs its own simple drawing, given as `--tray` for the tray, or a separate run for the app icon.

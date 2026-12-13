@@ -5,11 +5,11 @@
 // Node alone. Usage: node app-icons.mjs <logo.svg> --out <folder> [--tray <mono.svg>]
 // [--mac-padding <0-200>]. Run with --help for the list of files.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 /** The one pin of the rasterizer. */
@@ -273,19 +273,18 @@ export function loadResvg(log = (line) => process.stderr.write(line + '\n')) {
   const windows = process.platform === 'win32';
   try {
     // Only fixed words are passed; the folder goes in as the working directory. npm is a .cmd on
-    // Windows, which Node starts only through a shell.
-    execFileSync(
-      windows ? 'npm.cmd' : 'npm',
-      [
-        'install',
-        `@resvg/resvg-js@${RESVG_VERSION}`,
-        '--save-exact',
-        '--ignore-scripts',
-        '--no-audit',
-        '--no-fund',
-      ],
-      { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'], shell: windows },
-    );
+    // Windows, which Node starts only through a shell, so there it is one command line.
+    const words = [
+      'install',
+      `@resvg/resvg-js@${RESVG_VERSION}`,
+      '--save-exact',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+    ];
+    const options = { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'] };
+    if (windows) execFileSync(['npm.cmd', ...words].join(' '), { ...options, shell: true });
+    else execFileSync('npm', words, options);
   } catch {
     fail(
       3,
@@ -382,4 +381,6 @@ function main(argv) {
   }
 }
 
-if (import.meta.main) main(process.argv.slice(2));
+// Not `import.meta.main`, which Node has only from 24.2; the setup wizard accepts Node 22.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
+  main(process.argv.slice(2));
