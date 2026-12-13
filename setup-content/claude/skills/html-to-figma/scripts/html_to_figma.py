@@ -27,8 +27,10 @@ Commands, in the order of a run:
   text-js    the SVG route, after upload: write <out>/text.js for use_figma, which joins the lines of each text block
              into one text layer and sets each run's font, size, colour and spacing as the page had them (the SVG
              carries them in its `tb {...}` group names). --per-call N frames per script (default 20)
-  read-js    write <out>/read.js for use_figma: the page's top-level layers (a hash each) and every layer of the
-             uploaded frames. --from N continues a read that stopped at the size limit (its return says `next`)
+  read-js    write <out>/read.js for use_figma: every layer of this run's frames (uploads.json), and of the page's other
+             top-level layers only their id, name, kind and box (what layout and verify need), without going inside.
+             --hashes also hashes the whole inside of every top-level layer, as every read did before 2026-12-14
+             (slow on a page of many frames). --from N continues a read that stopped at the size limit (its return says `next`)
   name-js    --read <saved return> [more parts]: find each map element's layer, then write <out>/name.js for use_figma
              (frames named page:<page>@<width> and placed beside what is there, or in rows by the map's
              figma.layout; role layers renamed, alt text as annotation, prototype links from href or a button's
@@ -38,8 +40,9 @@ Commands, in the order of a run:
              --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand; --by-order finds a layer that lost its name
              by its place among its parent's children, when the counts agree
   verify     --before <read> --after <read taken after name.js>: every element has its layer, name, box, alt text and
-             link; the flows' starts and the layout's places; nothing else on the page changed (a person's flows
-             included). Writes <out>/verify/review.html and result.json
+             link; the flows' starts and the layout's places; the page's other top-level layers are where they were,
+             named as they were (inside them too, when both reads were made with --hashes), and a person's flows
+             kept. Writes <out>/verify/review.html and result.json
   record     after a passing verify: write the new frame ids and layer ids into the map's empty places
              (--replace also overwrites ids already there)
 
@@ -662,8 +665,11 @@ def cmd_uploaded(a):
 
 
 # --- the Figma read -------------------------------------------------------------------------------------------------
-# One read, used before and after naming. `tops`: every top-level layer of the page with a hash over its whole subtree
-# (ids, names, kinds, boxes, text, pictures, links, annotations), so a change to anything a person made shows.
+# One read, used before and after naming. It goes inside only the frames of this run (C.frames), so it takes as long
+# as the run's frames, however many frames the page holds (issue #197). `tops`: every top-level layer of the page, its
+# id, name, kind and box, read without going inside (the layout's places, verify's check that nothing a person made
+# moved, went or was renamed). With C.hashes each also gets a hash over its whole subtree (ids, names, kinds, boxes,
+# text, pictures, links, annotations), so a change inside anything a person made shows; that walks the whole page.
 # `flows` (when the page has any): the prototype's starting points, [frame id, name].
 # `layers`: every layer of the uploaded frames, with the fields rules section 5 names that this tool compares; boxes are
 # relative to the frame. The return stops at BUDGET bytes and says where to go on (`next`).
@@ -683,9 +689,11 @@ const rel=(n,o)=>{const b=n.absoluteBoundingBox;return b?[r1(b.x-o.x),r1(b.y-o.y
 const sig=(n,o)=>[n.id,n.name,n.type,rel(n,o),n.visible===false?'h':'',n.type==='TEXT'?h(n.characters):'',imgs(n).join('+'),JSON.stringify(acts(n)),notes(n).join('|')].join('~');
 const flat=n=>[r1(n.x),r1(n.y),r1(n.width),r1(n.height)];
 const out={page:C.page,pageId:pg.id,from:C.from,tops:null,frames:[],layers:[],missing:[],total:0,next:null};
-if(C.from===0){out.tops=[];for(const t of pg.children){const o=origin(t);let c=0,s=h(sig(t,o));
-  if('findAll' in t)for(const n of t.findAll(()=>true)){c++;s=h(s+sig(n,o));}
-  out.tops.push({id:t.id,name:t.name,type:t.type,box:flat(t),count:c,hash:s});}
+if(C.from===0){out.tops=[];for(const t of pg.children){const e={id:t.id,name:t.name,type:t.type,box:flat(t)};
+  if(C.hashes){const o=origin(t);let c=0,s=h(sig(t,o));
+    if('findAll' in t)for(const n of t.findAll(()=>true)){c++;s=h(s+sig(n,o));}
+    e.count=c;e.hash=s;}
+  out.tops.push(e);}
   const fl=pg.flowStartingPoints||[];if(fl.length)out.flows=fl.map(p=>[p.nodeId,p.name]);}
 const all=[];
 for(const id of C.frames){const f=await figma.getNodeByIdAsync(id);
@@ -713,8 +721,9 @@ for(let i=C.from;i<all.length;i++){const fid=all[i][0],n=all[i][1],o=all[i][2];
 return out;"""
 
 
-def read_js(m, uploads, start=0, budget=READ_BUDGET):
-    cfg = {"page": m["figma"]["page"], "frames": [f["node"] for f in uploads["frames"]], "from": start, "budget": budget}
+def read_js(m, uploads, start=0, budget=READ_BUDGET, hashes=False):
+    cfg = {"page": m["figma"]["page"], "frames": [f["node"] for f in uploads["frames"]], "from": start, "budget": budget,
+           "hashes": hashes}
     return READ.replace("__CFG__", json.dumps(cfg, ensure_ascii=False))
 
 
@@ -725,7 +734,7 @@ def cmd_read_js(a):
     if not up["frames"]:
         sys.exit(f"no frame recorded in {out / 'uploads.json'}: run `uploaded` for each frame Figma made")
     f = out / ("read.js" if not a.start else f"read.from{a.start}.js")
-    write(f, read_js(m, up, a.start, a.budget))
+    write(f, read_js(m, up, a.start, a.budget, a.hashes))
     print(f"{f}: run with use_figma on the Figma file, save its return as it is (for example {out / 'before.json'}; "
           f"after name.js, {out / 'after.json'}). A return with `next` set stopped at the size limit: "
           "run `read-js --from <next>` and save that part too")
@@ -1338,7 +1347,10 @@ def check(m, plan, before, after, tol):
     jobs = {j["id"]: j for j in plan["jobs"]}
     tidy = {t["id"]: t for t in plan.get("tidy") or []}
 
-    # 1. what people made: the page's other top-level layers are the same before and after
+    # 1. what people made: the page's other top-level layers are the same before and after. Inside them only when
+    # both reads hashed it (read-js --hashes): a scoped read has no hash, and a hashed read beside a scoped one would make
+    # every frame look changed.
+    hashed = all("hash" in t for t in before["tops"] + after["tops"] if t["id"] not in ours)
     b_tops = {t["id"]: t for t in before["tops"] if t["id"] not in ours}
     a_tops = {t["id"]: t for t in after["tops"] if t["id"] not in ours}
     for i, t in b_tops.items():
@@ -1347,7 +1359,9 @@ def check(m, plan, before, after, tol):
             out.append(finding("fix", "", f"원래 있던 층이 없어졌습니다: {t['name']}", f"id {i}"))
         elif n["box"] != t["box"]:
             out.append(finding("fix", "", f"원래 있던 층의 위치나 크기가 바뀌었습니다: {t['name']}", f"{fmt_box(t['box'])} → {fmt_box(n['box'])}"))
-        elif (n["name"], n["hash"], n["count"]) != (t["name"], t["hash"], t["count"]):
+        elif n["name"] != t["name"]:
+            out.append(finding("fix", "", f"원래 있던 층의 이름이 바뀌었습니다: {t['name']}", f"id {i}: {t['name']} → {n['name']}"))
+        elif hashed and (n["hash"], n["count"]) != (t["hash"], t["count"]):
             out.append(finding("fix", "", f"원래 있던 층의 안쪽이 바뀌었습니다: {t['name']}",
                                f"id {i}" + (f", 층 {t['count']}개 → {n['count']}개" if n["count"] != t["count"] else ", 이름·자리·글자·그림·링크·주석 중 하나")))
     for i, t in a_tops.items():
@@ -1606,6 +1620,8 @@ def main(argv=None):
     ap.add_argument("--node", help="uploaded: the id of the frame Figma made")
     ap.add_argument("--derived", choices=["yes", "no"], help="uploaded: overrule whether the frame is a derived layout")
     ap.add_argument("--from", dest="start", type=int, default=0, help="read-js: continue from this layer")
+    ap.add_argument("--hashes", action="store_true", help="read-js: also hash the whole inside of every top-level layer, so "
+                    "verify sees a change inside a frame a person made (walks the whole page: slow on a page of many frames)")
     ap.add_argument("--budget", type=int, default=READ_BUDGET, help=f"read-js: bytes per return (use_figma returns up to {RETURN_MAX_BYTES})")
     ap.add_argument("--read", nargs="+", help="name-js: the saved return(s) of read.js")
     ap.add_argument("--pick", action="append", help="name-js: PAGE/WIDTH/ELEMENT=NODE")

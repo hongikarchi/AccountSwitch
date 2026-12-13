@@ -531,9 +531,11 @@ needs_node = pytest.mark.skipif(not NODE, reason="Node is not installed")
 
 @needs_node
 def test_the_scripts_give_what_figma_gave(site, tmp_path):
-    """read.js and name.js, run on the stand-in loaded with the real page's layers, return what they returned in Figma."""
+    """read.js and name.js, run on the stand-in loaded with the real page's layers, return what they returned in Figma.
+    The fixtures were read with what is now `read-js --hashes` (a hash over every top-level layer's inside)."""
     out = tmp_path / "run"
     chain(site, out)
+    assert run("read-js", "--map", site / "figma-map.json", "--out", out, "--hashes")[0] == 0
     assert node(FIX / "canvas.json", out / "read.js")[0] == fixture("before.json")
     named, after, again, last = node(FIX / "canvas.json", out / "name.js", out / "read.js", out / "name.js", out / "read.js")
     assert named == fixture("named.json")
@@ -578,7 +580,7 @@ def test_a_large_read_comes_in_parts(site, tmp_path):
     parts, start = [], 0
     while start is not None:
         f = tmp_path / f"read{start}.js"
-        f.write_text(H.read_js(m, up, start, budget=6000), encoding="utf-8")
+        f.write_text(H.read_js(m, up, start, budget=6000, hashes=True), encoding="utf-8")
         got = node(FIX / "canvas.json", f)[0]
         assert len(json.dumps(got, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) <= 6000
         p = tmp_path / f"part{start}.json"

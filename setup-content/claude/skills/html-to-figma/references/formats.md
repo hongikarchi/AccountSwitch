@@ -49,15 +49,15 @@ Three optional keys make the uploaded screens a prototype to click through; `nam
 
 `read.js` returns one object:
 
-- `tops`: every top-level layer of the map's page: `id`, `name`, `type`, `box` on the canvas, `count` of layers inside, and a `hash` over the whole subtree (ids, names, kinds, boxes, text, picture hashes, prototype links, annotations). `verify` compares these before and after, so a change to anything a person made shows.
-- `frames`: the uploaded frames: `id`, `name`, `page`, `top` (a top-level layer), `box`, `count`.
+- `tops`: every top-level layer of the map's page: `id`, `name`, `type`, `box` on the canvas, read without going inside it. The layout starts to the right of these, `verify` checks the new frames lie over none of them, and it compares them before and after, so a frame a person made that moved, went or was renamed shows. With `read-js --hashes` each also has `count`, the layers inside, and a `hash` over its whole subtree (ids, names, kinds, boxes, text, picture hashes, prototype links, annotations), and `verify` then also sees a change inside it, when both reads have them. `--hashes` walks every layer of the page, which on a page of many frames is what made the read slow (issue #197); nothing `name.js` does reaches inside a frame it did not upload, so the default read leaves them shut.
+- `frames`: the frames of this run (`uploads.json`), the only ones the read goes inside, however many the page holds: `id`, `name`, `page`, `top` (a top-level layer), `box`, `count`.
 - `layers`: every layer of those frames: `frame`, `id`, `parent`, `name`, `type`, `box` relative to the frame, and when they apply `visible: false`, `opacity`, `text` (first 200 characters), `missing` (the font's family, on a text layer whose font Figma does not have), `images` (hashes of image fills), `reactions` (`[trigger, action, address or target id, navigation]`), `annotations` (labels), `layout`.
 - `flows` (when the page has any): the page's prototype flow starting points, `[frame id, name]`. `verify` checks the map's are set and a person's are as they were.
 - `next`: where to continue when the return reached the size limit; `total`: how many layers there are. A part is cut at 56,000 bytes (`--budget`); `use_figma` refuses a return over 64,000 bytes and then commits none of the run's edits (`figma-tools.md`).
 
 These are the fields of rules section 5 that naming and its check need. The read is not the preflight: fills bound to variables, text styles and the rules F1 to F11 are read and applied by Figma to HTML's own preflight.
 
-The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scripts/js/read_page.js`) holds more per layer, but not what this skill's check rests on: a hash of every other top-level layer of the page (nothing a person made changed), each frame's place on the canvas (frames over nothing), the font Figma lacks on a text layer, and a continuation when the return would pass 64,000 bytes. With those four in it, `verify` could read its file instead.
+The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scripts/js/read_page.js`) holds more per layer, but not what this skill's check rests on: the page's other top-level layers (nothing a person made moved, went or was renamed; with `--hashes`, changed inside), each frame's place on the canvas (frames over nothing), the font Figma lacks on a text layer, and a continuation when the return would pass 64,000 bytes. With those four in it, `verify` could read its file instead.
 
 ## The example and its fixtures
 
@@ -73,4 +73,4 @@ The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scrip
 | `after.json` | the return of `read.js` after naming |
 | `canvas.json` | the test page's layers before naming (ids, names, kinds, boxes on the page, text, image hashes, annotations), read with a separate dump script; the canvas the test stand-in (`scripts/tests/fake_figma.mjs`) starts from |
 
-The tests run `read.js` and `name.js` on the stand-in and hold their returns to the three saved ones, so a change to a script that would behave differently on the real page shows. Nothing in the fixtures names the Figma file: a read holds node ids, the page's name and its id only. Reading them again needs a Figma file; the steps are SKILL.md's, on `examples/site`.
+The tests run `read.js` and `name.js` on the stand-in and hold their returns to the three saved ones (the reads were made with what is now `read-js --hashes`; the default read gives the same less each top-level layer's `count` and `hash`), so a change to a script that would behave differently on the real page shows. Nothing in the fixtures names the Figma file: a read holds node ids, the page's name and its id only. Reading them again needs a Figma file; the steps are SKILL.md's, on `examples/site`.

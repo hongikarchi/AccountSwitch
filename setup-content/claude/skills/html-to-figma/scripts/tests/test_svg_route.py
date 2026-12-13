@@ -130,6 +130,8 @@ def test_fonts_are_named_as_figma_names_them():
     assert S.style_names(400, False) == ["Regular", "Medium", "Light"]
     assert S.style_names(400, True) == ["Italic", "Regular Italic", "Medium Italic", "Light Italic"]
     assert S.style_names(650, False) == ["Semi Bold", "SemiBold", "Bold", "Extra Bold", "ExtraBold"]   # the nearest weight
+    # 600 asks for Semi Bold first, in both spellings, so Inter (Figma's has `Semi Bold`) is drawn at 600, not Bold
+    assert S.style_names(600, False)[:3] == ["Semi Bold", "SemiBold", "Bold"]
     assert S.style_names(800, True) == ["Extra Bold Italic", "ExtraBold Italic", "Black Italic", "Bold Italic"]
     # a family without the weight falls back as a browser does, in the same family before the next one: Figma's Noto
     # Sans KR has Medium and Bold but no Semi Bold (measured), and the next family (Inter) has no Korean letters
