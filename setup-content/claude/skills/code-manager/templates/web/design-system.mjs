@@ -3,9 +3,9 @@
 // system's repository) into a project, and later brings only what the project has not changed.
 //
 //   node code-manager.mjs design-system add <source folder> [--map <file>] [--project <folder>]
-//                                                           [--dry-run]
+//                                                           [--replace <path or glob>]... [--dry-run]
 //   node code-manager.mjs design-system update [--from <source folder>] [--project <folder>]
-//                                              [--dry-run]
+//                                              [--replace <path or glob>]... [--dry-run]
 //
 // The source's layout is not assumed. A small mapping file says what goes where:
 //
@@ -22,13 +22,20 @@
 // build, its CSS). Without --map, `design-system.map.json` at the source's
 // root is used. The project's `design-system.json` records the mapping, the source's remote and
 // commit, and for every file where it came from and its SHA-256. Where the source is on this PC
-// is kept out of the repository, in `git config code-manager.designSystem`.
+// is kept out of the repository, in `git config code-manager.designSystem`. `update` reads the
+// source's current mapping, so a kind or path mapped later comes in too.
+//
+// A file of the project where the source brings a new one is "in the way" and stays. `--replace`
+// (repeatable; a path, a folder, or a glob with `*`, `**`, `?`, quoted so the shell leaves it)
+// names the ones to swap for the source's: each is copied into `.scratch/design-system-backup/`
+// first, then replaced and recorded. Files already recorded are never replaced by it.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SCRATCH } from '../../scripts/check-structure.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MANIFEST = 'design-system.json';
@@ -49,6 +56,7 @@ const BEGIN =
   '# design-system: brought by `code-manager design-system`, formatted where they come from';
 const END = '# end design-system';
 const NOT_COPIED = new Set(['.git', 'node_modules', 'dist']);
+const BACKUP = `${SCRATCH}/design-system-backup`;
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const posixJoin = (...parts) => path.posix.normalize(parts.filter((p) => p && p !== '.').join('/'));
@@ -188,10 +196,91 @@ function writeManifest(project, manifest) {
   );
 }
 
+const REPLACE_HINT =
+  "hint: to take the source's instead, run again with --replace '<path or glob>' (for example 'src/components/**'); each is backed up first";
+
 function show(title, list) {
   if (!list.length) return;
   console.log(`${title} (${list.length}):`);
   for (const item of list) console.log(`  ${item}`);
+}
+
+/** Takes every `--replace <value>` out of argv; the shared parser keeps only one value. */
+function takeReplace(argv, Stop) {
+  const rest = [];
+  const patterns = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] !== '--replace') rest.push(argv[i]);
+    else if (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))
+      throw new Stop(2, '--replace needs a path or a glob');
+    else patterns.push(argv[(i += 1)]);
+  }
+  return { rest, patterns };
+}
+
+/** `*` and `?` stay inside a folder, `**` crosses folders. */
+function globToRegex(glob) {
+  let out = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      i += 1;
+      if (glob[i + 1] === '/') {
+        i += 1;
+        out += '(?:.*/)?';
+      } else out += '.*';
+    } else if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`);
+}
+
+/**
+ * Which files `--replace` names: a pattern matches a project path, or a folder above it, so
+ * `src/components/card` and `src/components/*` both take `src/components/card/Card.tsx`.
+ * `unused()` lists the patterns that took nothing.
+ */
+function replacer(patterns) {
+  const rules = patterns.map((p) => {
+    const clean = p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    return { pattern: p, regex: globToRegex(clean), used: false };
+  });
+  const take = (to) => {
+    const rule = rules.find((r) => {
+      for (let p = to; p !== '.'; p = path.posix.dirname(p)) if (r.regex.test(p)) return true;
+      return false;
+    });
+    if (rule) rule.used = true;
+    return Boolean(rule);
+  };
+  return { take, unused: () => rules.filter((r) => !r.used).map((r) => r.pattern) };
+}
+
+/** Copies the project's own file into this run's backup folder before the source's replaces it. */
+function backUp(project, to, folder) {
+  const copy = path.join(project, folder, to);
+  fs.mkdirSync(path.dirname(copy), { recursive: true });
+  fs.copyFileSync(path.join(project, to), copy);
+}
+
+const backupFolder = () => `${BACKUP}/${new Date().toISOString().replace(/[:.]/g, '-')}`;
+
+/** The mapping's paths, each as `kind: from -> place in the project`. */
+function mapEntries(map) {
+  return Object.entries(map ?? {}).flatMap(([kind, pairs]) =>
+    Object.entries(pairs ?? {}).map(
+      ([from, to]) => `${kind}: ${from} -> ${posixJoin(PLACES[kind], to)}`,
+    ),
+  );
+}
+
+function showReplace(list, folder, dryRun, unused) {
+  show(
+    `${dryRun ? 'would replace' : 'replaced'} the project's own file, backed up first to ${folder}/`,
+    list,
+  );
+  show('--replace took no file in the way', unused);
 }
 
 function designLine(project) {
@@ -203,7 +292,10 @@ function designLine(project) {
 }
 
 function add(argv, { Stop, parse }) {
-  const args = parse(argv, { flags: ['dry-run'], values: ['map', 'project'] });
+  const { rest, patterns } = takeReplace(argv, Stop);
+  const args = parse(rest, { flags: ['dry-run'], values: ['map', 'project'] });
+  const replace = replacer(patterns);
+  const folder = backupFolder();
   if (args._.length !== 1) throw new Stop(2, 'design-system add needs the source folder');
   const source = path.resolve(args._[0]);
   const project = path.resolve(args.project ?? '.');
@@ -236,16 +328,20 @@ function add(argv, { Stop, parse }) {
   const replaced = [];
   const same = [];
   const inTheWay = [];
+  const swapped = [];
   const written = [];
   for (const { from, to } of pairs) {
     const data = fs.readFileSync(path.join(source, from));
     const dest = path.join(project, to);
     const there = fs.existsSync(dest) ? fs.readFileSync(dest) : null;
     if (there && !there.equals(data) && !isPlaceholder(to, there)) {
-      inTheWay.push(to);
-      continue;
-    }
-    (there ? (there.equals(data) ? same : replaced) : added).push(to);
+      if (!replace.take(to)) {
+        inTheWay.push(to);
+        continue;
+      }
+      swapped.push(to);
+      if (!args['dry-run']) backUp(project, to, folder);
+    } else (there ? (there.equals(data) ? same : replaced) : added).push(to);
     manifest.files[to] = { from, sha256: sha(data) };
     if (args['dry-run'] || there?.equals(data)) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -267,10 +363,12 @@ function add(argv, { Stop, parse }) {
   show('added', added);
   show("replaced the scaffold's placeholder", replaced);
   show('already the same', same);
+  showReplace(swapped, folder, args['dry-run'], replace.unused());
   show(
     'in the way: the project has its own file there, which stays; not brought, not recorded',
     inTheWay,
   );
+  if (inTheWay.length) console.log(REPLACE_HINT);
   show("removed the scaffold's empty placeholder", dropped);
   if (ignored)
     console.log(`${IGNORE}: the places the mapping fills, so Prettier leaves their form`);
@@ -279,7 +377,10 @@ function add(argv, { Stop, parse }) {
 }
 
 function update(argv, { Stop, parse }) {
-  const args = parse(argv, { flags: ['dry-run'], values: ['from', 'project'] });
+  const { rest, patterns } = takeReplace(argv, Stop);
+  const args = parse(rest, { flags: ['dry-run'], values: ['from', 'project'] });
+  const replace = replacer(patterns);
+  const folder = backupFolder();
   if (args._.length)
     throw new Stop(2, 'design-system update takes no folder; the source is --from <folder>');
   const project = path.resolve(args.project ?? '.');
@@ -296,7 +397,19 @@ function update(argv, { Stop, parse }) {
       2,
       `Where the design system's checkout is on this PC is not known${source ? ` (${source} is not there)` : ''}. Say it with --from <folder>.${manifest.source?.remote ? ` It comes from ${manifest.source.remote}.` : ''}`,
     );
-  const { pairs, gone, filled } = expand(source, checkMap(manifest.map, Stop));
+  // The source's mapping as it is now, so a kind or path it maps since the last time comes in too.
+  const mapFile = path.join(source, MAP);
+  const fromSource = fs.existsSync(mapFile);
+  const map = checkMap(
+    fromSource ? JSON.parse(fs.readFileSync(mapFile, 'utf8')) : manifest.map,
+    Stop,
+  );
+  const before = new Set(mapEntries(manifest.map));
+  const now = mapEntries(map);
+  const newInMap = now.filter((entry) => !before.has(entry));
+  const droppedFromMap = [...before].filter((entry) => !now.includes(entry));
+  manifest.map = map;
+  const { pairs, gone, filled } = expand(source, map);
   const written = [];
 
   const lists = {
@@ -307,6 +420,7 @@ function update(argv, { Stop, parse }) {
     changedBoth: [],
     deletedHere: [],
     inTheWay: [],
+    swapped: [],
     goneFromSource: gone.map((from) => `${from} (a path of the mapping)`),
   };
   const inSource = new Set();
@@ -332,6 +446,10 @@ function update(argv, { Stop, parse }) {
       } else if (there.equals(data)) {
         manifest.files[to] = { from, sha256: hash };
         lists.same.push(to);
+      } else if (replace.take(to)) {
+        if (!args['dry-run']) backUp(project, to, folder);
+        write();
+        lists.swapped.push(to);
       } else lists.inTheWay.push(to);
     } else if (!there) lists.deletedHere.push(to);
     else if (sha(there) !== recorded.sha256)
@@ -356,8 +474,10 @@ function update(argv, { Stop, parse }) {
       git(project, 'config', CONFIG_KEY, source);
   }
   console.log(
-    `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source`,
+    `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source, by ${fromSource ? `its ${MAP}` : 'the mapping recorded at `add` (the source has no ' + MAP + ')'}`,
   );
+  show('new in the mapping since the last time', newInMap);
+  show('dropped from the mapping (their files stay here)', droppedFromMap);
   show('updated', lists.updated);
   show('added (new in the source)', lists.added);
   console.log(`unchanged: ${lists.same.length}`);
@@ -370,7 +490,9 @@ function update(argv, { Stop, parse }) {
     lists.changedBoth,
   );
   show('deleted in this project, not brought back', lists.deletedHere);
+  showReplace(lists.swapped, folder, args['dry-run'], replace.unused());
   show('in the way: new in the source, but the project has its own file there', lists.inTheWay);
+  if (lists.inTheWay.length) console.log(REPLACE_HINT);
   show('gone from the source, kept here', lists.goneFromSource);
   show("removed the scaffold's empty placeholder", dropped);
   if (ignored)

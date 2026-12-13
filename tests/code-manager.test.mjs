@@ -1387,6 +1387,154 @@ test('design-system update brings only what the project has not changed, and lis
   assert.equal(run(root, 'design-system', 'update', '--from', source).code, 0);
 });
 
+/** A made-up design system that ships only values at first; its React components come later. */
+function valuesFirstDesignSystem(t) {
+  const source = repo(path.join(scratch(t), 'design-system'));
+  write(source, 'src/tokens/tokens.css', ':root {\n  --color-text: #202020;\n}\n');
+  write(source, 'design-system.map.json', JSON.stringify({ tokens: { 'src/tokens': '.' } }));
+  commit(source, 'values');
+  return source;
+}
+
+/** The source maps a `components` lane in the layout `src/components/<name>/<Pascal>.tsx`. */
+function addComponentsLane(source) {
+  write(source, 'src/components/badge/Badge.tsx', 'export const Badge = () => "ds";\n');
+  write(source, 'src/components/card/Card.tsx', 'export const Card = () => "ds";\n');
+  write(
+    source,
+    'design-system.map.json',
+    JSON.stringify({
+      tokens: { 'src/tokens': '.' },
+      components: { 'src/components/badge': 'badge', 'src/components/card': 'card' },
+    }),
+  );
+  commit(source, 'components');
+}
+
+test('design-system update reads the source mapping as it is now and brings a new lane', (t) => {
+  const root = webProject(t);
+  const source = valuesFirstDesignSystem(t);
+  assert.equal(run(root, 'design-system', 'add', source).code, 0);
+  addComponentsLane(source);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+  const dry = run(root, 'design-system', 'update', '--dry-run');
+  assert.match(
+    dry.out,
+    /new in the mapping since the last time \(2\):\n {2}components: src\/components\/badge -> src\/components\/badge\n {2}components: src\/components\/card -> src\/components\/card/,
+  );
+  assert.ok(!fs.existsSync(path.join(root, 'src/components/badge')), 'a dry run writes nothing');
+  assert.equal(JSON.parse(read('design-system.json')).map.components, undefined);
+
+  const updated = run(root, 'design-system', 'update');
+  assert.equal(updated.code, 0, updated.out + updated.err);
+  assert.match(updated.out, /by its design-system\.map\.json/);
+  assert.match(
+    updated.out,
+    /added \(new in the source\) \(2\):\n {2}src\/components\/badge\/Badge\.tsx\n {2}src\/components\/card\/Card\.tsx/,
+  );
+  assert.equal(read('src/components/card/Card.tsx'), 'export const Card = () => "ds";\n');
+  const manifest = JSON.parse(read('design-system.json'));
+  assert.deepEqual(manifest.map.components, {
+    'src/components/badge': 'badge',
+    'src/components/card': 'card',
+  });
+  assert.ok('src/components/badge/Badge.tsx' in manifest.files);
+  assert.match(read('.prettierignore'), /^src\/components\/card\/$/m);
+  assert.doesNotMatch(run(root, 'design-system', 'update').out, /new in the mapping/);
+
+  // Without a mapping in the source, the one recorded last time is used.
+  fs.rmSync(path.join(source, 'design-system.map.json'));
+  commit(source, 'no map');
+  const recorded = run(root, 'design-system', 'update');
+  assert.equal(recorded.code, 0, recorded.out + recorded.err);
+  assert.match(recorded.out, /by the mapping recorded at `add` \(the source has no/);
+  assert.doesNotMatch(recorded.out, /gone from the source/);
+});
+
+test('design-system --replace swaps a stand-in in the way for the source file, backed up first', (t) => {
+  const root = webProject(t);
+  const source = valuesFirstDesignSystem(t);
+  assert.equal(run(root, 'design-system', 'add', source).code, 0);
+  // The project's stand-in, made under the design system's naming rule, with a file of its own.
+  write(root, 'src/components/card/Card.tsx', 'export const Card = () => "stand-in";\n');
+  write(root, 'src/components/card/Card.css', '.card { color: red; }\n');
+  write(root, 'src/components/card/Card.test.tsx', 'export {};\n');
+  commit(root, 'stand-in');
+  addComponentsLane(source);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  const standIn = 'export const Card = () => "stand-in";\n';
+
+  // Without the option it stays, unrecorded, and the output says how to swap it.
+  const left = run(root, 'design-system', 'update');
+  assert.equal(left.code, 0, left.out + left.err);
+  assert.match(
+    left.out,
+    /in the way: new in the source, but the project has its own file there \(1\):\n {2}src\/components\/card\/Card\.tsx\nhint: to take the source's instead, run again with --replace/,
+  );
+  assert.equal(read('src/components/card/Card.tsx'), standIn);
+  assert.ok(!('src/components/card/Card.tsx' in JSON.parse(read('design-system.json')).files));
+
+  // A dry run shows the swap and writes nothing, not even the backup.
+  const dry = run(root, 'design-system', 'update', '--dry-run', '--replace', 'src/components/**');
+  assert.match(
+    dry.out,
+    /would replace the project's own file, backed up first to \.scratch\/design-system-backup\/[^/]+\/ \(1\):\n {2}src\/components\/card\/Card\.tsx/,
+  );
+  assert.equal(read('src/components/card/Card.tsx'), standIn);
+  assert.ok(!fs.existsSync(path.join(root, '.scratch')));
+
+  const swapped = run(
+    root,
+    'design-system',
+    'update',
+    '--replace',
+    'src/components/**',
+    '--replace',
+    'src/pages/Nothing.tsx',
+  );
+  assert.equal(swapped.code, 0, swapped.out + swapped.err);
+  const backup = swapped.out.match(/backed up first to (\S+)\/ \(1\)/)[1];
+  assert.equal(read(`${backup}/src/components/card/Card.tsx`), standIn);
+  assert.equal(read('src/components/card/Card.tsx'), 'export const Card = () => "ds";\n');
+  assert.equal(read('src/components/card/Card.css'), '.card { color: red; }\n', 'never touched');
+  assert.match(
+    swapped.out,
+    /--replace took no file in the way \(1\):\n {2}src\/pages\/Nothing\.tsx/,
+  );
+  assert.equal(
+    JSON.parse(read('design-system.json')).files['src/components/card/Card.tsx'].from,
+    'src/components/card/Card.tsx',
+  );
+  // The backup is scratch: git ignores it and the structure check passes.
+  assert.equal(git(root, 'status', '--porcelain', '--', '.scratch'), '');
+  assert.deepEqual(rulesOf(root), []);
+
+  // A recorded file the project changed is not replaced by it: it stays a hand job.
+  write(root, 'src/components/card/Card.tsx', 'export const Card = () => "mine";\n');
+  const changed = run(root, 'design-system', 'update', '--replace', 'src/components/card');
+  assert.match(changed.out, /changed in this project, left as they are/);
+  assert.match(changed.out, /--replace took no file in the way/);
+  assert.equal(read('src/components/card/Card.tsx'), 'export const Card = () => "mine";\n');
+});
+
+test('design-system add --replace takes the source file over a file of the project', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  write(root, 'src/tokens/tokens.css', ':root { --mine: 1; }\n');
+  const added = run(root, 'design-system', 'add', source, '--replace', 'src/tokens/tokens.css');
+  assert.equal(added.code, 0, added.out + added.err);
+  const backup = added.out.match(/backed up first to (\S+)\/ \(1\)/)[1];
+  assert.equal(
+    fs.readFileSync(path.join(root, backup, 'src/tokens/tokens.css'), 'utf8'),
+    ':root { --mine: 1; }\n',
+  );
+  assert.equal(
+    fs.readFileSync(path.join(root, 'src/tokens/tokens.css'), 'utf8'),
+    ':root {\n  --color-text: #202020;\n}\n',
+  );
+});
+
 /**
  * A made-up design system laid out like a real one: values, a React component, layout modules
  * that import the values by a relative path, fonts, a picture and a browser build. Several of its

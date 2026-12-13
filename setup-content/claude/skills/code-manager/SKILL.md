@@ -29,7 +29,7 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 | `plan <folder>` | for an untidy repository: what would move where, what looks like a leftover, what the person must decide. It moves nothing |
 | `apply <plan.json>` | moves exactly the plan's `moves`, with `git mv` |
 | `design-system add <source folder>` | web template: brings a design system's tokens, components, modules, fonts and pictures into the project |
-| `design-system update` | web template: brings what changed in the source, only into files the project has not changed |
+| `design-system update` | web template: brings what changed in the source and what its mapping added since, only into files the project has not changed; `--replace` swaps chosen files of the project that are in the way |
 
 ## Starting a project, or a part of one
 
@@ -79,7 +79,15 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
   Without a mapping the tool stops and shows the source's top folders; write the mapping with the user, and keep it in the design system's repository.
 - It replaces the scaffold's untouched placeholders (and the empty `.gitkeep` of a folder it fills), leaves any other file of the project that is in the way, and writes `design-system.json`: the mapping, the source's remote and commit, and where each file came from with its hash. Where the source is on this PC is kept in git's local config, not in the repository.
 - The brought files are the design system's: `check` does not hold them to the rules about a file's form (names, a component's own `.tsx`, where a test lies, JavaScript under `src`), only to where they lie, and `plan` never moves them. The places the mapping fills are written into `.prettierignore`, in a block of its own, so that `npm run format` does not change them and `update` does not take them for the project's own changes.
-- `design-system update` brings a file only when the project has not changed it since it came. It lists what the project changed (left alone), what changed on both sides (bring by hand), what is new and what is gone from the source (kept). `--from <folder>` on a PC that does not know the source yet.
+- `design-system update` reads the source's `design-system.map.json` as it is now (the mapping recorded at `add` only when the source has none), lists the paths new to or dropped from it, and records it: a kind the source maps later, such as its React components, comes in on the next update. It brings a file only when the project has not changed it since it came. It lists what the project changed (left alone), what changed on both sides (bring by hand), what is new and what is gone from the source (kept). `--from <folder>` on a PC that does not know the source yet.
+- **Swapping the project's own files for the source's.** A file of the project where the source brings a new one, such as a stand-in component made under the design system's naming rule, is listed "in the way" and stays. Show that list to the user; for the ones they choose, run again with `--replace '<path or glob>'` (on `add` or `update`, repeatable; a file, a folder, or `*`, `**`, `?`; quote it so the shell does not expand it), first with `--dry-run`:
+
+  ```
+  node code-manager.mjs design-system update --replace 'src/components/**' --dry-run
+  node code-manager.mjs design-system update --replace 'src/components/**'
+  ```
+
+  Each replaced file is copied first into `.scratch/design-system-backup/<time>/` under its own path (the output names the folder), then written and recorded. The project's other files beside it, such as its own test, stay. `--replace` never touches a file already recorded: one the project changed stays listed as changed, to bring by hand.
 
 ## With the other skills
 
