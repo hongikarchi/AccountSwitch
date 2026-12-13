@@ -550,11 +550,18 @@ select {
 }
 
 /* Auto switch, the launch buttons and refresh, once at the bottom of the page. */
+/* Stays in view at the bottom of the window while the accounts scroll, like the 설치 tab's bar. */
 .usage-toolbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 .usage-toolbar small {
   color: var(--muted);
@@ -740,18 +747,6 @@ select {
 .login-failed .text-button {
   padding-inline: 4px;
   color: var(--muted);
-}
-.login-command {
-  display: grid;
-  gap: 8px;
-  margin-top: 16px;
-}
-.login-command textarea {
-  width: 100%;
-  min-height: 64px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 18px;
 }
 
 /* Empty and error states (5.7): tile, one bold line, one muted line, one button. No color. */

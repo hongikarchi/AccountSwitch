@@ -144,3 +144,26 @@ test('a result saved for an item the catalog no longer has is read and carried a
     assert.deepEqual(state.items['slack-plugin'], old);
     assert.equal(state.items.git.status, 'installed');
   }));
+
+test('the three Python items merged into py-packages stay harmless in a saved state (#155)', () =>
+  withFolder((directory) => {
+    // A PC set up before the merge: the old ids beside the new one, which no check reads.
+    const old = {
+      'py-base': { status: 'done', at: AT },
+      'py-gis': { status: 'failed', at: AT },
+      'py-3d': { status: 'missing', at: AT },
+    };
+    writeSetupState(directory, { version: 1, mode: 'auto', finishedAt: AT, items: old });
+    recordCheck(directory, {
+      platform: 'win32',
+      supported: true,
+      startedAt: AT,
+      finishedAt: AT,
+      pathSource: 'registry',
+      results: [{ id: 'py-packages', status: 'installed', pinnedVersion: 'latest' }],
+    });
+    const { file, state } = readSetupState(directory);
+    assert.equal(file, 'ok');
+    assert.equal(state.items['py-packages'].status, 'installed');
+    for (const [id, item] of Object.entries(old)) assert.deepEqual(state.items[id], item, id);
+  }));

@@ -2,7 +2,7 @@
 // Reads one key or site login the user entered in AccountSwitch's 키 tab.
 //
 //   node secret.mjs get <NAME>                   a key's value, exactly, no newline
-//   node secret.mjs get <NAME> id|password|site  a site login's field (agent-use mark required)
+//   node secret.mjs get <NAME> id|password|site  a site login's field
 //   node secret.mjs list                         names, kinds and sites; never a value
 //   node secret.mjs run <NAME>... -- <program> [args...]
 //                                                the program with each key as an environment
@@ -59,13 +59,17 @@ function readStore() {
 /** A program's output; a `.mjs` runs through Node. Its error output is dropped. */
 function call(program, args, input) {
   const viaNode = /\.m?js$/i.test(program);
-  const result = spawnSync(viaNode ? process.execPath : program, viaNode ? [program, ...args] : args, {
-    input,
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'ignore'],
-    windowsHide: true,
-    timeout: 30_000,
-  });
+  const result = spawnSync(
+    viaNode ? process.execPath : program,
+    viaNode ? [program, ...args] : args,
+    {
+      input,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'ignore'],
+      windowsHide: true,
+      timeout: 30_000,
+    },
+  );
   return result.status === 0 ? String(result.stdout).trim() : '';
 }
 
@@ -79,11 +83,19 @@ function storeKey(sealed) {
         : 'powershell.exe');
     const script = `Add-Type -AssemblyName System.Security; $v = [Console]::In.ReadToEnd(); if (-not $v) { $v = ($input | Out-String) }; $v = $v.Trim(); $e = [Text.Encoding]::UTF8.GetBytes('${ENTROPY}'); [Console]::Out.Write([Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($v), $e, 'CurrentUser')))`;
     const encoded = Buffer.from(script, 'utf16le').toString('base64');
-    const out = call(program, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], sealed.sealed);
+    const out = call(
+      program,
+      ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+      sealed.sealed,
+    );
     if (/^[A-Za-z0-9+/]+={0,2}$/.test(out)) key = Buffer.from(out, 'base64');
   } else if (sealed?.protection === 'macos-keychain' && /^[0-9a-f]{32}$/.test(sealed.account)) {
     const program = process.env.ACCOUNTSWITCH_SECRET_SECURITY || '/usr/bin/security';
-    const out = call(program, ['find-generic-password', '-a', sealed.account, '-s', SERVICE, '-w'], '');
+    const out = call(
+      program,
+      ['find-generic-password', '-a', sealed.account, '-s', SERVICE, '-w'],
+      '',
+    );
     if (/^[0-9a-f]{64}$/.test(out)) key = Buffer.from(out, 'hex');
   }
   if (!key || key.length !== 32)
@@ -127,7 +139,9 @@ if (command === 'list') {
   const data = readStore();
   const lines = data.entries
     .filter((entry) => NAME.test(entry?.name ?? ''))
-    .map((entry) => [entry.name, entry.kind, entry.kind === 'login' ? (entry.site ?? '') : ''].join('\t'));
+    .map((entry) =>
+      [entry.name, entry.kind, entry.kind === 'login' ? (entry.site ?? '') : ''].join('\t'),
+    );
   process.stdout.write(lines.length ? lines.join('\n') + '\n' : '');
 } else if (command === 'get') {
   const [name, part, extra] = rest;
@@ -145,8 +159,6 @@ if (command === 'list') {
     }
     if (part !== 'id' && part !== 'password')
       fail(2, `secret-store: ${name} is a site login; ask for id, password or site.`);
-    if (entry.agentUse !== true)
-      fail(1, `secret-store: ${name} is not marked for agent use. The user signs in to that site.`);
     field = part;
   } else fail(3, `secret-store: ${name} has a kind this script does not know.`);
   if (typeof entry.fields?.[field] !== 'string') fail(1, `secret-store: ${name} has no ${field}.`);
@@ -166,6 +178,8 @@ if (command === 'list') {
   for (const entry of entries) env[entry.name] = open(key, entry.name, 'value', entry.fields.value);
   // No shell: nothing in the arguments is parsed again. On Windows the program is an .exe.
   const child = spawn(program, args, { env, stdio: 'inherit' });
-  child.on('error', () => fail(2, `secret-store: cannot start ${program}. On Windows use an .exe.`));
+  child.on('error', () =>
+    fail(2, `secret-store: cannot start ${program}. On Windows use an .exe.`),
+  );
   child.on('close', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
 } else usage();

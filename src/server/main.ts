@@ -1,18 +1,14 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { restoreDefaultLogins } from '../core/restore.ts';
+import { dataFolder } from './data-folder.ts';
 import { startServer } from './server.ts';
 
 // Start the local app and open it in the default browser. A second start opens the running one.
 // --desktop: run under the PC program (src/desktop/shell), which shows the page in its own window:
 // no browser, the address is given on standard output, and the app stops when its input closes.
-const directory =
-  process.env.ACCOUNTSWITCH_DATA ||
-  (process.platform === 'darwin'
-    ? join(homedir(), 'Library', 'Application Support', 'AccountSwitch')
-    : join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'AccountSwitch'));
+const directory = dataFolder();
 mkdirSync(directory, { recursive: true });
 const launchFile = join(directory, 'launch.json');
 const desktop = process.argv.includes('--desktop');

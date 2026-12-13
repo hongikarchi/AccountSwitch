@@ -6,7 +6,7 @@ The files a project keeps for this skill, filled in for a made-up pavilion (no r
 |---|---|---|
 | `render.yaml` | the project's values: the switch that keeps everything on this PC, the model, Blender, the place, terrain layers, the orthophoto on the terrain (commented out), looks, where results go | every script (`r2r_project.py`) |
 | `render_cameras.yaml` | suns and looks for the model's named views, and cameras fixed outside the model (optional) | `render_rhino_views.py` |
-| `render_materials.yaml` | rules from Rhino layers to material kinds (optional) | `render_views_3dm.py --materials` |
+| `render_materials.yaml` | rules from Rhino layers to material kinds, and where a kind's base colour comes from the model (optional) | `render_views_3dm.py --materials`, `mesh_3dm_layers.py --materials` |
 | `material_board.yaml` | one entry a material: its text, its real size, the take picked | `gen_material_board.py`, `render_rhino_views.py` |
 | `render_grade.yaml` | the grade of the whole set (optional) | `grade_still.py` |
 | `prompts/<view name>.md` | one view's text, the PLACE section of its request | `gen_views_codex.py` |

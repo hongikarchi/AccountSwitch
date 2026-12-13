@@ -56,7 +56,15 @@ def test_the_tiny_model_reads_back_with_rhino3dm_alone(tmp_path):
     for obj in model.Objects:
         kinds.setdefault(layers[obj.Attributes.LayerIndex], []).append(type(obj.Geometry).__name__)
     assert kinds == {"terrain": ["Mesh"], "building::wall": ["Brep"], "building::glass": ["Brep"], "building::roof": ["Extrusion"],
-                     "site::court": ["Brep"], "site::trees": ["Mesh"] * 5, "site::figures": ["Brep"]}
+                     "site::court": ["Brep"], "site::trees": ["Mesh"] * 5, "site::figures": ["Brep"],
+                     "site::colour::painted": ["Brep"] * 2, "site::colour::banner": ["Brep"], "site::colour::tagged": ["Brep"],
+                     "site::colour::tinted": ["Brep"]}
+    # The boxes whose base colour comes from the model: their own display colours, and a colour in the user text `colour`.
+    painted = [o.Attributes for o in model.Objects if layers[o.Attributes.LayerIndex] in ("site::colour::painted", "site::colour::tinted")]
+    assert all(a.ColorSource == rhino3dm.ObjectColorSource.ColorFromObject for a in painted)
+    assert [tuple(a.ObjectColor[:3]) for a in painted] == [(200, 40, 40), (120, 60, 170), (60, 170, 90)]
+    tagged = next(o.Attributes for o in model.Objects if layers[o.Attributes.LayerIndex] == "site::colour::tagged")
+    assert tagged.GetUserString("colour") == "40,90,220"
     ground = next(o.Geometry for o in model.Objects if layers[o.Attributes.LayerIndex] == "terrain")
     box = ground.GetBoundingBox(True)
     assert (box.Min.X, box.Max.X) == (-30000.0, 30000.0) and abs(box.Min.Z) < 1e-6 and ground.Faces.Count == 400

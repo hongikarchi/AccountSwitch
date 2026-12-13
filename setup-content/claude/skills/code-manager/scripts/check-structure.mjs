@@ -32,6 +32,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** Throwaway probes and notes. Ignored by git, emptied when the task ends. */
 export const SCRATCH = '.scratch';
 export const CONFIG = 'structure.json';
+/** What `design-system add` writes: the mapping, the source, and every file it brought. */
+export const DESIGN_SYSTEM = 'design-system.json';
+/** A design system's own repository: which of its files go where when a project brings it in. */
+export const DESIGN_SYSTEM_MAP = 'design-system.map.json';
 
 /** Files any project may have at its root. A language and a template add their own. */
 export const ROOT_FILES = [
@@ -44,6 +48,8 @@ export const ROOT_FILES = [
   'LICENSE',
   'paseo.json',
   CONFIG,
+  DESIGN_SYSTEM,
+  DESIGN_SYSTEM_MAP,
   '.gitignore',
   '.gitattributes',
   '.worktreeinclude',
@@ -233,13 +239,14 @@ export const PART_LANGUAGES = {
   rust: 'rust',
   csharp: 'dotnet',
   cpp: null,
+  html: null,
 };
 /**
  * The languages a row of the table gives by the kind of work alone: recorded without a reason.
  * Every other one is recorded with what requires it (Python: the library, the host or the
  * study; C++: the library it links).
  */
-export const LANGUAGES_BY_KIND = ['typescript', 'rust', 'csharp'];
+export const LANGUAGES_BY_KIND = ['typescript', 'rust', 'csharp', 'html'];
 const REASON = {
   python:
     'Python is chosen only where something requires it, and the record names that thing: the library that has no equal elsewhere, the host that takes only Python, or the study an exploratory analysis is for',
@@ -1083,7 +1090,8 @@ export function suggestPlace(project, file) {
 
 /**
  * Checks a project folder against the rules. Returns the project with `findings` (each
- * `{ level, rule, path, message }`, a few with `choices`: what the person can do about it), `notes` and `duplicates` (groups of paths with one content).
+ * `{ level, rule, path, message }`, a few with `choices`: what the person can do about it), `notes`,
+ * `duplicates` (groups of paths with one content) and `brought` (the files a design system brought).
  */
 export function checkStructure(root) {
   const project = readProject(root);
@@ -1109,6 +1117,24 @@ export function checkStructure(root) {
   }
   const partRoots = project.parts.map((part) => part.root).filter((r) => r !== '.');
   const fontHomes = new Set();
+  // What a design system brought, as its part's `design-system.json` records it. The source's own
+  // checks hold the form of those files, so the rules about a file's form (its name, where its
+  // test lies, its kind, a component's own file) leave them alone; where they lie is still checked.
+  const brought = new Set();
+  for (const part of project.parts) {
+    const manifest = has(part.at(DESIGN_SYSTEM))
+      ? readJson(path.join(root, part.at(DESIGN_SYSTEM)))
+      : null;
+    const recorded = manifest?.files && typeof manifest.files === 'object' ? manifest.files : {};
+    const inPart = Object.keys(recorded)
+      .map((file) => part.at(file))
+      .filter(has);
+    for (const file of inPart) brought.add(file);
+    if (inPart.length)
+      notes.push(
+        `${inPart.length} file(s) brought by a design system, as \`${part.at(DESIGN_SYSTEM)}\` records them: their names, tests and form are checked where they come from; where they lie is checked here.`,
+      );
+  }
 
   for (const file of files) {
     const part = project.partOf(file);
@@ -1119,7 +1145,7 @@ export function checkStructure(root) {
     const e = ext(name);
 
     // Leftovers first: a probe is not asked to move, it is asked to go.
-    const leftover = leftoverOf(project, file);
+    const leftover = brought.has(file) ? null : leftoverOf(project, file);
     if (leftover) {
       leftovers.add(file);
       if (once('leftover:' + leftover.key))
@@ -1213,7 +1239,7 @@ export function checkStructure(root) {
     }
     if (MEDIA_EXT.has(e) && rules.mediaOutside.some((folder) => under(rel, folder)))
       add('error', 'picture', file, `A picture or video inside the code.${hint(file)}`);
-    for (const rule of rules.discouraged)
+    for (const rule of brought.has(file) ? [] : rules.discouraged)
       if (under(rel, rule.under) && rule.extensions.includes(e))
         add('warning', 'kind', file, rule.say);
     const size = fs.statSync(path.join(root, file)).size;
@@ -1226,7 +1252,8 @@ export function checkStructure(root) {
       );
 
     // Names: every folder on the way once, then the file.
-    const isNamed = !file.split('/')[0].startsWith('.') && !parts.includes('__snapshots__');
+    const isNamed =
+      !brought.has(file) && !file.split('/')[0].startsWith('.') && !parts.includes('__snapshots__');
     if (isNamed) {
       const whole = file.split('/');
       whole.slice(0, -1).forEach((folder, index) => {
@@ -1268,7 +1295,7 @@ export function checkStructure(root) {
 
     // Tests: beside the file they test, or under `tests/`.
     const test = TEST_NAMES.map((t) => ({ t, m: t.re.exec(name) })).find((x) => x.m);
-    if (test && !parts.includes('tests')) {
+    if (test && !parts.includes('tests') && !brought.has(file)) {
       const dir = path.posix.dirname(file);
       if (
         !test.t.subjects(test.m).some((subject) => has(dir === '.' ? subject : `${dir}/${subject}`))
@@ -1339,7 +1366,12 @@ export function checkStructure(root) {
       const base = part.at(folder) + '/';
       const units = new Set();
       for (const file of files) {
-        if (!file.startsWith(base) || leftovers.has(file) || project.partOf(file) !== part)
+        if (
+          !file.startsWith(base) ||
+          leftovers.has(file) ||
+          brought.has(file) ||
+          project.partOf(file) !== part
+        )
           continue;
         const rest = file.slice(base.length).split('/');
         if (rest.length > 1) {
@@ -1460,7 +1492,7 @@ export function checkStructure(root) {
       a.rule.localeCompare(b.rule) ||
       a.path.localeCompare(b.path),
   );
-  return { ...project, findings, notes, duplicates };
+  return { ...project, findings, notes, duplicates, brought: [...brought].sort() };
 }
 
 /** The result as lines a person can read. */

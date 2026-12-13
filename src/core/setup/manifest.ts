@@ -16,7 +16,10 @@ import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
  * default). Everything not named here installs latest.
  */
 export const PINS = {
-  /** Codex CLI asks for Node 16 or newer; a Node from this major on is left alone. */
+  /**
+   * Codex CLI asks for Node 16 or newer, vercel for 22 (`engines` of vercel 69); a Node from this
+   * major on is left alone.
+   */
   nodeMinimumMajor: '22',
   python: '3.13',
   /** Only the fallback installer; winget picks the newest 3.13. The last 3.13 with a Windows one. */
@@ -196,7 +199,7 @@ const groups: SetupGroup[] = [
   {
     id: 'base',
     label: '기본',
-    description: 'Claude Code와 GPT로 작업하는 데 필요한 기본 프로그램이에요.',
+    description: 'Claude Code와 Codex CLI로 작업하는 데 필요한 기본 프로그램이에요.',
     optional: false,
   },
   {
@@ -208,7 +211,7 @@ const groups: SetupGroup[] = [
   },
   {
     id: 'codex',
-    label: 'GPT',
+    label: 'Codex CLI',
     description: '터미널에서 ChatGPT 계정으로 작업하는 프로그램이에요.',
     optional: true,
     cli: true,
@@ -216,20 +219,20 @@ const groups: SetupGroup[] = [
   {
     id: 'paseo',
     label: 'Paseo',
-    description: 'Claude Code와 GPT를 한 화면에서 여러 개 띄워 쓰는 프로그램이에요.',
+    description: 'Claude Code와 Codex CLI를 한 화면에서 여러 개 띄워 쓰는 프로그램이에요.',
     optional: true,
     defaultPicked: true,
   },
   {
     id: 'rhino',
     label: 'Rhino',
-    description: 'Claude Code나 GPT가 Rhino와 Grasshopper를 다룰 수 있게 연결해요.',
+    description: 'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다룰 수 있게 연결해요.',
     optional: true,
   },
   {
     id: 'blender',
     label: 'Blender',
-    description: 'Blender를 설치하고 Claude Code나 GPT와 연결해요.',
+    description: 'Blender를 설치하고 Claude Code나 Codex CLI와 연결해요.',
     optional: true,
   },
   {
@@ -241,10 +244,40 @@ const groups: SetupGroup[] = [
   {
     id: 'ai',
     label: 'AI 작업 설정',
-    description: 'Claude·GPT·Paseo로 일하는 규칙과 스킬을 넣어요.',
+    description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
     optional: true,
   },
 ];
+
+/** Where `npm i -g` puts programs on Windows, for the Node the wizard installs (SPEC 3.3). */
+const NPM_BIN = '%APPDATA%\\npm';
+
+/**
+ * A CLI that npm installs, whose package and program share a name (`wrangler`, `vercel`). The
+ * check runs `<name> --version` (npm's `.cmd` shim on Windows) and takes the first `X.Y.Z`.
+ */
+function npmCliItem(name: string, label: string, description: string): SetupItem {
+  return {
+    id: name,
+    label,
+    description,
+    group: 'base',
+    dependsOn: ['node'],
+    check: {
+      kind: 'command',
+      commands: [{ program: name, args: ['--version'], versionPattern: '(\\d+\\.\\d+\\.\\d+)' }],
+      knownFolders: [NPM_BIN],
+    },
+    install: {
+      summary: 'npm으로 설치해요. Node.js가 먼저 필요해요.',
+      automatic: true,
+      pathFolders: onPath(name, [NPM_BIN]),
+      steps: [{ kind: 'npm-global', package: name }],
+    },
+    pinnedVersion: 'latest',
+    mayElevate: false,
+  };
+}
 
 const items: SetupItem[] = [
   {
@@ -303,7 +336,7 @@ const items: SetupItem[] = [
   {
     id: 'node',
     label: 'Node.js',
-    description: 'Codex CLI를 돌리는 데 필요한 실행 환경이에요.',
+    description: 'Codex CLI와 배포 프로그램을 돌리는 데 필요한 실행 환경이에요.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -322,6 +355,17 @@ const items: SetupItem[] = [
     pinnedVersion: 'latest',
     mayElevate: true,
   },
+  // The deploy CLIs (SPEC 3.3, #169, #170): installed only; the 키 tab's 연결 rows sign them in.
+  npmCliItem(
+    'wrangler',
+    'Cloudflare 배포 프로그램 (wrangler)',
+    '웹페이지와 간단한 서버를 Cloudflare에 올리는 프로그램이에요. 처음 한 번은 키 탭에서 연결해야 해요.',
+  ),
+  npmCliItem(
+    'vercel',
+    'Vercel 배포 프로그램 (vercel)',
+    '웹 앱을 Vercel에 올리는 프로그램이에요. 처음 한 번은 키 탭에서 연결해야 해요.',
+  ),
   {
     id: 'uv',
     label: 'uv',
@@ -412,12 +456,14 @@ const items: SetupItem[] = [
     pinnedVersion: null,
     mayElevate: false,
   },
+  // One item since #155; it replaced py-base, py-gis and py-3d, whose saved results stay harmless.
   pipItem(
-    'py-base',
+    'py-packages',
     'base',
-    'Python 기본 패키지',
-    '엑셀, PDF, 이미지, 웹 자료를 다루는 패키지예요.',
+    'Python 패키지',
+    '엑셀·PDF·이미지, 지도(SHP·좌표계), Rhino 파일을 코드로 다루는 패키지예요.',
     [
+      // Documents, images and the web.
       'openpyxl',
       'pypdf',
       'pdfplumber',
@@ -427,18 +473,16 @@ const items: SetupItem[] = [
       'requests',
       'beautifulsoup4',
       'python-dotenv',
+      // Maps: SHP files and coordinate systems.
+      'pyshp',
+      'pyproj',
+      'shapely',
+      'rtree',
+      // Rhino files and 3D shapes.
+      'rhino3dm',
+      'trimesh',
     ],
   ),
-  pipItem('py-gis', 'base', 'Python 지도(GIS) 패키지', 'SHP 파일과 좌표계를 다뤄요.', [
-    'pyshp',
-    'pyproj',
-    'shapely',
-    'rtree',
-  ]),
-  pipItem('py-3d', 'base', 'Python 3D 패키지', 'Rhino 파일과 3D 모양을 코드로 다뤄요.', [
-    'rhino3dm',
-    'trimesh',
-  ]),
   {
     id: 'claude',
     label: 'Claude Code',
@@ -481,7 +525,7 @@ const items: SetupItem[] = [
   {
     id: 'paseo',
     label: 'Paseo',
-    description: 'Claude Code와 GPT 대화를 한 화면에서 여러 개 열어 두고 쓰게 해 줘요.',
+    description: 'Claude Code와 Codex CLI 대화를 한 화면에서 여러 개 열어 두고 쓰게 해 줘요.',
     group: 'paseo',
     dependsOn: [],
     check: { kind: 'file', path: PASEO_EXE[0], orPaths: PASEO_EXE.slice(1) },
@@ -542,7 +586,7 @@ const items: SetupItem[] = [
   {
     id: 'rhinomcp-plugin',
     label: 'rhinomcp 플러그인',
-    description: 'Claude Code나 GPT가 Rhino 안에서 스크립트를 실행하게 해 줘요.',
+    description: 'Claude Code나 Codex CLI가 Rhino 안에서 스크립트를 실행하게 해 줘요.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: { kind: 'versioned-folder', root: RHINOMCP_ROOT },
@@ -588,7 +632,7 @@ const items: SetupItem[] = [
   },
   {
     id: 'rhinomcp-codex',
-    label: 'rhinomcp 연결 (GPT)',
+    label: 'rhinomcp 연결 (Codex CLI)',
     description: 'Codex CLI에 rhinomcp를 등록해요.',
     group: 'rhino',
     dependsOn: ['codex', 'uv', 'rhinomcp-plugin', 'rhinomcp-launcher'],
@@ -606,7 +650,7 @@ const items: SetupItem[] = [
   {
     id: 'cordyceps-plugin',
     label: 'Cordyceps 플러그인',
-    description: 'Claude Code나 GPT가 Grasshopper를 다루게 해 줘요.',
+    description: 'Claude Code나 Codex CLI가 Grasshopper를 다루게 해 줘요.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: {
@@ -640,7 +684,7 @@ const items: SetupItem[] = [
   },
   {
     id: 'cordyceps-codex',
-    label: 'Cordyceps 연결 (GPT)',
+    label: 'Cordyceps 연결 (Codex CLI)',
     description: 'Codex CLI에 Cordyceps를 등록해요.',
     group: 'rhino',
     dependsOn: ['codex'],
@@ -657,7 +701,7 @@ const items: SetupItem[] = [
     id: 'rhino-settings',
     label: 'Rhino 설정',
     description:
-      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 하고, Claude Code·GPT에 Rhino 도구 쓰는 법을 적어 둬요.',
+      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 하고, Claude Code·Codex CLI에 Rhino 도구 쓰는 법을 적어 둬요.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: {
@@ -757,7 +801,7 @@ const items: SetupItem[] = [
     id: 'blender-mcp-start',
     label: 'Blender 켤 때 연결 시작',
     description:
-      'Blender를 켜면 Claude Code·GPT와 바로 연결돼요. "Connect to Claude"를 누르지 않아도 돼요.',
+      'Blender를 켜면 Claude Code·Codex CLI와 바로 연결돼요. "Connect to Claude"를 누르지 않아도 돼요.',
     group: 'blender',
     dependsOn: ['blender-mcp-addon'],
     check: { kind: 'blender-startup', file: BLENDER_START_FILE, module: PINS.blenderAddon.module },
@@ -800,7 +844,7 @@ const items: SetupItem[] = [
   },
   {
     id: 'blender-mcp-codex',
-    label: 'blender-mcp 연결 (GPT)',
+    label: 'blender-mcp 연결 (Codex CLI)',
     description: 'Codex CLI에 blender-mcp를 등록해요.',
     group: 'blender',
     dependsOn: ['codex', 'uv'],
@@ -906,6 +950,24 @@ function macPackages(id: string): MacVariant {
   };
 }
 
+/** The macOS side of `npmCliItem`: npm under the prefix `~/.local`, as Codex CLI (SPEC 3.12). */
+function macNpmCli(name: string): MacVariant {
+  return {
+    check: {
+      kind: 'command',
+      commands: [{ program: name, args: ['--version'], versionPattern: '(\\d+\\.\\d+\\.\\d+)' }],
+      knownFolders: MAC_FOLDERS,
+    },
+    install: {
+      summary: 'npm으로 내 계정에만 설치해요. Node.js가 먼저 필요해요.',
+      automatic: true,
+      pathFolders: onPath(name, [MAC_BIN]),
+      steps: [{ kind: 'npm-global', package: name, prefix: '%HOME%/.local' }],
+    },
+    mayElevate: false,
+  };
+}
+
 const mac: Record<string, MacVariant> = {
   git: {
     check: {
@@ -957,6 +1019,8 @@ const mac: Record<string, MacVariant> = {
     },
     mayElevate: false,
   },
+  wrangler: macNpmCli('wrangler'),
+  vercel: macNpmCli('vercel'),
   uv: {
     check: {
       kind: 'command',
@@ -1004,9 +1068,7 @@ const mac: Record<string, MacVariant> = {
       steps: [{ kind: 'shell-path', folders: [MAC_BIN] }],
     },
   },
-  'py-base': macPackages('py-base'),
-  'py-gis': macPackages('py-gis'),
-  'py-3d': macPackages('py-3d'),
+  'py-packages': macPackages('py-packages'),
   claude: {
     check: { kind: 'cli', provider: 'claude-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
     install: {

@@ -11,6 +11,7 @@ import {
   prefsText,
   resultSummary,
   type AiWriter,
+  type Places,
 } from './ai-settings.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 
@@ -25,6 +26,47 @@ const stamp = (date: Date) =>
     .replace(/[-:]/g, '')
     .replace('T', '-');
 
+/** Where one run's backups go: `~/.claude/backups/accountswitch-ai-settings-<time>`. */
+export const backupFolderOf = (places: Places, home: string, now: Date) =>
+  places.join(home, '.claude', 'backups', `accountswitch-ai-settings-${stamp(now)}`);
+
+/**
+ * The writer of a run, from plain file access: shared by the app's step and `npm run dev:ai-sync`
+ * (SPEC 3.11). A backup copy is a read and a write, so its folders are made like any write.
+ */
+export function aiWriter(options: {
+  files: {
+    read: (path: string) => Buffer | undefined;
+    write: (path: string, data: Buffer | string) => void;
+  };
+  listFiles: (folder: string) => string[];
+  listFolders: (folder: string) => string[];
+  places: Places;
+  paseo: AiWriter['paseo'];
+  log: AiWriter['log'];
+  backupFolder: string;
+}): AiWriter {
+  const { files, places } = options;
+  const filesUnder = (folder: string, at = ''): string[] => [
+    ...options.listFiles(folder).map((name) => at + name),
+    ...options
+      .listFolders(folder)
+      .flatMap((name) => filesUnder(places.join(folder, name), `${at}${name}/`)),
+  ];
+  return {
+    read: (path) => files.read(path),
+    write: (path, data) => files.write(path, data),
+    copy: (from, to) => {
+      const bytes = files.read(from);
+      if (bytes) files.write(to, bytes);
+    },
+    filesUnder,
+    paseo: options.paseo,
+    log: options.log,
+    backupFolder: options.backupFolder,
+  };
+}
+
 export async function applyAiSettingsStep(context: StepContext): Promise<StepResult> {
   const { check, files, directory } = context.deps;
   const prefsPath = join(directory, PREFS_FILE);
@@ -38,30 +80,16 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
   const rows = planAiSettings(loadAiContent(), reader, prefs, home);
   if (!pendingRows(rows).length) return { ran: true };
 
-  const backupFolder = places.join(
-    check.home,
-    '.claude',
-    'backups',
-    `accountswitch-ai-settings-${stamp(context.deps.now())}`,
-  );
-  const filesUnder = (folder: string, at = ''): string[] => [
-    ...check.listFiles(folder).map((name) => at + name),
-    ...check
-      .listFolders(folder)
-      .flatMap((name) => filesUnder(places.join(folder, name), `${at}${name}/`)),
-  ];
-  const writer: AiWriter = {
-    read: (path) => files.read(path),
-    write: (path, data) => files.write(path, data),
-    copy: (from, to) => {
-      const bytes = files.read(from);
-      if (bytes) files.write(to, bytes);
-    },
-    filesUnder,
+  const backupFolder = backupFolderOf(places, check.home, context.deps.now());
+  const writer = aiWriter({
+    files,
+    listFiles: check.listFiles,
+    listFolders: check.listFolders,
+    places,
     paseo: async (args) => (cli ? exec(cli(args)) : { code: 1 }),
     log: (line) => context.log.line(line),
     backupFolder,
-  };
+  });
   const outcome = await applyAiSettings(rows, writer, places, check.home, prefs.written);
   files.write(prefsPath, prefsText({ written: outcome.written }));
   if (outcome.failed.length)

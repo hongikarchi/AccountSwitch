@@ -1,35 +1,69 @@
-// The `design-system` command of the `web` template: brings a design system's tokens, components
-// and fonts from a source folder (a checkout of the design system's repository) into a project,
-// and later brings only what the project has not changed.
+// The `design-system` command of the `web` template: brings a design system's tokens, components,
+// modules, fonts, pictures and other served files from a source folder (a checkout of the design
+// system's repository) into a project, and later brings only what the project has not changed.
 //
 //   node code-manager.mjs design-system add <source folder> [--map <file>] [--project <folder>]
-//                                                           [--dry-run]
+//                                                           [--replace <path or glob>]... [--dry-run]
 //   node code-manager.mjs design-system update [--from <source folder>] [--project <folder>]
+//                                              [--replace <path or glob>]... [--remove-gone]
 //                                              [--dry-run]
 //
 // The source's layout is not assumed. A small mapping file says what goes where:
 //
 //   { "tokens":     { "<file or folder in the source>": "<path under src/tokens>" },
 //     "components": { "<file or folder in the source>": "<path under src/components>" },
-//     "fonts":      { "<file or folder in the source>": "<path under public/fonts>" } }
+//     "lib":        { "<file or folder in the source>": "<path under src/lib>" },
+//     "fonts":      { "<file or folder in the source>": "<path under public/fonts>" },
+//     "images":     { "<file or folder in the source>": "<path under public/images>" },
+//     "public":     { "<file or folder in the source>": "<path under public>" } }
 //
-// `.` as a path means the place itself. Without --map, `design-system.map.json` at the source's
-// root is used. The project's `design-system.json` records the mapping, the source's remote and
-// commit, and for every file where it came from and its SHA-256. Where the source is on this PC
-// is kept out of the repository, in `git config code-manager.designSystem`.
+// `.` as a path means the place itself. Every kind is optional. `components` is for React
+// components (a folder each, with its `<Name>.tsx`); code without a screen of its own, such as a
+// design system's layout modules, is `lib`. `public` takes what the page loads as it is (a browser
+// build, its CSS). Without --map, `design-system.map.json` at the source's
+// root is used. The project's `design-system.json` records the mapping, the source's commit, and
+// for every file where it came from and its SHA-256; never the source's repository address, which
+// holds an account name. Where the source is on this PC is kept out of the repository, in
+// `git config code-manager.designSystem`. `update` reads the
+// source's current mapping, so a kind or path mapped later comes in too.
+//
+// A file of the project where the source brings a new one is "in the way" and stays. `--replace`
+// (repeatable; a path, a folder, or a glob with `*`, `**`, `?`, quoted so the shell leaves it)
+// names the ones to swap for the source's: each is copied into `.scratch/design-system-backup/`
+// first, then replaced and recorded. Files already recorded are never replaced by it.
+//
+// A recorded file the source's current mapping no longer produces is "gone from the source" and
+// stays. `--remove-gone` (on `update`) deletes those the project has not changed (the recorded
+// SHA-256), each backed up into the same folder first, and drops them from the record; a changed
+// one, or one already deleted here, stays listed. A folder left empty goes too, but not a place.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SCRATCH } from '../../scripts/check-structure.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MANIFEST = 'design-system.json';
 const MAP = 'design-system.map.json';
 const CONFIG_KEY = 'code-manager.designSystem';
-const PLACES = { tokens: 'src/tokens', components: 'src/components', fonts: 'public/fonts' };
+const PLACES = {
+  tokens: 'src/tokens',
+  components: 'src/components',
+  lib: 'src/lib',
+  fonts: 'public/fonts',
+  images: 'public/images',
+  public: 'public',
+};
+// The brought files keep the form they have in the source: Prettier leaves them alone, or
+// `npm run format` would change them and `update` would take them for the project's own changes.
+const IGNORE = '.prettierignore';
+const BEGIN =
+  '# design-system: brought by `code-manager design-system`, formatted where they come from';
+const END = '# end design-system';
 const NOT_COPIED = new Set(['.git', 'node_modules', 'dist']);
+const BACKUP = `${SCRATCH}/design-system-backup`;
 
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const posixJoin = (...parts) => path.posix.normalize(parts.filter((p) => p && p !== '.').join('/'));
@@ -78,34 +112,77 @@ function checkMap(map, Stop) {
   return map;
 }
 
-/** Every file the mapping names, as `{ from, to }`, and the mapped paths the source lacks. */
+/**
+ * Every file the mapping names, as `{ from, to }`, the mapped paths the source lacks, and the
+ * places the mapping fills in the project (a folder ends in `/`).
+ */
 function expand(source, map) {
   const pairs = [];
   const gone = [];
+  const filled = new Set();
   for (const [kind, entries] of Object.entries(map))
     for (const [from, to] of Object.entries(entries ?? {})) {
       const stat = fs.statSync(path.join(source, from), { throwIfNoEntry: false });
       if (!stat) gone.push(from);
-      else if (stat.isDirectory())
+      else if (stat.isDirectory()) {
+        filled.add(posixJoin(PLACES[kind], to) + '/');
         for (const file of walk(path.join(source, from)))
           pairs.push({ from: posixJoin(from, file), to: posixJoin(PLACES[kind], to, file) });
-      else
-        pairs.push({
-          from: posixJoin(from),
-          to:
-            to === '.'
-              ? posixJoin(PLACES[kind], path.posix.basename(from))
-              : posixJoin(PLACES[kind], to),
-        });
+      } else {
+        const dest =
+          to === '.'
+            ? posixJoin(PLACES[kind], path.posix.basename(from))
+            : posixJoin(PLACES[kind], to);
+        filled.add(dest);
+        pairs.push({ from: posixJoin(from), to: dest });
+      }
     }
-  return { pairs: pairs.sort((a, b) => a.to.localeCompare(b.to)), gone };
+  return {
+    pairs: pairs.sort((a, b) => a.to.localeCompare(b.to)),
+    gone,
+    filled: [...filled].sort(),
+  };
 }
 
-/** Where the source comes from, without a personal path and without a sign-in in the address. */
+/** Writes the places the mapping fills into `.prettierignore`, in a block of its own. */
+function ignoreBrought(project, filled) {
+  const file = path.join(project, IGNORE);
+  const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const kept = [];
+  let inBlock = false;
+  for (const line of before.split(/\r?\n/)) {
+    if (line === BEGIN) inBlock = true;
+    else if (inBlock && line === END) inBlock = false;
+    else if (!inBlock) kept.push(line);
+  }
+  while (kept.length && kept.at(-1) === '') kept.pop();
+  const text = [...kept, ...(kept.length ? [''] : []), BEGIN, ...filled, END, ''].join('\n');
+  if (text === before) return false;
+  fs.writeFileSync(file, text);
+  return true;
+}
+
+/** Removes the scaffold's empty `.gitkeep` from the folders the files went into. */
+function dropPlaceholders(project, written) {
+  const dropped = [];
+  for (const to of written)
+    for (let dir = path.posix.dirname(to); dir !== '.'; dir = path.posix.dirname(dir)) {
+      const keep = path.join(project, dir, '.gitkeep');
+      const stat = fs.statSync(keep, { throwIfNoEntry: false });
+      if (stat?.isFile() && stat.size === 0) {
+        fs.rmSync(keep);
+        dropped.push(`${dir}/.gitkeep`);
+      }
+    }
+  return dropped;
+}
+
+/**
+ * Which state of the source was brought: its commit, never its address (an account name) or its
+ * path on this PC. `update` writes this whole object again, so an older manifest's `remote` goes.
+ */
 function sourceInfo(source) {
-  const remote = git(source, 'remote', 'get-url', 'origin');
   return {
-    remote: remote ? remote.replace(/\/\/[^/@]+@/, '//') : null,
     commit: git(source, 'rev-parse', 'HEAD'),
     ...(git(source, 'status', '--porcelain') ? { uncommitted: true } : {}),
   };
@@ -127,22 +204,122 @@ function writeManifest(project, manifest) {
   );
 }
 
+const REMOVE_GONE_HINT =
+  'hint: to delete the ones this project has not changed, run again with --remove-gone; each is backed up first';
+const REPLACE_HINT =
+  "hint: to take the source's instead, run again with --replace '<path or glob>' (for example 'src/components/**'); each is backed up first";
+
 function show(title, list) {
   if (!list.length) return;
   console.log(`${title} (${list.length}):`);
   for (const item of list) console.log(`  ${item}`);
 }
 
+/** Takes every `--replace <value>` out of argv; the shared parser keeps only one value. */
+function takeReplace(argv, Stop) {
+  const rest = [];
+  const patterns = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] !== '--replace') rest.push(argv[i]);
+    else if (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))
+      throw new Stop(2, '--replace needs a path or a glob');
+    else patterns.push(argv[(i += 1)]);
+  }
+  return { rest, patterns };
+}
+
+/** `*` and `?` stay inside a folder, `**` crosses folders. */
+function globToRegex(glob) {
+  let out = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      i += 1;
+      if (glob[i + 1] === '/') {
+        i += 1;
+        out += '(?:.*/)?';
+      } else out += '.*';
+    } else if (c === '*') out += '[^/]*';
+    else if (c === '?') out += '[^/]';
+    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${out}$`);
+}
+
+/**
+ * Which files `--replace` names: a pattern matches a project path, or a folder above it, so
+ * `src/components/card` and `src/components/*` both take `src/components/card/Card.tsx`.
+ * `unused()` lists the patterns that took nothing.
+ */
+function replacer(patterns) {
+  const rules = patterns.map((p) => {
+    const clean = p.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    return { pattern: p, regex: globToRegex(clean), used: false };
+  });
+  const take = (to) => {
+    const rule = rules.find((r) => {
+      for (let p = to; p !== '.'; p = path.posix.dirname(p)) if (r.regex.test(p)) return true;
+      return false;
+    });
+    if (rule) rule.used = true;
+    return Boolean(rule);
+  };
+  return { take, unused: () => rules.filter((r) => !r.used).map((r) => r.pattern) };
+}
+
+/** Copies the project's own file into this run's backup folder before the source's replaces it. */
+function backUp(project, to, folder) {
+  const copy = path.join(project, folder, to);
+  fs.mkdirSync(path.dirname(copy), { recursive: true });
+  fs.copyFileSync(path.join(project, to), copy);
+}
+
+/** Removes the folders a deleted file leaves empty, up to (not including) the place it lies in. */
+function dropEmptyFolders(project, to) {
+  const keep = new Set(Object.values(PLACES).flatMap((p) => [p, path.posix.dirname(p)]));
+  for (
+    let dir = path.posix.dirname(to);
+    dir !== '.' && !keep.has(dir);
+    dir = path.posix.dirname(dir)
+  ) {
+    const full = path.join(project, dir);
+    if (fs.readdirSync(full).length) return;
+    fs.rmdirSync(full);
+  }
+}
+
+const backupFolder = () => `${BACKUP}/${new Date().toISOString().replace(/[:.]/g, '-')}`;
+
+/** The mapping's paths, each as `kind: from -> place in the project`. */
+function mapEntries(map) {
+  return Object.entries(map ?? {}).flatMap(([kind, pairs]) =>
+    Object.entries(pairs ?? {}).map(
+      ([from, to]) => `${kind}: ${from} -> ${posixJoin(PLACES[kind], to)}`,
+    ),
+  );
+}
+
+function showReplace(list, folder, dryRun, unused) {
+  show(
+    `${dryRun ? 'would replace' : 'replaced'} the project's own file, backed up first to ${folder}/`,
+    list,
+  );
+  show('--replace took no file in the way', unused);
+}
+
 function designLine(project) {
   const file = path.join(project, 'docs', 'DESIGN.md');
   if (fs.existsSync(file) && /^Design system: not set\b/m.test(fs.readFileSync(file, 'utf8')))
     console.log(
-      'docs/DESIGN.md still says "Design system: not set": replace that line with where the design system comes from.',
+      `docs/DESIGN.md still says "Design system: not set": replace that line with the design system's name, not its repository address (that holds an account name).`,
     );
 }
 
 function add(argv, { Stop, parse }) {
-  const args = parse(argv, { flags: ['dry-run'], values: ['map', 'project'] });
+  const { rest, patterns } = takeReplace(argv, Stop);
+  const args = parse(rest, { flags: ['dry-run'], values: ['map', 'project'] });
+  const replace = replacer(patterns);
+  const folder = backupFolder();
   if (args._.length !== 1) throw new Stop(2, 'design-system add needs the source folder');
   const source = path.resolve(args._[0]);
   const project = path.resolve(args.project ?? '.');
@@ -158,14 +335,14 @@ function add(argv, { Stop, parse }) {
     throw new Stop(
       2,
       `No mapping file. The source's layout is not guessed: write ${MAP} (in the source, or anywhere with --map) saying what goes where, for example\n` +
-        '  { "tokens": { "styles/tokens.css": "tokens.css" }, "components": { "ui/button": "button" }, "fonts": { "assets/fonts": "." } }\n' +
+        '  { "tokens": { "styles/tokens.css": "tokens.css" }, "components": { "ui/button": "button" }, "lib": { "src/layout": "layout" }, "fonts": { "assets/fonts": "." }, "images": { "assets/brand": "brand" } }\n' +
         `The source holds: ${fs
           .readdirSync(source)
           .filter((n) => !NOT_COPIED.has(n))
           .join(', ')}`,
     );
   const map = checkMap(JSON.parse(fs.readFileSync(mapFile, 'utf8')), Stop);
-  const { pairs, gone } = expand(source, map);
+  const { pairs, gone, filled } = expand(source, map);
   if (gone.length)
     throw new Stop(1, `the mapping names what the source does not have: ${gone.join(', ')}`);
   if (!pairs.length) throw new Stop(1, 'the mapping names no file');
@@ -175,22 +352,32 @@ function add(argv, { Stop, parse }) {
   const replaced = [];
   const same = [];
   const inTheWay = [];
+  const swapped = [];
+  const written = [];
   for (const { from, to } of pairs) {
     const data = fs.readFileSync(path.join(source, from));
     const dest = path.join(project, to);
     const there = fs.existsSync(dest) ? fs.readFileSync(dest) : null;
     if (there && !there.equals(data) && !isPlaceholder(to, there)) {
-      inTheWay.push(to);
-      continue;
-    }
-    (there ? (there.equals(data) ? same : replaced) : added).push(to);
+      if (!replace.take(to)) {
+        inTheWay.push(to);
+        continue;
+      }
+      swapped.push(to);
+      if (!args['dry-run']) backUp(project, to, folder);
+    } else (there ? (there.equals(data) ? same : replaced) : added).push(to);
     manifest.files[to] = { from, sha256: sha(data) };
     if (args['dry-run'] || there?.equals(data)) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, data);
+    written.push(to);
   }
+  let ignored = false;
+  let dropped = [];
   if (!args['dry-run']) {
     writeManifest(project, manifest);
+    ignored = ignoreBrought(project, filled);
+    dropped = dropPlaceholders(project, written);
     if (git(project, 'rev-parse', '--git-dir')) git(project, 'config', CONFIG_KEY, source);
   }
 
@@ -200,16 +387,24 @@ function add(argv, { Stop, parse }) {
   show('added', added);
   show("replaced the scaffold's placeholder", replaced);
   show('already the same', same);
+  showReplace(swapped, folder, args['dry-run'], replace.unused());
   show(
     'in the way: the project has its own file there, which stays; not brought, not recorded',
     inTheWay,
   );
+  if (inTheWay.length) console.log(REPLACE_HINT);
+  show("removed the scaffold's empty placeholder", dropped);
+  if (ignored)
+    console.log(`${IGNORE}: the places the mapping fills, so Prettier leaves their form`);
   if (!args['dry-run']) designLine(project);
   return inTheWay.length ? 1 : 0;
 }
 
 function update(argv, { Stop, parse }) {
-  const args = parse(argv, { flags: ['dry-run'], values: ['from', 'project'] });
+  const { rest, patterns } = takeReplace(argv, Stop);
+  const args = parse(rest, { flags: ['dry-run', 'remove-gone'], values: ['from', 'project'] });
+  const replace = replacer(patterns);
+  const folder = backupFolder();
   if (args._.length)
     throw new Stop(2, 'design-system update takes no folder; the source is --from <folder>');
   const project = path.resolve(args.project ?? '.');
@@ -224,9 +419,22 @@ function update(argv, { Stop, parse }) {
   if (!source || !fs.statSync(source, { throwIfNoEntry: false })?.isDirectory())
     throw new Stop(
       2,
-      `Where the design system's checkout is on this PC is not known${source ? ` (${source} is not there)` : ''}. Say it with --from <folder>.${manifest.source?.remote ? ` It comes from ${manifest.source.remote}.` : ''}`,
+      `Where the design system's checkout is on this PC is not known (${source ? `${source} is not there` : `git config ${CONFIG_KEY} is not set`}). Say it with --from <folder>: a checkout of the design system's repository (docs/DESIGN.md names it)${manifest.source?.commit ? ` that has commit ${manifest.source.commit.slice(0, 12)}, the one last brought` : ''}. It is then kept in git config ${CONFIG_KEY}, outside the repository.`,
     );
-  const { pairs, gone } = expand(source, checkMap(manifest.map, Stop));
+  // The source's mapping as it is now, so a kind or path it maps since the last time comes in too.
+  const mapFile = path.join(source, MAP);
+  const fromSource = fs.existsSync(mapFile);
+  const map = checkMap(
+    fromSource ? JSON.parse(fs.readFileSync(mapFile, 'utf8')) : manifest.map,
+    Stop,
+  );
+  const before = new Set(mapEntries(manifest.map));
+  const now = mapEntries(map);
+  const newInMap = now.filter((entry) => !before.has(entry));
+  const droppedFromMap = [...before].filter((entry) => !now.includes(entry));
+  manifest.map = map;
+  const { pairs, gone, filled } = expand(source, map);
+  const written = [];
 
   const lists = {
     updated: [],
@@ -236,6 +444,8 @@ function update(argv, { Stop, parse }) {
     changedBoth: [],
     deletedHere: [],
     inTheWay: [],
+    swapped: [],
+    removed: [],
     goneFromSource: gone.map((from) => `${from} (a path of the mapping)`),
   };
   const inSource = new Set();
@@ -251,6 +461,7 @@ function update(argv, { Stop, parse }) {
       if (args['dry-run']) return;
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, data);
+      written.push(to);
     };
     if (!recorded) {
       // New in the source since the last time.
@@ -260,6 +471,10 @@ function update(argv, { Stop, parse }) {
       } else if (there.equals(data)) {
         manifest.files[to] = { from, sha256: hash };
         lists.same.push(to);
+      } else if (replace.take(to)) {
+        if (!args['dry-run']) backUp(project, to, folder);
+        write();
+        lists.swapped.push(to);
       } else lists.inTheWay.push(to);
     } else if (!there) lists.deletedHere.push(to);
     else if (sha(there) !== recorded.sha256)
@@ -270,17 +485,42 @@ function update(argv, { Stop, parse }) {
       lists.updated.push(to);
     }
   }
-  for (const to of Object.keys(manifest.files))
-    if (!inSource.has(to)) lists.goneFromSource.push(to);
+  // Recorded files the source's mapping no longer produces. Only an unchanged one may go.
+  let removable = 0;
+  for (const [to, recorded] of Object.entries(manifest.files)) {
+    if (inSource.has(to)) continue;
+    const dest = path.join(project, to);
+    const unchanged = fs.existsSync(dest) && sha(fs.readFileSync(dest)) === recorded.sha256;
+    if (!unchanged || !args['remove-gone']) {
+      lists.goneFromSource.push(to);
+      if (unchanged) removable += 1;
+      continue;
+    }
+    lists.removed.push(to);
+    if (args['dry-run']) continue;
+    backUp(project, to, folder);
+    fs.rmSync(dest);
+    delete manifest.files[to];
+    dropEmptyFolders(project, to);
+  }
 
+  let ignored = false;
+  let dropped = [];
   if (!args['dry-run']) {
     manifest.source = sourceInfo(source);
     writeManifest(project, manifest);
+    ignored = ignoreBrought(project, filled);
+    dropped = dropPlaceholders(project, written);
     if (args.from && git(project, 'rev-parse', '--git-dir'))
       git(project, 'config', CONFIG_KEY, source);
   }
   console.log(
-    `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source`,
+    `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source, by ${fromSource ? `its ${MAP}` : 'the mapping recorded at `add` (the source has no ' + MAP + ')'}`,
+  );
+  show('new in the mapping since the last time', newInMap);
+  show(
+    `dropped from the mapping (${args['remove-gone'] ? 'their unchanged files go, the rest stay' : 'their files stay here'})`,
+    droppedFromMap,
   );
   show('updated', lists.updated);
   show('added (new in the source)', lists.added);
@@ -294,8 +534,18 @@ function update(argv, { Stop, parse }) {
     lists.changedBoth,
   );
   show('deleted in this project, not brought back', lists.deletedHere);
+  showReplace(lists.swapped, folder, args['dry-run'], replace.unused());
   show('in the way: new in the source, but the project has its own file there', lists.inTheWay);
+  if (lists.inTheWay.length) console.log(REPLACE_HINT);
+  show(
+    `${args['dry-run'] ? 'would remove' : 'removed'}: gone from the source, unchanged here, backed up first to ${folder}/`,
+    lists.removed,
+  );
   show('gone from the source, kept here', lists.goneFromSource);
+  if (removable) console.log(REMOVE_GONE_HINT);
+  show("removed the scaffold's empty placeholder", dropped);
+  if (ignored)
+    console.log(`${IGNORE}: the places the mapping fills, so Prettier leaves their form`);
   return 0;
 }
 

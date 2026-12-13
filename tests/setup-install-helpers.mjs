@@ -149,6 +149,8 @@ const VERSION_ANSWERS = {
   py: 'Python 3.13.5',
   claude: '2.1.0 (Claude Code)',
   codex: 'codex-cli 0.50.0',
+  wrangler: '4.173.1',
+  vercel: 'Vercel CLI 69.1.0\n69.1.0',
   blender: 'Blender 5.2.3',
 };
 

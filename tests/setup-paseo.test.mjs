@@ -48,7 +48,7 @@ const desktop = ({ keep = false, applied = true } = {}) =>
 
 // --- The catalog
 
-test('Paseo comes after Claude Code and GPT, for this user, with a winget step and a fallback', () => {
+test('Paseo comes after Claude Code and Codex CLI, for this user, with a winget step and a fallback', () => {
   const ids = catalog.items.map((item) => item.id);
   assert.ok(ids.indexOf('paseo') > ids.indexOf('claude'));
   assert.ok(ids.indexOf('paseo') > ids.indexOf('codex'));

@@ -517,7 +517,9 @@ def test_a_long_plan_is_split_into_several_scripts():
             "jobs": [{"frame": "1:1", "id": f"2:{i}", "was": "div", "name": f"section:s{i}", "alt": None, "link": None} for i in range(60)],
             "tidy": [{"frame": "1:1", "id": f"3:{i}", "was": "List:margin", "name": "List margin"} for i in range(10)]}
     parts = H.name_scripts(plan, 200, max_chars=len(H.NAMEJS) + 1500)
-    assert len(parts) > 2 and all('"name":"page:home@pc"' in p for p in parts)
+    # the first part places the frame; the others name only the frame their jobs lie in, so a part's cost is its jobs
+    assert len(parts) > 2 and '"name":"page:home@pc"' in parts[0]
+    assert all('"name":"page:home@pc"' not in p and '"frames":[]' in p and '"near":["1:1"]' in p for p in parts[1:])
     assert sum(p.count('"was":"div"') for p in parts) == 60 and '"part":2' in parts[1]
     assert sum(p.count('"was":"List:margin"') for p in parts) == 10 and '"was":"List:margin"' not in parts[0]   # the jobs first
     assert len(H.name_scripts(plan, 200)) == 1 and H.SCRIPT_CHARS < 50000 and H.READ_BUDGET < H.RETURN_MAX_BYTES == 64000
@@ -529,9 +531,11 @@ needs_node = pytest.mark.skipif(not NODE, reason="Node is not installed")
 
 @needs_node
 def test_the_scripts_give_what_figma_gave(site, tmp_path):
-    """read.js and name.js, run on the stand-in loaded with the real page's layers, return what they returned in Figma."""
+    """read.js and name.js, run on the stand-in loaded with the real page's layers, return what they returned in Figma.
+    The fixtures were read with what is now `read-js --hashes` (a hash over every top-level layer's inside)."""
     out = tmp_path / "run"
     chain(site, out)
+    assert run("read-js", "--map", site / "figma-map.json", "--out", out, "--hashes")[0] == 0
     assert node(FIX / "canvas.json", out / "read.js")[0] == fixture("before.json")
     named, after, again, last = node(FIX / "canvas.json", out / "name.js", out / "read.js", out / "name.js", out / "read.js")
     assert named == fixture("named.json")
@@ -576,7 +580,7 @@ def test_a_large_read_comes_in_parts(site, tmp_path):
     parts, start = [], 0
     while start is not None:
         f = tmp_path / f"read{start}.js"
-        f.write_text(H.read_js(m, up, start, budget=6000), encoding="utf-8")
+        f.write_text(H.read_js(m, up, start, budget=6000, hashes=True), encoding="utf-8")
         got = node(FIX / "canvas.json", f)[0]
         assert len(json.dumps(got, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) <= 6000
         p = tmp_path / f"part{start}.json"

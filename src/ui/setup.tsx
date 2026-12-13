@@ -429,7 +429,7 @@ export function SetupTab({ active }: { active: boolean }) {
 
   /**
    * 다음: the press that installs what the ticked cards and the base group miss. With neither Claude
-   * Code nor GPT, ticked or there, it only warns (SPEC 3.2). With nothing to install, the checklist
+   * Code nor Codex CLI, ticked or there, it only warns (SPEC 3.2). With nothing to install, the checklist
    * says where things are.
    */
   const startPicked = () => {
@@ -546,7 +546,7 @@ export function SetupTab({ active }: { active: boolean }) {
           />
           {warning ? (
             <WarningDialog
-              title="Claude Code나 GPT 중 하나는 골라 주세요"
+              title="Claude Code나 Codex CLI 중 하나는 골라 주세요"
               detail="둘 중 하나가 있어야 AccountSwitch를 쓸 수 있어요."
               close={() => setWarning(false)}
             />

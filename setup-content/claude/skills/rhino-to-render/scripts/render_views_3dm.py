@@ -11,7 +11,9 @@ height of a landscape view as in Rhino and its width widened or narrowed. Materi
 lines (`- [<text in the layer path>, <kind>]`), then a last layer name that is a kind, then built-in Korean words from the layer's
 last name up; a layer nothing matches is ground under a terrain path (--terrain adds the project's own texts), else a plain light
 mass, and is printed. Kinds and words: render_rules.py. Sky is Nishita with the view's sun.
-What reaches the scene from the Rhino model: one mesh object a layer (positions and triangles in metres) and the layer's path.
+What reaches the scene from the Rhino model: one mesh object a layer (positions and triangles in metres) and the layer's path;
+a rule with a colour source (`- [<text>, <kind>, object|layer|"user:<key>"]`) gives the kind's material the layer's colour or
+each mesh's `object_color` as its base colour (a glass's tint), one material a colour, with no board picture; the kind is kept.
 No texture coordinates and no image textures come from Rhino; the material board's pictures (--board) are laid by box
 projection in metres (render_board.py).
 --ortho lays the orthophoto of a site-to-rhino sidecar on every object of the sidecar's layer, placed by its six numbers
@@ -39,7 +41,8 @@ from mathutils import Vector
 
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # Blender does not put a script's folder on the path
-from render_rules import BUILT, GROUP_OF, GROUPS, KINDS, TERRAIN, kind_for, linear, picture_size, read_rules, sensor_fit  # noqa: E402
+from render_rules import (BUILT, GROUP_OF, GROUPS, KINDS, TERRAIN, colour_source, glass_tint, kind_for, linear, picture_size,  # noqa: E402
+                          read_rules, sensor_fit)
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 MESH, VIEWS, OUT = (pathlib.Path(a).resolve() for a in argv[:3])
@@ -56,6 +59,8 @@ ORTHO = opts.get("--ortho")   # a site-to-rhino sidecar: its picture on the obje
 ORTHO_SEND = opts.get("--ortho-send") == "yes"   # render.yaml allows the picture into what the generator steps send
 SUN = [25, 200]  # [elevation, azimuth from north clockwise] for a view that names none
 MATS = {}
+COLOURED = {}  # (material key, sRGB) -> the kind's material with its base colour from the object (render_materials.yaml)
+OWN = {}  # object name -> its own material, for ortho_shown
 KIND_OF = {}  # material key per object name, for ground_z
 
 RULES = read_rules(opts["--materials"]) if "--materials" in opts else []
@@ -63,23 +68,39 @@ TERRAIN_WORDS = TERRAIN + (tuple(opts["--terrain"].split(",")) if "--terrain" in
 DEFAULTED = []
 
 
-def material_for(layer):
+def material_for(layer, rgb=None):
+    """The kind's material, or with an sRGB `rgb` a copy of it whose base colour is that colour (a glass's tint), one a colour."""
     key, color, rough, metal, trans = kind_for(layer, RULES, TERRAIN_WORDS, DEFAULTED)
+    if rgb is not None:
+        rgb = tuple(int(c) for c in rgb)
+        if (key, rgb) not in COLOURED:
+            tint = glass_tint(rgb) if trans > 0 else linear(rgb)
+            COLOURED[(key, rgb)] = new_material(f"{key}#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}", key, tint, rough, metal, trans)
+        return COLOURED[(key, rgb)]
     if key not in MATS:
-        m = bpy.data.materials.new(key)
-        m.use_nodes = True
-        b = m.node_tree.nodes["Principled BSDF"]
-        b.inputs["Base Color"].default_value = (*color, 1)
-        b.inputs["Roughness"].default_value = rough
-        b.inputs["Metallic"].default_value = metal
-        b.inputs["Transmission Weight"].default_value = trans
-        if key == "garden_top":
-            two_tone(m, b.inputs["Base Color"], color, KINDS["stone"][1])
-        if key == "lamp":
-            b.inputs["Emission Color"].default_value = (*color, 1)
-            b.inputs["Emission Strength"].default_value = 12.0
-        MATS[key] = m
+        MATS[key] = new_material(key, key, color, rough, metal, trans)
     return MATS[key]
+
+
+def new_material(name, key, color, rough, metal, trans):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    b.inputs["Transmission Weight"].default_value = trans
+    if key == "garden_top":
+        two_tone(m, b.inputs["Base Color"], color, KINDS["stone"][1])
+    if key == "lamp":
+        b.inputs["Emission Color"].default_value = (*color, 1)
+        b.inputs["Emission Strength"].default_value = 12.0
+    return m
+
+
+def of_kind(key):
+    """Every material of a kind: the plain one and its coloured copies."""
+    return ([MATS[key]] if key in MATS else []) + [m for (k, _), m in COLOURED.items() if k == key]
 
 
 def two_tone(mat, socket, top, rest):
@@ -281,9 +302,12 @@ def load_meshes():
         if kind_for(info["layer"], RULES, TERRAIN_WORDS)[0] == "skip":   # a layer the project leaves out of pictures (scale figures, guides)
             continue
         ob = bpy.data.objects.new(info["layer"], me)  # Blender cuts names at 63 bytes; the kind and the full path are kept on the object
-        mat = material_for(info["layer"])
+        source = colour_source(info["layer"], RULES)   # a rule may take the base colour from the object, its layer or user text
+        rgb = info.get("object_color") if source and source != "layer" else info.get("color") if source == "layer" else None
+        mat = material_for(info["layer"], rgb)
         ob.data.materials.append(mat)
-        ob["kind"] = mat.name
+        ob["kind"] = kind_for(info["layer"], RULES, TERRAIN_WORDS)[0]
+        OWN[ob.name] = mat
         ob["layer"] = info["layer"]
         bpy.context.scene.collection.objects.link(ob)
     if DEFAULTED:
@@ -317,7 +341,7 @@ def ortho_shown(carried, on):
     """The picture on its objects, or each object's plain kind material in its place."""
     for name, mat in carried.items():
         ob = bpy.data.objects[name]
-        ob.data.materials[0] = mat if on else MATS[ob["kind"]]
+        ob.data.materials[0] = mat if on else OWN[name]
 
 
 OVERHEAD = ("roof", "tree", "timber", "glass")  # material kinds one sees through or stands under
@@ -439,8 +463,8 @@ def lamp(elev, azim, look):
 
 def glow(on):
     for key in ("glass", "wall"):
-        if key in MATS:
-            b = MATS[key].node_tree.nodes["Principled BSDF"]
+        for m in of_kind(key):
+            b = m.node_tree.nodes["Principled BSDF"]
             b.inputs["Emission Color"].default_value = (1.0, 0.6, 0.28, 1)
             b.inputs["Emission Strength"].default_value = (1.5 if key == "glass" else 0.0) if on else 0.0
 
@@ -532,8 +556,8 @@ def main():
         sky(*sun, v.get("dusk", False), v.get("sky"), look, lamp(*sun, look))
         air(look, (tx, ty))
         glow(v.get("dusk", False))
-        if "lamp" in MATS:   # lamps in the rooms: faint by day, the picture's light at dusk (a view's `lamps`)
-            MATS["lamp"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = v.get("lamps", 12.0)
+        for m in of_kind("lamp"):   # lamps in the rooms: faint by day, the picture's light at dusk (a view's `lamps`)
+            m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = v.get("lamps", 12.0)
         folder = OUT / vid
         folder.mkdir(parents=True, exist_ok=True)
         record = {"picture": f"{vid}-{WIDTH}.png", "orthophoto": bool(carried) and not apart, "orthophoto_picture": None}

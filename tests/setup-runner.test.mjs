@@ -59,6 +59,7 @@ const UVX = `${BIN}\\uvx.exe`;
 const PY = `${LOCAL}\\Programs\\Python\\Launcher\\py.exe`;
 const CLAUDE = `${BIN}\\claude.exe`;
 const CODEX = `${APPDATA}\\npm\\codex.cmd`;
+const npmShim = (name) => `${APPDATA}\\npm\\${name}.cmd`;
 const RHINO = `${PROGRAMS}\\Rhino 8\\System\\Rhino.exe`;
 const YAK = `${PROGRAMS}\\Rhino 8\\System\\Yak.exe`;
 const BLENDER = `${PROGRAMS}\\Blender Foundation\\Blender 5.2\\blender.exe`;
@@ -1004,49 +1005,50 @@ test('python: the user scope winget, known folders count before PATH knows them'
     },
   ));
 
-test('py-base installs only what the check found missing', () =>
+const PY_PACKAGES = catalog.items.find((item) => item.id === 'py-packages').check.packages;
+const pipInstalls = (request, name, pc) => {
+  if (name === 'py' && request.args.includes('install')) {
+    for (const package_ of request.args.slice(request.args.indexOf('install') + 1))
+      pc.pip.add(package_);
+    return ok();
+  }
+};
+
+test('py-packages installs only what the check found missing, in one pip call', () =>
   withRunner(
     {
       present: [PY],
-      pip: ['openpyxl', 'pypdf', 'pdfplumber', 'pymupdf', 'pillow', 'numpy', 'requests'],
-      on: (request, name, pc) => {
-        if (name === 'py' && request.args.includes('install')) {
-          pc.pip.add('beautifulsoup4');
-          pc.pip.add('python-dotenv');
-          return ok();
-        }
-      },
+      pip: PY_PACKAGES.filter(
+        (name) => !['beautifulsoup4', 'python-dotenv', 'rtree', 'trimesh'].includes(name),
+      ),
+      on: pipInstalls,
     },
     async ({ runner, pc }) => {
-      runner.start(auto('py-base'));
+      runner.start(auto('py-packages'));
       await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'py-base'), 'done');
-      const install = pc.calls.find((call) => call.args.includes('install'));
-      assert.equal(install.program, PY);
-      assert.deepEqual(install.args.slice(0, 3), ['-3.13', '-m', 'pip']);
-      assert.deepEqual(install.args.slice(-2), ['beautifulsoup4', 'python-dotenv']);
+      assert.equal(statusOf(runner.progress(), 'py-packages'), 'done');
+      const installs = pc.calls.filter((call) => call.args.includes('install'));
+      assert.equal(installs.length, 1);
+      assert.equal(installs[0].program, PY);
+      assert.deepEqual(installs[0].args.slice(0, 3), ['-3.13', '-m', 'pip']);
+      assert.deepEqual(installs[0].args.slice(-4), [
+        'beautifulsoup4',
+        'python-dotenv',
+        'rtree',
+        'trimesh',
+      ]);
     },
   ));
 
-test('the optional Python bundles need Python, and install when it is there', () =>
-  withRunner(
-    {
-      present: [PY],
-      on: (request, name, pc) => {
-        if (name === 'py' && request.args.includes('install')) {
-          for (const package_ of request.args.slice(request.args.indexOf('install') + 1))
-            pc.pip.add(package_);
-          return ok();
-        }
-      },
-    },
-    async ({ runner }) => {
-      runner.start(auto('py-gis', 'py-3d'));
-      await runner.settled();
-      for (const id of ['py-gis', 'py-3d'])
-        assert.equal(statusOf(runner.progress(), id), 'done', id);
-    },
-  ));
+test('the Python packages need Python, and all of them install at once when it is there', () =>
+  withRunner({ present: [PY], on: pipInstalls }, async ({ runner, pc }) => {
+    runner.start(auto('py-packages'));
+    await runner.settled();
+    assert.equal(statusOf(runner.progress(), 'py-packages'), 'done');
+    const installs = pc.calls.filter((call) => call.args.includes('install'));
+    assert.equal(installs.length, 1);
+    assert.deepEqual(installs[0].args.slice(-PY_PACKAGES.length), PY_PACKAGES);
+  }));
 
 // --- env
 
@@ -1974,7 +1976,10 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
           return ok();
         }
         if (name === 'node' && request.args.includes('install')) {
-          pc.add(CODEX);
+          // The base group's npm programs (SPEC 3.3): the package names the program.
+          for (const program of ['wrangler', 'vercel'])
+            if (request.args.includes(program)) pc.add(npmShim(program));
+          if (request.args.includes('@openai/codex')) pc.add(CODEX);
           return ok();
         }
         if (name === 'py' && request.args.includes('install')) {
@@ -2002,6 +2007,8 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
         'uvx',
         'claude',
         'codex',
+        'wrangler',
+        'vercel',
       ]);
       for (const call of pc.calls) assert.ok(allowed.has(commandName(call)), call.program);
       for (const banned of ['taskkill', 'setx', 'reg', 'cmd'])

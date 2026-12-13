@@ -11,7 +11,9 @@ Projects whose folders are made up as the work goes end with loose files at the 
 |---|---|
 | Where folders and files go, what they are called | `references/structure.md`: the general rules, then one section per template |
 | Which documents a project keeps, what goes into each | `references/documents.md` |
+| How app-level work runs in stages (promise, behaviour, order, screens, features) and who checks each | `references/stages.md` |
 | Which language a part is written in, how the choice is recorded, how parts in different languages meet | `references/languages.md` |
+| How a program the office builds lets Claude control it: API, MCP, skill, CLI | `references/ai-access.md` |
 
 The tool is `scripts/code-manager.mjs` in this skill folder (Node 22 or newer and git; nothing to install). `<skill dir>` is the folder holding this file:
 
@@ -26,20 +28,21 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 | `check <folder>` | the structure rules; exit code 1 on an error. `--json` for a program; `--all` then runs every part's own checks |
 | `plan <folder>` | for an untidy repository: what would move where, what looks like a leftover, what the person must decide. It moves nothing |
 | `apply <plan.json>` | moves exactly the plan's `moves`, with `git mv` |
-| `design-system add <source folder>` | web template: brings a design system's tokens, components and fonts into the project |
-| `design-system update` | web template: brings what changed in the source, only into files the project has not changed |
+| `design-system add <source folder>` | web template: brings a design system's tokens, components, modules, fonts and pictures into the project |
+| `design-system update` | web template: brings what changed in the source and what its mapping added since, only into files the project has not changed; `--replace` swaps chosen files of the project that are in the way; `--remove-gone` deletes the unchanged files the source no longer has |
 
 ## Starting a project, or a part of one
 
 1. **Which language, before the first file.** Say what the part does, take its row of the table in `references/languages.md`, and tell the user in one line ("this part computes the daylight hours: Rust"). Never the language used last, and never Python because it is quick: Python needs one of its three reasons, by name. Write the choice into the part's entry in `structure.json` (`language`, and `why` where the table asks for it). A choice off the table is the user's, with a decision record. Every later part repeats this step.
 2. **Which parts.** Code the product runs on a server, or as a program or a library, is a part of its own in its own folder, never a file in `scripts/` (`references/structure.md`, Three kinds of code and Several parts). `init` makes the first part at the root; a further part is laid out by hand in its folder and added to `structure.json`.
-3. **Which template.** `web` for a web app (React is the default; TypeScript is strict). No template for any other code project: it gets the documents, `structure.json` and the checker, and follows its language's usual layout under the general rules. The `python`, `rust` and `csharp` templates are decided and not built: `references/structure.md` says what each will hold, to be followed by hand.
+3. **Which template.** `web` for a web app (React is the default; TypeScript is strict). `page` for a page without a build that is opened from disk or sent as one packed HTML file: a deck, a document page. No template for any other code project: it gets the documents, `structure.json` and the checker, and follows its language's usual layout under the general rules. The `python`, `rust` and `csharp` templates are decided and not built: `references/structure.md` says what each will hold, to be followed by hand.
 4. **Run `init`** on a new or empty folder, with `--prd` when the project is a product people use (a tool, an app, a service; ask the user when unsure). It never overwrites: in a folder that is not empty it only lists what it would add and what is in the way, and `--add` then adds the missing files. A file that is in the way stays as it is; merge by hand what it lacks (a script in `package.json`, a line in `.gitignore`) and say so.
 5. **Versions are chosen at that moment, not frozen in this skill.** For the web template `init` asks npm for the newest version of each package, writes them exactly into `package.json` and writes the lockfile; nothing is installed. If the newest versions do not fit each other, npm says so and `init` reports it: `package.json` then has no packages, and the user decides which one to hold back. Updating later is the project's own, deliberate step.
 6. `git init` when it is no repository yet, then the install command of the README (`npm install`), then the project's checks: `npm run check` runs types, tests, format and structure. With several parts the one command is `node scripts/check-structure.mjs --all`.
 7. Fill what the documents say is not written yet: the first line of `AGENTS.md` and of the README. Branches, issues, `paseo.json` and `.worktreeinclude` are the `paseo-workflow` skill's setup, not this one's.
+8. **A product people use is then built in stages** (`references/stages.md`): promise, behaviour, order, screens, features. Ask the user once which way it runs, AI self-review (the default) or a user gate per stage, and write the answer into the working notes. Ask at the same time whether a design system is set.
 
-**The skill never invents a look.** The web template starts with neutral placeholder values in `src/tokens`, one bare button, and `docs/DESIGN.md` saying `Design system: not set`. While that line stands, build no screen beyond a skeleton, and choose no colour, typeface or spacing. The design system comes in through `design-system add`, or through `figma-to-html`'s `tokens` command; then replace the line with where it comes from.
+**The skill never invents a look.** The web template starts with neutral placeholder values in `src/tokens`, one bare button, and `docs/DESIGN.md` saying `Design system: not set`. While that line stands, build no screen beyond a skeleton, and choose no colour, typeface or spacing. The design system comes in through `design-system add`, or through `figma-to-html`'s `tokens` command; then replace the line with the design system's name, not its repository address.
 
 ## Checking
 
@@ -48,7 +51,7 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 - A `language` error means a part's language is not written down, or is Python or C++ without what requires it. Do not write a reason to make the error go away: go through step 1 of Starting a project, and ask the user when no row fits.
 - A `scripts` error means the product imports a file from `scripts/`: that file is not a tool. Move it into the part's source or into a part of its own.
 - The first lines say which parts it found and whether that was stated in `structure.json` or detected. When it detected wrongly, write `structure.json` (`references/structure.md`, Parts).
-- A part with no build can still be web: `.html` with `.css` or `.js` files and no `package.json`. The first lines then say that it looks like a `web` part. Ask the user whether it is to follow the web template; with a yes, state the template in `structure.json` and run `plan` again, which then proposes the move into the template's tree.
+- A part with no build can still be web: `.html` with `.css` or `.js` files and no `package.json`. The first lines then say that it looks like a `web` part. Ask the user whether it is to follow the web template, or to stay without a build under the `page` template (a deck, a document page); state the answer in `structure.json` and run `plan` again, which then proposes the move into that template's tree.
 - Fix an error by moving, renaming or deleting. An exception goes into `structure.json` under `allow` with its reason, and only when the user agrees: an exception is the user's decision.
 - When this skill's checker is newer than the project's copy, replace the copy and the rules file beside it together, in a change of its own.
 
@@ -62,9 +65,37 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 
 ## Design system (web template)
 
-- `design-system add <source folder>` copies from a checkout of the design system's repository. The source's layout is never guessed: a mapping file, `design-system.map.json` at the source's root or `--map <file>`, says which of its files and folders go under `src/tokens`, `src/components` and `public/fonts`. Without one the tool stops and shows the source's top folders; write the mapping with the user.
-- It replaces the scaffold's untouched placeholders, leaves any other file of the project that is in the way, and writes `design-system.json`: the mapping, the source's remote and commit, and where each file came from with its hash. Where the source is on this PC is kept in git's local config, not in the repository.
-- `design-system update` brings a file only when the project has not changed it since it came. It lists what the project changed (left alone), what changed on both sides (bring by hand), what is new and what is gone from the source (kept). `--from <folder>` on a PC that does not know the source yet.
+- `design-system add <source folder>` copies from a checkout of the design system's repository. The source's layout is never guessed: a mapping file, `design-system.map.json` at the source's root or `--map <file>`, says which of its files and folders go where, by kind:
+
+  | Kind | Goes under | For |
+  |---|---|---|
+  | `tokens` | `src/tokens` | the values: colour, type, spacing |
+  | `components` | `src/components` | React components, a folder each with its `<Name>.tsx` |
+  | `lib` | `src/lib` | code without a screen of its own: a design system's layout and template modules. Mapped to the same path as in the source, their imports of `src/tokens` still hold |
+  | `fonts` | `public/fonts` | the fonts with their licences |
+  | `images` | `public/images` | pictures: a logo, a mark |
+  | `public` | `public` | what the page loads as it is: a browser build and its CSS |
+
+  Without a mapping the tool stops and shows the source's top folders; write the mapping with the user, and keep it in the design system's repository.
+- It replaces the scaffold's untouched placeholders (and the empty `.gitkeep` of a folder it fills), leaves any other file of the project that is in the way, and writes `design-system.json`: the mapping, the source's commit, and where each file came from with its hash. It never writes the source's repository address (it holds an account name); `update` drops one an older version wrote. Where the source is on this PC is kept in git's local config (`code-manager.designSystem`), not in the repository.
+- The brought files are the design system's: `check` does not hold them to the rules about a file's form (names, a component's own `.tsx`, where a test lies, JavaScript under `src`), only to where they lie, and `plan` never moves them. The places the mapping fills are written into `.prettierignore`, in a block of its own, so that `npm run format` does not change them and `update` does not take them for the project's own changes.
+- `design-system update` reads the source's `design-system.map.json` as it is now (the mapping recorded at `add` only when the source has none), lists the paths new to or dropped from it, and records it: a kind the source maps later, such as its React components, comes in on the next update. It brings a file only when the project has not changed it since it came. It lists what the project changed (left alone), what changed on both sides (bring by hand), what is new and what is gone from the source (kept). `--from <folder>` on a PC that does not know the source yet.
+- **Swapping the project's own files for the source's.** A file of the project where the source brings a new one, such as a stand-in component made under the design system's naming rule, is listed "in the way" and stays. Show that list to the user; for the ones they choose, run again with `--replace '<path or glob>'` (on `add` or `update`, repeatable; a file, a folder, or `*`, `**`, `?`; quote it so the shell does not expand it), first with `--dry-run`:
+
+  ```
+  node code-manager.mjs design-system update --replace 'src/components/**' --dry-run
+  node code-manager.mjs design-system update --replace 'src/components/**'
+  ```
+
+  Each replaced file is copied first into `.scratch/design-system-backup/<time>/` under its own path (the output names the folder), then written and recorded. The project's other files beside it, such as its own test, stay. `--replace` never touches a file already recorded: one the project changed stays listed as changed, to bring by hand.
+- **Removing what the source no longer has.** A recorded file the source's current mapping no longer produces (deleted in the source, or under a path dropped from the mapping) is listed "gone from the source, kept here" and stays. `update --remove-gone` deletes those the project has not changed since they came, each copied first into the same backup folder, and drops them from `design-system.json`; a changed one, or one already deleted here, stays listed. Look first with `--dry-run`:
+
+  ```
+  node code-manager.mjs design-system update --remove-gone --dry-run
+  node code-manager.mjs design-system update --remove-gone
+  ```
+
+  A folder left empty by it goes too, but never a place of the mapping itself such as `src/components`.
 
 ## With the other skills
 
@@ -83,11 +114,10 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 - Moving a component changes its imports. `apply` does not rewrite code.
 - A move puts a file in its place; it does not convert it. A flat `components/card.css` and `card.js` go to `src/components/card/` under their own names, and the check then still asks for `Card.tsx`. The plan says how many such folders there will be.
 - A licence, a readme or a changelog is never moved alone and never renamed, and received data keeps its name (`references/structure.md`, Names).
-- A component brought by `design-system add` without a test draws a warning, not an error.
 - `--all` runs each part's `check` through the PC's own shell, in the part's folder. Keep such a command plain (a program and its arguments), so that it runs the same on Windows and in CI. It needs every part's toolchain installed.
 - The checker tells that a reason for Python is written, not that it is a good one. Read `why` when reviewing: it names a library, a host or a study.
 - A project in another language keeps a Node script as its checker. It needs Node 22 on the PC and in CI, nothing else.
-- Measured 2026-12-10 on Windows: `init --template web` with the versions chosen took about 6 seconds and `npm install` about 2 with a warm npm cache; types, tests, build, format and structure passed on the result. `check` and `plan` were run on a web project made untidy on purpose, on a small Python project, on a mixed one, and on a made-up web page without a build (with and without the template stated). Not run yet: a real untidy repository, `init` on macOS, and a design system from a real repository.
+- Measured 2026-12-10 on Windows: `init --template web` with the versions chosen took about 6 seconds and `npm install` about 2 with a warm npm cache; types, tests, build, format and structure passed on the result. `check` and `plan` were run on a web project made untidy on purpose, on a small Python project, on a mixed one, and on a made-up web page without a build (with and without the template stated). Measured 2026-12-14 on macOS: `init --template web`, then `design-system add` of the office's design system with a mapping that uses `lib`, `images` and `public`, brought 289 files; the project's types, tests, format, structure and build all passed. Not run yet: a real untidy repository.
 
 ## Never
 

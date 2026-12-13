@@ -108,11 +108,11 @@
 /* Stepper (5.6). */
 .stepper {
   display: grid;
-  gap: 40px;
+  gap: 32px;
 }
 .step-section {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
 }
 .step-group {
@@ -141,7 +141,7 @@
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   column-gap: 16px;
-  padding-bottom: 32px;
+  padding-bottom: 20px;
 }
 .step:last-child {
   padding-bottom: 0;
@@ -247,7 +247,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 16px;
-  row-gap: 8px;
+  row-gap: 4px;
   min-width: 0;
   padding-top: 4px;
 }
@@ -322,7 +322,7 @@
 
 /* A group's own steps, inside its step. */
 .step-sublist {
-  margin-top: 20px;
+  margin-top: 16px;
 }
 
 /* The program screen (5.6). */

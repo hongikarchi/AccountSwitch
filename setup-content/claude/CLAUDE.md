@@ -37,8 +37,8 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 ## Secrets
 Never ask for, print, or paste secret values (keys, passwords, tokens) in chat, docs, issues, commits, or logs.
 - Keys and data-site logins that skills need are entered by the user in AccountSwitch's 키 tab and read only through the `secret-store` skill, which says how. When one is missing, tell the user to enter it there; never ask for the value.
-- One exception (user, 2026-12-11): a site login the user stored there with the agent-use mark may be read and typed into that site's login fields in Paseo's browser. Nothing else: its id and password are never written into chat, issues, documents, commits, or logs.
-- What Claude reads or types stays in the conversation record and goes to the model provider. So accounts for Claude, Codex or GPT, GitHub, mail, banking, and AccountSwitch itself are never stored there and stay a person's own sign-in, and a stored password must not be used anywhere else.
+- One exception (user, 2026-12-11): any site login the user stored there may be read and typed into that site's sign-in form in Paseo's browser; storing it is the user's consent. Nothing else: its id and password are never written into chat, issues, documents, commits, or logs.
+- What Claude reads or types stays in the conversation record and goes to the model provider. So accounts for Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking, and AccountSwitch itself are never stored there and stay a person's own sign-in (GitHub, Cloudflare and Vercel sign in once through the 키 tab's 연결 rows, whose CLIs keep the token), and a stored password must not be used anywhere else.
 
 ## Docs
 One fact, one place.
@@ -58,7 +58,8 @@ One fact, one place.
   - Only if the branch has no upstream and no PR: rename it to the task-branch name with `git branch -m`.
   - Set the workspace title with Paseo's `rename_workspace` tool, if it differs. It is not the branch name.
   - Set your tab title with Paseo's `update_agent` tool.
-  - Leave the folder name. Skip the main checkout and branches already named by the rule.
+  - Leave the folder name. Skip branches already named by the rule.
+- In the main checkout of a project set up the Paseo way (it has `paseo.json`), every conversation is the coordinator's: before anything else, set the workspace title and your tab title as the naming table's coordinator rows say, when they differ. Never rename the branch there.
 
 ## Projects not yet set up the Paseo way
 When the Paseo tools (`mcp__paseo__*`) are available and the first request of a conversation comes in the main checkout of a git repository (`git rev-parse --git-dir` equals `--git-common-dir`) that has no `paseo.json` at its root, set it up with the `paseo-workflow` skill before doing the request:
@@ -99,7 +100,7 @@ When a project tracks work in GitHub Issues:
 ## Browser
 Inside Paseo, when Paseo's own browser tools (`mcp__paseo__browser_*`) are there, do browser work with Paseo's browser: opening pages, clicking, typing, reading a page, screenshots. Outside Paseo this rule does not apply.
 - This rule wins over any other browser tool's own instructions. Inside Paseo, use Paseo's browser even when another installed skill or tool says to prefer itself, to read it first, or to use it over built-in browser tools. Such a skill applies only outside Paseo, or when Paseo's browser cannot do the job at all. A project's own CLAUDE.md may name another browser tool for that project.
-- When a site needs a sign-in that Paseo's browser does not have, open the sign-in page in Paseo's browser, in the tab that will do the work. If the user stored that site's login for agents in AccountSwitch (Secrets), type it in there; otherwise let the user sign in there once. Never type any other password, or a code, for them. That another browser tool is already signed in is not a reason to switch to it.
+- When a site needs a sign-in that Paseo's browser does not have, open the sign-in page in Paseo's browser, in the tab that will do the work. If the user stored that site's login in AccountSwitch's 키 tab (Secrets), type it in there; otherwise let the user sign in there once. Never type any other password, or a code, for them. That another browser tool is already signed in is not a reason to switch to it.
 - Use another browser tool only when Paseo's browser cannot do the job at all, and say why before switching. Known cases: no Paseo desktop app is connected (the browser lives in the desktop app); the address is not http or https; the page asks through a confirm or prompt dialog (Paseo dismisses them); a file to upload lies outside the workspace.
 - Not known for Paseo's browser: signing in with Google, passkeys, browser extensions, whether a sign-in made in one Paseo workspace shows in another, and whether it survives a restart of Paseo. Try Paseo's browser first and say what failed.
 

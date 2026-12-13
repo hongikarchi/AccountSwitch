@@ -13,16 +13,36 @@ Commands, in the order of a run:
              --base-url URL (the page is served locally), --browser (render it: needed when scripts build the page;
              also measures each element's box), --fill-boxes (write measured boxes into the map's empty box places),
              --fetch-external (also inline files from other hosts), --capture-script [URL] (add Figma's capture
-             script to each document, so a plain local server can serve it to generate_figma_design)
+             script to each document, so a plain local server can serve it to generate_figma_design),
+             --svg (the SVG route: also render each document and write <out>/<page>@<width>.svg; needs the browser,
+             as --browser does). A page of kind `document` with a `size` is one fixed sheet at that size (pc only);
+             with an `anchor` (a deck: several pages in one file) only that page of the file is shown
+  fonts-js   after prepare: write <out>/fonts.js for use_figma, which says which font families of the prepared
+             documents Figma lacks (prepare --browser itself says which the PC lacks)
+  capture-url --url <address>: the capture address generate_figma_design names, with variable binding turned off
+             (bindVariables=false); open this one instead
   uploaded   record the frame Figma made from one document: --page NAME --width pc --node 12:34 [--derived yes|no]
-  read-js    write <out>/read.js for use_figma: the page's top-level layers (a hash each) and every layer of the
-             uploaded frames. --from N continues a read that stopped at the size limit (its return says `next`)
+  upload     the SVG route: --urls <file holding upload_assets' answer>: post each SVG file of the run not yet
+             uploaded to one of its addresses and record the frame Figma made from it (uploads.json)
+  text-js    the SVG route, after upload: write <out>/text.js for use_figma, which joins the lines of each text block
+             into one text layer and sets each run's font, size, colour and spacing as the page had them (the SVG
+             carries them in its `tb {...}` group names). --per-call N frames per script (default 20)
+  read-js    write <out>/read.js for use_figma: every layer of this run's frames (uploads.json), and of the page's other
+             top-level layers only their id, name, kind and box (what layout and verify need), without going inside.
+             --hashes also hashes the whole inside of every top-level layer, as every read did before 2026-12-14
+             (slow on a page of many frames). --from N continues a read that stopped at the size limit (its return says `next`)
   name-js    --read <saved return> [more parts]: find each map element's layer, then write <out>/name.js for use_figma
-             (frames named page:<page>@<width> and placed beside what is there, role layers renamed, alt text as annotation, prototype links
-             from href, names the capture left that would read as roles made plain) and plan.json.
-             --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand
+             (frames named page:<page>@<width> and placed beside what is there, or in rows by the map's
+             figma.layout; role layers renamed, alt text as annotation, prototype links from href or a button's
+             target; the flows' starts of figma.flows; names the capture left that would read as roles made plain)
+             and plan.json. A long plan comes as name.1.js, name.2.js ... under --script-chars (default 40000;
+             use_figma takes 50,000), each safe to run again.
+             --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand; --by-order finds a layer that lost its name
+             by its place among its parent's children, when the counts agree
   verify     --before <read> --after <read taken after name.js>: every element has its layer, name, box, alt text and
-             link; nothing else on the page changed. Writes <out>/verify/review.html and result.json
+             link; the flows' starts and the layout's places; the page's other top-level layers are where they were,
+             named as they were (inside them too, when both reads were made with --hashes), and a person's flows
+             kept. Writes <out>/verify/review.html and result.json
   record     after a passing verify: write the new frame ids and layer ids into the map's empty places
              (--replace also overwrites ids already there)
 
@@ -43,6 +63,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import prepare_page as pp  # noqa: E402
+import svg_page as sp  # noqa: E402
 
 SKILL = pathlib.Path(__file__).resolve().parent.parent
 WIDTHS = ("phone", "pad", "pc")
@@ -52,13 +73,17 @@ PICTURE_ROLES = {"img", "drawing", "video"}
 ROLES = TEXT_ROLES | PICTURE_ROLES | {"page", "header", "nav", "footer", "section", "link", "button", "list",
                                       "list-ordered", "item", "table", "field", "field-area", "slot"}
 NAME = re.compile(r"^[a-z0-9-]+$")
+FRAME_NAME = "page:{page}@{width}"     # rules section 2; a map's figma.frameName or a page's frameNames overrule it
+FRAME_FIELDS = {"page", "width", "px"}
+UPLOAD_HOSTS = re.compile(r"^https://([a-z0-9-]+\.)*figma\.com/|^http://127\.0\.0\.1(:\d+)?/")
 ROLE_LIKE = re.compile(r"^[a-z][a-z0-9-]*:(\S|$)")   # what rules section 2 reads as `<role>:<name>` in a layer name
 # Figma's limits (references/figma-tools.md says which were measured and which are only stated by Figma).
 HTML_MAX_BYTES = 50 * 1024 * 1024      # generate_figma_design: one capture, pictures included (stated, not reached)
 ASSET_MAX_BYTES = 10 * 1024 * 1024     # upload_assets: one file (stated, not reached)
 RETURN_MAX_BYTES = 64000               # use_figma: one return (measured: over it the call fails and commits nothing)
 READ_BUDGET = 56000
-SCRIPT_CHARS = 40000                   # use_figma takes 50,000 characters of code (its schema); name scripts stay under
+CODE_MAX_CHARS = 50000                 # use_figma: characters of code (its own description; not reached)
+SCRIPT_CHARS = 40000                   # name scripts are split to stay under it (name-js --script-chars)
 # The capture script generate_figma_design asks a local page to load (read from the tool's answer on 2026-12-10).
 CAPTURE_SCRIPT = "https://mcp.figma.com/mcp/html-to-design/capture.js"
 
@@ -124,8 +149,23 @@ def load_map(path):
         for w in WIDTHS:
             d.setdefault(w, default[w] if default else None)
         return d
-    m["widths"] = three(m.get("widths"), DEFAULT_PX)
+    m["widths"] = three(m.get("widths"), DEFAULT_PX)   # a width set to null is one the project does not use
     bad, names = [], set()
+    for w, v in m["widths"].items():
+        if v is not None and (not isinstance(v, int) or v < 1):
+            bad.append(f"widths.{w}: {v!r} is not a width in px (null: the project does not use this width)")
+    templates = [("figma.frameName", m["figma"].get("frameName"))]
+    for pg in m.get("pages") or []:
+        for w, t in (pg.get("frameNames") or {}).items():
+            if w not in WIDTHS:
+                bad.append(f"page {pg.get('name')}: frameNames.{w}: a width is phone, pad or pc")
+            templates.append((f"page {pg.get('name')}: frameNames.{w}", t))
+    for where, t in templates:
+        if t is None:
+            continue
+        fields = set(re.findall(r"\{([^{}]*)\}", t)) if isinstance(t, str) else None
+        if not t or not isinstance(t, str) or fields - FRAME_FIELDS:
+            bad.append(f"{where}: {t!r} must be text whose {{...}} fields are {', '.join(sorted(FRAME_FIELDS))}")
     for pg in m.get("pages") or []:
         n = pg.get("name") or ""
         if not NAME.match(n) or n in names:
@@ -147,9 +187,51 @@ def load_map(path):
                 el.setdefault(k, None)
     if not m.get("pages"):
         bad.append("no pages")
+    bad += prototype_faults(m, names)
     if bad:
         sys.exit(f"{path} cannot be used:\n  " + "\n  ".join(bad))
     return m
+
+
+def prototype_faults(m, names):
+    """What is wrong with the map's prototype keys (references/formats.md, "The prototype"): `figma.flows`, a list of
+    {name, page, width?}, and `figma.layout`, {rows?, perRow?, gap?}. Both are optional."""
+    bad, fig = [], m["figma"]
+    flows = fig.get("flows")
+    if flows is not None:
+        if not isinstance(flows, list):
+            bad.append("figma.flows: a list of {name, page, width}")
+            flows = []
+        for i, f in enumerate(flows):
+            if not isinstance(f, dict) or not isinstance(f.get("name"), str) or not f["name"].strip():
+                bad.append(f"figma.flows[{i}]: needs a name, the flow's name in Figma's prototype")
+                continue
+            fields = set(re.findall(r"\{([^{}]*)\}", f["name"]))
+            if fields - FRAME_FIELDS:
+                bad.append(f"figma.flows[{i}]: name {f['name']!r}: its {{...}} fields are {', '.join(sorted(FRAME_FIELDS))}")
+            if f.get("page") not in names:
+                bad.append(f"figma.flows[{i}]: page {f.get('page')!r} is not a page of the map")
+            if f.get("width") is not None and f["width"] not in WIDTHS:
+                bad.append(f"figma.flows[{i}]: width {f['width']!r} is phone, pad or pc (or left out: the page's widest frame)")
+    lay = fig.get("layout")
+    if lay is not None:
+        if not isinstance(lay, dict):
+            return bad + ["figma.layout: an object {rows, perRow, gap}"]
+        rows = lay.get("rows", [])
+        if not isinstance(rows, list) or not all(isinstance(r, list) for r in rows):
+            bad.append("figma.layout.rows: a list of rows, each a list of page names in reading order")
+            rows = []
+        listed = [p for r in rows for p in r]
+        for p in listed:
+            if p not in names:
+                bad.append(f"figma.layout.rows: {p!r} is not a page of the map")
+        if len(set(listed)) != len(listed):
+            bad.append("figma.layout.rows: a page stands in one place only")
+        for k in ("perRow", "gap"):
+            v = lay.get(k)
+            if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < (1 if k == "perRow" else 0)):
+                bad.append(f"figma.layout.{k}: {v!r} is not a whole number" + (" of 1 or more" if k == "perRow" else " of px"))
+    return bad
 
 
 def page_of(m, name):
@@ -178,9 +260,30 @@ def is_derived(pg, width, entry):
     return pg["frames"][width] is None and any(pg["frames"][w] for w in WIDTHS)
 
 
-def frame_name(pg, width, derived):
-    """The top frame carries the page's role (rules section 2): page:<name>@<width>, a review copy with ` (derived)`."""
-    return f"page:{pg['name']}@{width}" + (" (derived)" if derived else "")
+def frame_name(pg, width, derived, m=None):
+    """The top frame's name. By default it carries the page's role (rules section 2): page:<name>@<width>, a review
+    copy with ` (derived)`. A project that names its frames otherwise (its DESIGN.md, an existing file) gives the map
+    `figma.frameName`, a template with {page}, {width} and {px}, or a page's `frameNames` {width: name}; Figma to
+    HTML then finds those frames by its config's page list (rules section 2), which `name-js` prints."""
+    t = (pg.get("frameNames") or {}).get(width) or ((m or {}).get("figma") or {}).get("frameName") or FRAME_NAME
+    px = page_px(m, pg, width)
+    return t.replace("{page}", pg["name"]).replace("{width}", width).replace("{px}", str(px)) + (" (derived)" if derived else "")
+
+
+def sheet(pg):
+    """[width, height] of a fixed document (a deck page, a sheet: rules section 4): the page's `size`, or None."""
+    size = pg.get("size")
+    return size if pg.get("kind") == "document" and isinstance(size, list) and len(size) == 2 else None
+
+
+def page_px(m, pg, width):
+    """The px a page is laid out at: a fixed document's own width, else the map's width."""
+    return int(round(sheet(pg)[0])) if sheet(pg) else ((m or {}).get("widths") or DEFAULT_PX).get(width)
+
+
+def own_names(m):
+    """Whether the map names its frames otherwise than page:<page>@<width>."""
+    return bool(m["figma"].get("frameName")) or any(pg.get("frameNames") for pg in m["pages"])
 
 
 def role_elements(pg):
@@ -223,25 +326,36 @@ def cmd_prepare(a):
     mapdir = pathlib.Path(a.map).resolve().parent
     src = pp.Source(mapdir, a.base_url, a.fetch_external)
     pages = [page_of(m, n) for n in a.page] if a.page else m["pages"]
-    docs, bad, filled = [], 0, 0
-    ctx = pp.browser() if a.browser else None
+    docs, bad, filled, told = [], 0, 0, set()
+    ctx = pp.browser() if a.browser or a.svg else None
     b = ctx.__enter__() if ctx else None
     try:
         for pg in pages:
-            widths = [w.strip() for w in a.widths.split(",")] if a.widths else [w for w in WIDTHS if pg["frames"][w] is None]
+            fixed = sheet(pg)
+            widths = [w.strip() for w in a.widths.split(",")] if a.widths else \
+                [w for w in WIDTHS if pg["frames"][w] is None and (m["widths"][w] is not None or (fixed and w == "pc"))]
             for w in widths:
                 if w not in WIDTHS:
                     sys.exit(f"--widths takes {', '.join(WIDTHS)}")
+                if m["widths"][w] is None and not fixed:
+                    sys.exit(f"--widths names {w}, which the map's widths leave out (null)")
+            if fixed:
+                # a fixed document is one stage at every width (rules section 6): one document, at its own size
+                if [w for w in widths if w != "pc"]:
+                    print(f"{pg['name']}: a fixed document ({fixed[0]:g} x {fixed[1]:g}) has one layout; only pc is made")
+                widths = [w for w in widths if w == "pc"]
             if not widths:
                 print(f"{pg['name']}: every width has a frame in the map; name --widths to put a new build beside them")
             loc = src.page(pg["html"])
+            anchor = pg.get("anchor")
             for w in WIDTHS:
                 if w not in widths:
                     continue
-                px = m["widths"][w]
+                px = page_px(m, pg, w)
+                height = fixed[1] if fixed else None
                 shot = None
                 if b:
-                    shot = pp.capture(b, loc, px, [el["id"] for el in role_elements(pg)])
+                    shot = pp.capture(b, loc, px, [el["id"] for el in role_elements(pg)], height, anchor)
                     text = shot["html"]
                 else:
                     try:
@@ -249,7 +363,8 @@ def cmd_prepare(a):
                     except pp.Missing:
                         sys.exit(f"page {pg['name']}: nothing at {loc}")
                 doc, rep, hints = pp.build_document(text, loc, px, role_elements(pg), src, shot["sheets"] if shot else None,
-                                                    a.capture_script)
+                                                    a.capture_script, anchor, height)
+                rep["fonts_here"] = shot.get("fonts_here") if shot else None
                 for el in role_elements(pg):
                     if shot and el["id"] in shot["boxes"] and el["id"] in hints:
                         hints[el["id"]]["box"] = shot["boxes"][el["id"]]
@@ -266,9 +381,24 @@ def cmd_prepare(a):
                         rep["notes"].append(f"{p['src']} is {p['bytes'] / 1e6:.1f} MB: over the 10 MB upload_assets takes")
                 errors = len(rep["missing"]) + len(rep["duplicate"]) + len(rep["missing_files"]) + (size > HTML_MAX_BYTES)
                 bad += errors
-                docs.append({"page": pg["name"], "width": w, "px": px, "file": name, "bytes": size,
-                             "height": shot["height"] if shot else None, "browser": bool(shot), **rep, "elements": hints})
-                print(f"{name}: {size / 1024:.0f} KB, {len(rep['pictures'])} pictures inlined, fonts: {', '.join(rep['fonts']) or '-'}")
+                entry = {"page": pg["name"], "width": w, "px": px, "file": name, "bytes": size,
+                         "height": height or (shot["height"] if shot else None), "browser": bool(shot), **rep, "elements": hints}
+                if anchor:
+                    entry["anchor"] = anchor
+                print(f"{name}: {size / 1024:.0f} KB, {len(rep['pictures'])} pictures inlined, fonts: {', '.join(rep['fonts']) or '-'}"
+                      + (f", one page of the file (#{anchor})" if anchor else "") + (f", a fixed sheet {px} x {height:g}" if height else ""))
+                for f in rep["fonts_here"] or []:
+                    if f["family"] in told:
+                        continue
+                    told.add(f["family"])
+                    print(f"  font not on this PC: {f['family']}, drawn in {', '.join(f['drawn'])}: the capture takes that font; "
+                          "install it here (or make it a web font of the page) before the upload")
+                if shot and shot.get("fonts_error"):
+                    print(f"  note: the browser could not say which fonts it drew ({shot['fonts_error'][:120]})")
+                if a.svg:
+                    entry["svg"] = write_svg(b, out, pg, w, px, height)
+                    bad += entry["svg"]["bytes"] > ASSET_MAX_BYTES
+                docs.append(entry)
                 for label, key in (("no element with this id in the page", "missing"), ("id used twice in the page", "duplicate"),
                                    ("file not found", "missing_files"), ("on another host, not inlined (Figma loads no outside link)", "external")):
                     if rep[key]:
@@ -282,15 +412,244 @@ def cmd_prepare(a):
     if filled:
         write(a.map, dump(m))
         print(f"{filled} measured boxes written into the empty box places of {a.map}")
-    print(f"{len(docs)} documents -> {out}; next: put each on the canvas (SKILL.md, step 2), then `uploaded` per frame")
-    if not a.capture_script:
+    print(f"{len(docs)} documents -> {out}; next: put each on the canvas (SKILL.md, step 2), then `uploaded` per frame"
+          if not a.svg else f"{len(docs)} SVG files -> {out}; next: upload_assets, then `upload --urls` (SKILL.md, step 2)")
+    if not a.capture_script and not a.svg:
         print("  the documents carry no capture script: generate_figma_design needs it in a page served locally "
               "(prepare --capture-script, or a server that adds it)")
+    if not b:
+        print("  fonts were not checked against this PC: only the browser (--browser) can say which font it draws")
+    if any(d["fonts"] for d in docs):
+        print("  before the upload: `fonts-js` writes a script that says which of these fonts Figma lacks")
     if bad:
         sys.exit(f"{bad} problems above must be fixed in the page or the map before the upload")
 
 
+def write_svg(b, out, pg, w, px, height=None):
+    """The SVG route for one prepared document: render it, write <page>@<width>.svg, and say what."""
+    roles = {el["id"]: f"{el['role']}:{el['name']}" for el in role_elements(pg)}
+    lay = sp.layout(b, out / f"{pg['name']}@{w}.html", px, roles, height)
+    svg, rep = sp.svg_document(lay)
+    name = f"{pg['name']}@{w}.svg"
+    write(out / name, svg)
+    size = len(svg.encode("utf-8"))
+    print(f"  {name}: {size / 1024:.0f} KB, {lay['width']} x {lay['height']}, {rep['groups']} role groups, "
+          f"{rep['texts']} text blocks in {rep['lines']} lines, fonts: {', '.join(sorted(rep['families'])) or '-'}")
+    if size > ASSET_MAX_BYTES:
+        print(f"  {name} is {size / 1e6:.1f} MB: over the 10 MB upload_assets takes; make its pictures smaller")
+    for n in lay["notes"]:
+        print(f"  note: {n}")
+    return {"file": name, "bytes": size, "width": lay["width"], "height": lay["height"], **rep, "notes": lay["notes"]}
+
+
+# --- upload (the SVG route) -----------------------------------------------------------------------------------------
+def multipart(field, filename, ctype, data):
+    """(body, content type) of a multipart/form-data request with one file."""
+    import uuid
+    b = uuid.uuid4().hex
+    safe = filename.replace('"', "").replace("\r", "").replace("\n", "")
+    head = (f'--{b}\r\nContent-Disposition: form-data; name="{field}"; filename="{safe}"\r\n'
+            f"Content-Type: {ctype}\r\n\r\n").encode("utf-8")
+    return head + data + f"\r\n--{b}--\r\n".encode("utf-8"), f"multipart/form-data; boundary={b}"
+
+
+def post_svg(url, path, filename):
+    """Post one SVG file to an upload address of upload_assets; Figma's answer (measured: success, placedOnNodeId)."""
+    import urllib.error
+    import urllib.request
+    body, ctype = multipart("file", filename, "image/svg+xml", pathlib.Path(path).read_bytes())
+    req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": ctype})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        return {"success": False, "error": f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:300]}"}
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        return {"success": False, "error": str(e)}
+
+
+def cmd_upload(a):
+    m = load_map(a.map)
+    out = out_dir(a)
+    prep = read_json(out / "prepare.json", "prepare.json (run prepare --svg first)")
+    files = [d for d in prep["docs"] if d.get("svg")]
+    if not files:
+        sys.exit("no SVG file in this run: run `prepare --svg` first")
+    if not a.urls:
+        sys.exit("upload needs --urls <file>: save upload_assets' answer (count = the files left) as a file and name it")
+    text = pathlib.Path(a.urls).read_text(encoding="utf-8")
+    urls = list(dict.fromkeys(re.findall(r'https?://[^\s"\'<>\\]+', text)))
+    urls = [u for u in urls if "/upload/" in u]
+    if not urls:
+        sys.exit(f"no upload address in {a.urls}: it should hold the answer of upload_assets")
+    wrong = [u for u in urls if not UPLOAD_HOSTS.match(u)]
+    if wrong:
+        sys.exit(f"not a Figma upload address: {wrong[0][:80]}; files go only to addresses upload_assets gave")
+    up = load_uploads(out)
+    done = {(f["page"], f["width"]) for f in up["frames"]}
+    todo = [d for d in files if (d["page"], d["width"]) not in done or a.again]
+    if not todo:
+        print(f"every SVG file of the run is uploaded ({len(files)}); next: text-js")
+        return
+    failed = 0
+    for d, url in zip(todo, urls):
+        pg = page_of(m, d["page"])
+        r = post_svg(url, out / d["svg"]["file"], d["svg"]["file"])
+        node = r.get("placedOnNodeId") if r.get("success") else None
+        if not node:
+            failed += 1
+            print(f"{d['svg']['file']}: not uploaded: {r.get('error') or r}")
+            continue
+        entry = {"page": pg["name"], "width": d["width"], "node": node_id(node), "derived": None, "via": "svg"}
+        up["frames"] = [f for f in up["frames"] if (f["page"], f["width"]) != (pg["name"], d["width"])] + [entry]
+        write(out / "uploads.json", dump(up))   # after each file, so a stop keeps what is in
+        print(f"{d['svg']['file']} -> frame {entry['node']} ({frame_name(pg, d['width'], is_derived(pg, d['width'], entry), m)})")
+    left = len(todo) - min(len(todo), len(urls)) + failed
+    if len(urls) > len(todo):
+        print(f"{len(urls) - len(todo)} addresses were not needed (each expires unused after 10 minutes)")
+    if left:
+        sys.exit(f"{left} files are not uploaded: call upload_assets with count {min(left, 60)} and run upload again "
+                 "(an address is used once and expires after 10 minutes)")
+    print(f"{len(todo)} frames uploaded; next: `text-js`, run text.js with use_figma, then read-js (SKILL.md, step 3)")
+
+
+# --- text.js (the SVG route) ----------------------------------------------------------------------------------------
+# Figma's SVG import makes one text layer per line, rounds a weight to a style it picks, drops letter spacing and
+# draws a family it lacks in Inter without saying so (measured, references/figma-tools.md). Each text block of the SVG
+# is a group named `tb {...}` (svg_page.block()). Per block: the first line's layer gets the block's whole text, each
+# run's font (the first family of the page's list that Figma has), size, colour, decoration and spacing, the line
+# height and alignment; a block of more than one line wraps at its width. The other lines' layers go, the layer leaves
+# its group, and the almost clear areas and the background get plain names. The background's name may carry the
+# corner radius of pictures (`background {"radii": {role name: px}}`), set here on the picture's own layer. Only the frames named in C.frames are
+# touched; the script holds nothing but their ids, so it stays small however many frames there are.
+TEXTJS = r"""const C=__CFG__;
+const res={part:C.part,frames:[],blocks:0,joined:0,fonts:{},missing:{},errors:[]};
+const fonts=new Map(),loaded=new Set();
+async function want(s){const k=JSON.stringify([s.families,s.styles]);if(fonts.has(k))return fonts.get(k);let got=null;
+  for(const family of s.families){for(const style of s.styles){try{await figma.loadFontAsync({family,style});got={family,style};break;}catch(e){}}if(got)break;}
+  const w=s.families[0]+' '+s.styles[0];
+  if(!got)res.missing[w]=(res.missing[w]||0)+1;
+  else if(got.family!==s.families[0]||got.style!==s.styles[0])res.fonts[w]=got.family+' '+got.style;
+  fonts.set(k,got);return got;}
+async function have(n){for(const seg of n.getStyledTextSegments(['fontName'])){const k=JSON.stringify(seg.fontName);if(!loaded.has(k)){await figma.loadFontAsync(seg.fontName);loaded.add(k);}}}
+for(const id of C.frames){const f=await figma.getNodeByIdAsync(id);
+  if(!f){res.errors.push([id,'frame not found']);continue;}
+  const o=f.absoluteBoundingBox,done={id:f.id,blocks:0,joined:0,left:0};
+  for(const n of f.findAll(n=>/^area-\d+$/.test(n.name)))n.name='Area';
+  for(const n of f.children)if(n.name==='background'||n.name.startsWith('background {')){let X={};try{X=JSON.parse(n.name.slice(11)||'{}');}catch(e){}
+    for(const [nm,r] of Object.entries(X.radii||{}))for(const p of f.findAll(x=>x.name===nm))if('cornerRadius' in p){p.cornerRadius=r;if('clipsContent' in p)p.clipsContent=true;}
+    n.name='Background';}
+  for(const g of f.findAll(n=>n.type==='GROUP'&&n.name.startsWith('tb {'))){
+    let B;try{B=JSON.parse(g.name.slice(3));}catch(e){res.errors.push([f.id,g.id,'its name is not a text block']);done.left++;continue;}
+    const texts=g.findAll(n=>n.type==='TEXT').sort((a,b)=>a.absoluteBoundingBox.y-b.absoluteBoundingBox.y||a.absoluteBoundingBox.x-b.absoluteBoundingBox.x);
+    if(!texts.length){res.errors.push([f.id,g.id,'no text layer in it']);done.left++;continue;}
+    const t=texts[0];
+    try{
+      await have(t);
+      const b0=t.absoluteBoundingBox,cx=b0.x+b0.width/2,rx=b0.x+b0.width;
+      if(t.characters!==B.text)t.characters=B.text;
+      for(const r of B.runs){const s=B.st[r[2]],fn=await want(s);if(r[1]<=r[0])continue;
+        if(fn)t.setRangeFontName(r[0],r[1],fn);
+        t.setRangeFontSize(r[0],r[1],s.size);
+        t.setRangeFills(r[0],r[1],[{type:'SOLID',color:{r:s.color[0]/255,g:s.color[1]/255,b:s.color[2]/255},opacity:s.color[3]}]);
+        t.setRangeTextDecoration(r[0],r[1],s.deco==='underline'?'UNDERLINE':s.deco==='strike'?'STRIKETHROUGH':'NONE');
+        t.setRangeLetterSpacing(r[0],r[1],{unit:'PIXELS',value:s.ls});}
+      if(B.lh)t.setRangeLineHeight(0,t.characters.length,{unit:'PIXELS',value:B.lh});
+      t.textAlignHorizontal=B.align;
+      const p=g.parent;p.insertChild(p.children.indexOf(g),t);
+      for(const x of texts.slice(1))x.remove();
+      if(!g.removed&&g.children.length===0)g.remove();
+      let ax;
+      if(B.lines>1&&B.box[2]>0){t.textAutoResize='HEIGHT';t.resize(B.box[2],t.height);ax=o.x+B.box[0];done.joined++;res.joined++;}
+      else{t.textAutoResize='WIDTH_AND_HEIGHT';const w=t.width;ax=B.align==='CENTER'?cx-w/2:B.align==='RIGHT'?rx-w:o.x+B.x;}
+      const nb=t.absoluteBoundingBox;t.x+=ax-nb.x;t.y+=(o.y+B.top)-nb.y;
+      t.name=B.text.slice(0,100);if('autoRename' in t)t.autoRename=true;
+      done.blocks++;res.blocks++;
+    }catch(e){res.errors.push([f.id,g.id,String(e.message||e).slice(0,160)]);done.left++;}}
+  res.frames.push(done);}
+if(res.errors.length>40)res.errors=res.errors.slice(0,40).concat([['…',res.errors.length-40+' more']]);
+return res;"""
+
+
+def cmd_text_js(a):
+    load_map(a.map)
+    out = out_dir(a)
+    up = load_uploads(out)
+    svg = [f["node"] for f in up["frames"] if f.get("via") == "svg"]
+    if not svg:
+        sys.exit("no frame uploaded as SVG in this run: run `upload` first (text-js is for the SVG route only)")
+    n = max(1, a.per_call)
+    parts = [svg[i:i + n] for i in range(0, len(svg), n)]
+    for old in out.glob("text*.js"):
+        old.unlink()
+    names = []
+    for i, ids in enumerate(parts):
+        f = out / ("text.js" if len(parts) == 1 else f"text.{i + 1}.js")
+        write(f, TEXTJS.replace("__CFG__", json.dumps({"part": i + 1, "frames": ids}, separators=(",", ":"))))
+        names.append(f.name)
+    print(f"{len(svg)} frames -> {', '.join(names)}")
+    print("run each with use_figma on the Figma file and read its return: `fonts` names each font the page asked for "
+          "that Figma lacks and the one used instead, `missing` a font for which no family of the page's list was "
+          "there, `errors` what was left. Then read-js and the steps after it (SKILL.md, step 3)")
+
+
 # --- uploaded -------------------------------------------------------------------------------------------------------
+# --- the capture's address ------------------------------------------------------------------------------------------
+def capture_url(url):
+    """The address generate_figma_design gives, with variable binding turned off. The capture binds a colour, a size or
+    a weight to any local variable of the file whose value is the same (`bindVariables`, on by default), also to
+    collections that have nothing to do with the page (measured by the design-system trial, 2026-12-11); a capture
+    for this skill is plain layers, so it is always off. The switch is a query field of the `figmaendpoint` address
+    inside the #fragment; a `bindVariables` field of the fragment itself is set as well."""
+    import urllib.parse as up
+    base, sep, frag = url.strip().partition("#")
+    if not sep or "figmacapture=" not in frag or "figmaendpoint=" not in frag:
+        sys.exit("not a capture address: it has no #figmacapture=...&figmaendpoint=... (take it from generate_figma_design's answer)")
+    parts = []
+    for seg in frag.split("&"):
+        k, eq, v = seg.partition("=")
+        if k == "figmaendpoint":
+            end = up.urlsplit(up.unquote(v))
+            q = [(x, y) for x, y in up.parse_qsl(end.query, keep_blank_values=True) if x != "bindVariables"] + [("bindVariables", "false")]
+            v = up.quote(up.urlunsplit(end._replace(query=up.urlencode(q))), safe="")
+        elif k == "bindVariables":
+            v = "false"
+        parts.append(k + eq + v)
+    return base + "#" + "&".join(parts)
+
+
+def cmd_capture_url(a):
+    if not a.url:
+        sys.exit("give --url <the address generate_figma_design's answer names>")
+    print(capture_url(a.url))
+
+
+# --- fonts Figma lacks ----------------------------------------------------------------------------------------------
+FONTSJS = r"""const C=__CFG__;
+const have=new Map();for(const f of await figma.listAvailableFontsAsync()){const k=f.fontName.family.toLowerCase();if(!have.has(k))have.set(k,[]);have.get(k).push(f.fontName.style);}
+const out={have:{},missing:[]};
+for(const fam of C.families){const s=have.get(fam.toLowerCase());if(s)out.have[fam]=s.length;else out.missing.push(fam);}
+return out;"""
+
+
+def cmd_fonts_js(a):
+    out = out_dir(a)
+    f = out / "prepare.json"
+    if not f.is_file():
+        sys.exit(f"no {f}: run `prepare` first")
+    fams = []
+    for d in json.loads(f.read_text(encoding="utf-8"))["docs"]:
+        for fam in d.get("fonts", []) + sorted((d.get("svg") or {}).get("families") or []):
+            if fam not in fams and fam.lower() not in pp.GENERIC_FONTS:
+                fams.append(fam)
+    if not fams:
+        sys.exit("the prepared documents name no font of their own: nothing to check")
+    write(out / "fonts.js", FONTSJS.replace("__CFG__", json.dumps({"families": fams}, ensure_ascii=False)))
+    print(f"{out / 'fonts.js'}: run with use_figma; its return lists in `missing` each family of the page Figma lacks "
+          f"({', '.join(fams)}). Figma draws such text in another font (the capture keeps the name and marks the layer; "
+          "the SVG route uses the next family of the page's list): say these to the user before the upload")
+
+
 def cmd_uploaded(a):
     m = load_map(a.map)
     out = out_dir(a)
@@ -302,12 +661,16 @@ def cmd_uploaded(a):
              "derived": None if a.derived is None else a.derived == "yes"}
     up["frames"] = [f for f in up["frames"] if (f["page"], f["width"]) != (pg["name"], a.width)] + [entry]
     write(out / "uploads.json", dump(up))
-    print(f"{frame_name(pg, a.width, is_derived(pg, a.width, entry))} <- {entry['node']} ({len(up['frames'])} frames recorded)")
+    print(f"{frame_name(pg, a.width, is_derived(pg, a.width, entry), m)} <- {entry['node']} ({len(up['frames'])} frames recorded)")
 
 
 # --- the Figma read -------------------------------------------------------------------------------------------------
-# One read, used before and after naming. `tops`: every top-level layer of the page with a hash over its whole subtree
-# (ids, names, kinds, boxes, text, pictures, links, annotations), so a change to anything a person made shows.
+# One read, used before and after naming. It goes inside only the frames of this run (C.frames), so it takes as long
+# as the run's frames, however many frames the page holds (issue #197). `tops`: every top-level layer of the page, its
+# id, name, kind and box, read without going inside (the layout's places, verify's check that nothing a person made
+# moved, went or was renamed). With C.hashes each also gets a hash over its whole subtree (ids, names, kinds, boxes,
+# text, pictures, links, annotations), so a change inside anything a person made shows; that walks the whole page.
+# `flows` (when the page has any): the prototype's starting points, [frame id, name].
 # `layers`: every layer of the uploaded frames, with the fields rules section 5 names that this tool compares; boxes are
 # relative to the frame. The return stops at BUDGET bytes and says where to go on (`next`).
 READ = r"""const C=__CFG__;
@@ -326,9 +689,12 @@ const rel=(n,o)=>{const b=n.absoluteBoundingBox;return b?[r1(b.x-o.x),r1(b.y-o.y
 const sig=(n,o)=>[n.id,n.name,n.type,rel(n,o),n.visible===false?'h':'',n.type==='TEXT'?h(n.characters):'',imgs(n).join('+'),JSON.stringify(acts(n)),notes(n).join('|')].join('~');
 const flat=n=>[r1(n.x),r1(n.y),r1(n.width),r1(n.height)];
 const out={page:C.page,pageId:pg.id,from:C.from,tops:null,frames:[],layers:[],missing:[],total:0,next:null};
-if(C.from===0){out.tops=[];for(const t of pg.children){const o=origin(t);let c=0,s=h(sig(t,o));
-  if('findAll' in t)for(const n of t.findAll(()=>true)){c++;s=h(s+sig(n,o));}
-  out.tops.push({id:t.id,name:t.name,type:t.type,box:flat(t),count:c,hash:s});}}
+if(C.from===0){out.tops=[];for(const t of pg.children){const e={id:t.id,name:t.name,type:t.type,box:flat(t)};
+  if(C.hashes){const o=origin(t);let c=0,s=h(sig(t,o));
+    if('findAll' in t)for(const n of t.findAll(()=>true)){c++;s=h(s+sig(n,o));}
+    e.count=c;e.hash=s;}
+  out.tops.push(e);}
+  const fl=pg.flowStartingPoints||[];if(fl.length)out.flows=fl.map(p=>[p.nodeId,p.name]);}
 const all=[];
 for(const id of C.frames){const f=await figma.getNodeByIdAsync(id);
   if(!f||f.type==='PAGE'||f.type==='DOCUMENT'){out.missing.push(id);continue;}
@@ -355,8 +721,9 @@ for(let i=C.from;i<all.length;i++){const fid=all[i][0],n=all[i][1],o=all[i][2];
 return out;"""
 
 
-def read_js(m, uploads, start=0, budget=READ_BUDGET):
-    cfg = {"page": m["figma"]["page"], "frames": [f["node"] for f in uploads["frames"]], "from": start, "budget": budget}
+def read_js(m, uploads, start=0, budget=READ_BUDGET, hashes=False):
+    cfg = {"page": m["figma"]["page"], "frames": [f["node"] for f in uploads["frames"]], "from": start, "budget": budget,
+           "hashes": hashes}
     return READ.replace("__CFG__", json.dumps(cfg, ensure_ascii=False))
 
 
@@ -367,7 +734,7 @@ def cmd_read_js(a):
     if not up["frames"]:
         sys.exit(f"no frame recorded in {out / 'uploads.json'}: run `uploaded` for each frame Figma made")
     f = out / ("read.js" if not a.start else f"read.from{a.start}.js")
-    write(f, read_js(m, up, a.start, a.budget))
+    write(f, read_js(m, up, a.start, a.budget, a.hashes))
     print(f"{f}: run with use_figma on the Figma file, save its return as it is (for example {out / 'before.json'}; "
           f"after name.js, {out / 'after.json'}). A return with `next` set stopped at the size limit: "
           "run `read-js --from <next>` and save that part too")
@@ -497,33 +864,122 @@ def page_forms(pg):
     return forms
 
 
+def page_frame(m, other, width, new_frames):
+    """The frame a link to page `other` goes to from a frame at `width`: that width's frame, else the widest one."""
+    return (new_frames.get((other["name"], width)) or other["frames"][width]
+            or next((other["frames"][w] for w in ("pc", "pad", "phone") if other["frames"][w]), None)
+            or next((new_frames[(other["name"], w)] for w in ("pc", "pad", "phone") if (other["name"], w) in new_frames), None))
+
+
+def link_page(m, pg, href):
+    """The map page an address names, and the part of its #fragment that has no place in a prototype link: (page,
+    rest) or (None, None). A page is named by its file (`about.html`, `about`, a folder for index.html), and more
+    closely by its query when its `html` has one (a state of an app: `app.html?dialog=open`) and by its `anchor`
+    (a page of a deck: `deck.html#p2`, and `#p2` from a page of the same file; Figma to HTML writes a button's
+    `target` so, `#<anchor>--<element>` for an element of it). The closest match wins."""
+    path, _, frag = href.partition("#")
+    path, _, query = path.partition("?")
+    here = pg["html"].replace("\\", "/").split("?")[0]
+    if path:
+        base = posixpath.dirname(here)
+        t = posixpath.normpath(path.lstrip("/") if path.startswith("/") else posixpath.join(base, path)).strip("/")
+        t = "" if t == "." else t
+    elif frag:
+        t = posixpath.normpath(here)   # `#x` stays in the file: a page of it only through its anchor
+    else:
+        return None, None
+    best, score = None, 0
+    for other in m["pages"]:
+        own, _, own_q = other["html"].replace("\\", "/").partition("?")
+        if t not in page_forms({"html": own}):
+            continue
+        anchor = other.get("anchor")
+        if own_q and own_q != query or not path and not anchor:
+            continue   # another state; or `#x` alone, a place in the page it is on
+        if anchor and frag != anchor and not frag.startswith(anchor + "--"):
+            if frag:
+                continue   # another page of the deck
+            s = 0.5        # the file alone: its first page
+        else:
+            s = 1 + (2 if own_q else 0) + (2 if anchor else 0)
+        if s > score:
+            best, score = other, s
+    if not best:
+        return None, None
+    rest = "" if best.get("anchor") and frag == best["anchor"] else frag
+    return best, rest
+
+
 def resolve_link(m, pg, width, href, new_frames):
-    """An href as a Figma prototype action (rules F4): ({'frame': id, 'page': name} | {'url': href} | None, note).
-    A link to the page it is on opens its address: Figma refuses a navigation to the frame the layer is in, and it
-    takes any address for "open link", relative ones and #anchors too (both measured, references/figma-tools.md)."""
+    """An href (or a button's `target`) as a Figma prototype action (rules F4): ({'frame': id, 'page': name} |
+    {'url': href} | None, note). A link to the page it is on opens its address: Figma refuses a navigation to the
+    frame the layer is in, and it takes any address for "open link", relative ones and #anchors too (both measured,
+    references/figma-tools.md)."""
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", href) or href.startswith("//"):
         return {"url": href}, None
-    path, _, frag = href.partition("#")
-    path = path.split("?")[0]
-    if path:
-        here = posixpath.dirname(pg["html"].replace("\\", "/"))
-        t = posixpath.normpath(path.lstrip("/") if path.startswith("/") else posixpath.join(here, path)).strip("/")
-        t = "" if t == "." else t
-        for other in m["pages"]:
-            if t in page_forms(other):
-                if other is pg:
-                    return {"url": href}, "a link to its own page: Figma navigates only to another frame, so it opens the address"
-                fid = (new_frames.get((other["name"], width)) or other["frames"][width]
-                       or next((other["frames"][w] for w in ("pc", "pad", "phone") if other["frames"][w]), None)
-                       or next((new_frames[(other["name"], w)] for w in ("pc", "pad", "phone") if (other["name"], w) in new_frames), None))
-                if not fid:
-                    return None, f"its target page {other['name']} has no frame in Figma yet"
-                return {"frame": fid, "page": other["name"]}, (f"#{frag} has no place in a prototype link" if frag else None)
-    return {"url": href}, None
+    other, rest = link_page(m, pg, href)
+    if other is None:
+        return {"url": href}, None
+    if other is pg:
+        return {"url": href}, "a link to its own page: Figma navigates only to another frame, so it opens the address"
+    fid = page_frame(m, other, width, new_frames)
+    if not fid:
+        return None, f"its target page {other['name']} has no frame in Figma yet"
+    return {"frame": fid, "page": other["name"]}, (f"#{rest} has no place in a prototype link" if rest else None)
 
 
-def make_plan(m, uploads, read, prep, tol, picks=None):
-    """What name.js will do: the frames (name, the frame to stand beside) and one job per element whose layer was found."""
+def by_order(found, layers):
+    """Elements the capture left without a layer, found by their place (`--by-order`). The capture makes one layer of
+    a wrapper and its only child and keeps one of the two names (measured), so a wrapper can lose its name. When the
+    element's parent is an element of the map whose layer was found, holds no words of its own, and has as many
+    layers as the page has children there (a `:margin` wrapper of the capture stands for the layer inside it), the
+    layer at the element's place is its layer, provided every sibling found otherwise sits at its own place and the
+    layer is nobody else's. Anything else stays not found. Returns {element id: (layer, how)}."""
+    kids, parent = {}, {}
+    for L in layers:
+        kids.setdefault(L["parent"], []).append(L)
+        parent[L["id"]] = L["parent"]
+
+    def unwrap(L):
+        inner = kids.get(L["id"]) or []
+        return inner[0] if L["name"].endswith(":margin") and len(inner) == 1 else L
+
+    def at_or_under(L, top):
+        i = L["id"]
+        while i is not None:
+            if i == top["id"]:
+                return True
+            i = parent.get(i)
+        return False
+    res = {el["id"]: r for el, _, _, r in found}
+    order = {el["id"]: (hint or {}).get("order") for el, _, hint, _ in found}
+    taken = {r[0]["id"] for r in res.values() if r[0]}
+    got = {}
+    for el, _, hint, r in found:
+        o = order[el["id"]]
+        if r[0] or not o or el["id"] in got:
+            continue
+        par = res.get(o[0])
+        if not par or not par[0] or par[0]["type"] == "TEXT":
+            continue
+        row = [unwrap(L) for L in kids.get(par[0]["id"], [])]
+        if len(row) != o[2]:
+            continue
+        sibs = [(i, res[i][0]) for i, oo in order.items() if oo and oo[0] == o[0] and i != el["id"] and res.get(i) and res[i][0]]
+        if any(not at_or_under(L, row[oo_i]) for i, L in sibs for oo_i in [order[i][1]]):
+            continue
+        cand = row[o[1]]
+        if cand["id"] in taken:
+            continue
+        taken.add(cand["id"])
+        got[el["id"]] = (cand, f"order (child {o[1] + 1} of {o[2]} of {o[0]})")
+    return got
+
+
+def make_plan(m, uploads, read, prep, tol, picks=None, by_place=False, gap=200):
+    """What name.js will do: the frames (name, the frame to stand beside, the place of the map's layout) and one job
+    per element whose layer was found, and the flows' starts. `by_place`: also find a layer the capture left without
+    its name by its place (by_order). `gap`: px between frames of the layout, unless the map's layout says."""
     picks = picks or {}
     hints = {(d["page"], d["width"]): d.get("elements") or {} for d in (prep or {}).get("docs", [])}
     read_frames = {f["id"]: f for f in read["frames"]}
@@ -536,7 +992,7 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
         pg, w = page_of(m, up["page"]), up["width"]
         derived = is_derived(pg, w, up)
         ref = next((pg["frames"][x] for x in ("pc", "pad", "phone") if pg["frames"][x] and pg["frames"][x] not in ours), None)
-        fr = {"id": up["node"], "page": pg["name"], "width": w, "px": m["widths"][w], "name": frame_name(pg, w, derived),
+        fr = {"id": up["node"], "page": pg["name"], "width": w, "px": page_px(m, pg, w), "name": frame_name(pg, w, derived, m),
               "derived": derived, "ref": ref}
         plan["frames"].append(fr)
         if up["node"] not in read_frames:
@@ -563,8 +1019,8 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
         for el, box, hint, res in found:
             if res[0]:
                 claimed.setdefault(res[0]["id"], []).append((el["id"], res[1].startswith("name")))
+        settled = []
         for el, box, hint, res in found:
-            name = f"{el['role']}:{el['name']}"
             claim = claimed[res[0]["id"]] if res[0] else []
             if len(claim) > 1:
                 # the capture makes one layer of a wrapper and its only child when their boxes are the same, and the
@@ -574,18 +1030,31 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
                     res = (None, f"one layer answers for {len(claim)} elements ({', '.join(i for i, _ in claim)})", [res[0]])
                 elif owner[0] != el["id"]:
                     res = (None, f"the layer at its box carries the name of {owner[0]}: the capture made one layer of both", [res[0]])
+            settled.append((el, box, hint, res))
+        placed = by_order(settled, layers)
+        for el, box, hint, res in settled:
+            name = f"{el['role']}:{el['name']}"
+            if el["id"] in placed:
+                if by_place:
+                    res = placed[el["id"]]
+                else:
+                    L = placed[el["id"]][0]
+                    res = (None, f"{res[1]}; by its place it is layer {L['id']} ({L['name']}): name-js --by-order names it so", res[2])
             if not res[0]:
                 plan["unmatched"].append({"page": pg["name"], "width": w, "frame": up["node"], "element": el["id"], "name": name,
                                           "expect": box, "why": res[1],
                                           "candidates": [[c["id"], c["name"], c.get("box")] for c in res[2][:6]]})
                 continue
             link, link_note = (None, None)
-            if el["href"] is not None:
-                link, link_note = resolve_link(m, pg, w, el["href"], new_frames)
+            goes = el["href"] if el["href"] is not None else el.get("target")   # a button's target: rules F4
+            if goes is not None:
+                link, link_note = resolve_link(m, pg, w, goes, new_frames)
             alt = None if el["alt"] is None else (el["alt"].strip() or "decorative")
             job = {"frame": up["node"], "page": pg["name"], "width": w, "element": el["id"], "id": res[0]["id"],
                    "was": res[0]["name"], "name": name, "how": res[1], "expect": box, "alt": alt, "href": el["href"],
                    "link": link}
+            if el["href"] is None and el.get("target") is not None:
+                job["target"] = el["target"]
             if link_note:
                 job["link_note"] = link_note
             if el["role"] in PICTURE_ROLES and (hint or {}).get("src"):
@@ -595,7 +1064,67 @@ def make_plan(m, uploads, read, prep, tol, picks=None):
             plan["jobs"].append(job)
         mine = [j for j in plan["jobs"] if j["frame"] == up["node"]]
         plan["tidy"] += tidy_jobs(up["node"], layers, [j["name"] for j in mine], {j["id"] for j in mine})
+    if m["figma"].get("layout") is not None:
+        plan["layout"] = lay_out(m, plan["frames"], read, gap)
+    if m["figma"].get("flows"):
+        plan["flows"] = plan_flows(m, new_frames, plan["notes"])
     return plan
+
+
+def lay_out(m, frames, read, gap):
+    """Where each uploaded frame goes when the map has `figma.layout` (references/formats.md, "The prototype"): the
+    pages in rows in reading order (`rows` first, then the other pages in the map's order, `perRow` to a row, 4 by
+    default), a page's frames side by side (pc, pad, phone), `gap` px between frames and rows (else name-js --gap).
+    The rows start to the right of everything on the page that is not an uploaded frame, at its top, so nothing a
+    person made is moved or covered, and every part of name.js and every run sets the same places. Sizes are the
+    read's. Sets each frame's `at` [x, y]; returns what was used."""
+    lay = m["figma"]["layout"]
+    gap = lay.get("gap", gap)
+    per = lay.get("perRow") or 4
+    sizes = {f["id"]: f["box"] for f in read["frames"]}
+    ours = {f["id"] for f in frames}
+    others = [t["box"] for t in read["tops"] if t["id"] not in ours]
+    x0 = max(b[0] + b[2] for b in others) + gap if others else 0
+    y0 = min(b[1] for b in others) if others else 0
+    by_page = {}
+    for f in frames:
+        if f["id"] in sizes:
+            by_page.setdefault(f["page"], []).append(f)
+    rows = [[p for p in r if p in by_page] for r in lay.get("rows") or []]
+    listed = {p for r in rows for p in r}
+    rest = [pg["name"] for pg in m["pages"] if pg["name"] in by_page and pg["name"] not in listed]
+    rows += [rest[i:i + per] for i in range(0, len(rest), per)]
+    y = y0
+    for r in rows:
+        x, high = x0, 0
+        for p in r:
+            for f in by_page[p]:
+                f["at"] = [x, y]
+                x += sizes[f["id"]][2] + gap
+                high = max(high, sizes[f["id"]][3])
+        if r:
+            y += high + gap
+    return {"origin": [x0, y0], "gap": gap, "rows": [r for r in rows if r]}
+
+
+def plan_flows(m, new_frames, notes):
+    """The prototype's starting points of `figma.flows`: per entry its name (with {page}, {width}, {px} filled) and
+    the frame of its page at its width, else the page's widest frame. name.js sets them on the page beside the flows
+    already there, replacing only one of the same name or on the same frame."""
+    out = []
+    for f in m["figma"]["flows"]:
+        pg = page_of(m, f["page"])
+        widths = [f["width"]] if f.get("width") else ["pc", "pad", "phone"]
+        hit = next(((w, new_frames.get((pg["name"], w)) or pg["frames"][w]) for w in widths
+                    if new_frames.get((pg["name"], w)) or pg["frames"][w]), None)
+        if not hit:
+            notes.append(f"flow {f['name']}: page {pg['name']} has no frame" + (f" at {f['width']}" if f.get("width") else "")
+                         + " in Figma yet, so the flow has no start")
+            continue
+        w, fid = hit
+        name = f["name"].replace("{page}", pg["name"]).replace("{width}", w).replace("{px}", str(page_px(m, pg, w)))
+        out.append({"name": name, "frame": fid, "page": pg["name"], "width": w})
+    return out
 
 
 def tidy_jobs(frame, layers, targets, taken):
@@ -622,8 +1151,9 @@ def tidy_jobs(frame, layers, targets, taken):
     return out
 
 
-# name.js: frames first (moved onto the page if Figma put them elsewhere, placed beside the reference frame or to the
-# right of everything, never over anything; whatever is not one of our frames is only read), then the jobs. A job is
+# name.js: frames first (moved onto the page if Figma put them elsewhere, placed at the map layout's place or beside the
+# reference frame or to the right of everything, never over anything; whatever is not one of the frames this part
+# places is only read; `near` are the frames placed by another part that this part's jobs lie in), then the jobs. A job is
 # skipped when its layer is gone, lies outside its frame, or was renamed since the read. An annotation or a prototype
 # link that is already on a layer and differs is kept and reported. Last, the names the capture left that would read
 # as roles (plan `tidy`) are made plain, each only while the layer still has the name that was read.
@@ -643,7 +1173,8 @@ for(const f of C.frames){const n=await figma.getNodeByIdAsync(f.id);
   const from=n.parent.name,was=n.name;let moved=false;
   if(n.parent.id!==pg.id){pg.appendChild(n);moved=true;}
   const b=box(n);
-  if(moved||n.name!==f.name||obst.some(o=>hit(b,o,0))){
+  if(f.at){if(n.x!==f.at[0]||n.y!==f.at[1]){n.x=f.at[0];n.y=f.at[1];moved=true;}}
+  else if(moved||n.name!==f.name||obst.some(o=>hit(b,o,0))){
     const ref=f.ref?await figma.getNodeByIdAsync(f.ref):null,prev=last[f.page];let x,y;
     if(prev){x=prev.x+prev.w+G;y=prev.y;}
     else if(ref&&ref.parent&&ref.parent.id===pg.id){x=ref.x+ref.width+G;y=ref.y;}
@@ -654,6 +1185,7 @@ for(const f of C.frames){const n=await figma.getNodeByIdAsync(f.id);
   if(n.name!==f.name)n.name=f.name;
   const nb=box(n);obst.push(nb);last[f.page]=nb;F[f.id]=n;
   res.frames.push({id:n.id,name:n.name,was:was,from:from,moved:moved,box:[nb.x,nb.y,nb.w,nb.h]});}
+for(const id of C.near||[]){const n=await figma.getNodeByIdAsync(id);if(n&&n.parent&&n.parent.id===pg.id)F[id]=n;}
 const within=(n,f)=>{for(let p=n.parent;p;p=p.parent)if(p.id===f.id)return true;return false;};
 for(const j of C.jobs){const f=F[j.frame];
   if(!f){res.skipped.push([j.id,j.name,'its frame was not placed']);continue;}
@@ -680,20 +1212,40 @@ for(const t of C.tidy){const f=F[t.frame];if(!f)continue;
   if(!n||!within(n,f))continue;
   if(n.name===t.was){n.name=t.name;res.tidied.push(n.id);}
   else if(n.name!==t.name)res.skipped.push([t.id,t.name,'renamed since the read: '+n.name]);}
+if(C.flows){const ids=new Set(C.flows.map(f=>f.frame)),nm=new Set(C.flows.map(f=>f.name));
+  const cur=(pg.flowStartingPoints||[]).map(p=>({nodeId:p.nodeId,name:p.name}));
+  const keep=cur.filter(p=>!ids.has(p.nodeId)&&!nm.has(p.name)),want=[];
+  for(const f of C.flows){const n=await figma.getNodeByIdAsync(f.frame);
+    if(!n||!n.parent||n.parent.id!==pg.id){res.errors.push([f.frame,f.name,'flow start: not a top-level frame of '+C.page]);continue;}
+    want.push({nodeId:n.id,name:f.name});}
+  const next=keep.concat(want),changed=JSON.stringify(next)!==JSON.stringify(cur);
+  if(changed)try{pg.flowStartingPoints=next;}catch(e){res.errors.push(['',C.page,'flows: '+e.message]);}
+  res.flows={set:want.map(p=>p.name),kept:keep.length,changed:changed};}
 return res;"""
 
 
 def name_scripts(plan, gap, max_chars=SCRIPT_CHARS):
-    """The text of name.js, split when the jobs make it long. Every part carries the frames (placing them is settled
-    after the first part) and a share of the jobs and of the names to tidy, the jobs first."""
-    frames = [{"id": f["id"], "name": f["name"], "page": f["page"], "ref": f["ref"]} for f in plan["frames"]]
-    items = [("jobs", {"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]})
-             for j in plan["jobs"]]
+    """The text of name.js, split when it would pass `max_chars`: the frames first, then the jobs, then the names to
+    tidy, and the flows' starts in the last part. A part carries only the frames it places, and the ids of the
+    frames its jobs lie in (`near`), so a long list of links costs no frame list per part. Run the parts in order;
+    every part is safe to run again (a layer already named, annotated or linked as planned is kept)."""
+    frames = [{k: f[k] for k in ("id", "name", "page", "ref", "at") if k in f} for f in plan["frames"]]
+    items = [("frames", f) for f in frames]
+    items += [("jobs", {"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]})
+              for j in plan["jobs"]]
     items += [("tidy", {"frame": t["frame"], "id": t["id"], "was": t["was"], "name": t["name"]}) for t in plan.get("tidy") or []]
+    flows = [{"name": f["name"], "frame": f["frame"]} for f in plan.get("flows") or []]
 
-    def text(part, share):
-        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": frames,
+    def text(part, share, last=False):
+        placed = [x for k, x in share if k == "frames"]
+        mine = {x["id"] for x in placed}
+        near = list(dict.fromkeys(x["frame"] for k, x in share if k != "frames" and x["frame"] not in mine))
+        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": placed,
                "jobs": [x for k, x in share if k == "jobs"], "tidy": [x for k, x in share if k == "tidy"]}
+        if near:
+            cfg["near"] = near
+        if last and flows:
+            cfg["flows"] = flows
         return NAMEJS.replace("__CFG__", json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
     parts, share = [], []
     for it in items:
@@ -701,8 +1253,11 @@ def name_scripts(plan, gap, max_chars=SCRIPT_CHARS):
             parts.append(share)
             share = []
         share.append(it)
+    if share and flows and len(text(0, share, True)) > max_chars:
+        parts.append(share)
+        share = []
     parts.append(share)
-    return [text(i + 1, s) for i, s in enumerate(parts)]
+    return [text(i + 1, s, i == len(parts) - 1) for i, s in enumerate(parts)]
 
 
 def cmd_name_js(a):
@@ -719,9 +1274,13 @@ def cmd_name_js(a):
     for p in a.pick or []:
         k, _, v = p.partition("=")
         picks[k.strip()] = node_id(v)
-    plan = make_plan(m, up, read, prep, a.match_tolerance, picks)
+    plan = make_plan(m, up, read, prep, a.match_tolerance, picks, a.by_order, a.gap)
     write(out / "plan.json", dump(plan))
-    scripts = name_scripts(plan, a.gap)
+    scripts = name_scripts(plan, a.gap, a.script_chars)
+    big = [i + 1 for i, x in enumerate(scripts) if len(x) > CODE_MAX_CHARS]
+    if big:
+        sys.exit(f"part {', '.join(map(str, big))} of name.js would pass the {CODE_MAX_CHARS:,} characters use_figma "
+                 f"takes: give --script-chars under {CODE_MAX_CHARS} (a part over it holds one frame or link that long)")
     for old in out.glob("name*.js"):
         old.unlink()
     files = []
@@ -734,11 +1293,29 @@ def cmd_name_js(a):
         t = sum(1 for x in plan["tidy"] if x["frame"] == f["id"])
         print(f"{f['name']} <- {f['id']}: {n} layers to name" + (f", {t} names of the capture made plain" if t else "")
               + (f", beside {f['ref']}" if f["ref"] else ""))
+    if plan.get("layout"):
+        L = plan["layout"]
+        print(f"layout: {len(L['rows'])} rows from x {L['origin'][0]:g}, y {L['origin'][1]:g}, {L['gap']} px apart: "
+              + " | ".join(", ".join(r) for r in L["rows"]))
+    names = {f["id"]: f["name"] for f in plan["frames"]}
+    for f in plan.get("flows") or []:
+        print(f"flow {f['name']} starts on {names.get(f['frame'], f['frame'])}")
+    linked = [j for j in plan["jobs"] if j["link"]]
+    if linked:
+        print(f"{len(linked)} prototype links, {sum(1 for j in linked if j.get('target') is not None)} of them from a target "
+              "(no href)")
     for u in plan["unmatched"]:
         print(f"  not found: {u['page']}@{u['width']} {u['name']}: {u['why']}"
               + (f" (candidates: {', '.join(c[0] + ' ' + c[1] for c in u['candidates'])})" if u["candidates"] else ""))
     for n in plan["notes"]:
         print(f"  note: {n}")
+    if own_names(m):
+        print("these frames have the project's own names, not page:<page>@<width>: Figma to HTML finds them through "
+              "its config's `pages` (rules section 2). Lines for it (the widest frame of each page):")
+        for pg in m["pages"]:
+            fr = [f for f in plan["frames"] if f["page"] == pg["name"] and not f["derived"]]
+            if fr:
+                print(f"  - {{ name: {pg['name']}, frame: '{fr[0]['name']}', kind: {pg.get('kind') or 'screen'} }}")
     print(f"{len(plan['jobs'])} layers found, {len(plan['unmatched'])} not found -> {out / 'plan.json'}")
     print(f"run {', '.join(files)} with use_figma on the Figma file (in order), save each return, read the page again "
           f"(read.js -> after.json), then `verify --before ... --after ...`"
@@ -770,7 +1347,10 @@ def check(m, plan, before, after, tol):
     jobs = {j["id"]: j for j in plan["jobs"]}
     tidy = {t["id"]: t for t in plan.get("tidy") or []}
 
-    # 1. what people made: the page's other top-level layers are the same before and after
+    # 1. what people made: the page's other top-level layers are the same before and after. Inside them only when
+    # both reads hashed it (read-js --hashes): a scoped read has no hash, and a hashed read beside a scoped one would make
+    # every frame look changed.
+    hashed = all("hash" in t for t in before["tops"] + after["tops"] if t["id"] not in ours)
     b_tops = {t["id"]: t for t in before["tops"] if t["id"] not in ours}
     a_tops = {t["id"]: t for t in after["tops"] if t["id"] not in ours}
     for i, t in b_tops.items():
@@ -779,7 +1359,9 @@ def check(m, plan, before, after, tol):
             out.append(finding("fix", "", f"원래 있던 층이 없어졌습니다: {t['name']}", f"id {i}"))
         elif n["box"] != t["box"]:
             out.append(finding("fix", "", f"원래 있던 층의 위치나 크기가 바뀌었습니다: {t['name']}", f"{fmt_box(t['box'])} → {fmt_box(n['box'])}"))
-        elif (n["name"], n["hash"], n["count"]) != (t["name"], t["hash"], t["count"]):
+        elif n["name"] != t["name"]:
+            out.append(finding("fix", "", f"원래 있던 층의 이름이 바뀌었습니다: {t['name']}", f"id {i}: {t['name']} → {n['name']}"))
+        elif hashed and (n["hash"], n["count"]) != (t["hash"], t["count"]):
             out.append(finding("fix", "", f"원래 있던 층의 안쪽이 바뀌었습니다: {t['name']}",
                                f"id {i}" + (f", 층 {t['count']}개 → {n['count']}개" if n["count"] != t["count"] else ", 이름·자리·글자·그림·링크·주석 중 하나")))
     for i, t in a_tops.items():
@@ -798,16 +1380,37 @@ def check(m, plan, before, after, tol):
             out.append(finding("fix", f["name"], "화면 이름이 다릅니다", f"기대 {f['name']}, 실제 {n['name']}"))
         if abs(n["box"][2] - f["px"]) > tol:
             out.append(finding("fix", f["name"], "화면 폭이 다릅니다", f"기대 {f['px']}px, 실제 {n['box'][2]:g}px"))
+        if f.get("at") and not close(n["box"][:2], f["at"], tol):
+            out.append(finding("check", f["name"], "화면이 줄 배치(layout)의 자리에 있지 않습니다",
+                               f"기대 x {f['at'][0]:g}, y {f['at'][1]:g}, 실제 x {n['box'][0]:g}, y {n['box'][1]:g}"))
         for t in after["tops"]:
             if t["id"] != f["id"] and overlap(n["box"], t["box"]):
                 out.append(finding("fix", f["name"], f"다른 층과 겹쳐 있습니다: {t['name']}", f"{fmt_box(n['box'])} / {fmt_box(t['box'])}"))
             if t["id"] != f["id"] and t["name"] == f["name"]:
                 out.append(finding("check", f["name"], "같은 이름의 화면이 하나 더 있습니다", f"id {t['id']}: 어느 쪽을 남길지 정해 주세요"))
 
+    # the prototype's flows: ours start where the plan says, and the flows a person set are as they were
+    want = {(f["frame"], f["name"]) for f in plan.get("flows") or []}
+    a_flows = {tuple(x) for x in after.get("flows") or []}
+    for fid, name in sorted(want - a_flows):
+        out.append(finding("fix", "", f"흐름 시작점이 없습니다: {name}", f"시작 화면 id {fid}"))
+    mine = {fid for fid, _ in want} | {name for _, name in want}
+    b_other = {tuple(x) for x in before.get("flows") or [] if x[0] not in mine and x[1] not in mine}
+    a_other = {tuple(x) for x in after.get("flows") or [] if x[0] not in mine and x[1] not in mine}
+    for fid, name in sorted(b_other - a_other):
+        out.append(finding("fix", "", f"원래 있던 흐름 시작점이 없어졌습니다: {name}", f"시작 화면 id {fid}"))
+    for fid, name in sorted(a_other - b_other):
+        out.append(finding("check", "", f"확인하는 사이 새 흐름 시작점이 생겼습니다: {name}", f"시작 화면 id {fid}"))
+
     # 3. the elements: found, named, in place, with alt text and link
     for u in plan["unmatched"]:
         fname = next(f["name"] for f in plan["frames"] if f["id"] == u["frame"])
-        out.append(finding("fix", fname, f"{u['name']}: 층을 찾지 못했습니다", u["why"], box=u["expect"]))
+        why = u["why"]
+        if "one layer of both" in why:
+            # the capture merged a wrapper with its only child: the fix is in the page, not in Figma (issue item 8)
+            why += (" — Figma가 감싸개와 그 안의 하나뿐인 요소를 한 층으로 합쳤습니다. Figma가 아니라 원본 페이지나 연결 표에서 고치세요: "
+                    "둘 중 하나만 연결 표에 두거나, SVG 길(2b)로 올리면 둘 다 층으로 남습니다")
+        out.append(finding("fix", fname, f"{u['name']}: 층을 찾지 못했습니다", why, box=u["expect"]))
     for n in plan["notes"]:
         out.append(finding("fix", "", n))
     for j in plan["jobs"]:
@@ -838,12 +1441,15 @@ def check(m, plan, before, after, tol):
                 ok = False
                 out.append(finding("fix", fname, f"{j['name']}: 링크가 걸리지 않았습니다",
                                    f"기대 {want[2]}, 실제 {L.get('reactions') or '없음'}", box=j["expect"], got=L.get("box")))
-        elif j["href"] is not None:
+        elif j["href"] is not None or j.get("target") is not None:
             out.append(finding("fix", fname, f"{j['name']}: 링크를 걸 수 없었습니다", j.get("link_note", ""), box=j["expect"]))
         if j.get("link_note") and j["link"]:
             out.append(finding("info", fname, f"{j['name']}: {j['link_note']}"))
         if j.get("file_note"):
             out.append(finding("check", fname, f"{j['name']}: 그림 파일 이름과 층 이름이 다릅니다", j["file_note"]))
+        if j["how"].startswith("order"):
+            out.append(finding("check", fname, f"{j['name']}: 이름을 잃은 층을 순서로 찾았습니다. 맞는지 보세요", j["how"],
+                               box=j["expect"], got=L.get("box")))
         if "outermost" in j["how"]:
             out.append(finding("info", fname, f"{j['name']}: 같은 상자의 층이 여럿이라 가장 바깥 층에 이름을 붙였습니다", j["how"]))
         if ok:
@@ -992,7 +1598,8 @@ def cmd_record(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog=__doc__.split("\n\n", 1)[1],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", nargs="?", choices=["prepare", "uploaded", "read-js", "name-js", "verify", "record"])
+    ap.add_argument("cmd", nargs="?", choices=["prepare", "fonts-js", "capture-url", "uploaded", "upload", "text-js", "read-js",
+                                               "name-js", "verify", "record"])
     ap.add_argument("--map", help="the build's figma-map.json")
     ap.add_argument("--out", help="the run's folder, in the project")
     ap.add_argument("--page", action="append", help="prepare, uploaded: a page of the map")
@@ -1004,15 +1611,28 @@ def main(argv=None):
     ap.add_argument("--capture-script", nargs="?", const=CAPTURE_SCRIPT, metavar="URL",
                     help="prepare: add Figma's capture script to each document (default address: the one "
                          "generate_figma_design names; give another if its answer names another)")
+    ap.add_argument("--svg", action="store_true", help="prepare: also write each document as an SVG file (the SVG route)")
+    ap.add_argument("--urls", help="upload: a file holding upload_assets' answer (its upload addresses)")
+    ap.add_argument("--again", action="store_true", help="upload: upload files that were uploaded before as well")
+    ap.add_argument("--per-call", type=int, default=20, help="text-js: frames per script (default 20)")
+    ap.add_argument("--url", help="capture-url: the address generate_figma_design's answer names")
     ap.add_argument("--width", help="uploaded: phone, pad or pc")
     ap.add_argument("--node", help="uploaded: the id of the frame Figma made")
     ap.add_argument("--derived", choices=["yes", "no"], help="uploaded: overrule whether the frame is a derived layout")
     ap.add_argument("--from", dest="start", type=int, default=0, help="read-js: continue from this layer")
+    ap.add_argument("--hashes", action="store_true", help="read-js: also hash the whole inside of every top-level layer, so "
+                    "verify sees a change inside a frame a person made (walks the whole page: slow on a page of many frames)")
     ap.add_argument("--budget", type=int, default=READ_BUDGET, help=f"read-js: bytes per return (use_figma returns up to {RETURN_MAX_BYTES})")
     ap.add_argument("--read", nargs="+", help="name-js: the saved return(s) of read.js")
     ap.add_argument("--pick", action="append", help="name-js: PAGE/WIDTH/ELEMENT=NODE")
+    ap.add_argument("--by-order", action="store_true",
+                    help="name-js: find a layer the capture left without its name by its place among its parent's "
+                         "children, when the counts agree (prepare.json says each element's place)")
     ap.add_argument("--match-tolerance", type=float, default=4.0, help="name-js: px a layer's box may differ to be found (default 4)")
-    ap.add_argument("--gap", type=int, default=200, help="name-js: px between frames on the canvas (default 200)")
+    ap.add_argument("--gap", type=int, default=200, help="name-js: px between frames on the canvas (default 200; "
+                                                         "the map's figma.layout.gap wins)")
+    ap.add_argument("--script-chars", type=int, default=SCRIPT_CHARS,
+                    help=f"name-js: characters per part of name.js (default {SCRIPT_CHARS}; use_figma takes {CODE_MAX_CHARS})")
     ap.add_argument("--before", nargs="+", help="verify: the read saved before name.js")
     ap.add_argument("--after", nargs="+", help="verify: the read saved after name.js")
     ap.add_argument("--tolerance", type=float, default=2.0, help="verify: px a box may differ (default 2, rules section 4)")
@@ -1022,7 +1642,7 @@ def main(argv=None):
     if not a.cmd:
         ap.print_help()
         return
-    {"prepare": cmd_prepare, "uploaded": cmd_uploaded, "read-js": cmd_read_js, "name-js": cmd_name_js,
+    {"prepare": cmd_prepare, "fonts-js": cmd_fonts_js, "capture-url": cmd_capture_url, "uploaded": cmd_uploaded, "upload": cmd_upload, "text-js": cmd_text_js, "read-js": cmd_read_js, "name-js": cmd_name_js,
      "verify": cmd_verify, "record": cmd_record}[a.cmd](a)
 
 

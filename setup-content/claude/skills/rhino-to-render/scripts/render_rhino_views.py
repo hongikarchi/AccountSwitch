@@ -40,6 +40,7 @@ import yaml
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
 from ortho_sidecar import on_layer
 from r2r_project import SCRIPTS, env_value, load_project, site_sun
+from render_rules import mesh_stamp, read_rules
 
 CLEAN = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONHOME", "PYTHONPATH", "UV_PROJECT_ENVIRONMENT")}  # a child uv picks its own Python
 MESH = ["uv", "run", "--no-project", "--python", "3.12", "--with", "rhinoinside", "--with", "numpy", "python", "-X", "utf8"]
@@ -85,12 +86,16 @@ def mesh_command(project, work):
     for flag, key in (("--terrain", "layers"), ("--far", "far")):
         if project.terrain.get(key):
             cmd += [flag, ",".join(str(t) for t in project.terrain[key])]
+    if project.materials.exists():   # a rule may take its colour from the object: the meshing step joins such a layer per colour
+        cmd += ["--materials", str(project.materials)]
     return cmd
 
 
 def mesh(project, work, fresh):
     out = work / "mesh"
-    if not fresh and (out / "layers.json").exists() and (out / "views.json").exists():
+    stamp = mesh_stamp(read_rules(project.materials)) if project.materials.exists() else []
+    made = json.loads((out / "colour_rules.json").read_text(encoding="utf-8")) if (out / "colour_rules.json").exists() else []
+    if not fresh and (out / "layers.json").exists() and (out / "views.json").exists() and made == stamp:
         return out
     if out.exists():
         shutil.rmtree(out)

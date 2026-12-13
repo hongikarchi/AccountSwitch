@@ -111,7 +111,7 @@ test('nothing installed: everything is missing, and no command runs for what can
     'rhinomcp-launcher',
   ]);
   assert.deepEqual(statusOf(report, 'rhinomcp-plugin').waitingFor, ['rhino']);
-  assert.equal(statusOf(report, 'py-gis').missingPackages.length, 4);
+  assert.equal(statusOf(report, 'py-packages').missingPackages.length, 15);
 });
 
 test('PATH is rebuilt from the registry, in memory, before the checks look', async () => {
@@ -195,7 +195,7 @@ test('node: any 22 or newer is fine although the newest LTS is what installs; ol
   assert.equal(older.foundVersion, '20.18.0');
 });
 
-test('python is asked for 3.13 exactly; pip items run through it and report what is absent', async () => {
+test('python is asked for 3.13 exactly; the pip item runs through it and reports what is absent', async () => {
   const { deps, calls } = fakePc({
     files: ['C:\\Windows\\py.exe'],
     answers: {
@@ -203,32 +203,29 @@ test('python is asked for 3.13 exactly; pip items run through it and report what
         args.includes('--version')
           ? ok('Python 3.13.5\r\n')
           : ok(
-              args.includes('rhino3dm')
-                ? 'Name: rhino3dm\nVersion: 8\n---\nName: trimesh\nVersion: 4\n'
-                : args.includes('pyshp')
-                  ? ''
-                  : 'Name: Pillow\nName: openpyxl\nName: PyMuPDF\nName: python_dotenv\n',
+              'Name: Pillow\nName: openpyxl\nName: PyMuPDF\nName: python_dotenv\n' +
+                'Name: rhino3dm\nVersion: 8\n---\nName: trimesh\nVersion: 4\n',
             ),
     },
   });
   const report = await runChecks(deps);
   assert.equal(statusOf(report, 'python').status, 'installed');
   assert.equal(statusOf(report, 'python').foundVersion, '3.13.5');
-  assert.ok(calls.some((call) => call.args[0] === '-3.13' && call.args.includes('show')));
-  assert.equal(statusOf(report, 'py-3d').status, 'installed');
-  assert.deepEqual(statusOf(report, 'py-gis').missingPackages, [
-    'pyshp',
-    'pyproj',
-    'shapely',
-    'rtree',
-  ]);
+  // One `pip show` asks for every package at once.
+  const shows = calls.filter((call) => call.args[0] === '-3.13' && call.args.includes('show'));
+  assert.equal(shows.length, 1);
+  assert.ok(shows[0].args.includes('openpyxl') && shows[0].args.includes('trimesh'));
   // Letter case and - or _ do not matter, as on PyPI.
-  assert.deepEqual(statusOf(report, 'py-base').missingPackages, [
+  assert.deepEqual(statusOf(report, 'py-packages').missingPackages, [
     'pypdf',
     'pdfplumber',
     'numpy',
     'requests',
     'beautifulsoup4',
+    'pyshp',
+    'pyproj',
+    'shapely',
+    'rtree',
   ]);
 });
 
@@ -239,7 +236,7 @@ test('without Python 3.13 the pip items start nothing and count every package as
   });
   const report = await runChecks(deps);
   assert.equal(statusOf(report, 'python').status, 'missing');
-  assert.equal(statusOf(report, 'py-base').missingPackages.length, 9);
+  assert.equal(statusOf(report, 'py-packages').missingPackages.length, 15);
   assert.equal(calls.filter((call) => call.args.includes('show')).length, 0);
 });
 
@@ -802,7 +799,7 @@ args = ["run", "--no-project", "--quiet", "${LAUNCHER.replaceAll('\\', '\\\\')}"
   assert.equal(statusOf(await runChecks(pc.deps), 'rhinomcp-codex').status, 'installed');
 });
 
-test("GPT's connections are read from Codex's config, with no lock and no secret", async () => {
+test("Codex CLI's connections are read from Codex's config, with no lock and no secret", async () => {
   const pc = fakePc({
     contents: { [CODEX_CONFIG]: CODEX_TOML },
     answers: { codex: () => ok('0.163.0') },
@@ -827,7 +824,7 @@ test("GPT's connections are read from Codex's config, with no lock and no secret
   assert.ok(!JSON.stringify(report).includes(SECRET));
 });
 
-test("without Codex CLI, GPT's connections are missing whatever the file says", async () => {
+test('without Codex CLI, its connections are missing whatever the file says', async () => {
   const pc = fakePc({ contents: { [CODEX_CONFIG]: CODEX_TOML } });
   pc.deps.executable = () => undefined;
   const report = await runChecks(pc.deps);

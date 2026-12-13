@@ -67,7 +67,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
-test('the bundled content has the rules, settings, twenty-three skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, twenty-four skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -75,6 +75,7 @@ test('the bundled content has the rules, settings, twenty-three skills and Paseo
     [...real.keys()].flatMap((path) => /^claude\/skills\/([^/]+)\//.exec(path)?.[1] ?? []),
   );
   assert.deepEqual([...skills].sort(), [
+    'app-icons',
     'calendar-in-project',
     'code-manager',
     'code-to-kakao',
@@ -128,6 +129,12 @@ test('the bundled content has the rules, settings, twenty-three skills and Paseo
   assert.match(workflow, /Offer the repository's name first/);
   assert.match(workflow, /Never set up \| the repository's name, without asking/);
   assert.match(workflow, /edits only that project's CLAUDE\.md and `paseo\.json`/);
+  // #166: every conversation in a set-up project's main checkout takes the coordinator's names.
+  assert.match(real.get('claude/CLAUDE.md'), /every conversation is the coordinator's/);
+  assert.match(
+    workflow,
+    /\| Coordinator tab title \|[^\n]*first thing in every conversation there/,
+  );
   // Slack (#87, ADR-019): the rules only point at the skill, the skill keeps its promises, and it
   // ships no project's scheme of channels.
   assert.match(real.get('claude/CLAUDE.md'), /## Slack\n[^#]*`slack-in-project` skill/);
@@ -569,7 +576,7 @@ test('the bundled content has the rules, settings, twenty-three skills and Paseo
 
 // --- A new PC
 
-test('on a new PC every target is added, the content as it is; GPT and Paseo are skipped', () => {
+test('on a new PC every target is added, the content as it is; Codex CLI and Paseo are skipped', () => {
   const rows = plan(pc());
   assert.deepEqual(
     rows.map((row) => [row.id, row.action]),
@@ -592,7 +599,7 @@ test('on a new PC every target is added, the content as it is; GPT and Paseo are
   ]);
 });
 
-test('with Codex CLI the rules and skills get a copy for GPT too', () => {
+test('with Codex CLI the rules and skills get a copy for it too', () => {
   const rows = plan(pc({ codex: true }));
   assert.equal(rowOf(rows, 'rules:codex').action, 'add');
   assert.equal(rowOf(rows, 'rules:codex').target, '~/.codex/AGENTS.md');

@@ -20,6 +20,10 @@ The documents a project keeps when agents work in it, and what goes into each. A
 | `paseo.json`, `.worktreeinclude` | how Paseo sets up, names and backs up a worktree. Written by the `paseo-workflow` skill's setup (its section 1), not here | Paseo |
 | `SLACK.md`, `CALENDAR.md` | only in a project that uses them; their skills say what goes in | their skills |
 
+When explaining the documents to the user, use this split, in the user's language (Korean here):
+
+> PRD는 약속(왜, 누구, 성공, 안 하는 것), SPEC은 동작, PLAN은 순서와 확인 방법, ADR은 결정의 이유, 이슈는 할 일과 진행 상태.
+
 ## PRD and SPEC
 
 A PRD is the product's promise; SPEC is its behaviour. One fact, one place: neither repeats the other.
@@ -29,6 +33,8 @@ A PRD is the product's promise; SPEC is its behaviour. One fact, one place: neit
 | Holds | why the product exists; who uses it and with what problem; what success is, each item measurable (a number, a time, a yes or no someone can check); what it does not do | how it behaves: screens, commands, inputs and outputs, limits, errors |
 | Never holds | behaviour, screens, how a feature works | why, for whom, success, scope |
 | Changes first when | the promise changes: who, why, success, or what is out of scope | the behaviour changes |
+
+- **The test.** A line that names a technology, a screen, a connection method, or how a feature works is not PRD, in any section, success included: the choice of a technology goes to an ADR, its behaviour to SPEC.
 
 - **When a project has one.** A product people use: a tool, an app, a service. A library, a pipeline or an analysis project has none; its working notes and SPEC say what it is for. Whether a project is a product is the user's to say.
 - `init --prd` writes it. The `web` template does not imply it: the template is a code layout, and a web tree can also be a dashboard of an analysis or a library's demo page. A project that becomes a product later adds the file with `init . --prd --add`, then copies the PRD row and rule of the template's working notes into its own by hand (`--add` leaves a file that is there as it is).
@@ -59,8 +65,10 @@ Keep the notes short. Codex stops reading project notes at 32 KiB in total, and 
 
 - **Languages.** What agents and developers read is in English: the working notes, SPEC, DESIGN, PLAN, ADRs, code comments, commits. What people read is in the user's language: the README, every string a user sees, issues.
 - **Docs first.** A change of behaviour is written into SPEC before the code; a change of promise (who, why, success, out of scope) into PRD before SPEC and code. Look goes to DESIGN, order and verification to PLAN, the reason for a decision to an ADR.
-- **No status in files.** When the project tracks work in issues, no file holds a task list or a status (`TODO.md`, a "done so far" section): PLAN holds the order and how to verify, the issues hold what is open (global rules, "Work tracking"). The checker warns about files named like a task list.
+- **Stages.** A product people use is built in the order of `stages.md`: promise, behaviour, order, screens, and features only after the user has confirmed the screens.
+- **No status in files.** When the project tracks work in issues, no file holds a task list or a status (`TODO.md`, a "done so far" section): PLAN holds the order and how to verify, the issues hold what is open (global rules, "Work tracking"). This covers documents too: a document's approval and status ("approved by the user on <date>", "draft", "final") live in its issue or pull request, never in the file. An ADR's status line is the one exception, as part of the decision record (below). The checker warns about files named like a task list.
 - **ADRs.** The next free three-digit number, never reused. A decision that is replaced keeps its file; its status line names the ADR that replaced it.
+- **How Claude controls the program.** A program the office builds opens itself to Claude by `ai-access.md`; the project's ADR points there and its SPEC holds the API and the tools.
 - **A value has one home.** A command lives in the project's own manifest (`package.json` scripts, `pyproject.toml`), a version in the lockfile, an exception in `structure.json`. Documents name the place instead of repeating the value.
 - **Nothing of this goes into the assistant's memory.** It travels with the repository.
 

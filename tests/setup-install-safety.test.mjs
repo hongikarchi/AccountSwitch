@@ -1224,13 +1224,13 @@ test('the other checks are not affected by the bar set after an install', async 
   assert.equal(pc.named('py').length, 1);
 });
 
-// --- GPT's connections (SPEC 3.7)
+// --- Codex CLI's connections (SPEC 3.7)
 
 const CODEX = `${APPDATA}\\npm\\codex.cmd`;
 const CODEX_CONFIG = `${HOME}\\.codex\\config.toml`;
 const codexCalls = (pc) => pc.named('codex').filter((call) => call.args[0] === 'mcp');
 
-test('a GPT connection is added with no lock, no account folder and nothing logged', () =>
+test('a Codex CLI connection is added with no lock, no account folder and nothing logged', () =>
   withRunner(
     {
       present: [CODEX, UV, UVX],
@@ -1266,7 +1266,7 @@ test('a GPT connection is added with no lock, no account folder and nothing logg
     },
   ));
 
-test('a GPT connection registered differently needs the confirmation, and is then replaced in place', async () => {
+test('a Codex CLI connection registered differently needs the confirmation, and is then replaced in place', async () => {
   const files = {
     [CODEX_CONFIG]: '[mcp_servers.rhino]\ncommand = "uvx"\nargs = ["rhinomcp@0.3.0"]\n',
   };
@@ -1293,7 +1293,7 @@ test('a GPT connection registered differently needs the confirmation, and is the
   );
 });
 
-test('a failed GPT connection says so, in the words of Codex CLI', () =>
+test('a failed Codex CLI connection says so, in the words of Codex CLI', () =>
   withRunner(
     {
       present: [CODEX, UV, UVX],

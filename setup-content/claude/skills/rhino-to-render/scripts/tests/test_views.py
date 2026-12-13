@@ -8,6 +8,7 @@ import yaml
 
 import r2r_project as rp
 import render_rhino_views as rv
+import render_rules as rr
 from conftest import SCRIPTS, run_script
 
 MODEL_VIEWS = {"approach": {"title": "approach", "eye": [-16.0, -24.0, 2.2], "target": [39.465, 59.197, 0.813], "lens": 35.0, "aspect": 1.5}}
@@ -96,7 +97,7 @@ def test_the_commands_point_at_the_scripts_beside_this_one_and_at_the_project(pr
     mesh = rv.mesh_command(p, work)
     assert mesh[:6] == ["uv", "run", "--no-project", "--python", "3.12", "--with"] and "rhinoinside" in mesh
     assert mesh[mesh.index("utf8") + 1] == str(SCRIPTS / "mesh_3dm_layers.py")
-    assert mesh[-4:] == ["--terrain", "terrain", "--far", "far"] and str(work / "model.3dm") in mesh
+    assert mesh[-6:] == ["--terrain", "terrain", "--far", "far", "--materials", str(p.materials)] and str(work / "model.3dm") in mesh
     cmd = rv.render_command(p, work / "mesh", work / "views_all.json", work / "final", ["approach", "aerial"], 1920, 64, "3:2", True,
                             work / "material_board.json", None)
     assert cmd[0] == p.blender and cmd[1:5] == ["-b", "--factory-startup", "--python-exit-code", "1"]
@@ -144,3 +145,21 @@ def test_asking_for_takes_without_final_renders_or_view_texts_stops(project):
 def test_the_example_cameras_file_is_plain_yaml(project):
     cams = yaml.safe_load((project / "render_cameras.yaml").read_text(encoding="utf-8"))
     assert set(cams) == {"approach", "aerial", "court"} and cams["aerial"]["lens"] == 70
+
+
+def test_the_meshes_are_made_again_when_a_rule_that_splits_them_by_colour_changes(project, monkeypatch):
+    p = rp.load_project(project)
+    work = p.work / "example"
+    out = work / "mesh"
+    out.mkdir(parents=True)
+    (out / "layers.json").write_text("{}", encoding="utf-8")
+    (out / "views.json").write_text("{}", encoding="utf-8")
+    ran = []
+    monkeypatch.setattr(rv.subprocess, "run", lambda *a, **k: ran.append(a) or (_ for _ in ()).throw(SystemExit("meshing started")))
+    stamp = rr.mesh_stamp(rr.read_rules(p.materials))
+    assert stamp                                                                   # the example has rules that take the object's colour
+    (out / "colour_rules.json").write_text(json.dumps(stamp), encoding="utf-8")
+    assert rv.mesh(p, work, fresh=False) == out and not ran                        # the same rules: the meshes are reused
+    (out / "colour_rules.json").write_text("[]", encoding="utf-8")                 # meshes made before the colour rules
+    with pytest.raises(SystemExit, match="meshing started"):
+        rv.mesh(p, work, fresh=False)

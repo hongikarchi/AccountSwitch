@@ -327,7 +327,10 @@ const PROPOSED =
 /** What would move where, what looks like a leftover and what the person decides. Reads only. */
 export function makePlan(root) {
   const result = checkStructure(root);
-  const { files } = result;
+  // A file a design system brought stays where its mapping put it: `design-system update` finds it
+  // there and nowhere else.
+  const brought = new Set(result.brought);
+  const files = result.files.filter((file) => !brought.has(file));
   const moves = [];
   const deletes = [];
   const undecided = [];
@@ -367,7 +370,11 @@ export function makePlan(root) {
   const copyOf = new Map();
   for (const group of result.duplicates) {
     const live = group.filter((file) => !leftover.has(file));
-    const keeper = live.find((file) => !suggestPlace(result, file)) ?? live[0] ?? group[0];
+    const keeper =
+      group.find((file) => brought.has(file)) ??
+      live.find((file) => !suggestPlace(result, file)) ??
+      live[0] ??
+      group[0];
     for (const file of group) if (file !== keeper) copyOf.set(file, keeper);
   }
   // Folders and files whose name is off the rule, with the name they would get.

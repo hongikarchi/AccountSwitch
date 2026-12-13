@@ -35,13 +35,14 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 
 ## Workspaces (Paseo)
 
-This project's branch prefix is `accountswitch` (user, 2026-11-26). Work is tracked in GitHub issues (Rules). Names of workspaces, tabs, commits and pull requests follow the naming table in `setup-content/claude/skills/paseo-workflow/SKILL.md`; `paseo.json` `metadataGeneration` tells Paseo the same rule (ADR-014, ADR-018).
+This project's branch prefix is `accountswitch` (user, 2026-11-26). Work is tracked in GitHub issues (Rules). Names of workspaces, tabs, commits and pull requests follow the naming table in `setup-content/claude/skills/paseo-workflow/SKILL.md`; `paseo.json` `metadataGeneration` tells Paseo the same rule (ADR-014, ADR-018, ADR-028).
 
 - Branches: this project uses the **direct flow** (user, 2026-12-09, #77, ADR-015). Task branches are `accountswitch_<task>` (lowercase letters, digits, hyphens), and their PRs target `main`. There is no integration branch. Merging to `main` releases nothing: a release is a tag `vX.Y.Z` pushed from `main`, only when the user asks (Rules).
 - The coordinator tab works in the main checkout, which stays on `main`. It talks with the user, writes issues, and merges. It changes no code there, and never stashes, resets, or switches branches there; it updates only with a fast-forward pull when clean.
 - Each task gets its own Paseo workspace on a new worktree, branched off `origin/main`, on a branch `accountswitch_<task>`, with its own agent. Its PR targets `main`.
 - An agent that is already in a worktree works in place and opens its PR from it. It does not make another worktree and does not touch the main checkout.
 - `paseo.json` holds the worktree install command, the naming instructions, and the teardown backup. `.worktreeinclude` lists gitignored local files to copy into new worktrees; Paseo's built-in `worktree-include` plugin copies them when Paseo's plugin switch (`pluginsEnabled`) is on (#44).
+- After a PR that changes `setup-content/claude/` merges, the coordinator fast-forwards `main` and runs `npm run dev:ai-sync` in the main checkout, so this PC's skills and rules match `main` without a release (SPEC 3.11, "Developer command"). A release stays the user's decision.
 - Archiving a workspace backs up what git does not keep. `paseo.json` `worktree.teardown` runs this repository's own copy of the skill's script, `setup-content/claude/skills/paseo-workflow/scripts/worktree-backup.mjs`; what it copies, what it leaves out, and what to do when it fails are in the skill, section 3. The backup folder is set per PC with `git config paseo-workflow.backupDir`; on the user's PCs it is `%USERPROFILE%\Desktop\AccountSwitch-backup`. A worktree made before #75 has no teardown: run the script by hand before archiving it.
 
 ## Environment

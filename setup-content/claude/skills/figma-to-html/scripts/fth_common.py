@@ -321,8 +321,11 @@ def write_map(path, cfg, pages, drop=()):
     by_name.update({p["name"]: p for p in pages})
     order = [pg.get("name") for pg in cfg["pages"] or []]
     names = [n for n in order if n in by_name] + sorted(n for n in by_name if n not in order)
+    # the file and the page come from the config; the map's other figma keys (frameName, and HTML to Figma's flows
+    # and layout: its references/formats.md, "The prototype") are the project's own and stay
+    kept = {k: v for k, v in (old.get("figma") or {}).items() if k not in ("fileKey", "page")}
     data = {"version": 1,
-            "figma": {"fileKey": str(cfg["figma"].get("file_key") or ""), "page": str(cfg["figma"].get("page") or "")},
+            "figma": {"fileKey": str(cfg["figma"].get("file_key") or ""), "page": str(cfg["figma"].get("page") or ""), **kept},
             "widths": {w: int(cfg["widths"][w]) for w in WIDTHS},
             "pages": [by_name[n] for n in names]}
     validate_map(data)

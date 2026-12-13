@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, errors } from './gateway.ts';
 import { failureMessage } from './setup-logic.ts';
 import {
@@ -8,6 +8,7 @@ import {
   emptyDraft,
   nameProblem,
   parseSecrets,
+  rowLines,
   saveRequest,
   stateText,
   type Draft,
@@ -16,6 +17,7 @@ import {
   type SecretRow,
 } from './secrets-logic.ts';
 import { EmptyState } from './usage.tsx';
+import { ServiceConnections } from './service-connect.tsx';
 import './secrets.css';
 
 // The 키 tab (SPEC 8.5, DESIGN 5.8). Values go to the engine and never come back: fields
@@ -108,14 +110,6 @@ function Fields({
               autoComplete="new-password"
               onChange={(event) => change({ password: event.target.value })}
             />
-          </label>
-          <label className="secret-check">
-            <input
-              type="checkbox"
-              checked={draft.agentUse}
-              onChange={(event) => change({ agentUse: event.target.checked })}
-            />
-            <span>에이전트(Claude·GPT)가 이 계정으로 로그인해도 괜찮아요</span>
           </label>
         </>
       )}
@@ -218,20 +212,38 @@ export function SecretsTab({ active }: { active: boolean }) {
 
   const row = (entry: SecretRow) => {
     const editing = open?.name === entry.name;
+    const lines = rowLines(entry);
+    const detail = [
+      lines.code ? <span className="secret-mono">{lines.code}</span> : null,
+      lines.description || null,
+      entry.site ? <span className="secret-mono">{entry.site}</span> : null,
+    ].filter((part) => part !== null);
     return (
       <li key={entry.name} className="secret-row">
         <div className="secret-line">
           <div className="secret-text">
-            <p className="secret-name secret-mono">{entry.name}</p>
-            {entry.description || entry.site ? (
+            <p className="secret-name">
+              {lines.title}
+              {entry.url ? (
+                <a
+                  className="secret-open"
+                  href={entry.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`${lines.title} 사이트 열기`}
+                >
+                  열기
+                </a>
+              ) : null}
+            </p>
+            {detail.length ? (
               <p className="secret-description">
-                {entry.description}
-                {entry.site ? (
-                  <>
-                    {entry.description ? ' ' : ''}
-                    <span className="secret-mono">{entry.site}</span>
-                  </>
-                ) : null}
+                {detail.map((part, index) => (
+                  <Fragment key={index}>
+                    {index ? ' ' : ''}
+                    {part}
+                  </Fragment>
+                ))}
               </p>
             ) : null}
           </div>
@@ -337,6 +349,7 @@ export function SecretsTab({ active }: { active: boolean }) {
           <li key={note}>{note}</li>
         ))}
       </ul>
+      <ServiceConnections active={active} />
       {loadError ? (
         <EmptyState kind="error" title="불러오지 못했어요" detail={loadError}>
           <button type="button" onClick={() => void load()}>

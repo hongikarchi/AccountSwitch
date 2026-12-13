@@ -12,7 +12,20 @@
 #
 # Write a rule only for a layer the built-in words miss or read wrongly. A review render prints every layer that fell to a
 # default ("no word for these layers"): terrain becomes forest ground, anything else a plain light mass.
+#
+# A third value takes the base colour from the model instead of the kind; roughness, metalness and the rest stay the kind's:
+#   - ["<text>", <kind>, object]         each object's display colour, as Rhino draws it (by object, layer, material or block)
+#   - ["<text>", <kind>, layer]          the colour of the object's layer
+#   - ["<text>", <kind>, "user:<key>"]   the object's user text <key>, written #RRGGBB or R,G,B (0 to 255)
+# A glass kind takes the colour as its tint. One material is made a colour, not one an object. These materials take no
+# picture from the material board, and the mask keeps the kind's colour. An object whose user text holds no colour keeps
+# the kind's colour and is printed by the meshing step.
 
+# Boxes on the court whose colour comes from the model: their own colours, their layer's, a user text, a tinted glass.
+- ["site::colour::painted", mass, object]
+- ["site::colour::banner", wall, layer]
+- ["site::colour::tagged", mass, "user:colour"]
+- ["site::colour::tinted", glass, object]
 # Paving named by its place.
 - ["site::court", stonepave]
 # The model's stand-in trees.

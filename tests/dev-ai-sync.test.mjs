@@ -1,0 +1,182 @@
+// SPEC 3.11, `npm run dev:ai-sync`: the app's plan and writer applied to a scratch home, rule
+// files and skills only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { SKILL_MANIFEST } from '../src/core/setup/ai-settings.ts';
+import { listFiles, listFolders } from '../src/core/setup/checks.ts';
+import { devAiSync, formatDevSync, parseDevSyncArgs } from '../src/core/setup/dev-ai-sync.ts';
+import { realInstallFiles } from '../src/core/setup/install-deps.ts';
+
+const content = new Map([
+  ['claude/CLAUDE.md', '# Global instructions\n'],
+  ['claude/settings.json', JSON.stringify({ model: 'opus' })],
+  ['claude/skills/demo/SKILL.md', 'demo v1\n'],
+  ['claude/skills/demo/references/notes.md', 'notes\n'],
+  ['claude/skills/other/SKILL.md', 'other v1\n'],
+  ['paseo/config.json', JSON.stringify({ daemon: { relay: { enabled: true } } })],
+]);
+
+function scratch(t) {
+  const root = mkdtempSync(join(tmpdir(), 'dev-ai-sync-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, 'home');
+  const data = join(root, 'data');
+  mkdirSync(home);
+  const run = (options = {}) =>
+    devAiSync({
+      content,
+      platform: process.platform,
+      home,
+      codex: false,
+      dataFolder: data,
+      read: (path) => {
+        try {
+          return readFileSync(path);
+        } catch {
+          return undefined;
+        }
+      },
+      write: realInstallFiles.write,
+      listFiles,
+      listFolders,
+      now: new Date('2026-12-14T01:02:03Z'),
+      replace: false,
+      dryRun: false,
+      ...options,
+    });
+  const put = (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+  return { home, data, run, put };
+}
+
+const byId = (result) => Object.fromEntries(result.rows.map((row) => [row.id, row]));
+
+test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
+  const { home, data, run } = scratch(t);
+  const result = await run({ dryRun: true });
+  const rows = byId(result);
+  assert.deepEqual(
+    result.rows.map((row) => row.id),
+    [
+      'rules:claude',
+      'rules:codex',
+      'settings',
+      'skill:demo',
+      'skill:other',
+      'agents-skills',
+      'paseo',
+    ],
+  );
+  assert.equal(rows['rules:claude'].action, 'add');
+  assert.equal(rows['rules:claude'].verdict, 'apply');
+  assert.equal(rows['skill:demo'].verdict, 'apply');
+  assert.equal(rows.settings.verdict, 'out-of-scope');
+  assert.equal(rows.paseo.verdict, 'out-of-scope');
+  assert.equal(rows.paseo.action, undefined);
+  assert.equal(existsSync(join(home, '.claude')), false);
+  assert.equal(existsSync(data), false);
+  const text = formatDevSync(result, true);
+  assert.match(text, /^rules:claude +add +would apply$/m);
+  assert.match(text, /^settings +add +out of scope/m);
+  assert.match(text, /^paseo +- +out of scope/m);
+  assert.match(text, /Dry run: nothing was written\./);
+});
+
+test('dev:ai-sync: applies rule files and skills with manifests, then plans same', async (t) => {
+  const { home, data, run } = scratch(t);
+  const first = await run();
+  assert.equal(byId(first)['rules:claude'].result, 'done');
+  assert.equal(byId(first)['skill:demo'].result, 'done');
+  assert.equal(first.backupFolder, undefined);
+  assert.equal(readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8'), '# Global instructions\n');
+  assert.equal(
+    readFileSync(join(home, '.claude', 'skills', 'demo', 'references', 'notes.md'), 'utf8'),
+    'notes\n',
+  );
+  const manifest = JSON.parse(
+    readFileSync(join(home, '.claude', 'skills', 'demo', SKILL_MANIFEST), 'utf8'),
+  );
+  assert.deepEqual(Object.keys(manifest.files).sort(), ['SKILL.md', 'references/notes.md']);
+  // Out of scope: the settings file is never written.
+  assert.equal(existsSync(join(home, '.claude', 'settings.json')), false);
+  const prefs = JSON.parse(readFileSync(join(data, 'ai-settings.json'), 'utf8'));
+  assert.match(prefs.written['rules:claude'], /^[0-9a-f]{64}$/);
+
+  const second = await run({ dryRun: true });
+  for (const id of ['rules:claude', 'skill:demo', 'skill:other'])
+    assert.equal(byId(second)[id].action, 'same', id);
+
+  // A newer content is an update, backed up first, and the saved hash moves on.
+  content.set('claude/skills/demo/SKILL.md', 'demo v2\n');
+  content.set('claude/CLAUDE.md', '# Global instructions\n\nMore.\n');
+  t.after(() => {
+    content.set('claude/skills/demo/SKILL.md', 'demo v1\n');
+    content.set('claude/CLAUDE.md', '# Global instructions\n');
+  });
+  const third = await run();
+  assert.equal(byId(third)['skill:demo'].action, 'update');
+  assert.equal(byId(third)['rules:claude'].action, 'update');
+  assert.equal(byId(third)['skill:demo'].result, 'done');
+  assert.match(third.backupFolder, /accountswitch-ai-settings-20261214-010203$/);
+  assert.equal(
+    readFileSync(join(home, '.claude', 'skills', 'demo', 'SKILL.md'), 'utf8'),
+    'demo v2\n',
+  );
+  const after = await run({ dryRun: true });
+  assert.equal(byId(after)['rules:claude'].action, 'same');
+  assert.equal(byId(after)['skill:demo'].action, 'same');
+});
+
+test('dev:ai-sync: a skill changed on this PC is skipped unless --replace, then backed up', async (t) => {
+  const { home, run, put } = scratch(t);
+  await run();
+  const skill = join(home, '.claude', 'skills', 'demo', 'SKILL.md');
+  put(skill, 'my own edit\n');
+
+  const skipped = await run();
+  const row = byId(skipped)['skill:demo'];
+  assert.equal(row.action, 'replace');
+  assert.equal(row.verdict, 'changed');
+  assert.equal(row.result, undefined);
+  assert.equal(readFileSync(skill, 'utf8'), 'my own edit\n');
+  assert.match(formatDevSync(skipped, false), /^skill:demo +replace +changed on this PC/m);
+
+  const replaced = await run({ replace: true });
+  assert.equal(byId(replaced)['skill:demo'].result, 'done');
+  assert.equal(readFileSync(skill, 'utf8'), 'demo v1\n');
+  const backup = join(
+    home,
+    '.claude',
+    'backups',
+    'accountswitch-ai-settings-20261214-010203',
+    'claude',
+    'skills',
+    'demo',
+    'SKILL.md',
+  );
+  assert.equal(readFileSync(backup, 'utf8'), 'my own edit\n');
+});
+
+test('dev:ai-sync: a rules file not written by AccountSwitch is replace, and keeps the saved prefs', async (t) => {
+  const { home, data, run, put } = scratch(t);
+  put(join(home, '.claude', 'CLAUDE.md'), '# Mine\n');
+  put(join(data, 'ai-settings.json'), JSON.stringify({ written: { 'rules:codex': 'abc' } }));
+  const skipped = await run();
+  assert.equal(byId(skipped)['rules:claude'].verdict, 'changed');
+  assert.equal(readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8'), '# Mine\n');
+  await run({ replace: true });
+  const prefs = JSON.parse(readFileSync(join(data, 'ai-settings.json'), 'utf8'));
+  assert.equal(prefs.written['rules:codex'], 'abc');
+  assert.ok(prefs.written['rules:claude']);
+});
+
+test('dev:ai-sync: options', () => {
+  assert.deepEqual(parseDevSyncArgs([]), { dryRun: false, replace: false });
+  assert.deepEqual(parseDevSyncArgs(['--dry-run', '--replace']), { dryRun: true, replace: true });
+  assert.throws(() => parseDevSyncArgs(['--force']), /Unknown option: --force/);
+});
