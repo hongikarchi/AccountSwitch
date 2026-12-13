@@ -756,7 +756,7 @@ Under that text, the **연결** part comes first, above API 키 and 사이트 �
 
 A row at the top of the 키 tab signs the user in to GitHub through the GitHub CLI's own browser sign-in (the device code flow), and out again, so nobody has to type `gh auth login` (user, 2026-12-13). **AccountSwitch never reads, stores, logs or shows the GitHub token**: gh keeps it in its own credential store (Windows Credential Manager, the macOS login keychain), exactly as when the user runs gh by hand. Nothing goes into `secrets.json`, and the store's refusal of `GITHUB_`/`GH_` names and `github.com` sites (8.1) stays. Why this is allowed: ADR-027.
 
-The code is `src/core/github-login.ts`, a definition run by the shared connection of 8.7 (`src/core/service-login.ts`): not the store, not `src/core/setup/`, and it touches no account module (2.).
+The code is `src/core/github-login.ts`, a definition run by the shared connection of 8.7 (`src/core/service-login.ts`), and `src/core/git-settings.ts` for the git settings below: not the store, not `src/core/setup/`, and it touches no account module (2.).
 
 **Finding gh.** Windows: `C:\Program Files\GitHub CLI\gh.exe`, `%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe`, then `gh.exe` on PATH (the folders of 3.3). macOS: `~/.local/bin/gh`, `/opt/homebrew/bin/gh`, `/usr/local/bin/gh`, then PATH (the app gets the login shell's PATH). Looked up on every request, so an install from the 설치 tab shows without a restart.
 
@@ -783,21 +783,36 @@ What gh does without a terminal (measured with gh 2.87 on macOS, 2026-12-13, wit
 
 An unknown state never reads as signed out: it keeps the login last known, and offers 연결 끊기 when there is one, else 연결. A gh that does not know `--json` or `--clipboard` (`unknown flag`) gives `GH_TOO_OLD`.
 
+**git settings** (#28, ADR-030). A new PC cannot commit without git's `user.name` and `user.email` ("Author identity unknown"), and Paseo's worktree paths pass Windows' 260-character limit. So, after a sign-in that ends `connected`, the engine fills them:
+
+- **Only what is empty.** It reads `git config --global --get user.name` and `user.email`. Exit 1 (unset) or an empty value is filled; a value already there is never changed. Any other exit (a broken config file) writes nothing at all.
+- **The name** is the account's display name, else its login. **The e-mail** is GitHub's noreply address `<id>+<login>@users.noreply.github.com`, never a personal address, so commits pushed to public repositories show no e-mail. Both come from `gh api user --hostname github.com --jq '{id,login,name}'` (15 s), run like every gh command above; only `id` (a positive integer), `login` (as in the state) and `name` (trimmed, at most 100 characters, no control characters, else the login) are read. The token is never touched.
+- **Windows only:** `git config --global core.longpaths true`, unless it already reads `true`. An explicit `false` is overwritten: without it Paseo's worktrees fail.
+- Each value is passed as its own argument (`shell: false`), never through a shell.
+- Any failure (gh's answer, git missing, a timeout) is ignored, like `setup-git`: the sign-in itself stays `succeeded`. Nothing of it is logged.
+
+**Finding git**, looked up on every use, outside `src/core/setup/` like gh: Windows `%ProgramFiles%\Git\cmd\git.exe`, `%LOCALAPPDATA%\Programs\Git\cmd\git.exe` (the folders of 3.3), then `git.exe` on PATH. macOS `/opt/homebrew/bin/git`, `/usr/local/bin/git`, then Apple's developer tools' own `usr/bin/git` in the folder `/usr/bin/xcode-select -p` prints (5 s), then PATH without `/usr/bin/git`: before the tools are installed that file is a stub whose run opens Apple's install window (3.12), so it is never run. git runs with `shell: false`, hidden window, no standard input, 10 s per command, in the system's temporary folder, with the engine's environment plus `GIT_TERMINAL_PROMPT=0`; its output is read only for the values named here.
+
+**A PC that was connected before.** The state check of a `connected` row also reads those values (git commands only, nothing written) and answers `git: 'incomplete'` when the name or the e-mail is empty, or, on Windows, `core.longpaths` is not `true`. The page then shows a small button **git 설정 채우기**, and its press does the same filling. Nothing is written without a press: opening the tab never changes git (user's rule: changes start only from a button, 3.2). **verify** on a real PC (#28): on Windows after 연결, `user.name`, `user.email` and `core.longpaths` hold the values above, no console window flashes, a Korean display name comes through intact, and a commit and push from a Paseo worktree succeed; on a Mac without the developer tools, 연결 opens no Apple install window.
+
 **Engine.**
 
 | Method, path | Body | Answer |
 |---|---|---|
-| `GET /api/v1/github` | | `{ state, login?, reason?, job? }`. While a sign-in runs, the state is not asked again: the last one is answered with the job |
+| `GET /api/v1/github` | | `{ state, login?, reason?, job?, git? }`. While a sign-in runs, the state is not asked again: the last one is answered with the job. `git: 'incomplete'` only when `connected` and a git setting is missing (above) |
 | `POST /api/v1/github/login` | `{}` | 202, the same; starts the sign-in. `GH_UNAVAILABLE` without gh, `GITHUB_BUSY` while one runs |
 | `POST /api/v1/github/cancel` | `{}` | the same; stops a running sign-in |
 | `POST /api/v1/github/logout` | `{}` | the same, after gh has signed out. `GITHUB_NOT_CONNECTED` when no login is known, `GITHUB_BUSY` while a sign-in runs, `GITHUB_LOGOUT_FAILED` |
+| `POST /api/v1/github/git` | `{}` | the same, after the git settings were filled. `GITHUB_NOT_CONNECTED` unless `connected`, `GITHUB_BUSY` while a sign-in runs, `GIT_UNAVAILABLE` without git, `GIT_SETUP_FAILED` when a value could not be read or written |
 
 - `job`: `{ state: 'running' | 'succeeded' | 'failed' | 'cancelled', code?, copied?, expiresAt?, reason? }`. `code` and `copied` exist only while it runs. One job at a time; the last one stays until the next starts, so the page can show why it failed.
-- The job ends when gh exits. Exit 0 runs `setup-git` and asks the state again: `connected` is `succeeded`, anything else `failed` with `GITHUB_LOGIN_FAILED`. A nonzero exit is `failed` with `GITHUB_LOGIN_FAILED` (`GH_TOO_OLD` for an unknown flag). 15 minutes without an end stops gh, `failed` with `GITHUB_LOGIN_TIMEOUT`. 취소 stops gh, `cancelled`. The engine stops a running gh when it closes.
-- Errors are codes only: `GH_UNAVAILABLE`, `GH_TOO_OLD`, `GITHUB_BUSY`, `GITHUB_NOT_CONNECTED`, `GITHUB_LOGIN_FAILED`, `GITHUB_LOGIN_TIMEOUT`, `GITHUB_LOGOUT_FAILED`, `GITHUB_STATUS_FAILED`.
+- The job ends when gh exits. Exit 0 runs `setup-git` and asks the state again: `connected` fills the git settings (above) and is `succeeded`, anything else `failed` with `GITHUB_LOGIN_FAILED`. A nonzero exit is `failed` with `GITHUB_LOGIN_FAILED` (`GH_TOO_OLD` for an unknown flag). 15 minutes without an end stops gh, `failed` with `GITHUB_LOGIN_TIMEOUT`. 취소 stops gh, `cancelled`. The engine stops a running gh when it closes.
+- Errors are codes only: `GH_UNAVAILABLE`, `GH_TOO_OLD`, `GITHUB_BUSY`, `GITHUB_NOT_CONNECTED`, `GITHUB_LOGIN_FAILED`, `GITHUB_LOGIN_TIMEOUT`, `GITHUB_LOGOUT_FAILED`, `GITHUB_STATUS_FAILED`, `GIT_UNAVAILABLE`, `GIT_SETUP_FAILED`.
 
 **Screen** (DESIGN 5.8). The first row of the part **연결**, first on the tab: **GitHub 연결**, with the line "Claude가 GitHub에 올리고 받을 때 쓰는 로그인이에요. 토큰은 GitHub 프로그램(gh)이 보관하고 AccountSwitch에는 저장하지 않아요."
 
+- **가입하기** (when the row offers 연결): a link "GitHub 계정이 없으면 가입하기" to the fixed `https://github.com/signup` in the default browser. The user signs up there; nothing else happens.
+- **git 설정 채우기** (when `git: 'incomplete'`): a line "이 PC의 git 설정(이름·이메일 등)이 비어 있어요. 채우면 바로 커밋할 수 있어요. 이미 있는 값은 바꾸지 않아요." and the text button; it posts `/api/v1/github/git` and the row shows the answer. A failure shows its message under the row.
 - **연결** (when `disconnected` or `expired`): the page opens `https://github.com/login/device` in the default browser in the same click, before asking the engine (a new window from a click goes to the default browser in both shells; the address is fixed, never taken from gh's output), then starts the sign-in.
 - While it runs, a panel under the row: "브라우저에 이 코드를 붙여 넣고 승인하세요", the code large in mono, "클립보드에 복사해 두었어요." when gh copied it, **코드 복사**, a link "브라우저 다시 열기", the time left and 취소. Before the code arrives: "코드를 받는 중…". The page asks `GET /api/v1/github` every 0.3 s until the code is there, then every 1.5 s while the job runs and flips the row to 연결됨 by itself when it ends; no other press is needed.
 - **연결 끊기** (when `connected` or `expired`) asks once in place, "연결을 끊을까요?", like 지우기. It signs gh out on this PC only; GitHub itself keeps the authorization until the user revokes it on GitHub, which the confirmation says.

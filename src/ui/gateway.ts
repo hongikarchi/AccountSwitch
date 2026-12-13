@@ -38,6 +38,8 @@ export const errors: Record<string, string> = {
   GITHUB_LOGIN_TIMEOUT: '15분 안에 승인하지 않아 코드가 만료됐어요. 연결을 다시 눌러 주세요.',
   GITHUB_LOGOUT_FAILED: 'GitHub 연결을 끊지 못했어요. 잠시 후 다시 시도하세요.',
   GITHUB_STATUS_FAILED: 'GitHub 연결 상태를 확인하지 못했어요. 인터넷 연결을 확인하세요.',
+  GIT_UNAVAILABLE: 'git이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
+  GIT_SETUP_FAILED: 'git 설정을 채우지 못했어요. 잠시 후 다시 시도하세요.',
   WRANGLER_UNAVAILABLE:
     'Cloudflare 프로그램(wrangler)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
   CLOUDFLARE_BUSY: 'Cloudflare 연결이 진행 중이에요. 끝난 뒤 다시 시도하세요.',

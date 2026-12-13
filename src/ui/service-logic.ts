@@ -17,6 +17,8 @@ const status = z.object({
   login: z.string().optional(),
   reason: z.string().optional(),
   job: job.optional(),
+  /** GitHub only (SPEC 8.6): a git setting is missing on this PC. */
+  git: z.literal('incomplete').optional(),
 });
 export type ServiceStatus = z.infer<typeof status>;
 
@@ -69,6 +71,8 @@ export interface ServiceView {
   missingState: string;
   /** A fixed page opened in the 연결 click itself, before the engine starts the sign-in. */
   openFirst?: string;
+  /** The service's sign-up page, linked while the row offers 연결 (GitHub, SPEC 8.6). */
+  signup?: string;
   /** The panel's heading while the sign-in runs. */
   waitTitle: string;
   /** Under the panel before the code or the address arrives. */
@@ -79,6 +83,8 @@ export interface ServiceView {
 
 /** GitHub's own page for the one-time code; fixed, never taken from gh's output. */
 export const DEVICE_URL = 'https://github.com/login/device';
+/** GitHub's sign-up page; the user signs up there themselves. */
+export const SIGNUP_URL = 'https://github.com/signup';
 
 export const SERVICES: ServiceView[] = [
   {
@@ -88,6 +94,7 @@ export const SERVICES: ServiceView[] = [
     missingLine: 'GitHub 프로그램(gh)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
     missingState: 'gh 없음',
     openFirst: DEVICE_URL,
+    signup: SIGNUP_URL,
     waitTitle: '브라우저에 이 코드를 붙여 넣고 승인하세요',
     waitNote: '코드를 받는 중…',
     confirmNote:
