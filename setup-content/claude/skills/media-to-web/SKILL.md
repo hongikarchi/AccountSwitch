@@ -36,6 +36,14 @@ Nothing is enlarged: a small source gives small files. Transparency is kept. A p
 - A video in a grid: `<video poster="x.poster.webp" preload="none" muted playsinline loop>` with the preview clip as its source, started on hover or when it scrolls into view and stopped when it leaves. The full video is a different element or source, set when the user opens it; never `autoplay` a full video with sound.
 - Do not put the originals into the published folder, and do not link them.
 
+## A deck sent as one file
+
+A deck or a document page packed into one HTML file carries its pictures inside it, so the file weighs what they weigh.
+
+- Both weights go in: the small one where a picture is shown up to its width (480 px), the large one in larger boxes and the opened view.
+- The large one decides the weight. Measured on 12 screens with 42 photographs, the packed file was 16.4 MB with a long edge of 2400 px, 12.2 MB with 1600 px, and 8.2 MB with 1200 px. Take 1600 (`image: {full: 1600}`) unless the deck is shown on a 4K screen.
+- Set `budget_kb.total` to the most the pictures may weigh together; the run lists the sum when it is over. The packing itself is the design system's tool, not this skill's.
+
 ## Rules
 
 - WebP is the format for pictures on the page. Keep the original beside the project, not on the page.

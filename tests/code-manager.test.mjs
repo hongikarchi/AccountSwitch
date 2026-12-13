@@ -1292,10 +1292,13 @@ test('design-system add brings tokens, components and fonts by the mapping and r
     path.resolve(git(root, 'config', '--get', 'code-manager.designSystem').trim()),
     source,
   );
-  // The structure still holds with the design system in.
-  // The structure still holds with the design system in; the placeholder of the fonts folder
-  // is now only asked to go.
-  assert.deepEqual(rulesOf(root), ['leftover:public/fonts/.gitkeep', 'unit:src/components/card/']);
+  // The structure still holds with the design system in: the empty placeholder of the fonts
+  // folder gave way, and a brought component without a test is the source's to test.
+  assert.match(
+    added.out,
+    /removed the scaffold's empty placeholder \(1\):\n {2}public\/fonts\/\.gitkeep/,
+  );
+  assert.deepEqual(rulesOf(root), []);
   assert.equal(run(root, 'design-system', 'add', source).code, 1, 'a second add is an update');
 });
 
@@ -1384,6 +1387,177 @@ test('design-system update brings only what the project has not changed, and lis
   assert.equal(run(root, 'design-system', 'update', '--from', source).code, 0);
 });
 
+/**
+ * A made-up design system laid out like a real one: values, a React component, layout modules
+ * that import the values by a relative path, fonts, a picture and a browser build. Several of its
+ * files break the web template's rules about a file's form, as a source with rules of its own may.
+ */
+function fullDesignSystem(t) {
+  const source = repo(path.join(scratch(t), 'design-system'));
+  write(source, 'src/tokens/tokens.css', ':root {\n  --color-text: #202020;\n}\n');
+  write(source, 'src/tokens/ui/ui.tokens.css', ':root {\n  --space-1: 4px;\n}\n');
+  write(source, 'src/tokens/tokens.ts', "export const tokens = { text: '#202020' } as const;\n");
+  write(source, 'src/components/badge/Badge.tsx', 'export const Badge = () => null;\n');
+  // Modules without a screen: no `<Name>.tsx`, a name in capitals, plain JavaScript, a test with
+  // no file of its name beside it, and code Prettier would write otherwise.
+  write(
+    source,
+    'src/lib/layout/layout.ts',
+    "import { tokens } from '../../tokens/tokens';\nexport const ink = tokens.text;\n",
+  );
+  write(source, 'src/lib/layout/Parts.A3.css', '.sheet { width: 420mm; }\n');
+  write(source, 'src/lib/layout/overlay.js', 'export const overlay = 1;\n');
+  write(source, 'src/lib/layout/topics/look.test.ts', 'export {};\n');
+  write(source, 'src/lib/templates/cover.ts', 'export const cover   =   {slots:["title"]}\n');
+  write(source, 'public/fonts/inter/Inter-Regular.woff2', FONT + 'regular');
+  write(source, 'public/fonts/inter/LICENSE', 'Open Font License, the Inter family\n');
+  write(source, 'public/images/brand/mark-ink.png', 'PNG-BYTES-'.repeat(12));
+  write(source, 'public/lib/design-system.js', 'window.Layout = {};\n');
+  write(
+    source,
+    'design-system.map.json',
+    JSON.stringify({
+      tokens: {
+        'src/tokens/tokens.css': 'tokens.css',
+        'src/tokens/tokens.ts': 'tokens.ts',
+        'src/tokens/ui': 'ui',
+      },
+      components: { 'src/components/badge': 'badge' },
+      lib: { 'src/lib/layout': 'layout', 'src/lib/templates': 'templates' },
+      fonts: { 'public/fonts': '.' },
+      images: { 'public/images/brand': 'brand' },
+      public: { 'public/lib': 'lib' },
+    }),
+  );
+  commit(source, 'design system 1');
+  return source;
+}
+
+test('design-system add takes modules, pictures and served files, and the web check passes on them', (t) => {
+  const root = webProject(t);
+  write(root, '.prettierignore', 'coverage/\n');
+  commit(root, 'own ignore line');
+  const source = fullDesignSystem(t);
+  const added = run(root, 'design-system', 'add', source);
+  assert.equal(added.code, 0, added.out + added.err);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  // Each kind lands in its own place; the modules keep the path their imports count on.
+  for (const file of [
+    'src/lib/layout/layout.ts',
+    'src/lib/templates/cover.ts',
+    'src/tokens/ui/ui.tokens.css',
+    'public/images/brand/mark-ink.png',
+    'public/lib/design-system.js',
+    'public/fonts/inter/LICENSE',
+  ])
+    assert.ok(fs.existsSync(path.join(root, file)), file);
+  assert.equal(Object.keys(JSON.parse(read('design-system.json')).files).length, 13);
+  assert.match(added.out, /removed the scaffold's empty placeholder \(2\)/);
+  assert.ok(!fs.existsSync(path.join(root, 'src/lib/.gitkeep')));
+
+  // The places the mapping fills are kept out of Prettier, beside the project's own lines.
+  const ignore = read('.prettierignore');
+  assert.equal(
+    ignore,
+    'coverage/\n\n# design-system: brought by `code-manager design-system`, formatted where they come from\n' +
+      [
+        'public/fonts/',
+        'public/images/brand/',
+        'public/lib/',
+        'src/components/badge/',
+        'src/lib/layout/',
+        'src/lib/templates/',
+        'src/tokens/tokens.css',
+        'src/tokens/tokens.ts',
+        'src/tokens/ui/',
+      ].join('\n') +
+      '\n# end design-system\n',
+  );
+
+  // The check passes with the brought files in, and says why they are left alone.
+  const result = checker.checkStructure(root);
+  assert.deepEqual(
+    result.findings.map((f) => `${f.rule}:${f.path}`),
+    [],
+  );
+  assert.match(result.notes.join('\n'), /13 file\(s\) brought by a design system/);
+  // The same faults in the project's own files are still found.
+  write(root, 'src/lib/layout/Extra.A3.css', '.extra { width: 1mm; }\n');
+  write(root, 'src/components/chart/chart.ts', 'export const chart = 1;\n');
+  write(root, 'src/lib/helper.js', 'export const helper = 1;\n');
+  assert.deepEqual(rulesOf(root), [
+    'name:src/lib/layout/Extra.A3.css',
+    'unit:src/components/chart/',
+    'kind:src/lib/helper.js',
+  ]);
+  // `plan` never moves a brought file: `update` finds it only where the mapping put it.
+  const plan = JSON.parse(planOf(root));
+  assert.ok(
+    [...plan.moves.map((m) => m.from), ...plan.undecided.map((r) => r.path)].every(
+      (where) =>
+        !where.startsWith('src/lib/layout/layout') && !where.startsWith('src/lib/templates'),
+    ),
+  );
+
+  // Prettier, run as the template's `format:check` runs it, passes over the unformatted module.
+  const prettier = path.join(
+    SKILL,
+    '..',
+    '..',
+    '..',
+    '..',
+    'node_modules',
+    'prettier',
+    'bin',
+    'prettier.cjs',
+  );
+  fs.rmSync(path.join(root, 'src/lib/layout/Extra.A3.css'));
+  fs.rmSync(path.join(root, 'src/lib/helper.js'));
+  fs.rmSync(path.join(root, 'src/components/chart'), { recursive: true });
+  const format = spawnSync(
+    process.execPath,
+    [prettier, '--check', '{src,tests,scripts}/**/*.{ts,tsx,css,mjs,json}', '*.{json,ts,html}'],
+    { cwd: root, encoding: 'utf8' },
+  );
+  assert.equal(format.status, 0, format.stdout + format.stderr);
+
+  // `update` keeps the block one block, and the project's own line stays.
+  write(
+    source,
+    'src/lib/layout/layout.ts',
+    "import { tokens } from '../../tokens/tokens';\nexport const ink = tokens.text + '';\n",
+  );
+  commit(source, 'design system 2');
+  assert.equal(run(root, 'design-system', 'update').code, 0);
+  assert.equal(read('.prettierignore'), ignore);
+});
+
+test('a project without a template may keep design-system.json at its root', (t) => {
+  const root = path.join(scratch(t), 'tool');
+  assert.equal(run(os.tmpdir(), 'init', root, '--offline').code, 0);
+  write(root, 'design-system.json', '{ "version": 1, "files": {} }\n');
+  assert.deepEqual(rulesOf(root), []);
+});
+
+// --- page (the template for a page without a build)
+
+test('init --template page makes a page that opens without a build, and its check passes', (t) => {
+  const root = repo(path.join(scratch(t), 'deck'));
+  const made = run(os.tmpdir(), 'init', root, '--template', 'page', '--add');
+  assert.equal(made.code, 0, made.out + made.err);
+  for (const file of ['index.html', 'page.css', 'page.js', 'content/content.js', 'fonts/.gitkeep'])
+    assert.ok(fs.existsSync(path.join(root, file)), file);
+  assert.ok(!fs.existsSync(path.join(root, 'package.json')), 'no build, no packages');
+  const result = checker.checkStructure(root);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.assumed, ['part `.`: the `page` template (stated in structure.json)']);
+  assert.equal(result.parts.find((part) => part.root === '.').language, 'html');
+  // Its own code beside the page is at home; a folder outside the tree is not.
+  write(root, 'theme.css', ':root {}\n');
+  write(root, 'assets/logo.svg', '<svg/>\n');
+  assert.deepEqual(rulesOf(root), ['tree:assets/']);
+});
+
 // --- The skill's own files
 
 test('the skill ships its tool, its rules and its templates, and its documents match the code', () => {
@@ -1399,6 +1573,8 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     'templates/web/rules.json',
     'templates/web/design-system.mjs',
     'templates/web/files/package.json.tmpl',
+    'templates/page/rules.json',
+    'templates/page/files/index.html.tmpl',
     'templates/general/files/AGENTS.md.tmpl',
     'templates/general/files/CLAUDE.md.tmpl',
   ])
@@ -1433,6 +1609,11 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     assert.ok(structure.includes('`' + name), `structure.md does not name ${name}`);
   assert.match(structure, /^## General rules$/m);
   assert.match(structure, /^## Template: web$/m);
+  assert.match(structure, /^## Template: page$/m);
+  const page = JSON.parse(real.get(base + 'templates/page/rules.json'));
+  assert.equal(page.language, 'html');
+  for (const name of [...page.rootFiles, ...page.rootFolders])
+    assert.ok(structure.includes('`' + name), `structure.md does not name ${name}`);
 
   // The languages: the table is in languages.md, the record's keys and the rule in structure.md.
   assert.ok(real.has(base + 'references/languages.md'));
@@ -1448,6 +1629,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     '| C# |',
     '| Python |',
     '| C++, that layer only |',
+    '| HTML, CSS and plain JavaScript (`html`), the `page` template |',
   ])
     assert.ok(languages.includes(row), `languages.md has no row ${row}`);
   // Python is the row that needs a reason, and there is no gate of measuring first.

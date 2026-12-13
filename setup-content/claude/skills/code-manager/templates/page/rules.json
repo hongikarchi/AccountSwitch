@@ -1,0 +1,34 @@
+{
+  "name": "page",
+  "description": "A page without a build: a deck or a document page that opens from disk and can be packed into one HTML file. HTML, CSS and plain JavaScript; no package.json.",
+  "language": "html",
+  "rootFiles": ["index.html"],
+  "rootPatterns": ["^[a-z0-9-]+\\.(css|js)$"],
+  "rootFolders": ["content", "fonts", "media", "lib"],
+  "strictRoot": true,
+  "naming": {
+    "asPublished": ["fonts", "lib"]
+  },
+  "places": {
+    "fonts": "fonts",
+    "media": "media"
+  },
+  "notes": [
+    {
+      "file": "docs/DESIGN.md",
+      "match": "Design system: not set",
+      "say": "Design system: not set. Screens beyond a skeleton wait for it."
+    }
+  ],
+  "init": {
+    "emptyFolders": ["fonts", "media", "lib"],
+    "notes": {
+      "read": ["| How it looks | `docs/DESIGN.md` |"],
+      "rules": [
+        "- **No build.** The page opens from `index.html` by a double-click and is sent as one packed HTML file. Its own code is plain JavaScript beside it; when it needs packages or a build, it becomes a `web` part (the `code-manager` skill, `references/languages.md`).",
+        "- **Look.** Every colour, size and gap comes from the design system linked in `index.html`; none is invented. `docs/DESIGN.md` says whether one is set: until it is, build no screen beyond a skeleton."
+      ],
+      "environment": "Nothing to install: open `index.html` in a browser. The structure check needs Node 22 or newer."
+    }
+  }
+}

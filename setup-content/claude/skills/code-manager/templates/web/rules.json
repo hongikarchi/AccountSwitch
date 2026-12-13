@@ -17,7 +17,7 @@
       "choices": "Decide what it is and move it by hand: the entry, a page, a component or a helper. Or state the file in `structure.json`: under `rules.rootFiles` of its part, or under `allow` with the reason."
     }
   ],
-  "rootFiles": ["index.html", "vite.config.ts", "design-system.json"],
+  "rootFiles": ["index.html", "vite.config.ts"],
   "rootFolders": ["public"],
   "strictRoot": true,
   "folders": {
