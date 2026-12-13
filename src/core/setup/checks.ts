@@ -97,6 +97,8 @@ function entriesOf(path: string, folders: boolean) {
 
 /** Names of the files directly inside a folder; empty when it cannot be read. */
 export const listFiles = (path: string) => entriesOf(path, false);
+/** Names of the folders directly inside a folder; empty when it cannot be read. */
+export const listFolders = (path: string) => entriesOf(path, true);
 
 export function realCheckDeps(
   options: Pick<CheckDeps, 'exclusive'> & Partial<CheckDeps>,
@@ -108,7 +110,7 @@ export function realCheckDeps(
     startPath: getEnv(options.env ?? process.env, 'PATH'),
     home: homedir(),
     exists: pathExists,
-    listFolders: (path) => entriesOf(path, true),
+    listFolders,
     listFiles,
     readFile: (path) => {
       try {
