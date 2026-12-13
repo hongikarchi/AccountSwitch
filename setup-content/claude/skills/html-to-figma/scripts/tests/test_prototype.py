@@ -162,7 +162,7 @@ def test_one_part_and_many_parts_leave_the_same_canvas(proto):
     assert run("prepare", "--map", mp, "--out", out)[0] == 0
     for f in fixture("uploads.json")["frames"]:
         assert run("uploaded", "--map", mp, "--out", out, "--page", f["page"], "--width", f["width"], "--node", f["node"])[0] == 0
-    assert run("read-js", "--map", mp, "--out", out)[0] == 0
+    assert run("read-js", "--map", mp, "--out", out, "--hashes")[0] == 0   # the hashes of the page too
     before = out / "before.json"
     before.write_text(json.dumps(node(canvas, out / "read.js")[0]), encoding="utf-8")
     ends = []

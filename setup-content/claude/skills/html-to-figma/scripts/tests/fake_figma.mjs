@@ -7,10 +7,13 @@
 // examples/fixtures are the real ones, and the tests hold the stand-in to them.
 //
 //   node fake_figma.mjs <canvas.json> <script.js> [<script.js> ...]
-// prints a JSON array: the return of each script, run in order on the same canvas.
+// prints a JSON array: the return of each script, run in order on the same canvas. With FAKE_FIGMA_STATS=1 set it also
+// writes to stderr, per script, how many layers its findAll calls went through (`visited`) and how long it ran (`ms`):
+// how much of the page a script reads, which is what makes a read slow in Figma (issue #197).
 import { readFileSync } from 'node:fs';
 
 const mixed = Symbol('mixed');
+const stats = { visited: 0 };
 
 class Layer {
   constructor(d, parent) {
@@ -50,7 +53,7 @@ class Layer {
   }
   set flowStartingPoints(list) {
     for (const f of list) {
-      const n = this.findAll((x) => x.id === f.nodeId)[0];
+      const n = this._find((x) => x.id === f.nodeId)[0];
       if (!n) throw new Error('in set_flowStartingPoints: Can only set flow starting point with valid nodeId');
       if (n.parent !== this || n.type !== 'FRAME') {
         throw new Error('in set_flowStartingPoints: Can only set flow starting point that is a top level frame and a valid prototype source (no groups nor immutable or invisible frames)');
@@ -67,6 +70,12 @@ class Layer {
     return this.fontName === mixed ? { family: 'Inter', style: 'Regular' } : this.fontName;
   }
   findAll(test) {
+    const out = this._find(test);
+    stats.visited += this._find().length;
+    return out;
+  }
+  // the walk itself, not counted: the stand-in's own lookups (getNodeByIdAsync) are an index in Figma
+  _find(test) {
     const out = [];
     const walk = (n) => {
       for (const c of n.children) {
@@ -107,7 +116,7 @@ const figma = {
   async getNodeByIdAsync(id) {
     for (const p of pages) {
       if (p.id === id) return p;
-      const hit = p.findAll((n) => n.id === id)[0];
+      const hit = p._find((n) => n.id === id)[0];
       if (hit) return hit;
     }
     return null;
@@ -122,9 +131,14 @@ const figma = {
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 const returns = [];
+const measured = [];
 for (const file of scripts) {
   const run = new AsyncFunction('figma', readFileSync(file, 'utf8'));
+  stats.visited = 0;
+  const t0 = performance.now();
   // use_figma hands the return back as JSON: what cannot be written as JSON would fail there too
   returns.push(JSON.parse(JSON.stringify(await run(figma))));
+  measured.push({ visited: stats.visited, ms: Math.round(performance.now() - t0) });
 }
 process.stdout.write(JSON.stringify(returns));
+if (process.env.FAKE_FIGMA_STATS) process.stderr.write(JSON.stringify(measured));
