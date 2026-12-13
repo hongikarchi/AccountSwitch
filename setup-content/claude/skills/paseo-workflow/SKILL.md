@@ -45,6 +45,7 @@ This table is the one place for names. Other files point here. One line per name
 | Coordinator's workspace title | the name of the branch its checkout sits on (the base branch) | the agent in the main checkout, at setup and first thing in every conversation there, when it differs (`rename_workspace`) |
 | Task tab (agent) title | the same as its workspace title | the coordinator (`title`) |
 | Coordinator tab title | `<project> 관제탑`, in the user's language | the agent in the main checkout, at setup and first thing in every conversation there, when it differs (`update_agent`) |
+| Coordinator workspace pinned to the top of the sidebar | — | the user, by hand in the app, once per project. Paseo gives an agent no way to pin (no tool, CLI command or stored field), so the agent never tries |
 | Commit message | English, saying what changed | whoever commits |
 | Pull request title | the user's language, saying what changed | whoever opens it |
 
