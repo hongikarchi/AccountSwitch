@@ -1260,6 +1260,7 @@ test('design-system add brings tokens, components and fonts by the mapping and r
   assert.match(guess.err, /No mapping file\. The source's layout is not guessed/);
   assert.match(guess.err, /The source holds: .*styles, ui/);
 
+  git(source, 'remote', 'add', 'origin', 'https://example.invalid/someone/design-system.git');
   const added = run(root, 'design-system', 'add', source, '--map', path.join(source, 'map.json'));
   assert.equal(added.code, 0, added.out + added.err);
   const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -1283,6 +1284,9 @@ test('design-system add brings tokens, components and fonts by the mapping and r
   assert.equal(manifest.files['src/tokens/tokens.ts'].from, 'styles/tokens.ts');
   assert.match(manifest.files['src/tokens/tokens.ts'].sha256, /^[0-9a-f]{64}$/);
   assert.equal(manifest.source.commit, git(source, 'rev-parse', 'HEAD').trim());
+  // The source's address holds an account name: it is not recorded (#196).
+  assert.ok(!('remote' in manifest.source));
+  assert.doesNotMatch(read('design-system.json'), /someone|example\.invalid/);
   // Where the source is on this PC stays out of the repository.
   assert.doesNotMatch(
     read('design-system.json'),
@@ -1385,6 +1389,39 @@ test('design-system update brings only what the project has not changed, and lis
   assert.equal(lost.code, 2);
   assert.match(lost.err, /Say it with --from <folder>/);
   assert.equal(run(root, 'design-system', 'update', '--from', source).code, 0);
+});
+
+test('design-system update drops the address an older version recorded, and asks without it', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  git(source, 'remote', 'add', 'origin', 'https://example.invalid/someone/design-system.git');
+  assert.equal(run(root, 'design-system', 'add', source).code, 0);
+  const file = path.join(root, 'design-system.json');
+  const manifest = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  // A manifest as an older version wrote it, with the source's address.
+  const old = manifest();
+  old.source = { remote: 'https://example.invalid/someone/design-system.git', ...old.source };
+  fs.writeFileSync(file, JSON.stringify(old, null, 2) + '\n');
+
+  // A PC that does not know where the checkout is gets told how to say it, without the address.
+  git(root, 'config', '--unset', 'code-manager.designSystem');
+  const lost = run(root, 'design-system', 'update');
+  assert.equal(lost.code, 2);
+  assert.match(lost.err, /git config code-manager\.designSystem is not set/);
+  assert.match(lost.err, /Say it with --from <folder>/);
+  assert.match(lost.err, new RegExp(`has commit ${old.source.commit.slice(0, 12)}`));
+  assert.doesNotMatch(lost.err, /someone|example\.invalid/);
+  const moved = run(root, 'design-system', 'update', '--from', path.join(source, 'nowhere'));
+  assert.equal(moved.code, 2);
+  assert.match(moved.err, /nowhere is not there\)\. Say it with --from <folder>/);
+
+  // A dry run writes nothing; the next update writes the source without the address.
+  assert.equal(run(root, 'design-system', 'update', '--from', source, '--dry-run').code, 0);
+  assert.equal(manifest().source.remote, 'https://example.invalid/someone/design-system.git');
+  const updated = run(root, 'design-system', 'update', '--from', source);
+  assert.equal(updated.code, 0, updated.out + updated.err);
+  assert.deepEqual(manifest().source, { commit: git(source, 'rev-parse', 'HEAD').trim() });
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /someone|example\.invalid/);
 });
 
 test('design-system update --remove-gone deletes only the unchanged files the source no longer has', (t) => {
