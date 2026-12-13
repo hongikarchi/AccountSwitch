@@ -17,6 +17,8 @@ import { Launcher, type LauncherOptions } from '../core/launcher.ts';
 import { PaseoLauncher, type PaseoLauncherOptions } from '../core/launcher-paseo.ts';
 import { SecretStore, type SecretStoreOptions } from '../core/secret-store.ts';
 import { GitHubLogin, type GitHubLoginOptions } from '../core/github-login.ts';
+import { CloudflareLogin, VercelLogin } from '../core/deploy-login.ts';
+import type { ServiceLogin, ServiceLoginOptions } from '../core/service-login.ts';
 import { SetupService } from '../core/setup/service.ts';
 import type { CheckDeps } from '../core/setup/checks.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
@@ -100,6 +102,9 @@ export interface Options {
   secretStore?: Omit<SecretStoreOptions, 'directory'>;
   /** Tests: a stand-in gh, so the real sign-in never runs (SPEC 8.6). */
   github?: GitHubLoginOptions;
+  /** Tests: stand-in wrangler and vercel (SPEC 8.7). */
+  cloudflare?: ServiceLoginOptions;
+  vercel?: ServiceLoginOptions;
 }
 
 export async function startServer({
@@ -111,6 +116,8 @@ export async function startServer({
   setupInstall,
   secretStore,
   github: githubOptions,
+  cloudflare: cloudflareOptions,
+  vercel: vercelOptions,
 }: Options) {
   const launcher = new Launcher({ spawnProcess: launcherSpawn });
   const paseoLauncher = new PaseoLauncher(launcherPaseo);
@@ -141,6 +148,12 @@ export async function startServer({
   );
   const secrets = new SecretStore({ directory, ...secretStore });
   const github = new GitHubLogin(githubOptions);
+  // The connections of the 키 tab (SPEC 8.6, 8.7): each CLI's own sign-in; no token passes here.
+  const connections: Record<string, ServiceLogin> = {
+    github,
+    cloudflare: new CloudflareLogin(cloudflareOptions),
+    vercel: new VercelLogin(vercelOptions),
+  };
   const bootstrap = randomBytes(32).toString('base64url');
   const session = randomBytes(32).toString('base64url');
   let authority = '';
@@ -460,23 +473,23 @@ export async function startServer({
         send(200, await secrets.remove(input.name));
         return;
       }
-      // GitHub 연결 (SPEC 8.6): gh's own sign-in; its token never passes through here.
-      if (url.pathname === '/api/v1/github' && request.method === 'GET') {
-        send(200, await github.status());
+      // GitHub, Cloudflare and Vercel 연결 (SPEC 8.6, 8.7): each CLI's own sign-in; its token
+      // never passes through here.
+      const connection = /^\/api\/v1\/(github|cloudflare|vercel)(?:\/(login|cancel|logout))?$/.exec(
+        url.pathname,
+      );
+      if (connection && !connection[2] && request.method === 'GET') {
+        send(200, await connections[connection[1]].status());
         return;
       }
-      if (
-        ['/api/v1/github/login', '/api/v1/github/cancel', '/api/v1/github/logout'].includes(
-          url.pathname,
-        ) &&
-        request.method === 'POST'
-      ) {
+      if (connection?.[2] && request.method === 'POST') {
         z.object({})
           .strict()
           .parse(await body(request));
-        if (url.pathname.endsWith('/login')) send(202, await github.start());
-        else if (url.pathname.endsWith('/cancel')) send(200, await github.cancel());
-        else send(200, await github.logout());
+        const service = connections[connection[1]];
+        if (connection[2] === 'login') send(202, await service.start());
+        else if (connection[2] === 'cancel') send(200, await service.cancel());
+        else send(200, await service.logout());
         return;
       }
       if (url.pathname === '/api/v1/setup' && request.method === 'GET') {
@@ -555,7 +568,11 @@ export async function startServer({
     close: async () => {
       autoSwitch.stop();
       // Together, not in turn: their waits added up would outlast what the PC program allows (SPEC 3.4).
-      await Promise.allSettled([setup.close(), accountLogin.close(), github.close()]);
+      await Promise.allSettled([
+        setup.close(),
+        accountLogin.close(),
+        ...Object.values(connections).map((service) => service.close()),
+      ]);
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };

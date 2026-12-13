@@ -1,6 +1,6 @@
 ---
 name: secret-store
-description: Secret Store. How a skill or a project reads an API key or a data-site login that the user entered in AccountSwitch's 키 tab (VWORLD_KEY, VWORLD_DOMAIN, DATA_GO_KR_KEY, NGII_LOGIN and the user's own), with the script `scripts/secret.mjs` - a key handed to a program as an environment variable so it is never printed, a site login read only to type into that site's login fields in Paseo's browser - and the rules that hold everywhere - never ask for a value in chat, never write one into chat, issues, documents, commits or logs, never store or type an account of Claude, GPT, GitHub, mail, banking or AccountSwitch. Use when a skill or script needs an API key or a site login, when a site asks for a sign-in during a data download, when a key is missing, or for 키 넣었어, API 키, 인증키, 브이월드 키, 공공데이터 키, 국토정보플랫폼 로그인, 사이트 로그인.
+description: Secret Store. How a skill or a project reads an API key or a data-site login that the user entered in AccountSwitch's 키 tab (VWORLD_KEY, VWORLD_DOMAIN, DATA_GO_KR_KEY, NGII_LOGIN and the user's own), with the script `scripts/secret.mjs` - a key handed to a program as an environment variable so it is never printed, a site login read only to type into that site's login fields in Paseo's browser - and the rules that hold everywhere - never ask for a value in chat, never write one into chat, issues, documents, commits or logs, never store or type an account of Claude, GPT, GitHub, Cloudflare, Vercel, mail, banking or AccountSwitch. Use when a skill or script needs an API key or a site login, when a site asks for a sign-in during a data download, when a key is missing, or for 키 넣었어, API 키, 인증키, 브이월드 키, 공공데이터 키, 국토정보플랫폼 로그인, 사이트 로그인.
 ---
 
 # Secret Store
@@ -60,6 +60,6 @@ What Claude reads or types is part of the conversation: it stays in the session'
 
 ## Never
 
-- Never store, read or type an account of Claude, Codex or GPT, GitHub, mail, banking or AccountSwitch itself. Those stay the person's own sign-in. AccountSwitch refuses such names and addresses as well.
+- Never store, read or type an account of Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking or AccountSwitch itself. Those stay the person's own sign-in. AccountSwitch refuses such names and addresses as well.
 - Never read the store file directly, and never look at another credential store (a browser's passwords, the keychain, Windows Credential Manager), not even to check whether something exists.
 - Never copy a value between PCs or into a repository secret on your own: that is the user's to ask for.

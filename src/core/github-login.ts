@@ -1,33 +1,17 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { z } from 'zod';
-import { killOwnedProcess } from './cli.ts';
-import { DomainError } from './errors.ts';
+import { ServiceLogin, type ServiceDefinition, type ServiceStatus } from './service-login.ts';
 
 // GitHub 연결 (SPEC 8.6, ADR-027): starts the GitHub CLI's own browser sign-in and shows its
 // state. gh asks GitHub for the token and keeps it in its own credential store; this module
 // never reads, stores, logs or returns it. Of gh's output it keeps only the one-time code (in
 // memory, while the sign-in runs) and, from `gh auth status --json`, the login and its state.
-// Not the 키 store (secret-store.ts), not the setup wizard, no account module.
+// Not the 키 store (secret-store.ts), not the setup wizard, no account module. It runs through
+// the shared connection of service-login.ts, as Cloudflare and Vercel do (SPEC 8.7).
 
-export type GitHubState = 'missing' | 'disconnected' | 'connected' | 'expired' | 'unknown';
-export interface GitHubJob {
-  state: 'running' | 'succeeded' | 'failed' | 'cancelled';
-  /** The one-time code, only while the sign-in runs. */
-  code?: string;
-  /** Whether gh says it copied the code to the clipboard. */
-  copied?: boolean;
-  expiresAt?: string;
-  reason?: string;
-}
-export interface GitHubStatus {
-  state: GitHubState;
-  login?: string;
-  reason?: string;
-  job?: GitHubJob;
-}
+export type GitHubStatus = ServiceStatus;
 export interface GitHubLoginOptions {
   /** Tests: the gh to run (a `.mjs` runs through Node); null: gh is missing. */
   gh?: string | null;
@@ -115,221 +99,66 @@ export function readStatus(code: number | null, out: string, err: string): GitHu
   return { state: 'unknown', login, reason: 'GITHUB_STATUS_FAILED' };
 }
 
-interface Job {
-  status: GitHubJob;
-  child: ChildProcess;
-  timer: ReturnType<typeof setTimeout>;
-  stopped?: 'cancelled' | 'GITHUB_LOGIN_TIMEOUT';
-  done: Promise<void>;
+/** GitHub 연결 as a definition of the shared connection (SPEC 8.6, ADR-027). */
+export function githubService(): ServiceDefinition {
+  return {
+    codes: {
+      unavailable: 'GH_UNAVAILABLE',
+      busy: 'GITHUB_BUSY',
+      notConnected: 'GITHUB_NOT_CONNECTED',
+      loginFailed: 'GITHUB_LOGIN_FAILED',
+      loginTimeout: 'GITHUB_LOGIN_TIMEOUT',
+      logoutFailed: 'GITHUB_LOGOUT_FAILED',
+      statusFailed: 'GITHUB_STATUS_FAILED',
+    },
+    find: () => {
+      const file = ghExecutable();
+      return file ? { file, args: [] } : undefined;
+    },
+    environment: () => ghEnvironment(),
+    status: {
+      args: ['auth', 'status', '--json', 'hosts', '--hostname', HOST],
+      timeoutMs: 10_000,
+      read: readStatus,
+    },
+    login: {
+      args: [
+        'auth',
+        'login',
+        '--web',
+        '--hostname',
+        HOST,
+        '--git-protocol',
+        'https',
+        '--skip-ssh-key',
+        '--clipboard',
+      ],
+      // A device code expires in 15 minutes.
+      limitMs: 15 * 60_000,
+      showLimit: true,
+      // Only the code, and whether gh copied it, are taken.
+      read: (seen, job) => {
+        const line = seen.split(/\r?\n/).find((text) => /code/i.test(text) && CODE.test(text));
+        if (line && !job.code) {
+          job.code = line.match(CODE)![0];
+          job.copied = /copied to clipboard/i.test(line);
+        }
+      },
+      failure: (seen) => (TOO_OLD.test(seen) ? 'GH_TOO_OLD' : undefined),
+      judgeByState: false,
+    },
+    // Without a terminal gh skips git's credential setup; it is idempotent, and a failure leaves
+    // the sign-in itself in place.
+    afterLogin: { args: ['auth', 'setup-git', '--hostname', HOST], timeoutMs: 20_000 },
+    logout: {
+      args: (login) => ['auth', 'logout', '--hostname', HOST, '--user', login ?? ''],
+      needsLogin: true,
+    },
+  };
 }
 
-export class GitHubLogin {
-  private job?: Job;
-  private last: GitHubStatus = { state: 'unknown' };
-  private loggingOut = false;
-  private readonly options: GitHubLoginOptions;
+export class GitHubLogin extends ServiceLogin {
   constructor(options: GitHubLoginOptions = {}) {
-    this.options = options;
-  }
-
-  private program() {
-    return this.options.gh === undefined ? ghExecutable() : (this.options.gh ?? undefined);
-  }
-
-  private spawn(program: string, args: string[]) {
-    const viaNode = /\.m?js$/i.test(program);
-    return spawn(viaNode ? process.execPath : program, viaNode ? [program, ...args] : args, {
-      env: ghEnvironment(),
-      shell: false,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  }
-
-  /** Runs a short gh command; its output stays here. */
-  private run(program: string, args: string[], timeoutMs: number) {
-    return new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
-      const child = this.spawn(program, args);
-      let out = '';
-      let err = '';
-      let settled = false;
-      const finish = (code: number | null) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({ code, out, err });
-      };
-      const timer = setTimeout(() => {
-        void killOwnedProcess(child).catch(() => false);
-        finish(null);
-      }, timeoutMs);
-      child.stdout?.on('data', (part: Buffer) => {
-        if (out.length < 65536) out += part.toString('utf8');
-      });
-      child.stderr?.on('data', (part: Buffer) => {
-        if (err.length < 65536) err += part.toString('utf8');
-      });
-      child.once('error', () => finish(null));
-      child.once('close', (code) => finish(code));
-    });
-  }
-
-  private running() {
-    return this.job?.status.state === 'running';
-  }
-
-  private answer(status: GitHubStatus): GitHubStatus {
-    return {
-      ...status,
-      ...(this.job ? { job: { ...this.job.status } } : {}),
-    };
-  }
-
-  /** Asks gh for the state, unless a sign-in runs (then the last state, with the job). */
-  async status(): Promise<GitHubStatus> {
-    const program = this.program();
-    if (!program) return this.answer({ state: 'missing' });
-    if (this.running() || this.loggingOut) return this.answer(this.last);
-    const { code, out, err } = await this.run(
-      program,
-      ['auth', 'status', '--json', 'hosts', '--hostname', HOST],
-      10_000,
-    );
-    const status = readStatus(code, out, err);
-    // An unknown state keeps the login last known, so the row does not read as signed out.
-    this.last =
-      status.state === 'unknown' && !status.login && this.last.login
-        ? { ...status, login: this.last.login }
-        : status;
-    return this.answer(this.last);
-  }
-
-  /** Starts `gh auth login --web`; the page polls `status()` until the job ends. */
-  async start(): Promise<GitHubStatus> {
-    const program = this.program();
-    if (!program) throw new DomainError('GH_UNAVAILABLE');
-    if (this.running() || this.loggingOut) throw new DomainError('GITHUB_BUSY');
-    const child = this.spawn(program, [
-      'auth',
-      'login',
-      '--web',
-      '--hostname',
-      HOST,
-      '--git-protocol',
-      'https',
-      '--skip-ssh-key',
-      '--clipboard',
-    ]);
-    const timeout = this.options.timeoutMs ?? 15 * 60_000;
-    let resolve!: () => void;
-    const done = new Promise<void>((finish) => (resolve = finish));
-    const job: Job = {
-      status: { state: 'running', expiresAt: new Date(Date.now() + timeout).toISOString() },
-      child,
-      done,
-      timer: setTimeout(() => this.stop(job, 'GITHUB_LOGIN_TIMEOUT'), timeout),
-    };
-    this.job = job;
-    // Only the code, and whether gh copied it, are taken; the rest is dropped unread.
-    let seen = '';
-    let tooOld = false;
-    const read = (part: Buffer) => {
-      if (seen.length > 16384) return;
-      seen += part.toString('utf8');
-      if (TOO_OLD.test(seen)) tooOld = true;
-      if (job.status.state !== 'running') return;
-      const line = seen.split(/\r?\n/).find((text) => /code/i.test(text) && CODE.test(text));
-      if (line && !job.status.code) {
-        job.status.code = line.match(CODE)![0];
-        job.status.copied = /copied to clipboard/i.test(line);
-      }
-    };
-    child.stdout?.on('data', read);
-    child.stderr?.on('data', read);
-    let finishing = false;
-    const finish = async (code: number | null) => {
-      if (finishing) return;
-      finishing = true;
-      clearTimeout(job.timer);
-      let reason: string | undefined;
-      if (job.stopped) reason = job.stopped === 'cancelled' ? undefined : job.stopped;
-      else if (code !== 0) reason = tooOld ? 'GH_TOO_OLD' : 'GITHUB_LOGIN_FAILED';
-      else {
-        // Without a terminal gh skips git's credential setup; it is idempotent, and a failure
-        // leaves the sign-in itself in place.
-        await this.run(program, ['auth', 'setup-git', '--hostname', HOST], 20_000);
-        const {
-          code: statusCode,
-          out,
-          err,
-        } = await this.run(
-          program,
-          ['auth', 'status', '--json', 'hosts', '--hostname', HOST],
-          10_000,
-        );
-        this.last = readStatus(statusCode, out, err);
-        if (this.last.state !== 'connected') reason = 'GITHUB_LOGIN_FAILED';
-      }
-      job.status = {
-        state: job.stopped === 'cancelled' ? 'cancelled' : reason ? 'failed' : 'succeeded',
-        ...(reason ? { reason } : {}),
-      };
-      resolve();
-    };
-    child.once('error', () => void finish(null));
-    child.once('close', (code) => void finish(code));
-    return this.answer(this.last);
-  }
-
-  private stop(job: Job, reason: 'cancelled' | 'GITHUB_LOGIN_TIMEOUT') {
-    if (job.status.state !== 'running' || job.stopped) return;
-    job.stopped = reason;
-    clearTimeout(job.timer);
-    void killOwnedProcess(job.child).catch(() => false);
-  }
-
-  /** Stops a running sign-in. */
-  async cancel(): Promise<GitHubStatus> {
-    const job = this.job;
-    if (job && job.status.state === 'running') {
-      this.stop(job, 'cancelled');
-      await job.done;
-    }
-    return this.answer(this.last);
-  }
-
-  /** `gh auth logout` for the active login, on this PC only. */
-  async logout(): Promise<GitHubStatus> {
-    const program = this.program();
-    if (!program) throw new DomainError('GH_UNAVAILABLE');
-    if (this.running() || this.loggingOut) throw new DomainError('GITHUB_BUSY');
-    const now = await this.status();
-    if (now.state === 'disconnected') throw new DomainError('GITHUB_NOT_CONNECTED');
-    if (!now.login) throw new DomainError(now.reason ?? 'GITHUB_STATUS_FAILED');
-    this.loggingOut = true;
-    try {
-      const { code } = await this.run(
-        program,
-        ['auth', 'logout', '--hostname', HOST, '--user', now.login],
-        20_000,
-      );
-      if (code !== 0) throw new DomainError('GITHUB_LOGOUT_FAILED');
-    } finally {
-      this.loggingOut = false;
-    }
-    return this.status();
-  }
-
-  /** Stops a running sign-in when the engine closes. */
-  async close() {
-    const job = this.job;
-    if (!job || job.status.state !== 'running') return;
-    this.stop(job, 'cancelled');
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      job.done,
-      new Promise<void>((resolve) => (timer = setTimeout(resolve, 10_000))),
-    ]);
-    clearTimeout(timer);
+    super(githubService(), { program: options.gh, timeoutMs: options.timeoutMs });
   }
 }

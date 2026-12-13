@@ -25,10 +25,10 @@ export const errors: Record<string, string> = {
   INVALID_INPUT: '입력이 올바르지 않아요.',
   SECRET_NAME_INVALID: '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.',
   SECRET_NAME_RESERVED:
-    'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub은 위의 GitHub 연결로 로그인해요.',
+    'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub·Cloudflare·Vercel은 위의 연결에서 로그인해요.',
   SECRET_SITE_INVALID: '사이트 주소는 https://로 시작하는 주소여야 해요.',
   SECRET_SITE_RESERVED:
-    'Claude·ChatGPT·GitHub 계정은 여기에 넣지 않아요. 그 로그인은 직접 하고, GitHub은 위의 GitHub 연결로 해요.',
+    'Claude·ChatGPT·GitHub·Cloudflare·Vercel 계정은 여기에 넣지 않아요. 그 로그인은 직접 하고, GitHub·Cloudflare·Vercel은 위의 연결에서 해요.',
   GH_UNAVAILABLE: 'GitHub 프로그램(gh)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
   GH_TOO_OLD:
     'GitHub 프로그램(gh)이 오래된 버전이에요. gh를 최신 버전으로 바꾼 뒤 다시 시도하세요.',
@@ -38,6 +38,23 @@ export const errors: Record<string, string> = {
   GITHUB_LOGIN_TIMEOUT: '15분 안에 승인하지 않아 코드가 만료됐어요. 연결을 다시 눌러 주세요.',
   GITHUB_LOGOUT_FAILED: 'GitHub 연결을 끊지 못했어요. 잠시 후 다시 시도하세요.',
   GITHUB_STATUS_FAILED: 'GitHub 연결 상태를 확인하지 못했어요. 인터넷 연결을 확인하세요.',
+  WRANGLER_UNAVAILABLE:
+    'Cloudflare 프로그램(wrangler)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
+  CLOUDFLARE_BUSY: 'Cloudflare 연결이 진행 중이에요. 끝난 뒤 다시 시도하세요.',
+  CLOUDFLARE_NOT_CONNECTED: '이미 연결이 끊겨 있어요.',
+  CLOUDFLARE_LOGIN_FAILED: 'Cloudflare에 연결하지 못했어요. 연결을 다시 눌러 주세요.',
+  CLOUDFLARE_LOGIN_TIMEOUT: '2분 안에 허용하지 않아 로그인이 끝났어요. 연결을 다시 눌러 주세요.',
+  CLOUDFLARE_PORT_BUSY:
+    '다른 프로그램이 로그인에 필요한 8976번 포트를 쓰고 있어요. 열려 있는 wrangler 로그인을 끝낸 뒤 다시 시도하세요.',
+  CLOUDFLARE_LOGOUT_FAILED: 'Cloudflare 연결을 끊지 못했어요. 잠시 후 다시 시도하세요.',
+  CLOUDFLARE_STATUS_FAILED: 'Cloudflare 연결 상태를 확인하지 못했어요. 인터넷 연결을 확인하세요.',
+  VERCEL_UNAVAILABLE: 'Vercel 프로그램(vercel)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
+  VERCEL_BUSY: 'Vercel 연결이 진행 중이에요. 끝난 뒤 다시 시도하세요.',
+  VERCEL_NOT_CONNECTED: '이미 연결이 끊겨 있어요.',
+  VERCEL_LOGIN_FAILED: 'Vercel에 연결하지 못했어요. 연결을 다시 눌러 주세요.',
+  VERCEL_LOGIN_TIMEOUT: '승인하지 않아 코드가 만료됐어요. 연결을 다시 눌러 주세요.',
+  VERCEL_LOGOUT_FAILED: 'Vercel 연결을 끊지 못했어요. 잠시 후 다시 시도하세요.',
+  VERCEL_STATUS_FAILED: 'Vercel 연결 상태를 확인하지 못했어요. 인터넷 연결을 확인하세요.',
   SECRET_VALUE_INVALID: '값이 비어 있거나 너무 길거나 줄바꿈이 들어 있어요.',
   SECRET_KIND_FIXED: '이 항목은 종류를 바꿀 수 없어요.',
   SECRET_NOT_FOUND: '이미 지워진 항목이에요.',

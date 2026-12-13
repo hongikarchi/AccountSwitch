@@ -12,6 +12,8 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'git',
       'gh',
       'node',
+      'wrangler',
+      'vercel',
       'uv',
       'python',
       'env',

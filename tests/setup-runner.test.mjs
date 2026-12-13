@@ -59,6 +59,7 @@ const UVX = `${BIN}\\uvx.exe`;
 const PY = `${LOCAL}\\Programs\\Python\\Launcher\\py.exe`;
 const CLAUDE = `${BIN}\\claude.exe`;
 const CODEX = `${APPDATA}\\npm\\codex.cmd`;
+const npmShim = (name) => `${APPDATA}\\npm\\${name}.cmd`;
 const RHINO = `${PROGRAMS}\\Rhino 8\\System\\Rhino.exe`;
 const YAK = `${PROGRAMS}\\Rhino 8\\System\\Yak.exe`;
 const BLENDER = `${PROGRAMS}\\Blender Foundation\\Blender 5.2\\blender.exe`;
@@ -1975,7 +1976,10 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
           return ok();
         }
         if (name === 'node' && request.args.includes('install')) {
-          pc.add(CODEX);
+          // The base group's npm programs (SPEC 3.3): the package names the program.
+          for (const program of ['wrangler', 'vercel'])
+            if (request.args.includes(program)) pc.add(npmShim(program));
+          if (request.args.includes('@openai/codex')) pc.add(CODEX);
           return ok();
         }
         if (name === 'py' && request.args.includes('install')) {
@@ -2003,6 +2007,8 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
         'uvx',
         'claude',
         'codex',
+        'wrangler',
+        'vercel',
       ]);
       for (const call of pc.calls) assert.ok(allowed.has(commandName(call)), call.program);
       for (const banned of ['taskkill', 'setx', 'reg', 'cmd'])

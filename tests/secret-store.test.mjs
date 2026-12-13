@@ -216,6 +216,9 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
     [{ name: 'ANTHROPIC_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'GH_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'OPENAI_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'CLOUDFLARE_API_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'CF_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'VERCEL_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'lower_case', kind: 'key', value: KEY }, 'SECRET_NAME_INVALID'],
     [{ name: 'X', kind: 'key', value: KEY }, 'SECRET_NAME_INVALID'],
     [{ name: 'MY_KEY', kind: 'key', value: 'two\nlines' }, 'SECRET_VALUE_INVALID'],
@@ -238,6 +241,8 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
       'https://chatgpt.com',
       'https://platform.openai.com',
       'https://console.anthropic.com',
+      'https://dash.cloudflare.com',
+      'https://vercel.com/login',
     ].map((site) => [
       { name: 'SOME_LOGIN', kind: 'login', site, id: USER, password: PASSWORD },
       'SECRET_SITE_RESERVED',
@@ -285,6 +290,24 @@ test('replace, remove, and a store that cannot be unlocked', async () => {
   await fresh.save({ name: 'MY_KEY', kind: 'key', value: KEY });
   assert.equal(JSON.parse(fileText(directory)).key.account, account);
   assert.equal(reader(directory, ['get', 'MY_KEY']).out, KEY);
+});
+
+test('an entry saved before its name was refused is listed and can be deleted', async () => {
+  const { directory, store } = await keychainStore();
+  await store.save({
+    name: 'SOME_LOGIN',
+    kind: 'login',
+    site: 'https://example.com',
+    id: USER,
+    password: PASSWORD,
+  });
+  const data = JSON.parse(fileText(directory));
+  data.entries[0].name = 'VERCEL_LOGIN';
+  writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
+  assert.ok((await store.list()).entries.some((entry) => entry.name === 'VERCEL_LOGIN'));
+  const left = await store.remove('VERCEL_LOGIN');
+  assert.ok(!left.entries.some((entry) => entry.name === 'VERCEL_LOGIN'));
+  await assert.rejects(store.remove('not a name'), { code: 'SECRET_NAME_INVALID' });
 });
 
 test('a file this version does not write is never overwritten', async () => {
