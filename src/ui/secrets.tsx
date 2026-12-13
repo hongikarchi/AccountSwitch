@@ -17,6 +17,7 @@ import {
   type SecretRow,
 } from './secrets-logic.ts';
 import { EmptyState } from './usage.tsx';
+import { GitHubConnect } from './github-connect.tsx';
 import './secrets.css';
 
 // The 키 tab (SPEC 8.5, DESIGN 5.8). Values go to the engine and never come back: fields
@@ -348,6 +349,7 @@ export function SecretsTab({ active }: { active: boolean }) {
           <li key={note}>{note}</li>
         ))}
       </ul>
+      <GitHubConnect active={active} />
       {loadError ? (
         <EmptyState kind="error" title="불러오지 못했어요" detail={loadError}>
           <button type="button" onClick={() => void load()}>

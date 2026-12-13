@@ -16,6 +16,7 @@ import { AutoSwitch } from '../core/auto-switch.ts';
 import { Launcher, type LauncherOptions } from '../core/launcher.ts';
 import { PaseoLauncher, type PaseoLauncherOptions } from '../core/launcher-paseo.ts';
 import { SecretStore, type SecretStoreOptions } from '../core/secret-store.ts';
+import { GitHubLogin, type GitHubLoginOptions } from '../core/github-login.ts';
 import { SetupService } from '../core/setup/service.ts';
 import type { CheckDeps } from '../core/setup/checks.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
@@ -97,6 +98,8 @@ export interface Options {
   setupInstall?: InstallOverrides;
   /** Tests: another platform's protection, or stand-in programs for it (SPEC 8). */
   secretStore?: Omit<SecretStoreOptions, 'directory'>;
+  /** Tests: a stand-in gh, so the real sign-in never runs (SPEC 8.6). */
+  github?: GitHubLoginOptions;
 }
 
 export async function startServer({
@@ -107,6 +110,7 @@ export async function startServer({
   setupChecks,
   setupInstall,
   secretStore,
+  github: githubOptions,
 }: Options) {
   const launcher = new Launcher({ spawnProcess: launcherSpawn });
   const paseoLauncher = new PaseoLauncher(launcherPaseo);
@@ -136,6 +140,7 @@ export async function startServer({
     setupInstall,
   );
   const secrets = new SecretStore({ directory, ...secretStore });
+  const github = new GitHubLogin(githubOptions);
   const bootstrap = randomBytes(32).toString('base64url');
   const session = randomBytes(32).toString('base64url');
   let authority = '';
@@ -455,6 +460,25 @@ export async function startServer({
         send(200, await secrets.remove(input.name));
         return;
       }
+      // GitHub 연결 (SPEC 8.6): gh's own sign-in; its token never passes through here.
+      if (url.pathname === '/api/v1/github' && request.method === 'GET') {
+        send(200, await github.status());
+        return;
+      }
+      if (
+        ['/api/v1/github/login', '/api/v1/github/cancel', '/api/v1/github/logout'].includes(
+          url.pathname,
+        ) &&
+        request.method === 'POST'
+      ) {
+        z.object({})
+          .strict()
+          .parse(await body(request));
+        if (url.pathname.endsWith('/login')) send(202, await github.start());
+        else if (url.pathname.endsWith('/cancel')) send(200, await github.cancel());
+        else send(200, await github.logout());
+        return;
+      }
       if (url.pathname === '/api/v1/setup' && request.method === 'GET') {
         send(200, await setup.overview());
         return;
@@ -531,7 +555,7 @@ export async function startServer({
     close: async () => {
       autoSwitch.stop();
       // Together, not in turn: their waits added up would outlast what the PC program allows (SPEC 3.4).
-      await Promise.allSettled([setup.close(), accountLogin.close()]);
+      await Promise.allSettled([setup.close(), accountLogin.close(), github.close()]);
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };

@@ -38,7 +38,7 @@ export function nameProblem(name: string, taken: readonly string[]) {
   if (!name) return '';
   if (!NAME_PATTERN.test(name)) return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.';
   if (RESERVED.some((prefix) => name.startsWith(prefix)))
-    return 'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요.';
+    return 'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub은 위의 GitHub 연결로 로그인해요.';
   if (taken.includes(name)) return '같은 이름이 이미 있어요.';
   return '';
 }
@@ -114,5 +114,5 @@ export const KIND_TITLES: Record<SecretKind, string> = {
 export const NOTES = [
   '값은 이 PC의 이 사용자만 열 수 있게 잠가서 저장해요. 화면에는 끝 네 글자까지만 보여요.',
   '에이전트가 읽거나 입력한 값은 대화 기록에 남고 AI 회사로 전송돼요. 다른 곳에 쓰지 않는 비밀번호만 넣으세요.',
-  'Claude·ChatGPT·GitHub·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하세요.',
+  'Claude·ChatGPT·GitHub·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하고, GitHub은 아래 GitHub 연결로 해요.',
 ];
