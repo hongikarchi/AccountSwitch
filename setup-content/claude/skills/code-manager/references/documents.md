@@ -67,6 +67,7 @@ Keep the notes short. Codex stops reading project notes at 32 KiB in total, and 
 - **Docs first.** A change of behaviour is written into SPEC before the code; a change of promise (who, why, success, out of scope) into PRD before SPEC and code. Look goes to DESIGN, order and verification to PLAN, the reason for a decision to an ADR.
 - **No status in files.** When the project tracks work in issues, no file holds a task list or a status (`TODO.md`, a "done so far" section): PLAN holds the order and how to verify, the issues hold what is open (global rules, "Work tracking"). This covers documents too: a document's approval and status ("approved by the user on <date>", "draft", "final") live in its issue or pull request, never in the file. An ADR's status line is the one exception, as part of the decision record (below). The checker warns about files named like a task list.
 - **ADRs.** The next free three-digit number, never reused. A decision that is replaced keeps its file; its status line names the ADR that replaced it.
+- **How Claude controls the program.** A program the office builds opens itself to Claude by `ai-access.md`; the project's ADR points there and its SPEC holds the API and the tools.
 - **A value has one home.** A command lives in the project's own manifest (`package.json` scripts, `pyproject.toml`), a version in the lockfile, an exception in `structure.json`. Documents name the place instead of repeating the value.
 - **Nothing of this goes into the assistant's memory.** It travels with the repository.
 
