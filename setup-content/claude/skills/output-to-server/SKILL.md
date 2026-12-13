@@ -17,6 +17,8 @@ One YAML file in the project (not in this skill folder). Start from `examples/se
 - `items`: each a source path or glob, a destination folder, the name after `YYMMDD_`, and options (`old`, `person`, `once`, `date: file`, `readme`);
 - `keep`: server files that never move, and `locks`: lock-file patterns that mean a file is open in a program.
 
+A deck or a document page made as HTML goes up as its one packed HTML file: the item names that file, never the page's folder, which holds the design system's files and a hundred and more fonts.
+
 If the project has no table, look in its CLAUDE.md for where results go, write the table with the user, and confirm each destination folder before the first upload.
 
 ## Run

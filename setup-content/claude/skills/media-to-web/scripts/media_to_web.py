@@ -17,8 +17,9 @@ hash, and the width, height and bytes of what was made). SVG and PDF are not tou
 --config: a YAML file that changes the numbers, all optional:
   image: {thumb: 480, full: 2400, thumb_quality: 72, full_quality: 82, lossless_colours: 512}
   video: {poster_at: 0.1, preview_seconds: 6, preview_height: 480, preview_crf: 30, full_height: 1080, full_crf: 23, audio_kbps: 128}
-  budget_kb: {thumb: 80, full: 700, poster: 150, preview: 900, video_kbps: 6000}
-Files over their budget are listed at the end (a full video by its bit rate); the run does not fail on them.
+  budget_kb: {thumb: 80, full: 700, poster: 150, preview: 900, video_kbps: 6000, total: <none>}
+Files over their budget are listed at the end (a full video by its bit rate), and so is the sum of every file made for
+the sources given when it is over `total` (set it for a deck sent as one file); the run does not fail on them.
 """
 import argparse
 import hashlib
@@ -187,6 +188,9 @@ def main():
             if lim and v["bytes"] / 1024 > lim:
                 over.append(f"{v['file']}: {v['bytes'] / 1024:.0f} KB, budget {lim} KB")
     print(f"{len(rows)} sources, {tot_in / 1e6:.1f} MB -> {tot_out / 1e6:.1f} MB in {out}")
+    total = cfg["budget_kb"].get("total")
+    if total and tot_out / 1024 > total:
+        over.append(f"all files made: {tot_out / 1024:.0f} KB, budget {total} KB")
     for o in over:
         print("over budget:", o)
     for n, e in failed:

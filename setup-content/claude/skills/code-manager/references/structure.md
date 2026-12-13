@@ -33,8 +33,8 @@ A project is one or more **parts**: a folder with one kind of code in it. Most p
 |---|---|
 | `parts[].root` | the part's folder, from the project's root |
 | `parts[].template` | the template whose tree the part follows; left out, only the general rules and the language's usual files apply |
-| `parts[].language` | the language the part is written in, chosen by `languages.md`: `typescript`, `python`, `rust`, `csharp`, `cpp`, or another name in lowercase. A template states it for its part (`web`: `typescript`) |
-| `parts[].why` | what requires that language, by name, in one line: for `python` the library, the host or the study; for `cpp` the library it links; for a language the table does not give, the decision record. Not needed for `typescript`, `rust` and `csharp`, which the table gives by the kind of work |
+| `parts[].language` | the language the part is written in, chosen by `languages.md`: `typescript`, `python`, `rust`, `csharp`, `cpp`, `html` (a page without a build), or another name in lowercase. A template states it for its part (`web`: `typescript`, `page`: `html`) |
+| `parts[].why` | what requires that language, by name, in one line: for `python` the library, the host or the study; for `cpp` the library it links; for a language the table does not give, the decision record. Not needed for `typescript`, `rust`, `csharp` and `html`, which the table gives by the kind of work |
 | `parts[].check` | the command that runs the part's own checks, or a list of them, run in the part's folder (Several parts) |
 | `parts[].rules` | the part's own additions, with the keys of a template's rules file (below) |
 | `allow[]` | an exception: a file or a folder that is exempt from every rule. It needs its `why`; one without a reason is an error (`config`) |
@@ -107,7 +107,7 @@ Only these files lie at the root of a part. Everything else there is a loose fil
 
 | From | Files |
 |---|---|
-| every project | `README.md`, `CLAUDE.md`, `AGENTS.md`, `SKILLS.md`, `SLACK.md`, `CALENDAR.md`, `LICENSE`, `paseo.json`, `structure.json`, `.gitignore`, `.gitattributes`, `.worktreeinclude`, `.editorconfig`, `.env.example` |
+| every project | `README.md`, `CLAUDE.md`, `AGENTS.md`, `SKILLS.md`, `SLACK.md`, `CALENDAR.md`, `LICENSE`, `paseo.json`, `structure.json`, `design-system.json` (what `design-system add` brought), `.gitignore`, `.gitattributes`, `.worktreeinclude`, `.editorconfig`, `.env.example` |
 | Node (marker `package.json`) | `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `tsconfig.json` and `tsconfig.<name>.json`, `<tool>.config.js` (also `.cjs`, `.mjs`, `.ts`), `.npmrc`, `.nvmrc`, `.node-version`, `.prettierrc.json`, `.prettierignore` |
 | Python (marker `pyproject.toml`, `setup.py` or `requirements.txt`) | `pyproject.toml`, `uv.lock`, `poetry.lock`, `requirements.txt` and `requirements-<name>.txt`, `setup.py`, `setup.cfg`, `conftest.py`, `noxfile.py`, `tox.ini`, `pytest.ini`, `MANIFEST.in`, `.python-version` |
 | Rust (marker `Cargo.toml`) | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `build.rs` |
@@ -201,12 +201,13 @@ A web app: Vite, React and TypeScript in strict mode. Rules file: `templates/web
 | Rule | Exactly |
 |---|---|
 | Tree (`tree`) | at the part's root only `src`, `public`, `scripts`, `tests`, `docs` (and the dot folders); in `src` only `tokens`, `components`, `pages`, `lib` and the files `main.tsx`, `App.tsx`, `App.css`, `App.test.tsx` |
-| Root files | the general and Node lists, and `index.html`, `vite.config.ts`, `design-system.json` |
+| Root files | the general and Node lists, and `index.html`, `vite.config.ts` |
 | Components (`unit`) | nothing lies directly in `src/components`; a folder `date-picker` holds `DatePicker.tsx` (error without it) and `DatePicker.test.tsx` (warning without it) |
 | Names | a React component file is named after its component in capitals (`Button.tsx`, `Home.tsx`), under `src` only, and so are the files that belong to it and lie beside it (`Button.css`, `Button.test.tsx`). Everything else follows the general rule (`use-toggle.ts`) |
 | Tests | a component's and a helper's test beside it; tests of a whole screen in `tests/`, named for the screen (`home.test.tsx`) |
 | Fonts and pictures (`font`, `picture`) | fonts only in `public/fonts`; no picture or video under `src` |
 | TypeScript (`kind`, warning) | no `.js`, `.jsx`, `.cjs`, `.mjs` under `src` |
+| Brought files | the files `design-system.json` records are the design system's: the rules about a file's form (`name`, `unit`, `test`, `kind`, `leftover`) leave them alone, `plan` does not move them, and `.prettierignore` keeps Prettier off them (SKILL.md, Design system). Where they lie (`tree`, `font`, `picture`, `heavy`) is checked as for any file |
 | Look | the template invents none: `src/tokens` starts with neutral placeholder values, `src/components` with one bare button, and `docs/DESIGN.md` says `Design system: not set`. Screens beyond a skeleton wait for the design system. The checker repeats that line as a note while it stands |
 
 Where `plan` puts what it finds under another name: `components`, `ui` to `src/components`; `pages`, `views`, `screens`, `routes` to `src/pages`; `lib`, `utils`, `helpers`, `hooks`, `services`, `api`, `store`, `types` to `src/lib`; `assets`, `static`, `images`, `img` to `public`; `fonts` to `public/fonts`; a stylesheet named for values (`tokens`, `variables`, `colors`, `theme`, `typography`, `spacing`) to `src/tokens`. Any other stylesheet is the person's to place beside its component or page.
@@ -220,6 +221,28 @@ Where `plan` puts what it finds under another name: `components`, `ui` to `src/c
 | a font | `public/fonts`, keeping what follows its `fonts` folder (`fonts/inter/Inter.woff2` to `public/fonts/inter/Inter.woff2`), with the licence beside it |
 | a picture in a components folder | `public/images` |
 | the page's own code loose at the root (`.html`, `.css`, `.scss`, `.js`, `.jsx`, `.ts`, `.tsx`) | the person's to decide: it is not a tool for `scripts/`, and which of `src/main.tsx`, `src/pages`, `src/components` or `src/lib` it becomes cannot be told from its name |
+
+## Template: page
+
+A page without a build: a deck or a document page that opens from disk by a double-click and is sent as one packed HTML file. HTML, CSS and plain JavaScript; no `package.json`. Rules file: `templates/page/rules.json`. When the page needs packages, types or a build, it is a `web` part instead.
+
+```
+<part root>
+  index.html                    the page
+  page.css, page.js             the page's own styles and code, beside it (any lowercase name)
+  content/                      the text and data it shows (content.js, .json)
+  fonts/                        every font, and only here, with its licence
+  media/                        pictures and videos: what media-to-web makes
+  lib/                          a design system's browser build and its CSS, as they come
+  scripts/  tests/  docs/       as in the general rules
+```
+
+| Rule | Exactly |
+|---|---|
+| Tree (`tree`) | at the part's root only `content`, `fonts`, `media`, `lib` and the general folders |
+| Root files | the general list, `index.html`, and `.css` and `.js` files named by the general rule |
+| Fonts (`font`) | only in `fonts/`; the files keep their publisher's names, and so do those in `lib/` |
+| Look | as in `web`: `docs/DESIGN.md` says `Design system: not set` until one is linked, and the checker repeats that line as a note |
 
 ## Adding a template
 

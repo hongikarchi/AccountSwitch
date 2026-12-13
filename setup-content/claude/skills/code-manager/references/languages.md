@@ -9,6 +9,7 @@ The language is chosen up front, by what the code does, never by what was used l
 | What the part does | Language | Why | Recorded with |
 |---|---|---|---|
 | A screen, and anything that runs in the browser | TypeScript, strict | it compiles to the one language a browser runs, the `web` template is made for it, and the types catch what a screen gets wrong | the language |
+| A page without a build that is opened from disk or sent as one packed file: a deck, a document page, made from a design system's templates | HTML, CSS and plain JavaScript (`html`), the `page` template | it opens by a double-click on any PC and packs into one file; its code only fills the templates with content. The day it needs packages, types or a build, it is the row above | the language |
 | The thin server of a web program: sign-in, reading and writing records, calling other services (an AI model's API is one) | TypeScript | the same language as the screen, so the data shapes are written once, and it fits the usual deployment as serverless functions | the language |
 | Computation, geometry, simulation, and core logic that lives long: code that runs for years on its own, as a program or a library | Rust | speed and memory under control without tuning later, a compiler that holds what years of changes would break, and one core that a server, a pipeline and the browser can all call | the language |
 | A plugin that is installed into Rhino, Grasshopper or a .NET CAD host (ZWCAD, AutoCAD) | C# | the host loads .NET (next table) | the language; the part's folder names the host |
