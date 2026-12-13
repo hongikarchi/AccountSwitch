@@ -15,6 +15,28 @@
         "frameName": {
           "type": "string",
           "description": "Optional. The project's own name for every top-level frame, a template with {page}, {width} (phone, pad or pc) and {px}, used by HTML to Figma instead of page:<page>@<width>. Figma to HTML then reads those frames through its config's pages list (rules.md section 2)."
+        },
+        "flows": {
+          "type": "array",
+          "description": "Optional. The prototype's flow starting points HTML to Figma sets on the page (html-to-figma references/formats.md, The prototype).",
+          "items": {
+            "type": "object",
+            "required": ["name", "page"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "description": "The flow's name; may hold {page}, {width} and {px}." },
+              "page": { "type": "string", "description": "The name of the map page the flow starts on." },
+              "width": { "enum": ["pc", "pad", "phone"], "description": "Optional. The frame's width; left out: the page's widest frame." }
+            }
+          }
+        },
+        "layout": {
+          "type": "object",
+          "description": "Optional. HTML to Figma places the frames it uploads in rows in reading order (html-to-figma references/formats.md, The prototype).",
+          "properties": {
+            "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "Rows of page names, first; the other pages follow in the map's order." },
+            "perRow": { "type": "integer", "minimum": 1, "description": "Pages to a row for the pages not in rows; 4 when left out." },
+            "gap": { "type": "integer", "minimum": 0, "description": "Px between frames and between rows; name-js --gap when left out." }
+          }
         }
       }
     },
@@ -112,7 +134,7 @@
         "node": { "$ref": "#/$defs/nodeId" },
         "href": { "type": ["string", "null"], "description": "Where a link goes, as written in the HTML; null for anything else." },
         "alt": { "type": ["string", "null"], "description": "A picture's description; an empty string for a decorative picture; null for anything else." },
-        "target": { "type": ["string", "null"], "description": "Optional. Where a button with a prototype connection goes, as its data-target writes it; left out for anything else." },
+        "target": { "type": ["string", "null"], "description": "Optional. Where a button with a prototype connection goes, as its data-target writes it; left out for anything else. HTML to Figma links a button with no href by it (html-to-figma references/formats.md, The prototype)." },
         "box": {
           "type": "object",
           "required": ["pc", "pad", "phone"],

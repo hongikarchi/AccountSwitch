@@ -30,12 +30,16 @@ Commands, in the order of a run:
   read-js    write <out>/read.js for use_figma: the page's top-level layers (a hash each) and every layer of the
              uploaded frames. --from N continues a read that stopped at the size limit (its return says `next`)
   name-js    --read <saved return> [more parts]: find each map element's layer, then write <out>/name.js for use_figma
-             (frames named page:<page>@<width> and placed beside what is there, role layers renamed, alt text as annotation, prototype links
-             from href, names the capture left that would read as roles made plain) and plan.json.
+             (frames named page:<page>@<width> and placed beside what is there, or in rows by the map's
+             figma.layout; role layers renamed, alt text as annotation, prototype links from href or a button's
+             target; the flows' starts of figma.flows; names the capture left that would read as roles made plain)
+             and plan.json. A long plan comes as name.1.js, name.2.js ... under --script-chars (default 40000;
+             use_figma takes 50,000), each safe to run again.
              --pick PAGE/WIDTH/ELEMENT=NODE settles a layer by hand; --by-order finds a layer that lost its name
              by its place among its parent's children, when the counts agree
   verify     --before <read> --after <read taken after name.js>: every element has its layer, name, box, alt text and
-             link; nothing else on the page changed. Writes <out>/verify/review.html and result.json
+             link; the flows' starts and the layout's places; nothing else on the page changed (a person's flows
+             included). Writes <out>/verify/review.html and result.json
   record     after a passing verify: write the new frame ids and layer ids into the map's empty places
              (--replace also overwrites ids already there)
 
@@ -75,7 +79,8 @@ HTML_MAX_BYTES = 50 * 1024 * 1024      # generate_figma_design: one capture, pic
 ASSET_MAX_BYTES = 10 * 1024 * 1024     # upload_assets: one file (stated, not reached)
 RETURN_MAX_BYTES = 64000               # use_figma: one return (measured: over it the call fails and commits nothing)
 READ_BUDGET = 56000
-SCRIPT_CHARS = 40000                   # use_figma takes 50,000 characters of code (its schema); name scripts stay under
+CODE_MAX_CHARS = 50000                 # use_figma: characters of code (its own description; not reached)
+SCRIPT_CHARS = 40000                   # name scripts are split to stay under it (name-js --script-chars)
 # The capture script generate_figma_design asks a local page to load (read from the tool's answer on 2026-12-10).
 CAPTURE_SCRIPT = "https://mcp.figma.com/mcp/html-to-design/capture.js"
 
@@ -179,9 +184,51 @@ def load_map(path):
                 el.setdefault(k, None)
     if not m.get("pages"):
         bad.append("no pages")
+    bad += prototype_faults(m, names)
     if bad:
         sys.exit(f"{path} cannot be used:\n  " + "\n  ".join(bad))
     return m
+
+
+def prototype_faults(m, names):
+    """What is wrong with the map's prototype keys (references/formats.md, "The prototype"): `figma.flows`, a list of
+    {name, page, width?}, and `figma.layout`, {rows?, perRow?, gap?}. Both are optional."""
+    bad, fig = [], m["figma"]
+    flows = fig.get("flows")
+    if flows is not None:
+        if not isinstance(flows, list):
+            bad.append("figma.flows: a list of {name, page, width}")
+            flows = []
+        for i, f in enumerate(flows):
+            if not isinstance(f, dict) or not isinstance(f.get("name"), str) or not f["name"].strip():
+                bad.append(f"figma.flows[{i}]: needs a name, the flow's name in Figma's prototype")
+                continue
+            fields = set(re.findall(r"\{([^{}]*)\}", f["name"]))
+            if fields - FRAME_FIELDS:
+                bad.append(f"figma.flows[{i}]: name {f['name']!r}: its {{...}} fields are {', '.join(sorted(FRAME_FIELDS))}")
+            if f.get("page") not in names:
+                bad.append(f"figma.flows[{i}]: page {f.get('page')!r} is not a page of the map")
+            if f.get("width") is not None and f["width"] not in WIDTHS:
+                bad.append(f"figma.flows[{i}]: width {f['width']!r} is phone, pad or pc (or left out: the page's widest frame)")
+    lay = fig.get("layout")
+    if lay is not None:
+        if not isinstance(lay, dict):
+            return bad + ["figma.layout: an object {rows, perRow, gap}"]
+        rows = lay.get("rows", [])
+        if not isinstance(rows, list) or not all(isinstance(r, list) for r in rows):
+            bad.append("figma.layout.rows: a list of rows, each a list of page names in reading order")
+            rows = []
+        listed = [p for r in rows for p in r]
+        for p in listed:
+            if p not in names:
+                bad.append(f"figma.layout.rows: {p!r} is not a page of the map")
+        if len(set(listed)) != len(listed):
+            bad.append("figma.layout.rows: a page stands in one place only")
+        for k in ("perRow", "gap"):
+            v = lay.get(k)
+            if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < (1 if k == "perRow" else 0)):
+                bad.append(f"figma.layout.{k}: {v!r} is not a whole number" + (" of 1 or more" if k == "perRow" else " of px"))
+    return bad
 
 
 def page_of(m, name):
@@ -617,6 +664,7 @@ def cmd_uploaded(a):
 # --- the Figma read -------------------------------------------------------------------------------------------------
 # One read, used before and after naming. `tops`: every top-level layer of the page with a hash over its whole subtree
 # (ids, names, kinds, boxes, text, pictures, links, annotations), so a change to anything a person made shows.
+# `flows` (when the page has any): the prototype's starting points, [frame id, name].
 # `layers`: every layer of the uploaded frames, with the fields rules section 5 names that this tool compares; boxes are
 # relative to the frame. The return stops at BUDGET bytes and says where to go on (`next`).
 READ = r"""const C=__CFG__;
@@ -637,7 +685,8 @@ const flat=n=>[r1(n.x),r1(n.y),r1(n.width),r1(n.height)];
 const out={page:C.page,pageId:pg.id,from:C.from,tops:null,frames:[],layers:[],missing:[],total:0,next:null};
 if(C.from===0){out.tops=[];for(const t of pg.children){const o=origin(t);let c=0,s=h(sig(t,o));
   if('findAll' in t)for(const n of t.findAll(()=>true)){c++;s=h(s+sig(n,o));}
-  out.tops.push({id:t.id,name:t.name,type:t.type,box:flat(t),count:c,hash:s});}}
+  out.tops.push({id:t.id,name:t.name,type:t.type,box:flat(t),count:c,hash:s});}
+  const fl=pg.flowStartingPoints||[];if(fl.length)out.flows=fl.map(p=>[p.nodeId,p.name]);}
 const all=[];
 for(const id of C.frames){const f=await figma.getNodeByIdAsync(id);
   if(!f||f.type==='PAGE'||f.type==='DOCUMENT'){out.missing.push(id);continue;}
@@ -806,29 +855,68 @@ def page_forms(pg):
     return forms
 
 
+def page_frame(m, other, width, new_frames):
+    """The frame a link to page `other` goes to from a frame at `width`: that width's frame, else the widest one."""
+    return (new_frames.get((other["name"], width)) or other["frames"][width]
+            or next((other["frames"][w] for w in ("pc", "pad", "phone") if other["frames"][w]), None)
+            or next((new_frames[(other["name"], w)] for w in ("pc", "pad", "phone") if (other["name"], w) in new_frames), None))
+
+
+def link_page(m, pg, href):
+    """The map page an address names, and the part of its #fragment that has no place in a prototype link: (page,
+    rest) or (None, None). A page is named by its file (`about.html`, `about`, a folder for index.html), and more
+    closely by its query when its `html` has one (a state of an app: `app.html?dialog=open`) and by its `anchor`
+    (a page of a deck: `deck.html#p2`, and `#p2` from a page of the same file; Figma to HTML writes a button's
+    `target` so, `#<anchor>--<element>` for an element of it). The closest match wins."""
+    path, _, frag = href.partition("#")
+    path, _, query = path.partition("?")
+    here = pg["html"].replace("\\", "/").split("?")[0]
+    if path:
+        base = posixpath.dirname(here)
+        t = posixpath.normpath(path.lstrip("/") if path.startswith("/") else posixpath.join(base, path)).strip("/")
+        t = "" if t == "." else t
+    elif frag:
+        t = posixpath.normpath(here)   # `#x` stays in the file: a page of it only through its anchor
+    else:
+        return None, None
+    best, score = None, 0
+    for other in m["pages"]:
+        own, _, own_q = other["html"].replace("\\", "/").partition("?")
+        if t not in page_forms({"html": own}):
+            continue
+        anchor = other.get("anchor")
+        if own_q and own_q != query or not path and not anchor:
+            continue   # another state; or `#x` alone, a place in the page it is on
+        if anchor and frag != anchor and not frag.startswith(anchor + "--"):
+            if frag:
+                continue   # another page of the deck
+            s = 0.5        # the file alone: its first page
+        else:
+            s = 1 + (2 if own_q else 0) + (2 if anchor else 0)
+        if s > score:
+            best, score = other, s
+    if not best:
+        return None, None
+    rest = "" if best.get("anchor") and frag == best["anchor"] else frag
+    return best, rest
+
+
 def resolve_link(m, pg, width, href, new_frames):
-    """An href as a Figma prototype action (rules F4): ({'frame': id, 'page': name} | {'url': href} | None, note).
-    A link to the page it is on opens its address: Figma refuses a navigation to the frame the layer is in, and it
-    takes any address for "open link", relative ones and #anchors too (both measured, references/figma-tools.md)."""
+    """An href (or a button's `target`) as a Figma prototype action (rules F4): ({'frame': id, 'page': name} |
+    {'url': href} | None, note). A link to the page it is on opens its address: Figma refuses a navigation to the
+    frame the layer is in, and it takes any address for "open link", relative ones and #anchors too (both measured,
+    references/figma-tools.md)."""
     if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", href) or href.startswith("//"):
         return {"url": href}, None
-    path, _, frag = href.partition("#")
-    path = path.split("?")[0]
-    if path:
-        here = posixpath.dirname(pg["html"].replace("\\", "/"))
-        t = posixpath.normpath(path.lstrip("/") if path.startswith("/") else posixpath.join(here, path)).strip("/")
-        t = "" if t == "." else t
-        for other in m["pages"]:
-            if t in page_forms(other):
-                if other is pg:
-                    return {"url": href}, "a link to its own page: Figma navigates only to another frame, so it opens the address"
-                fid = (new_frames.get((other["name"], width)) or other["frames"][width]
-                       or next((other["frames"][w] for w in ("pc", "pad", "phone") if other["frames"][w]), None)
-                       or next((new_frames[(other["name"], w)] for w in ("pc", "pad", "phone") if (other["name"], w) in new_frames), None))
-                if not fid:
-                    return None, f"its target page {other['name']} has no frame in Figma yet"
-                return {"frame": fid, "page": other["name"]}, (f"#{frag} has no place in a prototype link" if frag else None)
-    return {"url": href}, None
+    other, rest = link_page(m, pg, href)
+    if other is None:
+        return {"url": href}, None
+    if other is pg:
+        return {"url": href}, "a link to its own page: Figma navigates only to another frame, so it opens the address"
+    fid = page_frame(m, other, width, new_frames)
+    if not fid:
+        return None, f"its target page {other['name']} has no frame in Figma yet"
+    return {"frame": fid, "page": other["name"]}, (f"#{rest} has no place in a prototype link" if rest else None)
 
 
 def by_order(found, layers):
@@ -879,9 +967,10 @@ def by_order(found, layers):
     return got
 
 
-def make_plan(m, uploads, read, prep, tol, picks=None, by_place=False):
-    """What name.js will do: the frames (name, the frame to stand beside) and one job per element whose layer was
-    found. `by_place`: also find a layer the capture left without its name by its place (by_order)."""
+def make_plan(m, uploads, read, prep, tol, picks=None, by_place=False, gap=200):
+    """What name.js will do: the frames (name, the frame to stand beside, the place of the map's layout) and one job
+    per element whose layer was found, and the flows' starts. `by_place`: also find a layer the capture left without
+    its name by its place (by_order). `gap`: px between frames of the layout, unless the map's layout says."""
     picks = picks or {}
     hints = {(d["page"], d["width"]): d.get("elements") or {} for d in (prep or {}).get("docs", [])}
     read_frames = {f["id"]: f for f in read["frames"]}
@@ -948,12 +1037,15 @@ def make_plan(m, uploads, read, prep, tol, picks=None, by_place=False):
                                           "candidates": [[c["id"], c["name"], c.get("box")] for c in res[2][:6]]})
                 continue
             link, link_note = (None, None)
-            if el["href"] is not None:
-                link, link_note = resolve_link(m, pg, w, el["href"], new_frames)
+            goes = el["href"] if el["href"] is not None else el.get("target")   # a button's target: rules F4
+            if goes is not None:
+                link, link_note = resolve_link(m, pg, w, goes, new_frames)
             alt = None if el["alt"] is None else (el["alt"].strip() or "decorative")
             job = {"frame": up["node"], "page": pg["name"], "width": w, "element": el["id"], "id": res[0]["id"],
                    "was": res[0]["name"], "name": name, "how": res[1], "expect": box, "alt": alt, "href": el["href"],
                    "link": link}
+            if el["href"] is None and el.get("target") is not None:
+                job["target"] = el["target"]
             if link_note:
                 job["link_note"] = link_note
             if el["role"] in PICTURE_ROLES and (hint or {}).get("src"):
@@ -963,7 +1055,67 @@ def make_plan(m, uploads, read, prep, tol, picks=None, by_place=False):
             plan["jobs"].append(job)
         mine = [j for j in plan["jobs"] if j["frame"] == up["node"]]
         plan["tidy"] += tidy_jobs(up["node"], layers, [j["name"] for j in mine], {j["id"] for j in mine})
+    if m["figma"].get("layout") is not None:
+        plan["layout"] = lay_out(m, plan["frames"], read, gap)
+    if m["figma"].get("flows"):
+        plan["flows"] = plan_flows(m, new_frames, plan["notes"])
     return plan
+
+
+def lay_out(m, frames, read, gap):
+    """Where each uploaded frame goes when the map has `figma.layout` (references/formats.md, "The prototype"): the
+    pages in rows in reading order (`rows` first, then the other pages in the map's order, `perRow` to a row, 4 by
+    default), a page's frames side by side (pc, pad, phone), `gap` px between frames and rows (else name-js --gap).
+    The rows start to the right of everything on the page that is not an uploaded frame, at its top, so nothing a
+    person made is moved or covered, and every part of name.js and every run sets the same places. Sizes are the
+    read's. Sets each frame's `at` [x, y]; returns what was used."""
+    lay = m["figma"]["layout"]
+    gap = lay.get("gap", gap)
+    per = lay.get("perRow") or 4
+    sizes = {f["id"]: f["box"] for f in read["frames"]}
+    ours = {f["id"] for f in frames}
+    others = [t["box"] for t in read["tops"] if t["id"] not in ours]
+    x0 = max(b[0] + b[2] for b in others) + gap if others else 0
+    y0 = min(b[1] for b in others) if others else 0
+    by_page = {}
+    for f in frames:
+        if f["id"] in sizes:
+            by_page.setdefault(f["page"], []).append(f)
+    rows = [[p for p in r if p in by_page] for r in lay.get("rows") or []]
+    listed = {p for r in rows for p in r}
+    rest = [pg["name"] for pg in m["pages"] if pg["name"] in by_page and pg["name"] not in listed]
+    rows += [rest[i:i + per] for i in range(0, len(rest), per)]
+    y = y0
+    for r in rows:
+        x, high = x0, 0
+        for p in r:
+            for f in by_page[p]:
+                f["at"] = [x, y]
+                x += sizes[f["id"]][2] + gap
+                high = max(high, sizes[f["id"]][3])
+        if r:
+            y += high + gap
+    return {"origin": [x0, y0], "gap": gap, "rows": [r for r in rows if r]}
+
+
+def plan_flows(m, new_frames, notes):
+    """The prototype's starting points of `figma.flows`: per entry its name (with {page}, {width}, {px} filled) and
+    the frame of its page at its width, else the page's widest frame. name.js sets them on the page beside the flows
+    already there, replacing only one of the same name or on the same frame."""
+    out = []
+    for f in m["figma"]["flows"]:
+        pg = page_of(m, f["page"])
+        widths = [f["width"]] if f.get("width") else ["pc", "pad", "phone"]
+        hit = next(((w, new_frames.get((pg["name"], w)) or pg["frames"][w]) for w in widths
+                    if new_frames.get((pg["name"], w)) or pg["frames"][w]), None)
+        if not hit:
+            notes.append(f"flow {f['name']}: page {pg['name']} has no frame" + (f" at {f['width']}" if f.get("width") else "")
+                         + " in Figma yet, so the flow has no start")
+            continue
+        w, fid = hit
+        name = f["name"].replace("{page}", pg["name"]).replace("{width}", w).replace("{px}", str(page_px(m, pg, w)))
+        out.append({"name": name, "frame": fid, "page": pg["name"], "width": w})
+    return out
 
 
 def tidy_jobs(frame, layers, targets, taken):
@@ -990,8 +1142,9 @@ def tidy_jobs(frame, layers, targets, taken):
     return out
 
 
-# name.js: frames first (moved onto the page if Figma put them elsewhere, placed beside the reference frame or to the
-# right of everything, never over anything; whatever is not one of our frames is only read), then the jobs. A job is
+# name.js: frames first (moved onto the page if Figma put them elsewhere, placed at the map layout's place or beside the
+# reference frame or to the right of everything, never over anything; whatever is not one of the frames this part
+# places is only read; `near` are the frames placed by another part that this part's jobs lie in), then the jobs. A job is
 # skipped when its layer is gone, lies outside its frame, or was renamed since the read. An annotation or a prototype
 # link that is already on a layer and differs is kept and reported. Last, the names the capture left that would read
 # as roles (plan `tidy`) are made plain, each only while the layer still has the name that was read.
@@ -1011,7 +1164,8 @@ for(const f of C.frames){const n=await figma.getNodeByIdAsync(f.id);
   const from=n.parent.name,was=n.name;let moved=false;
   if(n.parent.id!==pg.id){pg.appendChild(n);moved=true;}
   const b=box(n);
-  if(moved||n.name!==f.name||obst.some(o=>hit(b,o,0))){
+  if(f.at){if(n.x!==f.at[0]||n.y!==f.at[1]){n.x=f.at[0];n.y=f.at[1];moved=true;}}
+  else if(moved||n.name!==f.name||obst.some(o=>hit(b,o,0))){
     const ref=f.ref?await figma.getNodeByIdAsync(f.ref):null,prev=last[f.page];let x,y;
     if(prev){x=prev.x+prev.w+G;y=prev.y;}
     else if(ref&&ref.parent&&ref.parent.id===pg.id){x=ref.x+ref.width+G;y=ref.y;}
@@ -1022,6 +1176,7 @@ for(const f of C.frames){const n=await figma.getNodeByIdAsync(f.id);
   if(n.name!==f.name)n.name=f.name;
   const nb=box(n);obst.push(nb);last[f.page]=nb;F[f.id]=n;
   res.frames.push({id:n.id,name:n.name,was:was,from:from,moved:moved,box:[nb.x,nb.y,nb.w,nb.h]});}
+for(const id of C.near||[]){const n=await figma.getNodeByIdAsync(id);if(n&&n.parent&&n.parent.id===pg.id)F[id]=n;}
 const within=(n,f)=>{for(let p=n.parent;p;p=p.parent)if(p.id===f.id)return true;return false;};
 for(const j of C.jobs){const f=F[j.frame];
   if(!f){res.skipped.push([j.id,j.name,'its frame was not placed']);continue;}
@@ -1048,20 +1203,40 @@ for(const t of C.tidy){const f=F[t.frame];if(!f)continue;
   if(!n||!within(n,f))continue;
   if(n.name===t.was){n.name=t.name;res.tidied.push(n.id);}
   else if(n.name!==t.name)res.skipped.push([t.id,t.name,'renamed since the read: '+n.name]);}
+if(C.flows){const ids=new Set(C.flows.map(f=>f.frame)),nm=new Set(C.flows.map(f=>f.name));
+  const cur=(pg.flowStartingPoints||[]).map(p=>({nodeId:p.nodeId,name:p.name}));
+  const keep=cur.filter(p=>!ids.has(p.nodeId)&&!nm.has(p.name)),want=[];
+  for(const f of C.flows){const n=await figma.getNodeByIdAsync(f.frame);
+    if(!n||!n.parent||n.parent.id!==pg.id){res.errors.push([f.frame,f.name,'flow start: not a top-level frame of '+C.page]);continue;}
+    want.push({nodeId:n.id,name:f.name});}
+  const next=keep.concat(want),changed=JSON.stringify(next)!==JSON.stringify(cur);
+  if(changed)try{pg.flowStartingPoints=next;}catch(e){res.errors.push(['',C.page,'flows: '+e.message]);}
+  res.flows={set:want.map(p=>p.name),kept:keep.length,changed:changed};}
 return res;"""
 
 
 def name_scripts(plan, gap, max_chars=SCRIPT_CHARS):
-    """The text of name.js, split when the jobs make it long. Every part carries the frames (placing them is settled
-    after the first part) and a share of the jobs and of the names to tidy, the jobs first."""
-    frames = [{"id": f["id"], "name": f["name"], "page": f["page"], "ref": f["ref"]} for f in plan["frames"]]
-    items = [("jobs", {"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]})
-             for j in plan["jobs"]]
+    """The text of name.js, split when it would pass `max_chars`: the frames first, then the jobs, then the names to
+    tidy, and the flows' starts in the last part. A part carries only the frames it places, and the ids of the
+    frames its jobs lie in (`near`), so a long list of links costs no frame list per part. Run the parts in order;
+    every part is safe to run again (a layer already named, annotated or linked as planned is kept)."""
+    frames = [{k: f[k] for k in ("id", "name", "page", "ref", "at") if k in f} for f in plan["frames"]]
+    items = [("frames", f) for f in frames]
+    items += [("jobs", {"frame": j["frame"], "id": j["id"], "was": j["was"], "name": j["name"], "alt": j["alt"], "link": j["link"]})
+              for j in plan["jobs"]]
     items += [("tidy", {"frame": t["frame"], "id": t["id"], "was": t["was"], "name": t["name"]}) for t in plan.get("tidy") or []]
+    flows = [{"name": f["name"], "frame": f["frame"]} for f in plan.get("flows") or []]
 
-    def text(part, share):
-        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": frames,
+    def text(part, share, last=False):
+        placed = [x for k, x in share if k == "frames"]
+        mine = {x["id"] for x in placed}
+        near = list(dict.fromkeys(x["frame"] for k, x in share if k != "frames" and x["frame"] not in mine))
+        cfg = {"page": plan["page"], "gap": gap, "part": part, "frames": placed,
                "jobs": [x for k, x in share if k == "jobs"], "tidy": [x for k, x in share if k == "tidy"]}
+        if near:
+            cfg["near"] = near
+        if last and flows:
+            cfg["flows"] = flows
         return NAMEJS.replace("__CFG__", json.dumps(cfg, ensure_ascii=False, separators=(",", ":")))
     parts, share = [], []
     for it in items:
@@ -1069,8 +1244,11 @@ def name_scripts(plan, gap, max_chars=SCRIPT_CHARS):
             parts.append(share)
             share = []
         share.append(it)
+    if share and flows and len(text(0, share, True)) > max_chars:
+        parts.append(share)
+        share = []
     parts.append(share)
-    return [text(i + 1, s) for i, s in enumerate(parts)]
+    return [text(i + 1, s, i == len(parts) - 1) for i, s in enumerate(parts)]
 
 
 def cmd_name_js(a):
@@ -1087,9 +1265,13 @@ def cmd_name_js(a):
     for p in a.pick or []:
         k, _, v = p.partition("=")
         picks[k.strip()] = node_id(v)
-    plan = make_plan(m, up, read, prep, a.match_tolerance, picks, a.by_order)
+    plan = make_plan(m, up, read, prep, a.match_tolerance, picks, a.by_order, a.gap)
     write(out / "plan.json", dump(plan))
-    scripts = name_scripts(plan, a.gap)
+    scripts = name_scripts(plan, a.gap, a.script_chars)
+    big = [i + 1 for i, x in enumerate(scripts) if len(x) > CODE_MAX_CHARS]
+    if big:
+        sys.exit(f"part {', '.join(map(str, big))} of name.js would pass the {CODE_MAX_CHARS:,} characters use_figma "
+                 f"takes: give --script-chars under {CODE_MAX_CHARS} (a part over it holds one frame or link that long)")
     for old in out.glob("name*.js"):
         old.unlink()
     files = []
@@ -1102,6 +1284,17 @@ def cmd_name_js(a):
         t = sum(1 for x in plan["tidy"] if x["frame"] == f["id"])
         print(f"{f['name']} <- {f['id']}: {n} layers to name" + (f", {t} names of the capture made plain" if t else "")
               + (f", beside {f['ref']}" if f["ref"] else ""))
+    if plan.get("layout"):
+        L = plan["layout"]
+        print(f"layout: {len(L['rows'])} rows from x {L['origin'][0]:g}, y {L['origin'][1]:g}, {L['gap']} px apart: "
+              + " | ".join(", ".join(r) for r in L["rows"]))
+    names = {f["id"]: f["name"] for f in plan["frames"]}
+    for f in plan.get("flows") or []:
+        print(f"flow {f['name']} starts on {names.get(f['frame'], f['frame'])}")
+    linked = [j for j in plan["jobs"] if j["link"]]
+    if linked:
+        print(f"{len(linked)} prototype links, {sum(1 for j in linked if j.get('target') is not None)} of them from a target "
+              "(no href)")
     for u in plan["unmatched"]:
         print(f"  not found: {u['page']}@{u['width']} {u['name']}: {u['why']}"
               + (f" (candidates: {', '.join(c[0] + ' ' + c[1] for c in u['candidates'])})" if u["candidates"] else ""))
@@ -1173,11 +1366,27 @@ def check(m, plan, before, after, tol):
             out.append(finding("fix", f["name"], "화면 이름이 다릅니다", f"기대 {f['name']}, 실제 {n['name']}"))
         if abs(n["box"][2] - f["px"]) > tol:
             out.append(finding("fix", f["name"], "화면 폭이 다릅니다", f"기대 {f['px']}px, 실제 {n['box'][2]:g}px"))
+        if f.get("at") and not close(n["box"][:2], f["at"], tol):
+            out.append(finding("check", f["name"], "화면이 줄 배치(layout)의 자리에 있지 않습니다",
+                               f"기대 x {f['at'][0]:g}, y {f['at'][1]:g}, 실제 x {n['box'][0]:g}, y {n['box'][1]:g}"))
         for t in after["tops"]:
             if t["id"] != f["id"] and overlap(n["box"], t["box"]):
                 out.append(finding("fix", f["name"], f"다른 층과 겹쳐 있습니다: {t['name']}", f"{fmt_box(n['box'])} / {fmt_box(t['box'])}"))
             if t["id"] != f["id"] and t["name"] == f["name"]:
                 out.append(finding("check", f["name"], "같은 이름의 화면이 하나 더 있습니다", f"id {t['id']}: 어느 쪽을 남길지 정해 주세요"))
+
+    # the prototype's flows: ours start where the plan says, and the flows a person set are as they were
+    want = {(f["frame"], f["name"]) for f in plan.get("flows") or []}
+    a_flows = {tuple(x) for x in after.get("flows") or []}
+    for fid, name in sorted(want - a_flows):
+        out.append(finding("fix", "", f"흐름 시작점이 없습니다: {name}", f"시작 화면 id {fid}"))
+    mine = {fid for fid, _ in want} | {name for _, name in want}
+    b_other = {tuple(x) for x in before.get("flows") or [] if x[0] not in mine and x[1] not in mine}
+    a_other = {tuple(x) for x in after.get("flows") or [] if x[0] not in mine and x[1] not in mine}
+    for fid, name in sorted(b_other - a_other):
+        out.append(finding("fix", "", f"원래 있던 흐름 시작점이 없어졌습니다: {name}", f"시작 화면 id {fid}"))
+    for fid, name in sorted(a_other - b_other):
+        out.append(finding("check", "", f"확인하는 사이 새 흐름 시작점이 생겼습니다: {name}", f"시작 화면 id {fid}"))
 
     # 3. the elements: found, named, in place, with alt text and link
     for u in plan["unmatched"]:
@@ -1218,7 +1427,7 @@ def check(m, plan, before, after, tol):
                 ok = False
                 out.append(finding("fix", fname, f"{j['name']}: 링크가 걸리지 않았습니다",
                                    f"기대 {want[2]}, 실제 {L.get('reactions') or '없음'}", box=j["expect"], got=L.get("box")))
-        elif j["href"] is not None:
+        elif j["href"] is not None or j.get("target") is not None:
             out.append(finding("fix", fname, f"{j['name']}: 링크를 걸 수 없었습니다", j.get("link_note", ""), box=j["expect"]))
         if j.get("link_note") and j["link"]:
             out.append(finding("info", fname, f"{j['name']}: {j['link_note']}"))
@@ -1404,7 +1613,10 @@ def main(argv=None):
                     help="name-js: find a layer the capture left without its name by its place among its parent's "
                          "children, when the counts agree (prepare.json says each element's place)")
     ap.add_argument("--match-tolerance", type=float, default=4.0, help="name-js: px a layer's box may differ to be found (default 4)")
-    ap.add_argument("--gap", type=int, default=200, help="name-js: px between frames on the canvas (default 200)")
+    ap.add_argument("--gap", type=int, default=200, help="name-js: px between frames on the canvas (default 200; "
+                                                         "the map's figma.layout.gap wins)")
+    ap.add_argument("--script-chars", type=int, default=SCRIPT_CHARS,
+                    help=f"name-js: characters per part of name.js (default {SCRIPT_CHARS}; use_figma takes {CODE_MAX_CHARS})")
     ap.add_argument("--before", nargs="+", help="verify: the read saved before name.js")
     ap.add_argument("--after", nargs="+", help="verify: the read saved after name.js")
     ap.add_argument("--tolerance", type=float, default=2.0, help="verify: px a box may differ (default 2, rules section 4)")

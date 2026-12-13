@@ -463,12 +463,33 @@ WEIGHTS = {100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "
            700: "Bold", 800: "Extra Bold", 900: "Black"}
 
 
-def style_names(weight, italic):
-    """Figma's names for a CSS weight and slant, the common spelling first (Inter: `Semi Bold`; others `SemiBold`)."""
-    base = WEIGHTS[min(WEIGHTS, key=lambda w: abs(w - weight))]
-    names = [base, base.replace(" ", "")]
-    if italic:
-        names = ["Italic", "Regular Italic"] if base == "Regular" else [f"{n} Italic" for n in names]
+def weight_order(weight):
+    """The weights to try for a CSS weight, nearest first, as a browser falls back when a family lacks it (CSS Fonts,
+    font-weight matching): above 500 heavier first, under 400 lighter first, 400 to 500 up to 500 first. Figma's Noto
+    Sans KR has no Semi Bold, and its JetBrains Mono neither (measured 2026-12-14): 600 is drawn Bold, as the browser
+    draws it, not in the next family of the list, which may lack the page's script."""
+    w = min(WEIGHTS, key=lambda x: abs(x - weight))
+    up = [x for x in WEIGHTS if x > w]
+    down = [x for x in sorted(WEIGHTS, reverse=True) if x < w]
+    if w > 500:
+        rest = up + down
+    elif w < 400:
+        rest = down + up
+    else:
+        rest = [x for x in up if x <= 500] + down + [x for x in up if x > 500]
+    return [w] + rest
+
+
+def style_names(weight, italic, tries=3):
+    """Figma's names for a CSS weight and slant: the nearest weight and the next `tries - 1` a browser would fall back
+    to, each in both spellings (Inter: `Semi Bold`; others `SemiBold`)."""
+    names = []
+    for w in weight_order(weight)[:tries]:
+        base = WEIGHTS[w]
+        both = [base, base.replace(" ", "")]
+        if italic:
+            both = ["Italic", "Regular Italic"] if base == "Regular" else [f"{n} Italic" for n in both]
+        names += both
     return list(dict.fromkeys(names))
 
 

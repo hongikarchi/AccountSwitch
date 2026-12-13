@@ -81,9 +81,12 @@ The claude.ai Figma connector (2026-12-14) has `use_figma`, `upload_assets` and 
 | a space between two `<tspan>`s | dropped (`plain <b>bold</b>` came in as `plainbold`): `prepare --svg` puts the space inside the run |
 | `<tspan>`s with `x`/`y`, separate `<text>`s, a newline under `white-space: pre`, SVG 2's `inline-size` | a text layer per line (in a `Group` for tspans), or one long line: there is no way to bring a wrapped paragraph in as one layer, so `text.js` joins the lines afterwards |
 | `font-weight="600"` for Inter | `Bold`: the weight is rounded to a style Figma picks; `text.js` sets `Semi Bold` |
+| a weight the family does not have in Figma | Figma's Noto Sans KR has Thin, Light, DemiLight, Regular, Medium, Bold and Black, no Semi Bold; its JetBrains Mono has no SemiBold and writes `ExtraBold`, `ExtraLight` (2026-12-14). `text.js` takes the nearest weight of the same family the way a browser does (600: Bold, then Extra Bold) before the next family, which may lack the page's letters (Inter has no Korean), and lists the swap in `fonts` |
 | `letter-spacing` | dropped; `text.js` sets it |
 | `font-style="italic"`, `text-decoration="underline"`, `text-anchor="middle"` | `Italic`, underline, centred: kept |
 | a family Figma does not have (`NoSuchFont`) | drawn in **Inter Regular, with `hasMissingFont` false**: nothing says it was swapped. `text.js` tries the page's families in order and returns in `fonts` each one Figma lacked and what it used |
+
+**The prototype** (2026-12-14, a new scratch file in the drafts): the example at 390 and 1440 with a third page, a state of the first (`index.html?dialog=join`, served), the button `join` given that `target`, two flows (`Visitor {width}` on the first page, `Phone` at 390) and `figma.layout` (two rows), on a page holding one frame of a person's with a flow of its own. `upload` 6 frames, `text.js` 64 blocks; `name-js --script-chars 8000` wrote two parts; they placed the 6 frames in the two rows, named 39 layers, set 9 links (2 by the `target`, to the state's frame at each width) and the 2 flows beside the person's, which stayed. Both parts run again: nothing moved, renamed, linked or set (`flows.changed` false). `verify`: 39 of 39, nothing to fix or check.
 
 **The whole chain** on the example, its two pages at 390 and 1440 with the map's own frame names (`Harbor / {page} / {px} / Default`, no pad width): `upload` 4 frames; `text.js` 35 text blocks, 5 of more than one line joined, no error; `name.js` 37 layers named, 2 alt texts written as annotations (on the pictures' own layers), 7 links set, 10 names made plain, no error; `verify` 37 of 37 elements, nothing to fix and nothing to check (the capture route left 20 to check, mostly font widths). Figma to HTML's preflight was not run on these frames.
 
@@ -106,6 +109,7 @@ The claude.ai Figma connector (2026-12-14) has `use_figma`, `upload_assets` and 
 | "Open link" | Takes any text as the address: `index.html`, `./files/plan.pdf`, `#hours`, `/about`, `mailto:` addresses. Read back with `openInNewTab: true` |
 | "Navigate to" | Only to another top-level frame of the same page. A connection to the frame the layer is in is refused ("destinations must be a different top-level frame"), so a link to its own page is written as "open link" with its address |
 | Reading reactions | Each comes back with both `action` and `actions` |
+| Flow starting points | `page.flowStartingPoints` is read and set on the map's page whether or not it is the current page (2026-12-14). A start must be a top-level frame of that page: a frame inside one is refused ("Can only set flow starting point that is a top level frame and a valid prototype source"), and so is an id that is not there. Setting the list replaces it whole, so `name.js` writes the page's other flows back with the map's |
 | Fonts | 8,927 font styles were available to the account; fonts that are only on the PC are not among them |
 
 ## After the capture: Figma to HTML's preflight

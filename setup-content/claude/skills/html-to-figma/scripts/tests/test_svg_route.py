@@ -100,8 +100,8 @@ def test_the_svg_carries_role_names_areas_and_text_blocks():
     assert b["text"] == "A long title here" and b["lines"] == 2 and b["box"] == [32, 32, 326, 48] and b["lh"] == 24
     # the space between the lines takes the style before it, so the bold run is one run
     assert b["runs"] == [[0, 7, 0], [7, 17, 1]]
-    assert b["st"][0]["families"] == ["Pretendard", "Inter"] and b["st"][0]["styles"] == ["Semi Bold", "SemiBold"]
-    assert b["st"][1]["styles"] == ["Bold"] and b["st"][0]["ls"] == 0.5
+    assert b["st"][0]["families"] == ["Pretendard", "Inter"] and b["st"][0]["styles"][:3] == ["Semi Bold", "SemiBold", "Bold"]
+    assert b["st"][1]["styles"][0] == "Bold" and b["st"][0]["ls"] == 0.5
     assert json.loads(tb[1].get("id")[3:])["text"] == "Fine & <print>"
     assert "Fine &amp; &lt;print&gt;" in svg
     # a drawing goes in as a nested <svg> (Figma drops an <image> holding SVG), carrying the role name
@@ -127,10 +127,13 @@ def test_a_picture_without_a_role_is_clipped_and_an_svg_picture_is_unpacked():
 
 
 def test_fonts_are_named_as_figma_names_them():
-    assert S.style_names(400, False) == ["Regular"]
-    assert S.style_names(400, True) == ["Italic", "Regular Italic"]
-    assert S.style_names(650, False) == ["Semi Bold", "SemiBold"]   # the nearest weight
-    assert S.style_names(800, True) == ["Extra Bold Italic", "ExtraBold Italic"]
+    assert S.style_names(400, False) == ["Regular", "Medium", "Light"]
+    assert S.style_names(400, True) == ["Italic", "Regular Italic", "Medium Italic", "Light Italic"]
+    assert S.style_names(650, False) == ["Semi Bold", "SemiBold", "Bold", "Extra Bold", "ExtraBold"]   # the nearest weight
+    assert S.style_names(800, True) == ["Extra Bold Italic", "ExtraBold Italic", "Black Italic", "Bold Italic"]
+    # a family without the weight falls back as a browser does, in the same family before the next one: Figma's Noto
+    # Sans KR has Medium and Bold but no Semi Bold (measured), and the next family (Inter) has no Korean letters
+    assert S.weight_order(600)[:2] == [600, 700] and S.weight_order(300)[:2] == [300, 200] and S.weight_order(400)[:3] == [400, 500, 300]
     assert S.figma_styles([dict(STYLE, families=["system-ui", "Inter"])])[0]["families"] == ["Inter"]
     assert S.first_family(["monospace"]) == "Roboto Mono" and S.first_family([]) == "Inter"
 
