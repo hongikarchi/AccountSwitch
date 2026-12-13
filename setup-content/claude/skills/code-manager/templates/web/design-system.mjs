@@ -197,7 +197,7 @@ function writeManifest(project, manifest) {
 }
 
 const REPLACE_HINT =
-  "  to take the source's instead, run again with --replace '<path or glob>' (for example 'src/components/**'); each is backed up first";
+  "hint: to take the source's instead, run again with --replace '<path or glob>' (for example 'src/components/**'); each is backed up first";
 
 function show(title, list) {
   if (!list.length) return;

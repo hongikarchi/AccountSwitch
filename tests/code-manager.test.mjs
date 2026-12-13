@@ -1470,7 +1470,7 @@ test('design-system --replace swaps a stand-in in the way for the source file, b
   assert.equal(left.code, 0, left.out + left.err);
   assert.match(
     left.out,
-    /in the way: new in the source, but the project has its own file there \(1\):\n {2}src\/components\/card\/Card\.tsx\n {2}to take the source's instead, run again with --replace/,
+    /in the way: new in the source, but the project has its own file there \(1\):\n {2}src\/components\/card\/Card\.tsx\nhint: to take the source's instead, run again with --replace/,
   );
   assert.equal(read('src/components/card/Card.tsx'), standIn);
   assert.ok(!('src/components/card/Card.tsx' in JSON.parse(read('design-system.json')).files));
