@@ -38,7 +38,7 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 Never ask for, print, or paste secret values (keys, passwords, tokens) in chat, docs, issues, commits, or logs.
 - Keys and data-site logins that skills need are entered by the user in AccountSwitch's 키 tab and read only through the `secret-store` skill, which says how. When one is missing, tell the user to enter it there; never ask for the value.
 - One exception (user, 2026-12-11): any site login the user stored there may be read and typed into that site's sign-in form in Paseo's browser; storing it is the user's consent. Nothing else: its id and password are never written into chat, issues, documents, commits, or logs.
-- What Claude reads or types stays in the conversation record and goes to the model provider. So accounts for Claude, Codex or GPT, GitHub, mail, banking, and AccountSwitch itself are never stored there and stay a person's own sign-in, and a stored password must not be used anywhere else.
+- What Claude reads or types stays in the conversation record and goes to the model provider. So accounts for Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking, and AccountSwitch itself are never stored there and stay a person's own sign-in (GitHub, Cloudflare and Vercel sign in once through the 키 tab's 연결 rows, whose CLIs keep the token), and a stored password must not be used anywhere else.
 
 ## Docs
 One fact, one place.

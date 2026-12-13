@@ -70,6 +70,10 @@ const RESERVED_NAMES = [
   'CODEX_',
   'GITHUB_',
   'GH_',
+  // Kept by wrangler and vercel themselves, through the 연결 rows (SPEC 8.7, ADR-029).
+  'CLOUDFLARE_',
+  'CF_',
+  'VERCEL_',
   'ACCOUNTSWITCH_',
 ];
 const RESERVED_HOSTS = [
@@ -79,6 +83,8 @@ const RESERVED_HOSTS = [
   'chatgpt.com',
   'openai.com',
   'github.com',
+  'cloudflare.com',
+  'vercel.com',
 ];
 const FIELDS: Record<SecretKind, readonly string[]> = { key: ['value'], login: ['id', 'password'] };
 const MAX_VALUE = 4096;
@@ -339,7 +345,9 @@ export class SecretStore {
   remove(name: string): Promise<SecretList> {
     return this.serial(async () => {
       if (!this.supported) throw new DomainError('SECRET_STORE_UNAVAILABLE');
-      checkName(name);
+      // The shape only: an entry saved before its name was refused can still be deleted.
+      if (typeof name !== 'string' || !NAME.test(name))
+        throw new DomainError('SECRET_NAME_INVALID');
       const data = this.read();
       if (!data.entries.some((entry) => entry.name === name))
         throw new DomainError('SECRET_NOT_FOUND');

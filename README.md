@@ -24,7 +24,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 
 | 묶음 | 항목 |
 |---|---|
-| 기본 | Git, GitHub CLI(gh), Node.js(최신 LTS), uv, Python 3.13, 터미널 기본 설정, Python 패키지(엑셀·PDF·이미지, 지도, 3D를 한 번에) |
+| 기본 | Git, GitHub CLI(gh), Node.js(최신 LTS), Cloudflare 배포 프로그램(wrangler), Vercel 배포 프로그램(vercel), uv, Python 3.13, 터미널 기본 설정, Python 패키지(엑셀·PDF·이미지, 지도, 3D를 한 번에) |
 | Claude Code | Claude Code |
 | Codex CLI | Codex CLI |
 | Rhino | Rhino 8은 직접 설치하고, 플러그인과 Claude Code·Codex CLI 연결(rhinomcp, Cordyceps)을 설치합니다 |
@@ -40,6 +40,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   | Git | Apple의 개발자 도구 설치 창을 띄웁니다. 그 창에서 "설치"를 누르고, 끝나면 "다시 확인"을 누릅니다 | Apple이 정한 곳 |
   | GitHub CLI(gh) | GitHub의 공식 배포 파일 | `~/.local/bin` |
   | Node.js | nodejs.org의 최신 LTS | `~/.local/node` |
+  | wrangler, vercel | npm | `~/.local/bin` |
   | uv | 공식 설치 스크립트 | `~/.local/bin` |
   | Python 3.13 | uv로 설치합니다. 원래 있던 `python3`는 그대로 두고 `python3.13`만 더합니다 | `~/.local/bin` |
   | Python 패키지 | uv로 그 Python 3.13에 넣습니다 | 그 Python 안 |
@@ -102,6 +103,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   - 무료 슬랙에서는 최근 90일 글만 보이고, 1년이 넘은 글과 파일은 지워집니다(Slack 도움말). 앱은 10개까지 넣을 수 있습니다.
 - **브라우저 일은 Paseo 안의 브라우저로 먼저 합니다.** AI 작업 설정의 전체 규칙에 들어 있습니다. Paseo 안에서 일할 때 Claude는 Paseo에 들어 있는 브라우저를 쓰고, 그것으로 아예 안 될 때만 이유를 말한 뒤 다른 브라우저 도구를 씁니다. 따로 깔린 브라우저 도구가 "나를 먼저 쓰라"고 적어 두었더라도 Paseo 안에서는 이 규칙이 이깁니다. 로그인이 필요한 사이트면 Claude가 Paseo 브라우저에 로그인 화면을 열고, 거기서 직접 한 번 로그인합니다. 다른 브라우저에 이미 로그인되어 있다는 것은 다른 도구를 쓸 이유가 아닙니다. Paseo 데스크톱 앱이 켜져 있어야 하고, 구글 계정 로그인이나 패스키가 되는지는 아직 확인하지 못했습니다.
 - **GitHub 로그인은 키 탭의 GitHub 연결에서 처음 한 번 합니다.** 마법사는 GitHub CLI(`gh`)를 설치만 합니다. 방법은 아래 [키 탭](#키-탭)에 있습니다. 그 뒤로는 Claude에게 "GitHub에 올려 줘"라고 부탁하면 됩니다.
+- **Cloudflare와 Vercel도 같습니다.** 마법사는 배포 프로그램(`wrangler`, `vercel`)을 npm으로 설치만 하고, 로그인은 키 탭의 Cloudflare 연결, Vercel 연결에서 처음 한 번 합니다. 그 뒤로는 Claude에게 "Cloudflare에 올려 줘", "Vercel에 올려 줘"라고 부탁하면 됩니다. 둘을 합치면 디스크를 450MB쯤 차지해서, 설치에 몇 분 걸릴 수 있습니다.
 - **Blender 연결**은 자료를 개발사로 보내는 기능(텔레메트리)을 꺼 둔 채로 설치합니다. 켜 두면 프롬프트·코드·스크린샷이 전송될 수 있기 때문입니다.
 - 권한 확인 창이 뜨면 "예"를 누르세요. 실패한 항목은 다시 시도·건너뛰기·로그 보기를 할 수 있고, 로그는 데이터 폴더의 `logs\setup-날짜.log`에 있습니다. 설치 중에 프로그램을 끝내려 하면 먼저 물어봅니다.
 - **Claude Code가 갑자기 사라졌다면** 업데이트가 중간에 멈춘 것일 수 있습니다. Claude Code는 스스로 업데이트하는데, 그때 Claude가 꺼지면(창을 닫는 등) `claude.exe`가 빠진 채로 남습니다(Claude Code의 알려진 문제, anthropics/claude-code#105554). 이때 계정 탭은 계정을 그대로 보여 주고 "Claude Code 업데이트가 중간에 멈췄어요"와 **고치기**를 띄웁니다. 고치기는 이미 받아 둔 새 버전을 제자리에 넣을 뿐이라 금방 끝나고, 로그인은 건드리지 않습니다. 설치 탭의 Claude Code 설치도 같은 일을 합니다.
@@ -114,9 +116,10 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 - 값은 AccountSwitch 데이터 폴더의 `secrets.json`에 잠가서 저장합니다. Windows는 사용자 계정 보호(DPAPI), Mac은 키체인으로 잠그므로, 파일을 복사하거나 다른 사용자가 열어도 읽히지 않습니다.
 - 화면에는 값이 다시 나오지 않습니다. 긴 키만 끝 네 글자까지 보입니다. AccountSwitch는 값을 기록(로그)에 남기거나 어디로 보내지 않습니다.
 - 스킬은 AI 작업 설정이 넣어 주는 `secret-store` 스킬의 작은 명령으로 값을 받습니다. 키는 프로그램에 환경 변수로 넘겨 화면에 찍히지 않습니다.
-- 맨 위의 **GitHub 연결**은 GitHub 로그인을 버튼으로 합니다. **연결**을 누르면 GitHub 페이지가 브라우저로 열리고, 한 번만 쓰는 코드가 크게 보이며 클립보드에도 복사됩니다. 브라우저에 코드를 붙여 넣고 승인만 누르면 저절로 "연결됨: 아이디"로 바뀝니다. **연결 끊기**는 이 PC의 GitHub 로그인을 지웁니다. GitHub 토큰은 GitHub 프로그램(gh)이 원래대로 직접 보관하고, AccountSwitch는 읽지도 저장하지도 않습니다. gh가 없으면 설치 탭의 기본 항목에서 먼저 설치하세요.
+- 맨 위 **연결** 부분의 **GitHub 연결**은 GitHub 로그인을 버튼으로 합니다. **연결**을 누르면 GitHub 페이지가 브라우저로 열리고, 한 번만 쓰는 코드가 크게 보이며 클립보드에도 복사됩니다. 브라우저에 코드를 붙여 넣고 승인만 누르면 저절로 "연결됨: 아이디"로 바뀝니다. **연결 끊기**는 이 PC의 GitHub 로그인을 지웁니다. GitHub 토큰은 GitHub 프로그램(gh)이 원래대로 직접 보관하고, AccountSwitch는 읽지도 저장하지도 않습니다. gh가 없으면 설치 탭의 기본 항목에서 먼저 설치하세요.
+- 그 아래 **Cloudflare 연결**과 **Vercel 연결**도 버튼 하나로 로그인합니다. **연결**을 누르면 각 프로그램이 브라우저를 직접 엽니다. Cloudflare는 로그인한 뒤 허용을 누르면 되고(2분 안에), Vercel은 화면에 보이는 코드가 브라우저에도 보이는지 확인하고 승인하면 됩니다. 그러면 저절로 "연결됨: 계정"으로 바뀝니다. 브라우저가 열리지 않으면 **브라우저 다시 열기**를 누르세요. **연결 끊기**는 이 PC의 로그인을 지웁니다. 토큰은 각 프로그램(wrangler, vercel)이 직접 보관하고, AccountSwitch는 읽지도 저장하지도 않습니다. 프로그램이 없으면 설치 탭의 기본 항목에서 먼저 설치하세요.
 - 사이트 로그인은 여기에 저장하는 것 자체가 "에이전트가 써도 된다"는 뜻입니다(따로 체크하는 칸이 없습니다). Claude가 그 값을 읽어 Paseo 브라우저의 로그인 칸에만 입력합니다. 이렇게 읽거나 입력한 값은 대화 기록에 남고 AI 회사로 전송되므로, 다른 곳에 쓰지 않는 비밀번호만 넣으세요.
-- Claude·ChatGPT·GitHub·메일·은행 계정은 넣지 않습니다(Claude·ChatGPT·GitHub 이름과 주소는 저장을 거부합니다). 그런 로그인은 지금처럼 직접 하고, GitHub은 위의 GitHub 연결로 합니다.
+- Claude·ChatGPT·GitHub·Cloudflare·Vercel·메일·은행 계정은 넣지 않습니다(Claude·ChatGPT·GitHub·Cloudflare·Vercel 이름과 주소는 저장을 거부합니다). 그런 로그인은 지금처럼 직접 하고, GitHub·Cloudflare·Vercel은 위의 연결에서 합니다. 전에 그런 이름으로 넣어 둔 항목은 목록에 그대로 보이고 지울 수 있습니다.
 
 ## Paseo 열기, 터미널 열기 (Windows)
 

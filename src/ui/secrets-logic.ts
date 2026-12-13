@@ -31,7 +31,18 @@ export function parseSecrets(data: unknown): SecretList {
 
 /** The same rule as the engine's (`checkName` in src/core/secret-store.ts). */
 export const NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
-const RESERVED = ['ANTHROPIC_', 'CLAUDE_', 'OPENAI_', 'CODEX_', 'GITHUB_', 'GH_', 'ACCOUNTSWITCH_'];
+const RESERVED = [
+  'ANTHROPIC_',
+  'CLAUDE_',
+  'OPENAI_',
+  'CODEX_',
+  'GITHUB_',
+  'GH_',
+  'CLOUDFLARE_',
+  'CF_',
+  'VERCEL_',
+  'ACCOUNTSWITCH_',
+];
 
 /** Why a typed name cannot be used, in Korean; empty when it can. */
 export function nameProblem(name: string, taken: readonly string[]) {
@@ -114,5 +125,5 @@ export const KIND_TITLES: Record<SecretKind, string> = {
 export const NOTES = [
   '값은 이 PC의 이 사용자만 열 수 있게 잠가서 저장해요. 화면에는 끝 네 글자까지만 보여요.',
   '에이전트가 읽거나 입력한 값은 대화 기록에 남고 AI 회사로 전송돼요. 다른 곳에 쓰지 않는 비밀번호만 넣으세요.',
-  'Claude·ChatGPT·GitHub·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하고, GitHub은 아래 GitHub 연결로 해요.',
+  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하고, GitHub·Cloudflare·Vercel은 아래 연결에서 해요.',
 ];

@@ -16,7 +16,10 @@ import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
  * default). Everything not named here installs latest.
  */
 export const PINS = {
-  /** Codex CLI asks for Node 16 or newer; a Node from this major on is left alone. */
+  /**
+   * Codex CLI asks for Node 16 or newer, vercel for 22 (`engines` of vercel 69); a Node from this
+   * major on is left alone.
+   */
   nodeMinimumMajor: '22',
   python: '3.13',
   /** Only the fallback installer; winget picks the newest 3.13. The last 3.13 with a Windows one. */
@@ -246,6 +249,36 @@ const groups: SetupGroup[] = [
   },
 ];
 
+/** Where `npm i -g` puts programs on Windows, for the Node the wizard installs (SPEC 3.3). */
+const NPM_BIN = '%APPDATA%\\npm';
+
+/**
+ * A CLI that npm installs, whose package and program share a name (`wrangler`, `vercel`). The
+ * check runs `<name> --version` (npm's `.cmd` shim on Windows) and takes the first `X.Y.Z`.
+ */
+function npmCliItem(name: string, label: string, description: string): SetupItem {
+  return {
+    id: name,
+    label,
+    description,
+    group: 'base',
+    dependsOn: ['node'],
+    check: {
+      kind: 'command',
+      commands: [{ program: name, args: ['--version'], versionPattern: '(\\d+\\.\\d+\\.\\d+)' }],
+      knownFolders: [NPM_BIN],
+    },
+    install: {
+      summary: 'npm으로 설치해요. Node.js가 먼저 필요해요.',
+      automatic: true,
+      pathFolders: onPath(name, [NPM_BIN]),
+      steps: [{ kind: 'npm-global', package: name }],
+    },
+    pinnedVersion: 'latest',
+    mayElevate: false,
+  };
+}
+
 const items: SetupItem[] = [
   {
     id: 'git',
@@ -303,7 +336,7 @@ const items: SetupItem[] = [
   {
     id: 'node',
     label: 'Node.js',
-    description: 'Codex CLI를 돌리는 데 필요한 실행 환경이에요.',
+    description: 'Codex CLI와 배포 프로그램을 돌리는 데 필요한 실행 환경이에요.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -322,6 +355,17 @@ const items: SetupItem[] = [
     pinnedVersion: 'latest',
     mayElevate: true,
   },
+  // The deploy CLIs (SPEC 3.3, #169, #170): installed only; the 키 tab's 연결 rows sign them in.
+  npmCliItem(
+    'wrangler',
+    'Cloudflare 배포 프로그램 (wrangler)',
+    '웹페이지와 간단한 서버를 Cloudflare에 올리는 프로그램이에요. 처음 한 번은 키 탭에서 연결해야 해요.',
+  ),
+  npmCliItem(
+    'vercel',
+    'Vercel 배포 프로그램 (vercel)',
+    '웹 앱을 Vercel에 올리는 프로그램이에요. 처음 한 번은 키 탭에서 연결해야 해요.',
+  ),
   {
     id: 'uv',
     label: 'uv',
@@ -906,6 +950,24 @@ function macPackages(id: string): MacVariant {
   };
 }
 
+/** The macOS side of `npmCliItem`: npm under the prefix `~/.local`, as Codex CLI (SPEC 3.12). */
+function macNpmCli(name: string): MacVariant {
+  return {
+    check: {
+      kind: 'command',
+      commands: [{ program: name, args: ['--version'], versionPattern: '(\\d+\\.\\d+\\.\\d+)' }],
+      knownFolders: MAC_FOLDERS,
+    },
+    install: {
+      summary: 'npm으로 내 계정에만 설치해요. Node.js가 먼저 필요해요.',
+      automatic: true,
+      pathFolders: onPath(name, [MAC_BIN]),
+      steps: [{ kind: 'npm-global', package: name, prefix: '%HOME%/.local' }],
+    },
+    mayElevate: false,
+  };
+}
+
 const mac: Record<string, MacVariant> = {
   git: {
     check: {
@@ -957,6 +1019,8 @@ const mac: Record<string, MacVariant> = {
     },
     mayElevate: false,
   },
+  wrangler: macNpmCli('wrangler'),
+  vercel: macNpmCli('vercel'),
   uv: {
     check: {
       kind: 'command',
