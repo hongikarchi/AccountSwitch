@@ -11,17 +11,21 @@
       "required": ["fileKey", "page"],
       "properties": {
         "fileKey": { "type": "string", "description": "The Figma file's key; empty when the project has not named it." },
-        "page": { "type": "string", "description": "The Figma page's name." }
+        "page": { "type": "string", "description": "The Figma page's name." },
+        "frameName": {
+          "type": "string",
+          "description": "Optional. The project's own name for every top-level frame, a template with {page}, {width} (phone, pad or pc) and {px}, used by HTML to Figma instead of page:<page>@<width>. Figma to HTML then reads those frames through its config's pages list (rules.md section 2)."
+        }
       }
     },
     "widths": {
       "type": "object",
-      "description": "The capture width of each width class, in px.",
+      "description": "The capture width of each width class, in px; null for a width class the project does not use.",
       "required": ["phone", "pad", "pc"],
       "properties": {
-        "phone": { "type": "integer", "minimum": 1 },
-        "pad": { "type": "integer", "minimum": 1 },
-        "pc": { "type": "integer", "minimum": 1 }
+        "phone": { "type": ["integer", "null"], "minimum": 1 },
+        "pad": { "type": ["integer", "null"], "minimum": 1 },
+        "pc": { "type": ["integer", "null"], "minimum": 1 }
       }
     },
     "pages": {
@@ -65,6 +69,12 @@
         "elements": {
           "type": "array",
           "items": { "$ref": "#/$defs/element" }
+        },
+        "frameNames": {
+          "type": "object",
+          "description": "Optional. The project's own name of this page's frame at a width, winning over figma.frameName ({width} and {px} may be used).",
+          "propertyNames": { "enum": ["pc", "pad", "phone"] },
+          "additionalProperties": { "type": "string" }
         },
         "anchor": {
           "type": "string",

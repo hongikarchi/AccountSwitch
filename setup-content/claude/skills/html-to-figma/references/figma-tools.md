@@ -1,17 +1,17 @@
 # What Figma's tools take
 
-Measured on 2026-12-10 against a live Figma design file: Figma's plugin for Claude Code 2.2.211, a Pro plan, a Full seat, a Windows PC, the pages opened in a Chromium browser. Every row below was measured on that day unless it says **stated** (Figma's tool description or documentation says so; not reached here) or **not known**. When Figma changes, measure again and change the date.
+Measured on 2026-12-10 against a live Figma design file: Figma's plugin for Claude Code 2.2.211, a Pro plan, a Full seat, a Windows PC, the pages opened in a Chromium browser. Every row below was measured on that day unless it says **stated** (Figma's tool description or documentation says so; not reached here) or **not known**. Section "The SVG route" was measured on 2026-12-14 with the claude.ai Figma connector on a Mac (a Pro plan, a Full seat). When Figma changes, measure again and change the date.
 
 ## The tools
 
 | Tool | What it takes | What was found |
 |---|---|---|
 | `generate_figma_design` | a page at an `http` address, with Figma's capture script in it | The way a document gets onto the canvas (section "The capture"). A call with no `captureId` gives a capture id; the page opened at `<address>#figmacapture=<id>&figmaendpoint=...` sends itself; a call with the `captureId` says `processing`, then gives the new frame's id. 5 to 15 seconds per page. Each id is used once. It takes no `file://` address (stated) |
-| `html_to_figma` | one HTML document (stated) | **Not offered** by the plugin measured. Figma's documentation names it; nothing about it was measured |
+| `html_to_figma` | one HTML document (stated) | **Not offered** by the plugin measured, nor by the claude.ai connector (2026-12-14). Figma's documentation names it; nothing about it was measured |
 | `use_figma` | JavaScript for the plugin API | Section "use_figma" |
 | `create_session` | the file key | Called once before the other tools; its id goes into every call |
 | `get_screenshot` | a frame's id | A picture of a frame, as an address to download |
-| `upload_assets` | PNG, JPG, GIF, WebP, SVG | Not needed: the capture brings the pictures. 10 MB per file, 60 files per call (stated) |
+| `upload_assets` | PNG, JPG, GIF, WebP, SVG | The capture brings its own pictures. With no capture tool it is the way in: an SVG file becomes an editable frame (section "The SVG route"). 10 MB per file, 60 files per call (stated) |
 | `send_code_to_figma` | a local project | Not used: it makes a code layer, no design layers (stated) |
 
 Two agents working on two pages of one file at the same time did not disturb each other.
@@ -45,6 +45,45 @@ Two agents working on two pages of one file at the same time did not disturb eac
 **Pictures.** An `img` (a PNG, or an SVG file) becomes a frame with an image fill; an SVG file is drawn as pixels. An inline `svg` becomes a frame with vector layers. A CSS background picture becomes an image fill of its element's frame. Pictures inlined as data addresses arrive whole.
 
 **Size.** A document of 1.6 MB with a 1.2 MB picture inside passed. One capture may be 50 MB, pictures included (stated; not reached). `prepare` stops above it (`HTML_MAX_BYTES`).
+
+## The SVG route
+
+The claude.ai Figma connector (2026-12-14) has `use_figma`, `upload_assets` and the read tools, but no `generate_figma_design` and no `html_to_figma`; inside `use_figma` there is no `fetch`. What it takes instead:
+
+**The upload.** `upload_assets` with `count` gives that many addresses (`submitUrl`), each used once and expiring after 10 minutes (stated in its answer). A `POST` of `multipart/form-data` with the file in a field `file` and type `image/svg+xml` answered `{"success": true, "imageHash", "sizeBytes", "contentType", "placedOnNodeId"}` within a second or two; `placedOnNodeId` is the new frame. curl and Python's `urllib` both worked; `upload` uses `urllib`. With `currentPageId` set the frame lands on that page, at y 0, 40 px to the right of the rightmost layer.
+
+**The frame.** A top-level frame named by the uploaded file's name without `.svg`, as wide and high as the SVG's `width` and `height`, with an invisible fill. A `/` in the file name cuts the name: `Shop / Home / 390 / Default.svg` came in as ` Default`. So files are named `<page>@<width>.svg`, and `name.js` names the frames.
+
+**The layers.**
+
+| In the SVG | In Figma |
+|---|---|
+| `<g id="header:top">` | a group named `header:top` (the colon stays); a `<g>` without an id: `Group` |
+| a `<g id>` holding 1,568 characters of JSON, quotes and Korean text in it | the group's name, whole and readable with `JSON.parse` |
+| `<rect>` with a fill, a stroke, `rx` | a vector (`Vector`, or its id), fill and stroke kept |
+| a shape with `fill="none"` or `fill-opacity="0"` | **dropped**, so a group shrinks to what it paints |
+| a shape with `fill-opacity="0.001"` | kept, at that opacity: the area rectangle `prepare --svg` puts in each map element's group |
+| `<image>` with a PNG as a data address | a rectangle with an image fill |
+| `<image>` with an SVG as a data address | **dropped**: `prepare --svg` writes the drawing in as a nested `<svg>` |
+| a nested `<svg>` | a frame of vector layers |
+| `clip-path` on a picture | a group `Clip path group` with a mask; such a group takes no annotation, so a picture of the map gets no clip and `text.js` sets the layer's corner radius |
+| `opacity` on a `<g>` | kept on the group |
+| `<g>` | takes a prototype link (`setReactionsAsync`) but **no annotation** ("this kind of layer (GROUP) takes no annotation"): a picture of the map carries its role name on its own layer |
+
+**Text.**
+
+| In the SVG | In Figma |
+|---|---|
+| one `<text>` with `font-family="Inter"`, a weight and a size | one text layer in that font, auto width, named by its words |
+| `<tspan>`s without a position, of different weight or colour | one text layer with styled ranges |
+| a space between two `<tspan>`s | dropped (`plain <b>bold</b>` came in as `plainbold`): `prepare --svg` puts the space inside the run |
+| `<tspan>`s with `x`/`y`, separate `<text>`s, a newline under `white-space: pre`, SVG 2's `inline-size` | a text layer per line (in a `Group` for tspans), or one long line: there is no way to bring a wrapped paragraph in as one layer, so `text.js` joins the lines afterwards |
+| `font-weight="600"` for Inter | `Bold`: the weight is rounded to a style Figma picks; `text.js` sets `Semi Bold` |
+| `letter-spacing` | dropped; `text.js` sets it |
+| `font-style="italic"`, `text-decoration="underline"`, `text-anchor="middle"` | `Italic`, underline, centred: kept |
+| a family Figma does not have (`NoSuchFont`) | drawn in **Inter Regular, with `hasMissingFont` false**: nothing says it was swapped. `text.js` tries the page's families in order and returns in `fonts` each one Figma lacked and what it used |
+
+**The whole chain** on the example, its two pages at 390 and 1440 with the map's own frame names (`Harbor / {page} / {px} / Default`, no pad width): `upload` 4 frames; `text.js` 35 text blocks, 5 of more than one line joined, no error; `name.js` 37 layers named, 2 alt texts written as annotations (on the pictures' own layers), 7 links set, 10 names made plain, no error; `verify` 37 of 37 elements, nothing to fix and nothing to check (the capture route left 20 to check, mostly font widths). Figma to HTML's preflight was not run on these frames.
 
 ## Fonts
 
@@ -90,5 +129,5 @@ Its read has no continuation: six frames (159 layers) came back in 31,289 bytes,
 | Two map elements with one box (a wrapper and its only child) | Found by their names when both carry one; by box alone they are reported, never guessed |
 | Whether annotations can be written on a Starter plan or a View seat | not known |
 | The limits of 50 MB per capture and 10 MB per asset | stated, not reached |
-| `html_to_figma` | not offered; nothing measured |
+| `html_to_figma` | not offered by the plugin nor the claude.ai connector; nothing measured |
 | A capture without `nodeId` | not tried: the test file allowed one page only |

@@ -384,14 +384,14 @@ def svg_document(lay):
                                f'preserveAspectRatio="{fit}"', inner, count=1)
                     rows.append(pad + m)
                     continue
-                clip = ident
+                extra = ident
                 if nd.get("r") and not nd.get("id"):
                     count["clip"] += 1
-                    clip = f' clip-path="url(#clip-{count["clip"]})"'
+                    extra = f' clip-path="url(#clip-{count["clip"]})"'
                     rows.append(f'{pad}<clipPath id="clip-{count["clip"]}"><rect x="{_n(b[0])}" y="{_n(b[1])}" width="{_n(b[2])}" '
                                 f'height="{_n(b[3])}" rx="{_n(nd["r"])}"/></clipPath>')
                 rows.append(f'{pad}<image x="{_n(b[0])}" y="{_n(b[1])}" width="{_n(b[2])}" height="{_n(b[3])}" '
-                            f'preserveAspectRatio="{fit}" href="{html.escape(nd["href"])}"{clip}/>')
+                            f'preserveAspectRatio="{fit}" href="{html.escape(nd["href"])}"{extra}/>')
             elif k == "svg":
                 b = nd["box"]
                 ident = ""
