@@ -144,6 +144,26 @@ def test_f5_f6_pictures():
     assert has([lay("1:3", "drawing:plan", "GROUP", sub={"n": 2, "vec": 0, "img": 1, "txt": 0}, notes=["x"])], "F1")
 
 
+def test_f5_a_picture_merged_into_a_button_points_to_the_original_page():
+    # Issue #158, item 8: a picture flattened into a button (or left unnamed inside one) is fixed in the page that
+    # was sent to Figma, not in the Figma layers, which the next upload would replace.
+    img = [{"t": "IMAGE", "a": 1, "hash": "hh", "mode": "FILL"}]
+    merged = [lay("1:3", "button:play", fills=img, notes=["재생"])]
+    inside = [lay("1:3", "link:home", "FRAME", fills=[], kids=1, react=GO), lay("1:4", "Image", fills=img, p="1:3")]
+    for layers, owner in ((merged, "button:play"), (inside, "link:home")):
+        s, items = found(layers)
+        f5 = [i for i in items if i["rule"] == "F5" and i["level"] == "error"]
+        assert len(f5) == 1, items
+        assert "원본 페이지" in f5[0]["do"] and "HTML to Figma" in f5[0]["do"] and owner in f5[0]["detail"], f5
+    s, items = found([lay("1:3", "button:play", fills=img)])               # merged and without a description: F1 too
+    f1 = [i["do"] for i in items if i["rule"] == "F1" and i["level"] == "error"]
+    assert len(f1) == 1 and "원본 페이지" in f1[0], items
+    s, items = found([lay("1:3", "button:close", fills=[solid()])])         # an icon button drawn in Figma: as before
+    assert [i["do"] for i in items if i["rule"] == "F1"] == ["버튼의 주석(annotation)에 무엇을 하는 버튼인지 써 주세요."]
+    s, items = found([lay("1:3", "Rectangle 7", fills=img)])                # a picture outside any button: as before
+    assert [i["do"] for i in items if i["rule"] == "F5"] == ["레이어 이름을 img:<파일 이름>으로 바꿔 주세요. 예: img:site-plan"]
+
+
 def test_f7_text_stays_text():
     img = [{"t": "IMAGE", "a": 1, "hash": "hh", "mode": "FILL"}]
     assert has([lay("1:3", "img:title-main", fills=img, notes=["x"])], "F7", "warn")

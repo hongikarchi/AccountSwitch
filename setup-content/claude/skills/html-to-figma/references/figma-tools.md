@@ -1,13 +1,13 @@
 # What Figma's tools take
 
-Measured on 2026-12-10 against a live Figma design file: Figma's plugin for Claude Code 2.2.211, a Pro plan, a Full seat, a Windows PC, the pages opened in a Chromium browser. Every row below was measured on that day unless it says **stated** (Figma's tool description or documentation says so; not reached here) or **not known**. Section "The SVG route" was measured on 2026-12-14 with the claude.ai Figma connector on a Mac (a Pro plan, a Full seat). When Figma changes, measure again and change the date.
+Measured on 2026-12-10 against a live Figma design file: Figma's plugin for Claude Code 2.2.211, a Pro plan, a Full seat, a Windows PC, the pages opened in a Chromium browser. Every row below was measured on that day unless it says **stated** (Figma's tool description or documentation says so; not reached here) or **not known**. Section "The SVG route" was measured on 2026-12-14 with the claude.ai Figma connector on a Mac (a Pro plan, a Full seat). Rows marked **trial** come from a design-system trial of 2026-12-11 (Figma's plugin 2.2.211, Windows), which captured component sheets and deck pages with this skill's steps. When Figma changes, measure again and change the date.
 
 ## The tools
 
 | Tool | What it takes | What was found |
 |---|---|---|
 | `generate_figma_design` | a page at an `http` address, with Figma's capture script in it | The way a document gets onto the canvas (section "The capture"). A call with no `captureId` gives a capture id; the page opened at `<address>#figmacapture=<id>&figmaendpoint=...` sends itself; a call with the `captureId` says `processing`, then gives the new frame's id. 5 to 15 seconds per page. Each id is used once. It takes no `file://` address (stated) |
-| `html_to_figma` | one HTML document (stated) | **Not offered** by the plugin measured, nor by the claude.ai connector (2026-12-14). Figma's documentation names it; nothing about it was measured |
+| `html_to_figma` | one HTML document (stated) | Offered by some clients only: an earlier session of the trial had it and no `generate_figma_design` (**trial**); the plugin measured here and the claude.ai connector (2026-12-14) do not offer it. The document's text is a parameter, so it passes through the conversation. Nothing else about it was measured |
 | `use_figma` | JavaScript for the plugin API | Section "use_figma" |
 | `create_session` | the file key | Called once before the other tools; its id goes into every call |
 | `get_screenshot` | a frame's id | A picture of a frame, as an address to download |
@@ -22,9 +22,11 @@ Two agents working on two pages of one file at the same time did not disturb eac
 
 **The frame.** Its name is the document's `<title>`. Its width is the width of the document's root element: a document `prepare` pinned to 390 px gave a 390 px frame in a 1440 px window, and a 1440 px document a 1440 px frame in a 1280 px window. A page that pins nothing gave a frame as wide as the window. Its height is the document's height, or the window's when the document is shorter (a short page in a 900 px window: 900).
 
-**The layers.** Every element becomes a frame with auto layout (vertical, horizontal or grid), named by its kind: `Body`, `Header`, `Navigation`, `Link`, `Main Content`, `Section`, `Heading 1`, `Paragraph`, `Button`, `Image`, `List`, `List Item`, `Table`, `Container`, `Text Input`. An element's words are a text layer inside it, named by its words. An element with a margin gets a wrapper around it named `<its name>:margin`. An element with `display: none` is not captured; one with `opacity: 0` is, with opacity 0. No variables, styles or components are made.
+**The layers.** Every element becomes a frame with auto layout (vertical, horizontal or grid), named by its kind: `Body`, `Header`, `Navigation`, `Link`, `Main Content`, `Section`, `Heading 1`, `Paragraph`, `Button`, `Image`, `List`, `List Item`, `Table`, `Container`, `Text Input`. An element's words are a text layer inside it, named by its words. An element with a margin gets a wrapper around it named `<its name>:margin`. An element with `display: none` is not captured; one with `opacity: 0` is, with opacity 0. No styles or components are made.
 
-**A wrapper and its only child become one layer** when their boxes are the same (a `div` around a `ul`, no padding between them). The layer keeps one of the two names: the outer one at one width, the inner one at another, where the page's CSS differs. So of two map elements with one box, one has no layer; `name-js` gives the layer to the element whose name it carries and reports the other.
+**Variables.** On a file with no local variables, none were bound. On a file that has some, the capture binds by value (**trial**): the address sends `bindVariables=true` by default, and a colour, a spacing or a font weight equal to any local variable's value is bound to it, also to collections that have nothing to do with the page (a `space/8` of another collection on 208 layers, a weight variable on font weights). `bindVariables=false` in the `figmaendpoint` address inside the #fragment turned it off. This skill puts plain layers on the canvas, so it is always off: `capture-url` rewrites the address. The SVG route binds nothing.
+
+**A wrapper and its only child become one layer** when their boxes are the same (a `div` around a `ul`, no padding between them). The layer keeps one of the two names: the outer one at one width, the inner one at another, where the page's CSS differs. So of two map elements with one box, one has no layer; `name-js` gives the layer to the element whose name it carries and reports the other. In the trial 32 of 151 component wrappers lost their names this way, and a logo picture became one layer with its button on every deck page (**trial**); the wrappers were named by their place, which `name-js --by-order` does. Whether a box of the wrapper's own (padding, a border) keeps the two apart is not measured. The SVG route keeps both: each map element is its own group, and a picture carries its own name.
 
 **Boxes differ a little from the browser's.** Heights that are not whole px are rounded per layer, so layers low on a long page sit 2 to 3 px higher than the browser measured (a 1,700 px page: 2.6 px at the foot). A margin that collapses through its parent in the browser lies inside the parent's layer in Figma (a box 48 px taller, starting 48 px higher). `verify` lists these as 확인, not as faults.
 
@@ -89,7 +91,8 @@ The claude.ai Figma connector (2026-12-14) has `use_figma`, `upload_assets` and 
 
 - The capture takes the font the browser really drew: the first font of the page's list that the PC has. A page asking for `Inter, Arial, sans-serif` on a PC without Inter arrives in Arial. A generic name (`sans-serif`) arrived as the browser's own default.
 - A font Figma does not have stays on the layer by name, the layer says so (`hasMissingFont`), and Figma draws it in another font. The words keep their size but not their width: `Home` went from 48 to 51 px, and because every element is auto layout, its neighbours moved (a menu 12 px to the left). Missing here: Arial, Malgun Gothic, Georgia. Present: Inter, Noto Sans KR (Korean text in Noto Sans KR arrived unchanged).
-- So: build the page with a font that both the PC and Figma have, or expect boxes to differ. `read.js` returns the missing font of each text layer (`missing`), and `verify` lists them per frame as 확인 and the layers whose box differs from the map.
+- A family the PC lacks is drawn in the next one, and the capture writes the font it drew: `JetBrains Mono` came in as Consolas, which Figma lacks as well (**trial**).
+- So: build the page with a font that both the PC and Figma have, or expect boxes to differ. Before the upload, `prepare --browser` asks the browser which font it drew for each font list (DevTools' `CSS.getPlatformFontsForNode`; `document.fonts.check()` says yes for a family that is not there) and names each first family the PC lacks, and `fonts.js` (`fonts-js`) returns the families of the page Figma lacks. After it, `read.js` returns the missing font of each text layer (`missing`), and `verify` lists them per frame as 확인 and the layers whose box differs from the map.
 
 ## use_figma
 
@@ -97,6 +100,7 @@ The claude.ai Figma connector (2026-12-14) has `use_figma`, `upload_assets` and 
 |---|---|
 | The return | At most 64,000 bytes. Over it the call fails with "Return value exceeds the 64000-byte limit", and **nothing the script changed is kept**. A return of 52,019 bytes passed. `read.js` stops at 56,000 (`READ_BUDGET`) and says where to go on |
 | The code | At most 50,000 characters (the tool's own description; not sent). A naming script is split at 40,000 (`SCRIPT_CHARS`) |
+| Through the conversation | The code is a parameter of the call and the return comes back as its answer: with these tools both pass through the conversation, and no script inside Figma can read or write a file (no `fetch` either). That, not Figma, sets the time of a large run: 15 to 60 KB per script or read took about 15 minutes for 151 components (**trial**). So the data rides on the canvas instead where it can: the SVG route carries each text block in its group's name and `text.js` holds frame ids only. A read still comes back as a return |
 | Pages | Every call starts on the file's first page; another page is loaded with `loadAsync` before its layers are read |
 | Annotations | Writable on this plan and seat, on frames and on text layers; read back as `{label, labelMarkdown}`. Other plans and seats: not known; `name.js` reports the error per layer |
 | "Open link" | Takes any text as the address: `index.html`, `./files/plan.pdf`, `#hours`, `/about`, `mailto:` addresses. Read back with `openInNewTab: true` |
@@ -126,8 +130,9 @@ Its read has no continuation: six frames (159 layers) came back in 31,289 bytes,
 | A link's address on the captured layer | Lost in the capture; comes only from the map (above) |
 | `#anchor` inside another page (`guide.html#faq`) | The connection goes to that page's frame; the anchor has no place in a prototype connection. `verify` says so as 참고 |
 | An element not shown at a width (`display: none` on a phone) | No layer exists; the map's box for that width must be null, or the element is reported as not found |
-| Two map elements with one box (a wrapper and its only child) | Found by their names when both carry one; by box alone they are reported, never guessed |
+| Two map elements with one box (a wrapper and its only child) | Found by their names when both carry one; by box alone they are reported, never guessed; by their place with `--by-order` where the counts agree |
 | Whether annotations can be written on a Starter plan or a View seat | not known |
 | The limits of 50 MB per capture and 10 MB per asset | stated, not reached |
-| `html_to_figma` | not offered by the plugin nor the claude.ai connector; nothing measured |
+| `html_to_figma` | offered by some clients (**trial**); not by the plugin nor the claude.ai connector measured here; nothing measured |
+| A deck page or a fixed sheet through the capture | `prepare` pins it to its size and pins the body as what holds fixed elements (`contain: layout`); measured in the browser, not yet captured |
 | A capture without `nodeId` | not tried: the test file allowed one page only |

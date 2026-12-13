@@ -248,14 +248,18 @@ LAYOUT = r"""(arg) => {
 }"""
 
 
-def layout(b, path, px, roles):
-    """The layout of one prepared document (a file) at `px` wide, rendered by the browser `b`."""
+def layout(b, path, px, roles, height=None):
+    """The layout of one prepared document (a file) at `px` wide, rendered by the browser `b`; a fixed document (a
+    deck page, a sheet) in a window of its own `height`."""
     import pathlib
-    page = b.new_page(viewport={"width": px, "height": 900})
+    page = b.new_page(viewport={"width": px, "height": int(round(height)) if height else 900})
     try:
         page.goto(pathlib.Path(path).resolve().as_uri(), wait_until="networkidle")
         page.evaluate("document.fonts.ready.then(() => true)")
-        return page.evaluate(LAYOUT, {"roles": roles})
+        lay = page.evaluate(LAYOUT, {"roles": roles})
+        if height:
+            lay["height"] = height
+        return lay
     finally:
         page.close()
 

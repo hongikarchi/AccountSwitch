@@ -31,7 +31,7 @@ A YAML config passed with `--config`, its path listed in the project's `SKILLS.m
    - **Document** (decks, posters, pages with drawings):
      1. Load `figma:figma-design-to-code`, call `get_design_context` on the frame, and save its answer (the code) to a file.
      2. `take <page> <file>` stores it and fetches its pictures at once (Figma's picture addresses expire).
-     3. `convert --read <read.json>` writes the HTML, the pictures and `figma-map.json` into `out`, and prints what it could not convert. It refuses frames with a preflight error.
+     3. `convert --read <read.json>` writes the HTML, the pictures and `figma-map.json` into `out`, and prints what it could not convert. It refuses frames with a preflight error. A colour bound to a variable is written as its token with Figma's value as the fallback (rules 4), so the page follows `tokens.css` where the project loads it.
      4. Run the `media-to-web` skill on `<work>/originals` with `--out <out>/media`, then `convert` again: the page then uses the web versions.
      - A frame too heavy to export (the answer has no code): `figma-js --heavy-copy <frame id>`, run it (it adds a temporary copy to the Figma page), `get_design_context` on the copy, `take <page> <file> --copy <saved return>`; for each heavy layer `figma-js --svg <node id>`, run it, `heavy <page> <node id> <saved return>`; then `figma-js --heavy-drop` and run it in the same task, and check it answers `copiesLeft: 0`.
    - **Screen** (web and app screens): no converter; the agent adapts Figma's export, with these tools.

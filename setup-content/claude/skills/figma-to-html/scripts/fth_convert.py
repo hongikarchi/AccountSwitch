@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True
 
 import fth_common as C  # noqa: E402
 import fth_preflight as PF  # noqa: E402
+import fth_tokens as T  # noqa: E402
 
 WEIGHTS = {"thin": 100, "hairline": 100, "extralight": 200, "ultralight": 200, "light": 300, "demilight": 350,
            "regular": 400, "normal": 400, "book": 400, "medium": 500, "semibold": 600, "demibold": 600, "bold": 700,
@@ -37,9 +38,11 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 
 
 # --- Tailwind: the subset Figma's code export writes ----------------------------------------------------------------
-def devar(v):
-    """`var(--name, fallback)` -> the fallback. The document path keeps Figma's own values; tokens are the screen
-    path's business (F8)."""
+def devar(v, prefix=None):
+    """`var(--name, fallback)` -> the fallback: a length or a font keeps Figma's own value on the document path.
+    With `prefix` (a colour, F8) the variable stays, renamed to the custom property `tokens` writes for it
+    (fth_tokens.css_name) and with Figma's value as its fallback: `var(--ex-color-accent, #e9c46a)`. The page looks
+    the same without a tokens file, and follows the token where the project loads one."""
     out, i = "", 0
     while True:
         j = v.find("var(", i)
@@ -57,17 +60,19 @@ def devar(v):
         name, comma, fallback = v[j + 4:k].partition(",")
         if not comma:
             return out + v[i:]
-        out += v[i:j] + devar(fallback.strip())
+        fallback = devar(fallback.strip(), prefix)
+        token = T.css_name(name, prefix)[0] if prefix is not None else None
+        out += v[i:j] + (f"var({token}, {fallback})" if token else fallback)
         i = k + 1
 
 
-def arb(v):
+def arb(v, prefix=None):
     """An arbitrary value: underscores are spaces (except inside url() and when escaped), variables give their
-    fallback, and calc() gets the spaces CSS needs around + and -."""
+    fallback (with `prefix`, a colour's variable stays: devar), and calc() gets the spaces CSS needs around + and -."""
     if v.startswith("url("):
         return v
     v = re.sub(r"(?<!\\)_", " ", v).replace("\\_", "_").replace("\\/", "/")
-    v = devar(v)
+    v = devar(v, prefix)
     if "calc(" in v:
         v = re.sub(r"(?<=[\d%a-z)])\s*([+-])\s*(?=[\d(.])", r" \1 ", v)
     return v
@@ -152,16 +157,21 @@ def font_class(b, css):
             css["font-weight"] = str(w)
 
 
-def tw(classes, warn):
+def tw(classes, warn, prefix=""):
     """Tailwind classes -> CSS declarations (a dict, in order). A class this does not know goes into `warn`; it is
-    reported, never dropped silently."""
+    reported, never dropped silently. A colour bound to a Figma variable is written `var(--<token>, <value>)`, the
+    token named as `tokens` names it with the project's `prefix` (F8); every other variable gives its value."""
     css, tr, rot, sc, grad = {}, [None, None], None, [None, None], {}
+
+    def col(raw):     # a colour value: its variable kept as the token
+        return arb(raw, prefix or "")
+
     for c in classes.split():
         neg = c.startswith("-") and not c.startswith("-[")
         b = c[1:] if neg else c
         m = re.fullmatch(r"\[([a-z-]+):(.+)\]", c)
         if m:
-            css[m.group(1)] = arb(m.group(2))
+            css[m.group(1)] = col(m.group(2)) if m.group(1).endswith("color") else arb(m.group(2))
         elif b in SIMPLE:
             css.update(SIMPLE[b])
         elif b.startswith("items-") and b[6:] in ALIGN:
@@ -201,11 +211,11 @@ def tw(classes, warn):
         elif b.startswith("text-["):
             v = arb(b[6:-1])
             if v.startswith("color:"):
-                css["color"] = v[6:]
+                css["color"] = col(b[6:-1])[6:]
             elif v.startswith("length:"):
                 css["font-size"] = v[7:]
             elif COLOR.match(v):
-                css["color"] = v
+                css["color"] = col(b[6:-1])
             else:
                 css["font-size"] = v
         elif b in ("text-white", "text-black", "text-transparent"):
@@ -226,7 +236,10 @@ def tw(classes, warn):
             css["white-space"] = b[11:]
         elif b.startswith("decoration-["):
             v = arb(b[12:-1])
-            css["text-decoration-color" if COLOR.match(v) else "text-decoration-thickness"] = v
+            if COLOR.match(v):
+                css["text-decoration-color"] = col(b[12:-1])
+            else:
+                css["text-decoration-thickness"] = v
         elif re.match(r"^border(-[trblxy])?(-\[.+\]|-\d+)?$", b):
             sidek = re.match(r"^border-([trblxy])(-|$)", b)
             sds = {"t": ["top"], "r": ["right"], "b": ["bottom"], "l": ["left"], "x": ["left", "right"],
@@ -237,7 +250,7 @@ def tw(classes, warn):
             for sd in sds:
                 pre = f"border-{sd}" if sd else "border"
                 if is_color:
-                    css[f"{pre}-color"] = v.replace("color:", "")
+                    css[f"{pre}-color"] = col(b.split("[", 1)[1][:-1]).replace("color:", "")
                 else:
                     css[f"{pre}-width"] = v.replace("length:", "")
         elif b in ("border-white", "border-black", "border-transparent"):
@@ -264,7 +277,7 @@ def tw(classes, warn):
             elif v.startswith(("size:", "length:")):
                 css["background-size"] = v.split(":", 1)[1]
             else:
-                css["background-color"] = v.replace("color:", "")
+                css["background-color"] = col(b[4:-1]).replace("color:", "")
         elif b in ("bg-white", "bg-black", "bg-transparent"):
             css["background-color"] = NAMED[b[3:]]
         elif b.startswith("bg-size-["):
@@ -279,9 +292,12 @@ def tw(classes, warn):
                 continue
             grad["dir"] = d
         elif re.match(r"^(from|via|to)-\[", b):
-            k2, v = b.split("-[", 1)
-            v = arb(v[:-1])
-            grad[k2 + "_pos" if re.fullmatch(r"[\d.]+%", v) else k2] = v
+            k2, raw = b.split("-[", 1)
+            v = arb(raw[:-1])
+            if re.fullmatch(r"[\d.]+%", v):
+                grad[k2 + "_pos"] = v
+            else:
+                grad[k2] = col(raw[:-1])
         elif re.fullmatch(r"overflow(-[xy])?-(clip|hidden|visible|auto|scroll)", b):
             prop, _, val = b.rpartition("-")
             css[prop] = val
@@ -824,7 +840,7 @@ def convert_page(b, F, info, code, assets, idmap=None):
     for el in root.walk():
         cls = el.attrs.pop("className", None)
         if isinstance(cls, str):
-            el.css.update(tw(cls, warn))
+            el.css.update(tw(cls, warn, cfg.get("token_prefix") or ""))
         st = el.attrs.pop("style", None)
         if isinstance(st, tuple):
             el.css.update(react_style(st[1], {v: f"url-of:{v}" for v in urls}, warn))
