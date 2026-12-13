@@ -58,7 +58,8 @@ One fact, one place.
   - Only if the branch has no upstream and no PR: rename it to the task-branch name with `git branch -m`.
   - Set the workspace title with Paseo's `rename_workspace` tool, if it differs. It is not the branch name.
   - Set your tab title with Paseo's `update_agent` tool.
-  - Leave the folder name. Skip the main checkout and branches already named by the rule.
+  - Leave the folder name. Skip branches already named by the rule.
+- In the main checkout of a project set up the Paseo way (it has `paseo.json`), every conversation is the coordinator's: before anything else, set the workspace title and your tab title as the naming table's coordinator rows say, when they differ. Never rename the branch there.
 
 ## Projects not yet set up the Paseo way
 When the Paseo tools (`mcp__paseo__*`) are available and the first request of a conversation comes in the main checkout of a git repository (`git rev-parse --git-dir` equals `--git-common-dir`) that has no `paseo.json` at its root, set it up with the `paseo-workflow` skill before doing the request:

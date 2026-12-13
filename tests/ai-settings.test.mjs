@@ -127,6 +127,12 @@ test('the bundled content has the rules, settings, twenty-one skills and Paseo, 
   assert.match(workflow, /Offer the repository's name first/);
   assert.match(workflow, /Never set up \| the repository's name, without asking/);
   assert.match(workflow, /edits only that project's CLAUDE\.md and `paseo\.json`/);
+  // #166: every conversation in a set-up project's main checkout takes the coordinator's names.
+  assert.match(real.get('claude/CLAUDE.md'), /every conversation is the coordinator's/);
+  assert.match(
+    workflow,
+    /\| Coordinator tab title \|[^\n]*first thing in every conversation there/,
+  );
   // Slack (#87, ADR-019): the rules only point at the skill, the skill keeps its promises, and it
   // ships no project's scheme of channels.
   assert.match(real.get('claude/CLAUDE.md'), /## Slack\n[^#]*`slack-in-project` skill/);
