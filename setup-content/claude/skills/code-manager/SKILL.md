@@ -12,6 +12,7 @@ Projects whose folders are made up as the work goes end with loose files at the 
 | Where folders and files go, what they are called | `references/structure.md`: the general rules, then one section per template |
 | Which documents a project keeps, what goes into each | `references/documents.md` |
 | Which language a part is written in, how the choice is recorded, how parts in different languages meet | `references/languages.md` |
+| How a program the office builds lets Claude control it: API, MCP, skill, CLI | `references/ai-access.md` |
 
 The tool is `scripts/code-manager.mjs` in this skill folder (Node 22 or newer and git; nothing to install). `<skill dir>` is the folder holding this file:
 

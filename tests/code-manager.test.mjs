@@ -1393,6 +1393,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     'SKILL.md',
     'references/structure.md',
     'references/documents.md',
+    'references/ai-access.md',
     'scripts/code-manager.mjs',
     'scripts/check-structure.mjs',
     'templates/web/rules.json',
@@ -1488,6 +1489,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
   assert.match(skill, /never invents a look/i);
   assert.match(skill, /never deletes/i);
   assert.ok(skill.includes('`references/languages.md`'));
+  assert.ok(skill.includes('`references/ai-access.md`'));
   assert.match(skill, /\*\*Which language, before the first file\.\*\*/);
   assert.match(skill, /`--all`/);
 
