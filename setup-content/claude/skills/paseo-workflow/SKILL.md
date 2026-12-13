@@ -42,9 +42,10 @@ This table is the one place for names. Other files point here. One line per name
 | Task branch | `<prefix>_<task>` | the coordinator (`branchName`) |
 | Task workspace title | `#<issue> <short task>` in the user's language; without an issue, the short task alone | the coordinator (`title`) |
 | Worktree slug | the same as its branch (the folder becomes `<prefix>-<task>`) | the coordinator (`worktreeSlug`) |
-| Coordinator's workspace title | the name of the branch its checkout sits on (the base branch) | setup (`rename_workspace`) |
+| Coordinator's workspace title | the name of the branch its checkout sits on (the base branch) | the agent in the main checkout, at setup and first thing in every conversation there, when it differs (`rename_workspace`) |
 | Task tab (agent) title | the same as its workspace title | the coordinator (`title`) |
-| Coordinator tab title | `<project> 관제탑`, in the user's language | setup (`update_agent`) |
+| Coordinator tab title | `<project> 관제탑`, in the user's language | the agent in the main checkout, at setup and first thing in every conversation there, when it differs (`update_agent`) |
+| Coordinator workspace pinned to the top of the sidebar | — | the user, by hand in the app, once per project. Paseo gives an agent no way to pin (no tool, CLI command or stored field), so the agent never tries |
 | Commit message | English, saying what changed | whoever commits |
 | Pull request title | the user's language, saying what changed | whoever opens it |
 
@@ -58,6 +59,8 @@ Never leave a random name (such as `splendid-pelican`), and never leave the firs
 | Branch | stays random: a name Paseo generates may hold only lowercase letters, digits, `-`, and `/`, so it refuses `_` | the task agent renames it (global CLAUDE.md, Branches) |
 | Worktree folder | stays random | nobody; nothing depends on it |
 | Tab title | stays the first message | the task agent sets it (`update_agent`) |
+
+A new conversation in the main checkout gets the same from Paseo: a workspace title made from its first message and the first message as its tab title. The agent there sets both back to the coordinator's names (table above; global CLAUDE.md, Branches, says when).
 
 A workspace made with `paseo run` from a terminal gets no name from Paseo at all. Paseo follows a renamed branch: the workspace keeps its base branch, so the Changes panel still works. Do not install a plugin to change folder names.
 
