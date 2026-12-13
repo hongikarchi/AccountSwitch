@@ -28,7 +28,7 @@ Three optional keys make the uploaded screens a prototype to click through; `nam
 
 **What a prototype needs that the map cannot give.** A state shown only after a click (a dialog no address opens) has no page to prepare. Give the app an address for it (`?dialog=join`) and a page of the map with that `html`, served with `--base-url`.
 
-**Positions, parts and repeats.** `name-js` computes every frame's place from the read (frame sizes, the other top-level layers), so every part and every repeat sets the same places; the places are in `plan.json` (`at`). A part carries only the frames it places and the ids of the frames its jobs lie in (`near`); the flows go in the last part. A part that would pass `use_figma`'s 50,000 characters stops `name-js`.
+**Positions, parts and repeats.** `name-js` computes every frame's place from the read (frame sizes, the other top-level layers), so every part and every repeat sets the same places; the places are in `plan.json` (`at`). A part carries only the frames it places and the ids of the frames its jobs lie in (`near`); the flows go in the last part. A part that would pass `use_figma`'s 50,000 characters stops `name-js`. The layout places only the frames of this run folder (`uploads.json`): frames of an earlier run are what a person sees on the page, so a new run's rows start to the right of them; to lay the whole prototype out again, upload it in one run folder. Figma to HTML keeps `flows`, `layout` and `frameName` when it writes the map again.
 
 ## The run folder (`--out`)
 

@@ -156,6 +156,25 @@ def test_flows_rows_and_links_are_set_in_parts_and_again_with_nothing_more(proto
 
 
 @needs_node
+def test_one_part_and_many_parts_leave_the_same_canvas(proto):
+    site, canvas, out = proto
+    mp = site / "figma-map.json"
+    assert run("prepare", "--map", mp, "--out", out)[0] == 0
+    for f in fixture("uploads.json")["frames"]:
+        assert run("uploaded", "--map", mp, "--out", out, "--page", f["page"], "--width", f["width"], "--node", f["node"])[0] == 0
+    assert run("read-js", "--map", mp, "--out", out)[0] == 0
+    before = out / "before.json"
+    before.write_text(json.dumps(node(canvas, out / "read.js")[0]), encoding="utf-8")
+    ends = []
+    for chars in (H.SCRIPT_CHARS, len(H.NAMEJS) + 1500):
+        assert run("name-js", "--map", mp, "--out", out, "--read", before, "--script-chars", chars)[0] == 0
+        parts = sorted(out.glob("name*.js"), key=lambda p: int(p.name.split(".")[1]) if p.name.count(".") == 2 else 0)
+        ends.append((len(parts), node(canvas, *parts, out / "read.js")[-1]))   # each on a fresh copy of the canvas
+    (n1, one), (n2, many) = ends
+    assert n1 == 1 and n2 > 4 and one == many   # layers, names, links, places, hashes of the page and its flows
+
+
+@needs_node
 def test_verify_says_when_a_flow_is_missing_or_a_persons_flow_is_gone(proto, tmp_path):
     site, canvas, out = proto
     mp = site / "figma-map.json"
