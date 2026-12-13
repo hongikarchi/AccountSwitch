@@ -5,7 +5,8 @@
 //   node code-manager.mjs design-system add <source folder> [--map <file>] [--project <folder>]
 //                                                           [--replace <path or glob>]... [--dry-run]
 //   node code-manager.mjs design-system update [--from <source folder>] [--project <folder>]
-//                                              [--replace <path or glob>]... [--dry-run]
+//                                              [--replace <path or glob>]... [--remove-gone]
+//                                              [--dry-run]
 //
 // The source's layout is not assumed. A small mapping file says what goes where:
 //
@@ -29,6 +30,11 @@
 // (repeatable; a path, a folder, or a glob with `*`, `**`, `?`, quoted so the shell leaves it)
 // names the ones to swap for the source's: each is copied into `.scratch/design-system-backup/`
 // first, then replaced and recorded. Files already recorded are never replaced by it.
+//
+// A recorded file the source's current mapping no longer produces is "gone from the source" and
+// stays. `--remove-gone` (on `update`) deletes those the project has not changed (the recorded
+// SHA-256), each backed up into the same folder first, and drops them from the record; a changed
+// one, or one already deleted here, stays listed. A folder left empty goes too, but not a place.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -196,6 +202,8 @@ function writeManifest(project, manifest) {
   );
 }
 
+const REMOVE_GONE_HINT =
+  'hint: to delete the ones this project has not changed, run again with --remove-gone; each is backed up first';
 const REPLACE_HINT =
   "hint: to take the source's instead, run again with --replace '<path or glob>' (for example 'src/components/**'); each is backed up first";
 
@@ -262,6 +270,20 @@ function backUp(project, to, folder) {
   const copy = path.join(project, folder, to);
   fs.mkdirSync(path.dirname(copy), { recursive: true });
   fs.copyFileSync(path.join(project, to), copy);
+}
+
+/** Removes the folders a deleted file leaves empty, up to (not including) the place it lies in. */
+function dropEmptyFolders(project, to) {
+  const keep = new Set(Object.values(PLACES).flatMap((p) => [p, path.posix.dirname(p)]));
+  for (
+    let dir = path.posix.dirname(to);
+    dir !== '.' && !keep.has(dir);
+    dir = path.posix.dirname(dir)
+  ) {
+    const full = path.join(project, dir);
+    if (fs.readdirSync(full).length) return;
+    fs.rmdirSync(full);
+  }
 }
 
 const backupFolder = () => `${BACKUP}/${new Date().toISOString().replace(/[:.]/g, '-')}`;
@@ -378,7 +400,7 @@ function add(argv, { Stop, parse }) {
 
 function update(argv, { Stop, parse }) {
   const { rest, patterns } = takeReplace(argv, Stop);
-  const args = parse(rest, { flags: ['dry-run'], values: ['from', 'project'] });
+  const args = parse(rest, { flags: ['dry-run', 'remove-gone'], values: ['from', 'project'] });
   const replace = replacer(patterns);
   const folder = backupFolder();
   if (args._.length)
@@ -421,6 +443,7 @@ function update(argv, { Stop, parse }) {
     deletedHere: [],
     inTheWay: [],
     swapped: [],
+    removed: [],
     goneFromSource: gone.map((from) => `${from} (a path of the mapping)`),
   };
   const inSource = new Set();
@@ -460,8 +483,24 @@ function update(argv, { Stop, parse }) {
       lists.updated.push(to);
     }
   }
-  for (const to of Object.keys(manifest.files))
-    if (!inSource.has(to)) lists.goneFromSource.push(to);
+  // Recorded files the source's mapping no longer produces. Only an unchanged one may go.
+  let removable = 0;
+  for (const [to, recorded] of Object.entries(manifest.files)) {
+    if (inSource.has(to)) continue;
+    const dest = path.join(project, to);
+    const unchanged = fs.existsSync(dest) && sha(fs.readFileSync(dest)) === recorded.sha256;
+    if (!unchanged || !args['remove-gone']) {
+      lists.goneFromSource.push(to);
+      if (unchanged) removable += 1;
+      continue;
+    }
+    lists.removed.push(to);
+    if (args['dry-run']) continue;
+    backUp(project, to, folder);
+    fs.rmSync(dest);
+    delete manifest.files[to];
+    dropEmptyFolders(project, to);
+  }
 
   let ignored = false;
   let dropped = [];
@@ -477,7 +516,10 @@ function update(argv, { Stop, parse }) {
     `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source, by ${fromSource ? `its ${MAP}` : 'the mapping recorded at `add` (the source has no ' + MAP + ')'}`,
   );
   show('new in the mapping since the last time', newInMap);
-  show('dropped from the mapping (their files stay here)', droppedFromMap);
+  show(
+    `dropped from the mapping (${args['remove-gone'] ? 'their unchanged files go, the rest stay' : 'their files stay here'})`,
+    droppedFromMap,
+  );
   show('updated', lists.updated);
   show('added (new in the source)', lists.added);
   console.log(`unchanged: ${lists.same.length}`);
@@ -493,7 +535,12 @@ function update(argv, { Stop, parse }) {
   showReplace(lists.swapped, folder, args['dry-run'], replace.unused());
   show('in the way: new in the source, but the project has its own file there', lists.inTheWay);
   if (lists.inTheWay.length) console.log(REPLACE_HINT);
+  show(
+    `${args['dry-run'] ? 'would remove' : 'removed'}: gone from the source, unchanged here, backed up first to ${folder}/`,
+    lists.removed,
+  );
   show('gone from the source, kept here', lists.goneFromSource);
+  if (removable) console.log(REMOVE_GONE_HINT);
   show("removed the scaffold's empty placeholder", dropped);
   if (ignored)
     console.log(`${IGNORE}: the places the mapping fills, so Prettier leaves their form`);

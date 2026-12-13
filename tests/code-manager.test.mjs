@@ -1387,6 +1387,71 @@ test('design-system update brings only what the project has not changed, and lis
   assert.equal(run(root, 'design-system', 'update', '--from', source).code, 0);
 });
 
+test('design-system update --remove-gone deletes only the unchanged files the source no longer has', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  assert.equal(run(root, 'design-system', 'add', source).code, 0);
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  const exists = (file) => fs.existsSync(path.join(root, file));
+  const recorded = () => Object.keys(JSON.parse(read('design-system.json')).files);
+
+  // The source deletes a file the project left alone and one the project changed, and drops the
+  // fonts from its mapping.
+  write(root, 'src/components/button/Button.css', '.button { color: red; }\n');
+  fs.rmSync(path.join(source, 'ui/Card/Card.tsx'));
+  fs.rmSync(path.join(source, 'ui/Button/Button.css'));
+  write(
+    source,
+    'design-system.map.json',
+    JSON.stringify({
+      tokens: { 'styles/tokens.css': 'tokens.css', 'styles/tokens.ts': '.' },
+      components: { 'ui/Button': 'button', 'ui/Card': 'card' },
+    }),
+  );
+  commit(source, 'design system 2');
+
+  // Without the option nothing goes, and the output says how.
+  const kept = run(root, 'design-system', 'update');
+  assert.equal(kept.code, 0, kept.out + kept.err);
+  assert.match(
+    kept.out,
+    /gone from the source, kept here \(3\):\n {2}public\/fonts\/Demo-Regular\.woff2\n {2}src\/components\/button\/Button\.css\n {2}src\/components\/card\/Card\.tsx\nhint: to delete the ones this project has not changed, run again with --remove-gone/,
+  );
+  assert.ok(exists('src/components/card/Card.tsx') && exists('public/fonts/Demo-Regular.woff2'));
+
+  // A dry run lists and touches nothing, not even the backup.
+  const dry = run(root, 'design-system', 'update', '--remove-gone', '--dry-run');
+  assert.match(
+    dry.out,
+    /would remove: gone from the source, unchanged here, backed up first to \.scratch\/design-system-backup\/[^/]+\/ \(2\):\n {2}public\/fonts\/Demo-Regular\.woff2\n {2}src\/components\/card\/Card\.tsx/,
+  );
+  assert.ok(exists('src/components/card/Card.tsx'));
+  assert.ok(!exists('.scratch'));
+  assert.ok(recorded().includes('src/components/card/Card.tsx'));
+
+  const removed = run(root, 'design-system', 'update', '--remove-gone');
+  assert.equal(removed.code, 0, removed.out + removed.err);
+  const backup = removed.out.match(/backed up first to (\S+)\/ \(2\)/)[1];
+  assert.equal(read(`${backup}/src/components/card/Card.tsx`), 'export const Card = () => null;\n');
+  assert.equal(read(`${backup}/public/fonts/Demo-Regular.woff2`), FONT + 'regular');
+  assert.ok(!exists('src/components/card'), 'the folder it left empty goes');
+  assert.ok(!exists('public/fonts/Demo-Regular.woff2'));
+  assert.ok(exists('public/fonts'), 'a place of the mapping stays');
+  // The changed one stays, recorded and listed.
+  assert.equal(read('src/components/button/Button.css'), '.button { color: red; }\n');
+  assert.deepEqual(recorded(), [
+    'src/components/button/Button.css',
+    'src/components/button/Button.tsx',
+    'src/tokens/tokens.css',
+    'src/tokens/tokens.ts',
+  ]);
+  assert.match(
+    removed.out,
+    /gone from the source, kept here \(1\):\n {2}src\/components\/button\/Button\.css\n(?!hint)/,
+  );
+  assert.deepEqual(rulesOf(root), []);
+});
+
 /** A made-up design system that ships only values at first; its React components come later. */
 function valuesFirstDesignSystem(t) {
   const source = repo(path.join(scratch(t), 'design-system'));
