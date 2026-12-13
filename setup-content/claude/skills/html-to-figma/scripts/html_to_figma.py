@@ -1348,9 +1348,9 @@ def check(m, plan, before, after, tol):
     tidy = {t["id"]: t for t in plan.get("tidy") or []}
 
     # 1. what people made: the page's other top-level layers are the same before and after. Inside them only when
-    # both reads hashed it (read-js --hashes): a scoped read has no hash, and a deep read beside a scoped one would make
+    # both reads hashed it (read-js --hashes): a scoped read has no hash, and a hashed read beside a scoped one would make
     # every frame look changed.
-    deep = all("hash" in t for t in before["tops"] + after["tops"] if t["id"] not in ours)
+    hashed = all("hash" in t for t in before["tops"] + after["tops"] if t["id"] not in ours)
     b_tops = {t["id"]: t for t in before["tops"] if t["id"] not in ours}
     a_tops = {t["id"]: t for t in after["tops"] if t["id"] not in ours}
     for i, t in b_tops.items():
@@ -1359,9 +1359,11 @@ def check(m, plan, before, after, tol):
             out.append(finding("fix", "", f"원래 있던 층이 없어졌습니다: {t['name']}", f"id {i}"))
         elif n["box"] != t["box"]:
             out.append(finding("fix", "", f"원래 있던 층의 위치나 크기가 바뀌었습니다: {t['name']}", f"{fmt_box(t['box'])} → {fmt_box(n['box'])}"))
-        elif n["name"] != t["name"] or (deep and (n.get("hash"), n.get("count")) != (t.get("hash"), t.get("count"))):
+        elif n["name"] != t["name"]:
+            out.append(finding("fix", "", f"원래 있던 층의 이름이 바뀌었습니다: {t['name']}", f"id {i}: {t['name']} → {n['name']}"))
+        elif hashed and (n["hash"], n["count"]) != (t["hash"], t["count"]):
             out.append(finding("fix", "", f"원래 있던 층의 안쪽이 바뀌었습니다: {t['name']}",
-                               f"id {i}" + (f", 층 {t['count']}개 → {n['count']}개" if deep and n["count"] != t["count"] else ", 이름·자리·글자·그림·링크·주석 중 하나")))
+                               f"id {i}" + (f", 층 {t['count']}개 → {n['count']}개" if n["count"] != t["count"] else ", 이름·자리·글자·그림·링크·주석 중 하나")))
     for i, t in a_tops.items():
         if i not in b_tops:
             out.append(finding("check", "", f"확인하는 사이 새 층이 생겼습니다: {t['name']}", f"id {i} (이 도구가 만든 것이 아닙니다)"))

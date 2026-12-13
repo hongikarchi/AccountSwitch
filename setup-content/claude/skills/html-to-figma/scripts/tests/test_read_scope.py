@@ -153,7 +153,7 @@ def test_verify_on_scoped_reads_still_sees_a_persons_frame_moved_renamed_or_gone
         return [f for f in ((x["level"], x["what"]) for x in H.check(m, plan, before, after, 2)[0]) if f not in base]
 
     assert faults(lambda tops, a: tops[SKETCH]["box"].__setitem__(0, 10)) == [("fix", "원래 있던 층의 위치나 크기가 바뀌었습니다: sketch by hand")]
-    assert faults(lambda tops, a: tops[SKETCH].__setitem__("name", "renamed")) == [("fix", "원래 있던 층의 안쪽이 바뀌었습니다: sketch by hand")]
+    assert faults(lambda tops, a: tops[SKETCH].__setitem__("name", "renamed")) == [("fix", "원래 있던 층의 이름이 바뀌었습니다: sketch by hand")]
     assert faults(lambda tops, a: a.__setitem__("tops", [t for t in a["tops"] if t["id"] != SKETCH])) == [("fix", "원래 있던 층이 없어졌습니다: sketch by hand")]
 
 
