@@ -13,7 +13,7 @@ Status: draft for 0.3.0 (Windows). Values marked **verify** are believed correct
 | C | Black-and-white redesign of every screen, animated theme toggle | 5, `DESIGN.md` |
 | D | Logo, app and tray icons | 6, `DESIGN.md` §8 |
 | E | Ship the unreleased 0.2.2 fixes | 7 |
-| F | 키: API keys and data-site logins for skills, encrypted per user (#151, #152, ADR-026) | 8 |
+| F | 키: API keys and data-site logins for skills, encrypted per user (#151, #152, ADR-026); GitHub 연결 through gh's own sign-in (#165, ADR-027) | 8 |
 
 macOS keeps the account features. Since #30 it also has the 설치 tab, with the items of the catalog that apply to `darwin`: the AI work settings (3.11) and, since #31, the base programs, Claude Code, Codex CLI and Paseo, installed the Mac way (3.12). The Rhino and Blender groups are still Windows-only. The launcher stays hidden there (`navigator.userAgent` contains `Mac OS X`, or the engine reports `platform !== 'win32'`). The redesign applies to both.
 
@@ -103,7 +103,7 @@ The catalog is data in `src/core/setup/manifest.ts`: id, Korean label and one-li
 
 Rules:
 
-- `gh` (user, 2026-11-09: a new user asking Claude to put a project on GitHub found no `gh`). The wizard only installs it. It never runs `gh auth login` and never reads or writes its token: the user signs in once, in the browser, by typing `! gh auth login --web --git-protocol https` in Claude Code (README). **verify** on a fresh PC that this opens the browser sign-in (#17).
+- `gh` (user, 2026-11-09: a new user asking Claude to put a project on GitHub found no `gh`). The wizard only installs it. It never runs `gh auth login` and never reads or writes its token. The user signs in once with **GitHub 연결** in the 키 tab (8.6, #165), which starts gh's own browser sign-in; gh keeps the token.
 - **Latest by default** (user, 2026-11-24, #25): an item installs the newest release unless a newer one is known to break something. The pins left: Python 3.13 (its Windows installers end at 3.13.17), and the Blender group until #26. A program already on the PC is not upgraded here (#27 adds that).
 - **Latest installers.** The fallback installers of `git`, `gh` and `node` are found when the step runs, not written into the manifest. Each comes with the SHA-256 that its publisher states, from the publisher's own host:
   - `node`: the first entry of `https://nodejs.org/dist/index.json` whose `lts` is set gives `v<version>`. The installer is `https://nodejs.org/dist/v<version>/node-v<version>-x64.msi`, and its hash is the line for that file in `https://nodejs.org/dist/v<version>/SHASUMS256.txt`.
@@ -663,7 +663,7 @@ The shell picks the tray icon from `HKCU\Software\Microsoft\Windows\CurrentVersi
 
 Each person enters, in AccountSwitch, the API keys their skills need and the id and password of the data sites they allow an agent to use. AccountSwitch keeps them in its data folder, encrypted for the current user by the operating system. Skills read them through the `secret-store` skill's script. Why, and the trade-off: ADR-026 (user, 2026-12-11).
 
-**Not account switching, not the setup wizard.** The store never holds a login of Claude, ChatGPT (Codex CLI), GitHub or AccountSwitch itself, and it does not touch the account modules (2.) or `~/.claude.json`. Its code is `src/core/secret-store.ts`, outside `src/core/setup/`, so the setup wizard still never reads or writes credentials (CLAUDE.md).
+**Not account switching, not the setup wizard.** The store never holds a login of Claude, ChatGPT (Codex CLI), GitHub or AccountSwitch itself (GitHub has its own row, 8.6, which stores nothing), and it does not touch the account modules (2.) or `~/.claude.json`. Its code is `src/core/secret-store.ts`, outside `src/core/setup/`, so the setup wizard still never reads or writes credentials (CLAUDE.md).
 
 ### 8.1 Entries
 
@@ -743,4 +743,58 @@ The shipped skill `secret-store` (3.11) carries `scripts/secret.mjs`, installed 
 
 A third top-level tab **키**, after 계정 and 설치 (user, 2026-12-11; DESIGN 5.8), on Windows and macOS. It lists the entries in two parts, API 키 and 사이트 로그인. Each row: its Korean title, with **열기** beside it for a known entry, which opens the address above in the default browser so the user can get the value there (user, 2026-12-11, #155); under it the name and its line of explanation; and 저장됨 (with `····abcd` when there is a hint) or 비어 있음; **입력** or **바꾸기**, and **지우기** for a stored entry. Pressing 입력 or 바꾸기 opens the fields under the row: the value (a password field) for a key; site address, 아이디 and 비밀번호 for a login, with no agent-use checkbox: saving it is the consent (user, 2026-12-11, #151). Fields always start empty: a stored value is never shown back or filled in. 지우기 asks once in place. **+ 직접 추가** under each part adds an entry with a name and a line of its own.
 
-The top of the tab says, in plain Korean: values are locked so only this user on this PC can open them; the screen shows at most the last four characters; a value the agent reads or types stays in the conversation record and goes to the AI company, so use a password not used anywhere else; Claude·ChatGPT·GitHub·메일·은행 accounts are never stored here and stay your own sign-in.
+The top of the tab says, in plain Korean: values are locked so only this user on this PC can open them; the screen shows at most the last four characters; a value the agent reads or types stays in the conversation record and goes to the AI company, so use a password not used anywhere else; Claude·ChatGPT·GitHub·메일·은행 accounts are never stored here and stay your own sign-in; GitHub signs in with the GitHub 연결 row above instead (8.6).
+
+Under that text, the **GitHub** part (8.6) comes first, above API 키 and 사이트 로그인.
+
+### 8.6 GitHub 연결 (#165)
+
+A row at the top of the 키 tab signs the user in to GitHub through the GitHub CLI's own browser sign-in (the device code flow), and out again, so nobody has to type `gh auth login` (user, 2026-12-13). **AccountSwitch never reads, stores, logs or shows the GitHub token**: gh keeps it in its own credential store (Windows Credential Manager, the macOS login keychain), exactly as when the user runs gh by hand. Nothing goes into `secrets.json`, and the store's refusal of `GITHUB_`/`GH_` names and `github.com` sites (8.1) stays. Why this is allowed: ADR-027.
+
+The code is `src/core/github-login.ts`: not the store, not `src/core/setup/`, and it touches no account module (2.).
+
+**Finding gh.** Windows: `C:\Program Files\GitHub CLI\gh.exe`, `%LOCALAPPDATA%\Programs\GitHub CLI\gh.exe`, then `gh.exe` on PATH (the folders of 3.3). macOS: `~/.local/bin/gh`, `/opt/homebrew/bin/gh`, `/usr/local/bin/gh`, then PATH (the app gets the login shell's PATH). Looked up on every request, so an install from the 설치 tab shows without a restart.
+
+**How gh is run.** `shell: false`, hidden window, no standard input, a timeout on each command. Its environment is the engine's without `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN` and `GH_HOST` (with one of them set, gh refuses to sign in and reports that token instead of its own), plus `GH_PROMPT_DISABLED=1`, `GH_NO_UPDATE_NOTIFIER=1`, `GH_SPINNER_DISABLED=1`, `NO_COLOR=1`. Its output is read only for what is named below and otherwise dropped; it is never logged or passed on.
+
+| Step | Command | Read from it |
+|---|---|---|
+| State | `gh auth status --json hosts --hostname github.com` (10 s) | of the `github.com` entry with `active: true`: `login` and `state` only. gh writes no token in this output (measured with gh 2.87) |
+| Sign in | `gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key --clipboard` | the one-time code (`XXXX-XXXX`), and whether gh says it was `copied to clipboard` |
+| After it | `gh auth setup-git --hostname github.com` (20 s) | nothing; a failure is ignored |
+| Sign out | `gh auth logout --hostname github.com --user <login>` (20 s), the login of the state | the exit code |
+
+What gh does without a terminal (measured with gh 2.87 on macOS, 2026-12-13, with a scratch `GH_CONFIG_DIR` and the approval never given): it prints the code and `https://github.com/login/device` on standard error at once, waits for no Enter, opens no browser, copies the code itself with `--clipboard`, and polls GitHub until the code is approved or expires (15 minutes), then exits 0. Without a terminal it also skips "Authenticate Git with your GitHub credentials?", so `setup-git` runs after every sign-in (it is idempotent). `--user` on sign-out keeps gh from asking which account when a host has several. **verify** on Windows: the code, the clipboard copy from a hidden window, and the git credential setup.
+
+**States** (the row's right side):
+
+| `state` | When | Row |
+|---|---|---|
+| `missing` | gh not found | GitHub 프로그램(gh)이 없어요 + where to install it (설치 탭 > 기본) |
+| `disconnected` | no `github.com` entry | 연결 안 됨 |
+| `connected` | the active entry's `state` is `success` | 연결됨: `<login>` |
+| `expired` | the active entry's `state` is `error` (the token was revoked or ran out) | 다시 연결해야 해요: `<login>` |
+| `unknown` | the active entry's `state` is anything else (GitHub not reachable), or the command failed, timed out, or printed no JSON | 확인하지 못했어요, with the reason |
+
+An unknown state never reads as signed out: it keeps the login last known, and offers 연결 끊기 when there is one, else 연결. A gh that does not know `--json` or `--clipboard` (`unknown flag`) gives `GH_TOO_OLD`.
+
+**Engine.**
+
+| Method, path | Body | Answer |
+|---|---|---|
+| `GET /api/v1/github` | | `{ state, login?, reason?, job? }`. While a sign-in runs, the state is not asked again: the last one is answered with the job |
+| `POST /api/v1/github/login` | `{}` | 202, the same; starts the sign-in. `GH_UNAVAILABLE` without gh, `GITHUB_BUSY` while one runs |
+| `POST /api/v1/github/cancel` | `{}` | the same; stops a running sign-in |
+| `POST /api/v1/github/logout` | `{}` | the same, after gh has signed out. `GITHUB_NOT_CONNECTED` when no login is known, `GITHUB_BUSY` while a sign-in runs, `GITHUB_LOGOUT_FAILED` |
+
+- `job`: `{ state: 'running' | 'succeeded' | 'failed' | 'cancelled', code?, copied?, expiresAt?, reason? }`. `code` and `copied` exist only while it runs. One job at a time; the last one stays until the next starts, so the page can show why it failed.
+- The job ends when gh exits. Exit 0 runs `setup-git` and asks the state again: `connected` is `succeeded`, anything else `failed` with `GITHUB_LOGIN_FAILED`. A nonzero exit is `failed` with `GITHUB_LOGIN_FAILED` (`GH_TOO_OLD` for an unknown flag). 15 minutes without an end stops gh, `failed` with `GITHUB_LOGIN_TIMEOUT`. 취소 stops gh, `cancelled`. The engine stops a running gh when it closes.
+- Errors are codes only: `GH_UNAVAILABLE`, `GH_TOO_OLD`, `GITHUB_BUSY`, `GITHUB_NOT_CONNECTED`, `GITHUB_LOGIN_FAILED`, `GITHUB_LOGIN_TIMEOUT`, `GITHUB_LOGOUT_FAILED`, `GITHUB_STATUS_FAILED`.
+
+**Screen** (DESIGN 5.8). A part titled **GitHub**, first on the tab, with one row **GitHub 연결** and the line "Claude가 GitHub에 올리고 받을 때 쓰는 로그인이에요. 토큰은 GitHub 프로그램(gh)이 보관하고 AccountSwitch에는 저장하지 않아요."
+
+- **연결** (when `disconnected` or `expired`): the page opens `https://github.com/login/device` in the default browser in the same click, before asking the engine (a new window from a click goes to the default browser in both shells; the address is fixed, never taken from gh's output), then starts the sign-in.
+- While it runs, a panel under the row: "브라우저에 이 코드를 붙여 넣고 승인하세요", the code large in mono, "클립보드에 복사해 두었어요." when gh copied it, **코드 복사**, a link "브라우저 다시 열기", the time left and 취소. Before the code arrives: "코드를 받는 중…". The page asks `GET /api/v1/github` every 0.3 s until the code is there, then every 1.5 s while the job runs and flips the row to 연결됨 by itself when it ends; no other press is needed.
+- **연결 끊기** (when `connected` or `expired`) asks once in place, "연결을 끊을까요?", like 지우기. It signs gh out on this PC only; GitHub itself keeps the authorization until the user revokes it on GitHub, which the confirmation says.
+- `missing`: the row says gh is missing and to install it from the 설치 tab's 기본 group; no button.
+- A failed job or request: its message under the row in `--danger`.
