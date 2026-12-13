@@ -21,9 +21,10 @@
 // components (a folder each, with its `<Name>.tsx`); code without a screen of its own, such as a
 // design system's layout modules, is `lib`. `public` takes what the page loads as it is (a browser
 // build, its CSS). Without --map, `design-system.map.json` at the source's
-// root is used. The project's `design-system.json` records the mapping, the source's remote and
-// commit, and for every file where it came from and its SHA-256. Where the source is on this PC
-// is kept out of the repository, in `git config code-manager.designSystem`. `update` reads the
+// root is used. The project's `design-system.json` records the mapping, the source's commit, and
+// for every file where it came from and its SHA-256; never the source's repository address, which
+// holds an account name. Where the source is on this PC is kept out of the repository, in
+// `git config code-manager.designSystem`. `update` reads the
 // source's current mapping, so a kind or path mapped later comes in too.
 //
 // A file of the project where the source brings a new one is "in the way" and stays. `--replace`
@@ -176,11 +177,12 @@ function dropPlaceholders(project, written) {
   return dropped;
 }
 
-/** Where the source comes from, without a personal path and without a sign-in in the address. */
+/**
+ * Which state of the source was brought: its commit, never its address (an account name) or its
+ * path on this PC. `update` writes this whole object again, so an older manifest's `remote` goes.
+ */
 function sourceInfo(source) {
-  const remote = git(source, 'remote', 'get-url', 'origin');
   return {
-    remote: remote ? remote.replace(/\/\/[^/@]+@/, '//') : null,
     commit: git(source, 'rev-parse', 'HEAD'),
     ...(git(source, 'status', '--porcelain') ? { uncommitted: true } : {}),
   };
@@ -309,7 +311,7 @@ function designLine(project) {
   const file = path.join(project, 'docs', 'DESIGN.md');
   if (fs.existsSync(file) && /^Design system: not set\b/m.test(fs.readFileSync(file, 'utf8')))
     console.log(
-      'docs/DESIGN.md still says "Design system: not set": replace that line with where the design system comes from.',
+      `docs/DESIGN.md still says "Design system: not set": replace that line with the design system's name, not its repository address (that holds an account name).`,
     );
 }
 
@@ -417,7 +419,7 @@ function update(argv, { Stop, parse }) {
   if (!source || !fs.statSync(source, { throwIfNoEntry: false })?.isDirectory())
     throw new Stop(
       2,
-      `Where the design system's checkout is on this PC is not known${source ? ` (${source} is not there)` : ''}. Say it with --from <folder>.${manifest.source?.remote ? ` It comes from ${manifest.source.remote}.` : ''}`,
+      `Where the design system's checkout is on this PC is not known (${source ? `${source} is not there` : `git config ${CONFIG_KEY} is not set`}). Say it with --from <folder>: a checkout of the design system's repository (docs/DESIGN.md names it)${manifest.source?.commit ? ` that has commit ${manifest.source.commit.slice(0, 12)}, the one last brought` : ''}. It is then kept in git config ${CONFIG_KEY}, outside the repository.`,
     );
   // The source's mapping as it is now, so a kind or path it maps since the last time comes in too.
   const mapFile = path.join(source, MAP);
