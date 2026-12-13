@@ -8,7 +8,7 @@ How a program the office builds lets Claude control it. One rule for every progr
 |---|---|
 | API | Every feature of the program is reached through one API. The program's own screen uses it too, so nothing a person can do is out of the API's reach |
 | MCP | Claude's way in. A thin wrapper of the API: one tool per API operation, calling the API and nothing else. No feature exists only in MCP |
-| Skill | One per program. Tells Claude when to use which MCP tool, in what order, and what to show the user first |
+| Skill | One per program, shipped with the other skills through AccountSwitch's `setup-content`. Tells Claude when to use which MCP tool, in what order, and what to say before a change |
 | CLI | Only when a person or a script needs the program from a terminal. Then it is another client of the same API, with no feature of its own |
 
 A plugin inside a host program (Rhino, Blender) follows the same rows: its API is what the plugin exposes, and its MCP wraps that.
@@ -22,7 +22,7 @@ A plugin inside a host program (Rhino, Blender) follows the same rows: its API i
 | On a server | Streamable HTTP over `https` | OAuth 2.1, with the same accounts as the program's screen. Each person signs in as themselves, and Claude acts with that person's rights. No shared key in anyone's settings |
 
 - HTTP with SSE, the older transport, is not used.
-- A program is registered under the same name for both Claude Code (`claude mcp add`) and Codex (`codex mcp add`).
+- A program is registered under the same name for both Claude Code (`claude mcp add`) and Codex (`codex mcp add`), in user scope, so it is there in every folder.
 - Registering writes `~/.claude.json`. Where AccountSwitch does it, it runs under AccountSwitch's lock (its SPEC 3.7).
 
 ## Names
@@ -32,18 +32,19 @@ A plugin inside a host program (Rhino, Blender) follows the same rows: its API i
 - **The same verbs in every program:** `list`, `get`, `search`, `create`, `update`, `delete`. A tool and the API operation it wraps have the same name.
 - A tool's description says what it reads or changes, in one or two sentences, and which tool to call before it if any.
 
-## Showing a change before making it
+## Before a change
 
-- Every API operation that writes can run as a preview: the same call with `dry_run: true` returns what would change and changes nothing. The MCP tool passes it through.
-- The program's skill makes Claude show that preview to the user and wait for a yes before the real call. A write that cannot be undone is never made without it.
-- A tool that only reads is marked `readOnlyHint: true`; a tool that deletes or overwrites is marked `destructiveHint: true`. Clients treat these marks as hints only, so the rule above does not depend on them.
+- Whether Claude stops for a yes before a tool call is the person's own permission mode in Claude Code or Codex (ask, auto, bypass). A program never overrides the mode the person chose (user, 2026-12-14).
+- A tool that only reads is marked `readOnlyHint: true`; a tool that writes, deletes or overwrites is marked `destructiveHint: true`. Clients and their auto mode use these marks.
+- The program's skill makes Claude say in one line what will change before it changes something.
+- A `dry_run` that returns what would change without changing it may exist where a program needs it; it is not required.
 
 ## Where a project records its choice
 
 | What | Where |
 |---|---|
 | That the project follows this page, and its choices: which ways in it has, the transport, the server's name, the port | an ADR that points to this page instead of repeating it |
-| The API's operations, the MCP tools that wrap them, the preview | SPEC |
+| The API's operations and the MCP tools that wrap them | SPEC |
 | Anything of this | never in PRD (`documents.md`, PRD and SPEC: the test) |
 
 A project that departs from a rule here says so in its ADR, with the reason; the user decides it.
