@@ -1,0 +1,275 @@
+{
+  "$doc": "The preset of building-related laws: fetch-preset fetches them all (about two calls each, three when a future version exists). target: law (법령) or admrul (행정규칙). tier: core = needed for most building reviews, cond = depends on the site or the use.",
+  "laws": [
+    {
+      "name": "건축법",
+      "target": "law",
+      "tier": "core",
+      "category": "건축"
+    },
+    {
+      "name": "건축법 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "건축"
+    },
+    {
+      "name": "건축법 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "건축"
+    },
+    {
+      "name": "건축물의 피난·방화구조 등의 기준에 관한 규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "건축"
+    },
+    {
+      "name": "건축물의 설비기준 등에 관한 규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "설비"
+    },
+    {
+      "name": "국토의 계획 및 이용에 관한 법률",
+      "target": "law",
+      "tier": "core",
+      "category": "국토계획"
+    },
+    {
+      "name": "국토의 계획 및 이용에 관한 법률 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "국토계획"
+    },
+    {
+      "name": "주차장법",
+      "target": "law",
+      "tier": "core",
+      "category": "주차장"
+    },
+    {
+      "name": "주차장법 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "주차장"
+    },
+    {
+      "name": "주차장법 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "주차장"
+    },
+    {
+      "name": "장애인·노인·임산부 등의 편의증진 보장에 관한 법률",
+      "target": "law",
+      "tier": "core",
+      "category": "장애인편의"
+    },
+    {
+      "name": "장애인·노인·임산부 등의 편의증진 보장에 관한 법률 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "장애인편의"
+    },
+    {
+      "name": "소방시설 설치 및 관리에 관한 법률",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "소방시설 설치 및 관리에 관한 법률 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "녹색건축물 조성 지원법",
+      "target": "law",
+      "tier": "core",
+      "category": "녹색건축"
+    },
+    {
+      "name": "녹색건축물 조성 지원법 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "녹색건축"
+    },
+    {
+      "name": "건축물관리법",
+      "target": "law",
+      "tier": "cond",
+      "category": "건축물관리"
+    },
+    {
+      "name": "석면안전관리법",
+      "target": "law",
+      "tier": "cond",
+      "category": "기타"
+    },
+    {
+      "name": "교육환경 보호에 관한 법률",
+      "target": "law",
+      "tier": "cond",
+      "category": "국토계획"
+    },
+    {
+      "name": "군사기지 및 군사시설 보호법",
+      "target": "law",
+      "tier": "cond",
+      "category": "국토계획"
+    },
+    {
+      "name": "수도권정비계획법",
+      "target": "law",
+      "tier": "cond",
+      "category": "국토계획"
+    },
+    {
+      "name": "지하안전관리에 관한 특별법",
+      "target": "law",
+      "tier": "cond",
+      "category": "구조"
+    },
+    {
+      "name": "경관법",
+      "target": "law",
+      "tier": "cond",
+      "category": "경관"
+    },
+    {
+      "name": "문화유산의 보존 및 활용에 관한 법률",
+      "target": "law",
+      "tier": "cond",
+      "category": "문화재"
+    },
+    {
+      "name": "매장유산 보호 및 조사에 관한 법률",
+      "target": "law",
+      "tier": "cond",
+      "category": "문화재"
+    },
+    {
+      "name": "도시교통정비 촉진법",
+      "target": "law",
+      "tier": "cond",
+      "category": "도시교통"
+    },
+    {
+      "name": "한국건축규정",
+      "target": "admrul",
+      "tier": "core",
+      "category": "건축"
+    },
+    {
+      "name": "환경영향평가법",
+      "target": "law",
+      "tier": "cond",
+      "category": "환경영향"
+    },
+    {
+      "name": "자연재해대책법",
+      "target": "law",
+      "tier": "cond",
+      "category": "기타"
+    },
+    {
+      "name": "건축서비스산업 진흥법",
+      "target": "law",
+      "tier": "cond",
+      "category": "건축서비스"
+    },
+    {
+      "name": "교육환경 보호에 관한 법률 시행령",
+      "target": "law",
+      "tier": "cond",
+      "category": "기타"
+    },
+    {
+      "name": "수도법",
+      "target": "law",
+      "tier": "cond",
+      "category": "하수도"
+    },
+    {
+      "name": "지하안전관리에 관한 특별법 시행령",
+      "target": "law",
+      "tier": "cond",
+      "category": "기타"
+    },
+    {
+      "name": "건축물의 구조기준 등에 관한 규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "구조"
+    },
+    {
+      "name": "조경기준",
+      "target": "admrul",
+      "tier": "core",
+      "category": "경관"
+    },
+    {
+      "name": "승강기 안전관리법",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "승강기 안전관리법 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "승강기 안전관리법 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "설비"
+    },
+    {
+      "name": "소방시설 설치 및 관리에 관한 법률 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "화재의 예방 및 안전관리에 관한 법률",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "화재의 예방 및 안전관리에 관한 법률 시행령",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    },
+    {
+      "name": "장애인·노인·임산부 등의 편의증진 보장에 관한 법률 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "장애인편의"
+    },
+    {
+      "name": "녹색건축물 조성 지원법 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "녹색건축"
+    },
+    {
+      "name": "국토의 계획 및 이용에 관한 법률 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "국토계획"
+    },
+    {
+      "name": "화재의 예방 및 안전관리에 관한 법률 시행규칙",
+      "target": "law",
+      "tier": "core",
+      "category": "소방"
+    }
+  ]
+}

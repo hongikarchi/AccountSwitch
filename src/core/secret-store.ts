@@ -60,6 +60,13 @@ export const KNOWN_SECRETS: readonly Known[] = [
     description: '자료를 내려받을 때 에이전트가 이 아이디로 대신 로그인해요.',
     url: 'https://map.ngii.go.kr',
   },
+  {
+    name: 'LAW_OC',
+    kind: 'key',
+    title: '법제처 오픈API 인증값(OC)',
+    description: '오픈API를 활용 신청한 아이디예요. 이메일이면 @ 앞부분만 넣어요.',
+    url: 'https://open.law.go.kr',
+  },
 ];
 
 const NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
