@@ -264,16 +264,14 @@ async function main(): Promise<number> {
     case 'check':
     case 'update': {
       const drf = client();
-      const entries = archive
-        .listIndexes()
-        .map((i) => ({
-          docId: i.docId,
-          kind: i.kind,
-          name: i.name,
-          region: i.region,
-          tier: i.tier,
-          category: i.category,
-        }));
+      const entries = archive.listIndexes().map((i) => ({
+        docId: i.docId,
+        kind: i.kind,
+        name: i.name,
+        region: i.region,
+        tier: i.tier,
+        category: i.category,
+      }));
       const items = await checkStaleness(drf, archive, entries);
       for (const i of items)
         console.log(

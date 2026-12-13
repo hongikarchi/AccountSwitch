@@ -208,7 +208,7 @@ function fakeClient(
     },
     async futureLaw(mst, effective) {
       served.push(`eflaw:${mst}:${effective}`);
-      return bodies[`eflaw:${mst}`] ?? {};
+      return bodies[`eflaw:${mst}:${effective}`] ?? bodies[`eflaw:${mst}`] ?? {};
     },
   };
 }
@@ -276,35 +276,48 @@ test('staleness: fresh, stale, not collected, not found; a future law version no
   }
 });
 
-test('fetch: current text by the MST of the newest in-force hit, then future text through eflaw; another document is refused', async () => {
+test('fetch: a law is asked for by effective date through eflaw, current then staged and future versions; another document is refused', async () => {
   const t = tempDir();
   try {
     const archive = new Archive(join(t.dir, 'raw'));
+    // As 법제처 answers (2026-12-14): the law search lists the version in force; the eflaw
+    // search lists every stage, here a later stage of the same promulgation under the same MST.
     const client = fakeClient(
-      { 시험건축법: [hit('시험건축법', '20270101', 'm3'), hit('시험건축법', '20260301', 'm2')] },
-      { 'service:m2': LAW_V2, 'eflaw:m3': LAW_FUTURE },
+      {
+        'law:시험건축법': [hit('시험건축법', '20260301', 'm2')],
+        'eflaw:시험건축법': [
+          hit('시험건축법', '20270101', 'm2'),
+          hit('시험건축법', '20260301', 'm2'),
+        ],
+      },
+      { 'eflaw:m2:20260301': LAW_V2, 'eflaw:m2:20270101': LAW_FUTURE },
     );
     const r = await fetchDocument(client, archive, LAW, { today: TODAY });
     assert.ok(r.ok, r.detail);
-    assert.deepEqual(client.served, ['search:law', 'service:m2', 'eflaw:m3:20270101']);
+    assert.deepEqual(client.served, [
+      'search:law',
+      'eflaw:m2:20260301',
+      'search:eflaw',
+      'eflaw:m2:20270101',
+    ]);
     assert.equal(archive.readIndex(LAW)!.current, '20260301');
     assert.deepEqual(
-      archive.readIndex(LAW)!.versions.map((v) => [v.effective, v.via]),
-      [
-        ['20260301', 'service'],
-        ['20270101', 'eflaw'],
-      ],
+      archive.readIndex(LAW)!.versions.map((v) => v.effective),
+      ['20260301', '20270101'],
     );
-    // Again: the future version is archived already, so no eflaw call.
+    // Again: the future version is archived already, so it is not asked for.
     const again = fakeClient(
-      { 시험건축법: [hit('시험건축법', '20270101', 'm3'), hit('시험건축법', '20260301', 'm2')] },
-      { 'service:m2': LAW_V2 },
+      {
+        'law:시험건축법': [hit('시험건축법', '20260301', 'm2')],
+        'eflaw:시험건축법': [hit('시험건축법', '20270101', 'm2')],
+      },
+      { 'eflaw:m2:20260301': LAW_V2 },
     );
     await fetchDocument(again, archive, LAW, { today: TODAY });
-    assert.deepEqual(again.served, ['search:law', 'service:m2']);
+    assert.deepEqual(again.served, ['search:law', 'eflaw:m2:20260301', 'search:eflaw']);
     const wrong = fakeClient(
-      { 시험건축법: [hit('시험건축법', '20260301', 'mx')] },
-      { 'service:mx': ORDINANCE },
+      { 'law:시험건축법': [hit('시험건축법', '20260301', 'mx')] },
+      { 'eflaw:mx': ORDINANCE },
     );
     assert.equal((await fetchDocument(wrong, archive, LAW, { today: TODAY })).ok, false);
   } finally {
@@ -312,24 +325,23 @@ test('fetch: current text by the MST of the newest in-force hit, then future tex
   }
 });
 
-test('fetch: when search lists only a future version, the current text is asked for by law ID', async () => {
+test('fetch: a law with only future versions in search keeps the future text and no current version', async () => {
   const t = tempDir();
   try {
     const archive = new Archive(join(t.dir, 'raw'));
     const client = fakeClient(
-      { 시험건축법: [hit('시험건축법', '20270101', 'm3', null, 'L1')] },
-      { 'service:m3': LAW_FUTURE, 'id:L1': LAW_V2, 'eflaw:m3': LAW_FUTURE },
+      { 'law:시험건축법': [hit('시험건축법', '20270101', 'm3')] },
+      { 'eflaw:m3': LAW_FUTURE },
     );
     const r = await fetchDocument(client, archive, LAW, { today: TODAY });
-    assert.ok(r.ok, r.detail);
-    assert.deepEqual(client.served, ['search:law', 'service:m3', 'service-id:L1']);
-    assert.equal(archive.readIndex(LAW)!.current, '20260301');
+    assert.equal(r.ok, true);
+    assert.equal(archive.readIndex(LAW)!.current, null);
   } finally {
     t.done();
   }
 });
 
-test('fetch: the law body is asked for by MST, never by ID, when there is an MST', async () => {
+test('fetch: the law body request carries target=eflaw, the MST and efYd, never an ID', async () => {
   const t = tempDir();
   try {
     const archive = new Archive(join(t.dir, 'raw'));
@@ -347,9 +359,10 @@ test('fetch: the law body is asked for by MST, never by ID, when there is an MST
     assert.ok(r.ok, r.detail);
     const service = calls.find((c) => c.url.pathname.endsWith('lawService.do'))!.url.searchParams;
     assert.deepEqual(
-      [service.get('target'), service.get('MST'), service.get('ID')],
-      ['law', 'm2', null],
+      [service.get('target'), service.get('MST'), service.get('efYd'), service.get('ID')],
+      ['eflaw', 'm2', '20260301', null],
     );
+    assert.equal(calls.filter((c) => c.url.searchParams.get('target') === 'eflaw').length, 2);
     await assert.rejects(client.service('ordin', {}), DrfError);
   } finally {
     t.done();

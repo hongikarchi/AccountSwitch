@@ -10,6 +10,7 @@ Only what was actually hit. Each line names where the skill guards against it; r
 | Node's default User-Agent is blocked as a bot | `drf.ts` sends a browser's |
 | A burst of calls gets a 404 now and then, healed within seconds; empty answers too | retried with backoff, calls spaced by 200 ms |
 | `lawService` by law ID sat on an old promulgation: one law was two years behind | bodies are fetched by the MST of the newest in-force search hit (`collect.ts`); ID only when search lists no in-force version |
+| One promulgation can take effect in stages (건축법, promulgated 2026-08-11: in force 2026-11-12, then 2027-02-12, 2027-08-12, 2028-08-12), all under one MST, and `lawService` by that MST answers with a later stage: a first real fetch archived only a future version and had no current text (2026-12-14) | laws are fetched per effective date, `target=eflaw&MST=&efYd=`; the stages are listed only by the eflaw search (`lawSearch target=eflaw`), which `fetch` and `check` call |
 | Future-effective text does not come from `target=law`, even with `efYd`: only `target=eflaw&MST=&efYd=` | `fetchDocument` takes every promulgated future version through eflaw |
 | A plain re-fetch moved a law's current version back two years (the current answer was older than a future version already promoted) | the archive never moves its pointer back; `fetch --allow-regress` is the only way, and it sets the newer versions aside |
 | One ordinance name exists in many local governments | ordinances are keyed by (지자체기관명, name); `fetch --region` |

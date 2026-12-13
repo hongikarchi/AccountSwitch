@@ -13,7 +13,8 @@
 
 import type { Budget } from './budget.ts';
 
-export type DrfTarget = 'law' | 'ordin' | 'admrul';
+/** eflaw: laws listed per effective date, staged and future versions included. */
+export type DrfTarget = 'law' | 'eflaw' | 'ordin' | 'admrul';
 
 export interface DrfClientOptions {
   oc: string;

@@ -120,6 +120,12 @@ export async function checkStaleness(
     const local = index?.current ?? null;
     try {
       const hits = await findLatest(client, entry);
+      // Staged and future versions of a law are listed only by the eflaw search.
+      if (entry.kind === 'law')
+        hits.push(
+          ...candidates(entry, (await client.search('eflaw', entry.name, { display: 100 })).hits),
+        );
+      hits.sort((x, y) => y.effective.localeCompare(x.effective));
       const hit = hits[0];
       if (!hit) {
         items.push({ docId: entry.docId, local, latest: null, state: 'not-found' });
@@ -226,24 +232,36 @@ export async function fetchDocument(
       return r;
     };
     const inForce = list.find((h) => h.effective <= day);
-    const first = inForce ?? list[list.length - 1];
-    const r = keep(
-      await client.service(target, { sourceId: first.sourceId, mst: first.mst }),
-      first.mst,
-      first.sourceId,
-      'service',
-    );
-    if (r.future && target === 'law' && first.sourceId)
+    if (entry.kind === 'law') {
+      // One promulgation can take effect in stages, all under one MST: lawService by MST answers
+      // with a later stage's text. Each version is asked for by its effective date (eflaw + efYd).
+      if (inForce)
+        keep(
+          await client.futureLaw(inForce.mst, inForce.effective),
+          inForce.mst,
+          inForce.sourceId,
+          'eflaw',
+        );
+      const archived = new Set(archive.readIndex(entry)?.versions.map((v) => v.effective) ?? []);
+      const staged = candidates(
+        entry,
+        (await client.search('eflaw', entry.name, { display: 100 })).hits,
+      );
+      const seen = new Set<string>();
+      for (const h of [...list, ...staged].filter((x) => x.effective > day)) {
+        if (archived.has(h.effective) || seen.has(h.effective)) continue;
+        seen.add(h.effective);
+        keep(await client.futureLaw(h.mst, h.effective), h.mst, h.sourceId, 'eflaw');
+      }
+      if (!inForce && !results.length) throw new Error('법제처 검색에 시행 중인 판이 없습니다');
+    } else {
+      const first = inForce ?? list[list.length - 1];
       keep(
-        await client.service(target, { sourceId: first.sourceId }),
-        '',
+        await client.service(target, { sourceId: first.sourceId, mst: first.mst }),
+        first.mst,
         first.sourceId,
         'service',
       );
-    if (entry.kind === 'law') {
-      const archived = new Set(archive.readIndex(entry)?.versions.map((v) => v.effective) ?? []);
-      for (const h of list.filter((x) => x.effective > day && !archived.has(x.effective)))
-        keep(await client.futureLaw(h.mst, h.effective), h.mst, h.sourceId, 'eflaw');
     }
     archive.promoteDue(entry, day);
     return { docId: entry.docId, ok: true, results };

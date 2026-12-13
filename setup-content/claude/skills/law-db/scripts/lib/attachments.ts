@@ -38,11 +38,17 @@ export type Converter = (input: string, output: string) => void;
 export const kordoc: Converter = (input, output) => {
   const win = process.platform === 'win32';
   const q = (s: string) => (win ? `"${s}"` : s);
-  const r = spawnSync(win ? 'npx.cmd' : 'npx', ['-y', KORDOC, q(input), '-o', q(output)], {
-    shell: win,
-    encoding: 'utf8',
-    timeout: 180_000,
-  });
+  // On Windows npx is a .cmd and needs a shell; the command is one string of paths this module made.
+  const r = win
+    ? spawnSync(`npx -y ${KORDOC} ${q(input)} -o ${q(output)}`, {
+        shell: true,
+        encoding: 'utf8',
+        timeout: 180_000,
+      })
+    : spawnSync('npx', ['-y', KORDOC, input, '-o', output], {
+        encoding: 'utf8',
+        timeout: 180_000,
+      });
   if (r.status !== 0 || !existsSync(output))
     throw new Error(
       `kordoc 실패: ${String(r.stderr || r.error?.message || r.status).slice(0, 200)}`,
