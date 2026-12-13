@@ -3,7 +3,7 @@
 // a real Figma page (examples/fixtures/canvas.json; references/formats.md says how), and follows what was measured
 // there on 2026-12-10: pages load on request, boxes are absolute, a moved frame carries its layers along, every
 // layer kind of a captured page takes annotations, links are set with setReactionsAsync, a text layer whose font
-// Figma does not have says so. A script that passes here was also run against the real page: the saved returns in
+// Figma does not have says so; and on 2026-12-14, that a flow starts only on a top-level frame of its page. A script that passes here was also run against the real page: the saved returns in
 // examples/fixtures are the real ones, and the tests hold the stand-in to them.
 //
 //   node fake_figma.mjs <canvas.json> <script.js> [<script.js> ...]
@@ -42,6 +42,21 @@ class Layer {
       if (!d.noAnnotations) this.annotations = d.annotations || [];
     }
     this.children = (d.children || []).map((c) => new Layer(c, this));
+    if (d.type === 'PAGE') this._flows = (d.flows || []).map(([nodeId, name]) => ({ nodeId, name }));
+  }
+  // a page's prototype flows, as measured on 2026-12-14: a start must be a top-level frame of the page
+  get flowStartingPoints() {
+    return this._flows.map((f) => ({ ...f }));
+  }
+  set flowStartingPoints(list) {
+    for (const f of list) {
+      const n = this.findAll((x) => x.id === f.nodeId)[0];
+      if (!n) throw new Error('in set_flowStartingPoints: Can only set flow starting point with valid nodeId');
+      if (n.parent !== this || n.type !== 'FRAME') {
+        throw new Error('in set_flowStartingPoints: Can only set flow starting point that is a top level frame and a valid prototype source (no groups nor immutable or invisible frames)');
+      }
+    }
+    this._flows = list.map((f) => ({ nodeId: f.nodeId, name: f.name }));
   }
   get absoluteBoundingBox() {
     if (this.type === 'PAGE') return null;

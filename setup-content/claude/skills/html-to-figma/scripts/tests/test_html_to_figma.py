@@ -517,7 +517,9 @@ def test_a_long_plan_is_split_into_several_scripts():
             "jobs": [{"frame": "1:1", "id": f"2:{i}", "was": "div", "name": f"section:s{i}", "alt": None, "link": None} for i in range(60)],
             "tidy": [{"frame": "1:1", "id": f"3:{i}", "was": "List:margin", "name": "List margin"} for i in range(10)]}
     parts = H.name_scripts(plan, 200, max_chars=len(H.NAMEJS) + 1500)
-    assert len(parts) > 2 and all('"name":"page:home@pc"' in p for p in parts)
+    # the first part places the frame; the others name only the frame their jobs lie in, so a part's cost is its jobs
+    assert len(parts) > 2 and '"name":"page:home@pc"' in parts[0]
+    assert all('"name":"page:home@pc"' not in p and '"frames":[]' in p and '"near":["1:1"]' in p for p in parts[1:])
     assert sum(p.count('"was":"div"') for p in parts) == 60 and '"part":2' in parts[1]
     assert sum(p.count('"was":"List:margin"') for p in parts) == 10 and '"was":"List:margin"' not in parts[0]   # the jobs first
     assert len(H.name_scripts(plan, 200)) == 1 and H.SCRIPT_CHARS < 50000 and H.READ_BUDGET < H.RETURN_MAX_BYTES == 64000

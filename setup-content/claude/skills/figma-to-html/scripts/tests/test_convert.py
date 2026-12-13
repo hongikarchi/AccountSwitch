@@ -515,6 +515,24 @@ def test_a_screen_with_an_error_is_not_mapped_and_its_old_entry_goes():
         assert CLI.main(["map", "--config", str(pathlib.Path(td) / "strict.yaml"), "--read", str(read)]) == 1
 
 
+def test_a_rebuilt_map_keeps_the_project_s_own_figma_keys():
+    """The file and the page come from the config; frameName and HTML to Figma's flows and layout are the project's
+    and survive a rebuild (html-to-figma references/formats.md, "The prototype")."""
+    with tempfile.TemporaryDirectory() as td:
+        read, cfg = shop(td)
+        f = cfg["out"] / "figma-map.json"
+        V.screen_map(cfg, read, cfg["out"])
+        m = C.read_map(f)
+        m["figma"].update({"fileKey": "old", "frameName": "Shop / {page} / {px}", "flows": [{"name": "Visitor", "page": "shop"}],
+                           "layout": {"rows": [["shop"]], "gap": 160}})
+        f.write_text(json.dumps(m), encoding="utf-8")
+        V.screen_map(cfg, read, cfg["out"])
+        again = C.read_map(f)["figma"]
+        assert again["fileKey"] == str(cfg["figma"].get("file_key") or "")             # the config's, not the old map's
+        assert again["frameName"] == "Shop / {page} / {px}" and again["flows"] == [{"name": "Visitor", "page": "shop"}]
+        assert again["layout"] == {"rows": [["shop"]], "gap": 160}
+
+
 def test_a_screen_s_pictures_are_named_by_their_layers():
     from PIL import Image
     with tempfile.TemporaryDirectory() as td:
