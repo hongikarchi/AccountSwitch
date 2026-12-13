@@ -339,8 +339,15 @@ def inline_urls(css, base, src, rep):
 
 
 def collect_fonts(css, rep):
-    for m in re.finditer(r"font-family\s*:\s*([^;}]+)", css):
-        first = m.group(1).split(",")[0].strip().strip("\"'")
+    """The first family of every font list the sheet sets, through `font-family` or the `font` shorthand (whose
+    families follow the size)."""
+    stacks = [m.group(1) for m in re.finditer(r"font-family\s*:\s*([^;}]+)", css)]
+    for m in re.finditer(r"(?<![-\w])font\s*:\s*([^;}]+)", css):
+        tail = re.search(r"(?:^|\s)[\d.]+(?:px|em|rem|%|pt|ex|ch|vw|vh)(?:\s*/\s*\S+)?\s+(\S.*)$", m.group(1).strip())
+        if tail:
+            stacks.append(tail.group(1))
+    for stack in stacks:
+        first = stack.split(",")[0].strip().strip("\"'")
         if first and first.lower() not in GENERIC_FONTS and not first.startswith("var(") and first not in rep["fonts"]:
             rep["fonts"].append(first)
 
@@ -374,13 +381,59 @@ def squash(text):
     return re.sub(r"\s+", " ", text or "").strip()
 
 
-def build_document(html, loc, px, elements, src, sheets=None, capture_script=None):
-    """(the self-contained document for one width, its report, a hint per element found: tag, text, picture file).
-    `sheets` is given when a browser took the page: the style sheets in force, [{href, css}], in order.
-    `capture_script` is the address of Figma's capture script, added as the document's only script."""
+NOT_SHOWN = {"script", "style", "template", "noscript", "link", "meta", "base", "title", "head"}
+
+
+def shown_children(t):
+    """The element children of `t` that are drawn, in order: what the capture makes a layer of each. A child the
+    browser marked as not drawn (`data-h2f-none`), one with `hidden`, and one with an inline `display: none` count
+    out."""
+    from bs4 import Tag
+    return [c for c in t.children if isinstance(c, Tag) and c.name not in NOT_SHOWN and not c.has_attr("hidden")
+            and not c.has_attr("data-h2f-none") and not re.search(r"display\s*:\s*none", c.get("style") or "")]
+
+
+def order_of(t, ids):
+    """[parent id, index, count] when `t`'s parent is an element of the map and holds no words of its own: the place
+    `name-js --by-order` can find `t`'s layer at when the capture lost its name (SKILL.md, Rules). None otherwise."""
+    from bs4 import Comment, NavigableString
+    par = t.parent
+    if par is None or par.get("id") not in ids:
+        return None
+    if any(isinstance(c, NavigableString) and not isinstance(c, Comment) and c.strip() for c in par.children):
+        return None
+    kids = shown_children(par)
+    return [par["id"], kids.index(t), len(kids)] if t in kids else None
+
+
+def show_only(soup, anchor, rep):
+    """A deck keeps several pages in one file (rules section 4): the page whose element is `anchor` is shown, and the
+    elements of the same tag beside it (the other pages) are hidden. The anchor and what holds it lose `hidden`."""
+    t = soup.find(id=anchor)
+    if t is None:
+        rep["missing"].append(anchor)
+        return
+    n = t
+    while n is not None and getattr(n, "name", None) not in (None, "[document]"):
+        if n.has_attr("hidden"):
+            del n["hidden"]
+        n = n.parent
+    for s in t.find_previous_siblings(t.name) + t.find_next_siblings(t.name):
+        s["hidden"] = ""
+        s["style"] = ((s.get("style") or "").rstrip("; ") + ";display:none!important").lstrip(";")
+
+
+def build_document(html, loc, px, elements, src, sheets=None, capture_script=None, anchor=None, height=None):
+    """(the self-contained document for one width, its report, a hint per element found: tag, text, picture file,
+    place among its parent's children). `sheets` is given when a browser took the page: the style sheets in force,
+    [{href, css}], in order. `capture_script` is the address of Figma's capture script, added as the document's only
+    script. `anchor` shows one page of a deck; `height` pins a fixed document (a deck page, a sheet) to its height."""
     from bs4 import BeautifulSoup
     rep = new_report()
     soup = BeautifulSoup(html, "html.parser")
+    if anchor:
+        show_only(soup, anchor, rep)
+    ids = {el["id"] for el in elements}
     hints, seen = {}, {}
     for t in soup.find_all(id=True):
         seen[t["id"]] = seen.get(t["id"], 0) + 1
@@ -399,6 +452,11 @@ def build_document(html, loc, px, elements, src, sheets=None, capture_script=Non
         written = t.get("data-written-src") or t.get("src") or ""
         hints[el["id"]] = {"tag": t.name, "text": squash(t.get_text(" "))[:200] or None,
                            "src": written if t.name == "img" and written and not written.startswith("data:") else None}
+        order = order_of(t, ids)
+        if order:
+            hints[el["id"]]["order"] = order
+    for t in soup.find_all(attrs={"data-h2f-none": True}):
+        del t["data-h2f-none"]
 
     scripts = soup.find_all("script")
     if scripts:
@@ -500,6 +558,15 @@ def build_document(html, loc, px, elements, src, sheets=None, capture_script=Non
     pin = soup.new_tag("style")
     pin["data-html-to-figma"] = "width"
     pin.string = f"html{{width:{px}px;min-width:{px}px;max-width:{px}px}}"
+    if height:
+        # a fixed document is one sheet: the root takes its height, and the body holds what the page fixes to the
+        # window (a deck's page is position: fixed), so the sheet does not follow the size of the capturing window
+        h = f"{height:g}px"
+        pin.string += (f"html{{height:{h};min-height:{h};max-height:{h};overflow:hidden}}"
+                       f"body{{position:relative;width:{px}px;height:{h};overflow:hidden;contain:layout}}")
+        if anchor:
+            pin.string += (f"#{anchor}{{position:absolute!important;inset:auto!important;left:0!important;top:0!important;"
+                           f"width:{px}px!important;height:{h}!important}}")
     head.append(pin)
     if capture_script:
         tag = soup.new_tag("script")
@@ -512,6 +579,8 @@ def build_document(html, loc, px, elements, src, sheets=None, capture_script=Non
 # Runs in the page: pictures take the source the browser chose, the style sheets in force are read as text (a sheet the
 # page may not read comes back with css null and is read from its file), and each map element's box is measured.
 SNAPSHOT = r"""(ids) => {
+  for (const el of document.body ? document.body.querySelectorAll('*') : [])
+    if (!el.getClientRects().length && getComputedStyle(el).display !== 'contents') el.setAttribute('data-h2f-none', '');
   for (const im of document.images) if (im.currentSrc) {
     im.setAttribute('data-written-src', im.getAttribute('src') || '');
     im.setAttribute('src', im.currentSrc);
@@ -555,12 +624,75 @@ def browser():
             b.close()
 
 
-def capture(b, loc, px, ids):
-    """The page as the browser shows it at `px` wide: {html, sheets, boxes, height}."""
-    page = b.new_page(viewport={"width": px, "height": 900})
+# Runs in the page after the snapshot: up to three elements with words of their own per font list in use, marked so
+# that the browser can say which font it really drew them in.
+FONT_SAMPLES = r"""() => {
+  const seen = new Map();
+  for (const el of document.body ? document.body.querySelectorAll('*') : []) {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const ff = getComputedStyle(el).fontFamily, k = seen.get(ff) || [];
+    if (k.length >= 3 || !el.getClientRects().length) continue;
+    k.push(el); seen.set(ff, k); el.setAttribute('data-h2f-font', ff);
+  }
+  return seen.size;
+}"""
+
+
+def first_family(stack):
+    """The first family of a CSS font list, or None when it is a generic name."""
+    first = (stack or "").split(",")[0].strip().strip("\"'")
+    return None if not first or first.lower() in GENERIC_FONTS else first
+
+
+def fonts_drawn(page):
+    """[{family, drawn}] for each first family of a font list in use that the browser did not draw: the font is not
+    on this PC (and not a web font of the page), so it drew the next one of the list (references/figma-tools.md,
+    Fonts). Asked of the browser itself (DevTools' CSS.getPlatformFontsForNode); document.fonts.check() cannot tell,
+    as it says yes for a family it does not have."""
+    if not page.evaluate(FONT_SAMPLES):
+        return []
+    cdp = page.context.new_cdp_session(page)
     try:
-        page.goto(loc if is_url(loc) else pathlib.Path(loc).as_uri(), wait_until="networkidle")
+        cdp.send("DOM.enable")
+        cdp.send("CSS.enable")
+        root = cdp.send("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
+        nodes = cdp.send("DOM.querySelectorAll", {"nodeId": root, "selector": "[data-h2f-font]"})["nodeIds"]
+        drawn = {}
+        for n in nodes:
+            attrs = cdp.send("DOM.getAttributes", {"nodeId": n})["attributes"]
+            stack = attrs[attrs.index("data-h2f-font") + 1]
+            for f in cdp.send("CSS.getPlatformFontsForNode", {"nodeId": n})["fonts"]:
+                drawn.setdefault(stack, {})[f["familyName"]] = f.get("isCustomFont", False)
+    finally:
+        cdp.detach()
+    def same(a, b):
+        a, b = re.sub(r"[\s_-]", "", a).lower(), re.sub(r"[\s_-]", "", b).lower()
+        return a.startswith(b) or b.startswith(a)
+    out = []
+    for stack, got in drawn.items():
+        want = first_family(stack)
+        if not want or any(same(want, f) or custom for f, custom in got.items()):
+            continue
+        row = {"family": want, "drawn": sorted(got)}
+        if row not in out:
+            out.append(row)
+    return out
+
+
+def capture(b, loc, px, ids, height=None, anchor=None):
+    """The page as the browser shows it at `px` wide (and `height` high for a fixed document; else 900):
+    {html, sheets, boxes, height, fonts_here}. `anchor` is the address's #fragment: the page of a deck to show."""
+    page = b.new_page(viewport={"width": px, "height": int(round(height)) if height else 900})
+    try:
+        url = loc if is_url(loc) else pathlib.Path(loc).as_uri()
+        page.goto(url + (f"#{anchor}" if anchor else ""), wait_until="networkidle")
         page.evaluate("document.fonts.ready.then(() => true)")
-        return page.evaluate(SNAPSHOT, ids)
+        shot = page.evaluate(SNAPSHOT, ids)
+        try:
+            shot["fonts_here"] = fonts_drawn(page)
+        except Exception as e:   # a browser without DevTools' CSS domain: say so, do not stop
+            shot["fonts_here"] = None
+            shot["fonts_error"] = str(e)
+        return shot
     finally:
         page.close()
