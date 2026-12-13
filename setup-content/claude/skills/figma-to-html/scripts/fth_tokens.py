@@ -4,7 +4,9 @@ files for values that should be tokens (../references/rules.md: F8, 4 "Screen pa
 - Reads the saved answer of the Figma MCP tool `get_variable_defs`: a flat JSON object, name -> value string, as it
   is, wrapped as {"result": {...}} or {"content": [...]}, or as a saved tool result (a list of text parts).
 - Names follow F8: Figma `color/text/primary` is `--color-text-primary` in CSS and `color.text.primary` in
-  TypeScript; a project's prefix comes first in CSS and names the TypeScript export.
+  TypeScript; a project's prefix comes first in CSS and names the TypeScript export. A name that already is a CSS
+  custom property (`var(--color-accent)` or `--color-accent`: a variable whose code syntax is set) is that property
+  as it is, with no prefix (`css_name`, which `fth_convert.py` uses too, so a colour on a page names the same token).
 - Writes `tokens.css` (:root custom properties) and `tokens.ts` (a nested object `as const`, and `breakpoints`) from
   the same list, so the two cannot differ. The same answer gives the same bytes: no dates, `\n` line ends.
 - Nothing is guessed: a value that is not a colour, a number, a length, a text style (`Font(...)`) or plain text is
@@ -128,6 +130,41 @@ def _slug(seg):
     return re.sub(r"[\W_]+", "-", str(seg).lower()).strip("-")
 
 
+# A Figma variable named for code already: `var(--color-accent)` (a fallback after a comma is allowed) or `--color-accent`.
+VAR_CALL = re.compile(r"var\(\s*(--[^,()]*?)\s*(?:,.*)?\)", re.S)
+CSS_PROP = re.compile(r"--[\w-]*[^\W_][\w-]*")    # a custom property name with a letter or a digit in it, no `/`
+
+
+def _unvar(name):
+    """`var(--x)` -> `--x`; anything else stripped of spaces."""
+    s = str(name).strip()
+    m = VAR_CALL.fullmatch(s)
+    return m.group(1) if m else s
+
+
+def css_name(name, prefix=""):
+    """A variable's name, as get_variable_defs and Figma's code export write it -> (CSS custom property, TypeScript
+    path), or (None, []) when the name gives none. Used by `tokens` and by the document converter, so that both
+    name one variable alike (F8).
+
+    - `color/text/primary` -> `--<prefix>-color-text-primary`, path [color, text, primary].
+    - `var(--color-accent)` or `--color-accent` (a variable whose code syntax is set, or a design system's own name)
+      -> `--color-accent` as it is: no prefix, case kept, one TypeScript key (`'color-accent'`). The name is what the
+      project's code already calls the variable; a prefix would make it another one.
+    - `--color/bg/accent` (Figma's export, for a variable with no code syntax: its name behind `--`, with `/`) is the
+      Figma name `color/bg/accent`."""
+    s = _unvar(name)
+    if CSS_PROP.fullmatch(s):
+        return s, [s[2:]]
+    if s.startswith("--"):
+        s = s[2:]
+    path = [x for x in (_slug(seg) for seg in s.split("/")) if x]
+    if not path:
+        return None, []
+    pre = [_slug(prefix)] if _slug(prefix) else []
+    return "--" + "-".join(pre + path), path
+
+
 def _num(text):
     """'16.0' -> 16, '0.6000000238' -> 0.6: Figma keeps 32-bit floats, whose tails mean nothing in CSS."""
     f = round(float(text), 4)
@@ -246,16 +283,17 @@ def tokens(defs, prefix="", unitless=UNITLESS):
     Of two names that collide the first in `defs` is kept and the other is in neither file, so that the CSS and the
     TypeScript always hold the same set."""
     unit = {_slug(u) for u in unitless}
-    pre = [_slug(prefix)] if _slug(prefix) else []
     out = TokenList()
     used, leaves, groups = {}, {}, {}      # CSS name, TypeScript leaf path, TypeScript group path -> Figma name
     for name, raw in defs.items():
-        path = [s for s in (_slug(x) for x in str(name).split("/")) if s]
-        made, why = _convert(path, str(raw).strip(), unit)
+        css, path = css_name(name, prefix)
+        # A name taken as it is (`--opacity-muted`) is one segment: its words decide whether a number has a unit.
+        words = path + _slug(path[0]).split("-") if CSS_PROP.fullmatch(_unvar(name)) else path
+        made, why = _convert(words, str(raw).strip(), unit)
         if not made:
             out.skipped.append({"figma": name, "value": raw, "why": why})
             continue
-        rows = [{"figma": name, "css": "--" + "-".join(pre + path) + suffix, "path": path + ([key] if key else []),
+        rows = [{"figma": name, "css": css + suffix, "path": path + ([key] if key else []),
                  "value": cv, "kind": kind, "ts": tv} for suffix, key, cv, tv, kind in made]
         clash = None
         for r in rows:

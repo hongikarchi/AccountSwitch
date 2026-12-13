@@ -103,6 +103,26 @@ def test_segments_that_are_not_plain():
     assert "'text-primary': '#111'," in ts and "'2-5': 10," in ts and "'색': {" in ts, ts
 
 
+def test_a_name_that_already_is_a_css_property_is_kept():
+    # A variable whose code syntax is set comes as `var(--x)`; a design system's own name may be `--x`. Either is the
+    # property the code already uses: taken as it is, no prefix, never `--var-x` (issue #158, item 6).
+    defs = {"var(--color-accent)": "#E9C46A", "--space-4": "16", "--opacity-muted": "0.6", "var(--colorBrand)": "#000",
+            "color/text/primary": "#111111"}
+    css = _by_css(ft.tokens(defs, "ex"))
+    assert set(css) == {"--color-accent", "--space-4", "--opacity-muted", "--colorBrand", "--ex-color-text-primary"}, set(css)
+    assert css["--color-accent"]["path"] == ["color-accent"] and css["--color-accent"]["value"] == "#e9c46a"
+    assert css["--space-4"]["value"] == "16px" and css["--opacity-muted"]["value"] == "0.6"   # its words decide the unit
+    ts = ft.render_ts(ft.tokens(defs, "ex"), "ex")
+    assert "  'color-accent': '#e9c46a',\n" in ts and "  colorBrand: '#000',\n" in ts, ts
+    # The same name twice, once as a CSS name and once as a Figma name: a collision, the first kept.
+    both = ft.tokens({"var(--color-accent)": "#e9c46a", "color/accent": "#000000"})
+    assert [t["css"] for t in both] == ["--color-accent"] and both.collisions[0]["dropped"] == "color/accent"
+    # The shared function, as the document converter calls it with the names Figma's export writes.
+    assert ft.css_name("--color/bg/accent", "ex") == ("--ex-color-bg-accent", ["color", "bg", "accent"])
+    assert ft.css_name("var(--color-accent, #e9c46a)", "ex") == ("--color-accent", ["color-accent"])
+    assert ft.css_name("--", "ex") == (None, []) and ft.css_name("var(--)") == (None, [])
+
+
 def test_px_and_unitless():
     css = _by_css(ft.tokens(DEFS))
     assert (css["--spacing-4"]["value"], css["--spacing-4"]["kind"], css["--spacing-4"]["ts"]) == ("16px", "length", 16)

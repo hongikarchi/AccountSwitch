@@ -66,7 +66,8 @@ def test_tailwind_variables_calc_and_unknown_classes():
     css = V.tw("text-[color:var(--color\\/text\\/primary,#111111)] text-[length:var(--size\\/body,16px)] "
                "font-[family-name:var(--font\\/body,'Inter:Medium',sans-serif)] left-[calc(50%+12px)] w-[calc(100%-40px)] "
                "bg-gradient-to-r from-[#000] to-[#fff] font-['Montserrat:SemiBold_Italic'] frobnicate-3", warn)
-    assert css["color"] == "#111111" and css["font-size"] == "16px"          # the document path keeps Figma's own values
+    assert css["font-size"] == "16px"                                         # a length keeps Figma's own value
+    assert css["color"] == "var(--color-text-primary, #111111)"              # a colour names its token (F8)
     assert css["left"] == "calc(50% + 12px)" and css["width"] == "calc(100% - 40px)"
     assert css["background-image"] == "linear-gradient(to right, #000, #fff)"
     assert css["font-family"] == "'Montserrat'" and css["font-weight"] == "600" and css["font-style"] == "italic"
@@ -74,6 +75,36 @@ def test_tailwind_variables_calc_and_unknown_classes():
     assert V.devar("var(--a, var(--b, 4px))") == "4px" and V.devar("var(--no-fallback)") == "var(--no-fallback)"
     assert V.react_style('maskImage: `url(\'${imgMask}\')`, width: "50%"', {"imgMask": "media/m.svg"}, set()) == \
         {"mask-image": "url('media/m.svg')", "width": "50%"}
+
+
+def test_a_colour_bound_to_a_variable_names_the_token_tokens_writes():
+    # Issue #158, item 7: a bound colour is var(--<token>, <Figma's value>), the token named as `tokens` names it.
+    import fth_tokens as T
+    live = C.SKILL / "examples" / "live-screen"
+    code = (live / "export" / "home.jsx").read_text(encoding="utf-8")
+    defs = T.tokens(T.load_defs(live / "variables.json"), "ex")
+    made = {t["css"] for t in defs}
+    seen = 0
+    for cls in re.findall(r'className="([^"]*)"', code):
+        warn = set()
+        css = V.tw(cls, warn, "ex")
+        for prop, val in css.items():
+            for name in re.findall(r"var\((--[^,)]+),", val):
+                assert prop.endswith("color"), (prop, val)                    # only colours keep their variable
+                assert name in made, (name, sorted(made))                     # the same name as tokens.css
+                seen += 1
+            if not prop.endswith("color"):
+                assert "var(" not in val, (prop, val)                         # lengths keep Figma's own values
+    assert seen > 20, seen
+    warn = set()
+    css = V.tw("bg-[var(--color\\/bg\\/accent,#2f5d50)] text-[color:var(--color-accent,#e9c46a)] border-[#ccc] "
+               "border-[var(--color\\/border\\/default,#dedbd2)] p-[var(--space\\/16,16px)] "
+               "from-[var(--color\\/bg\\/page,#f7f5f0)] to-[#fff] bg-gradient-to-r", warn, "ex")
+    assert not warn, warn
+    assert css["background-color"] == "var(--ex-color-bg-accent, #2f5d50)"
+    assert css["color"] == "var(--color-accent, #e9c46a)"                      # a code-syntax name is kept as it is
+    assert css["border-color"] == "var(--ex-color-border-default, #dedbd2)" and css["padding-top"] == "16px"
+    assert css["background-image"] == "linear-gradient(to right, var(--ex-color-bg-page, #f7f5f0), #fff)"
 
 
 # --- JSX ------------------------------------------------------------------------------------------------------------

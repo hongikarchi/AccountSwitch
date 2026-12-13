@@ -480,8 +480,13 @@ def check_frame(F, read, cfg, info, table=None):
         if role == "button":
             texted = lay["type"] == "TEXT" or any(k["type"] == "TEXT" and fr.shown(k) for k in fr.down(lay))
             if not texted and alt_text(lay, name, cfg, table) in (None, ""):
+                # A picture merged into the button (F5 below) comes from a page sent by HTML to Figma: fixed there too.
+                merged = any(isinstance(k.get("fills"), list) and any(p.get("t") == "IMAGE" for p in k["fills"])
+                             and fr.role(k)[0] not in ("img", "video") for k in [lay] + list(fr.down(lay)))
                 out.append(f("error", "F1", "그림만 있는 버튼인데 설명이 없습니다.", box, layer=lname, node=lay["id"],
-                             do="버튼의 주석(annotation)에 무엇을 하는 버튼인지 써 주세요."))
+                             do="Figma 레이어를 고치지 말고 원본 페이지(HTML)에서 버튼에 무엇을 하는 버튼인지 보이는 글자를 넣고 "
+                                "HTML to Figma로 다시 보내 주세요. 원본 페이지 없이 Figma에서 직접 그린 화면이면 버튼의 주석(annotation)에 "
+                                "써 주세요." if merged else "버튼의 주석(annotation)에 무엇을 하는 버튼인지 써 주세요."))
         if role in ("list", "list-ordered") and not any(fr.role(k)[0] == "item" for k in fr.down(lay)):
             out.append(f("error", "F1", "목록 안에 item 레이어가 없습니다.", box, layer=lname, node=lay["id"],
                          do=f"목록의 각 줄에 item{sep}<이름>을 붙여 주세요."))
@@ -535,7 +540,16 @@ def check_frame(F, read, cfg, info, table=None):
 
         # F5, F6: pictures
         has_img = isinstance(lay.get("fills"), list) and any(p.get("t") == "IMAGE" for p in lay["fills"])
-        if has_img and role not in ("img", "video") and not fr.inside(lay, ("img", "video", "drawing")):
+        clickable = lay if role in ("button", "link") else fr.inside(lay, ("button", "link"))
+        if has_img and role not in ("img", "video") and not fr.inside(lay, ("img", "video", "drawing")) and clickable:
+            # A picture merged into a button or link: the usual way there is a page sent by HTML to Figma, where the
+            # picture lost its own element. Renaming the Figma layer would be lost at the next upload; the page is fixed.
+            out.append(f("error", "F5", "그림이 버튼이나 링크에 합쳐져 있어 그림 파일 이름을 정할 수 없습니다.", box, layer=lname,
+                         node=lay["id"], detail=f"버튼이나 링크 레이어: {clickable['name']}",
+                         do=f"Figma 레이어를 고치지 말고 원본 페이지(HTML)를 고쳐 주세요. 버튼 안의 그림을 따로 된 그림(<img>)으로 두고 "
+                            f"설명(alt)을 붙인 다음, 연결 표(figma-map.json)에 img{sep}<파일 이름>으로 넣고 HTML to Figma로 다시 보내 주세요. "
+                            f"원본 페이지 없이 Figma에서 직접 그린 화면이면, 그림을 버튼 안의 따로 된 레이어로 빼고 img{sep}<파일 이름>으로 이름 붙여 주세요."))
+        elif has_img and role not in ("img", "video") and not fr.inside(lay, ("img", "video", "drawing")):
             out.append(f("error", "F5", "그림 레이어에 이름이 없어 파일 이름을 정할 수 없습니다.", box, layer=lname, node=lay["id"],
                          do=f"레이어 이름을 img{sep}<파일 이름>으로 바꿔 주세요. 예: img{sep}site-plan"))
         if role in ("img", "video"):
