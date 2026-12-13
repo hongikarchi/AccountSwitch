@@ -1539,6 +1539,13 @@ test('a project without a template may keep design-system.json at its root', (t)
   assert.deepEqual(rulesOf(root), []);
 });
 
+test("a design system's own repository may keep its design-system.map.json at its root", (t) => {
+  const root = path.join(scratch(t), 'design-system');
+  assert.equal(run(os.tmpdir(), 'init', root, '--offline').code, 0);
+  write(root, 'design-system.map.json', '{ "tokens": ["tokens"] }\n');
+  assert.deepEqual(rulesOf(root), []);
+});
+
 // --- page (the template for a page without a build)
 
 test('init --template page makes a page that opens without a build, and its check passes', (t) => {

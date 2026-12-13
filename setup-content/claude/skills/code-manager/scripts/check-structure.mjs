@@ -34,6 +34,8 @@ export const SCRATCH = '.scratch';
 export const CONFIG = 'structure.json';
 /** What `design-system add` writes: the mapping, the source, and every file it brought. */
 export const DESIGN_SYSTEM = 'design-system.json';
+/** A design system's own repository: which of its files go where when a project brings it in. */
+export const DESIGN_SYSTEM_MAP = 'design-system.map.json';
 
 /** Files any project may have at its root. A language and a template add their own. */
 export const ROOT_FILES = [
@@ -47,6 +49,7 @@ export const ROOT_FILES = [
   'paseo.json',
   CONFIG,
   DESIGN_SYSTEM,
+  DESIGN_SYSTEM_MAP,
   '.gitignore',
   '.gitattributes',
   '.worktreeinclude',
