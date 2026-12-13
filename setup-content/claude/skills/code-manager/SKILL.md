@@ -11,6 +11,7 @@ Projects whose folders are made up as the work goes end with loose files at the 
 |---|---|
 | Where folders and files go, what they are called | `references/structure.md`: the general rules, then one section per template |
 | Which documents a project keeps, what goes into each | `references/documents.md` |
+| How app-level work runs in stages (promise, behaviour, order, screens, features) and who checks each | `references/stages.md` |
 | Which language a part is written in, how the choice is recorded, how parts in different languages meet | `references/languages.md` |
 | How a program the office builds lets Claude control it: API, MCP, skill, CLI | `references/ai-access.md` |
 
@@ -39,6 +40,7 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 5. **Versions are chosen at that moment, not frozen in this skill.** For the web template `init` asks npm for the newest version of each package, writes them exactly into `package.json` and writes the lockfile; nothing is installed. If the newest versions do not fit each other, npm says so and `init` reports it: `package.json` then has no packages, and the user decides which one to hold back. Updating later is the project's own, deliberate step.
 6. `git init` when it is no repository yet, then the install command of the README (`npm install`), then the project's checks: `npm run check` runs types, tests, format and structure. With several parts the one command is `node scripts/check-structure.mjs --all`.
 7. Fill what the documents say is not written yet: the first line of `AGENTS.md` and of the README. Branches, issues, `paseo.json` and `.worktreeinclude` are the `paseo-workflow` skill's setup, not this one's.
+8. **A product people use is then built in stages** (`references/stages.md`): promise, behaviour, order, screens, features. Ask the user once which way it runs, AI self-review (the default) or a user gate per stage, and write the answer into the working notes. Ask at the same time whether a design system is set.
 
 **The skill never invents a look.** The web template starts with neutral placeholder values in `src/tokens`, one bare button, and `docs/DESIGN.md` saying `Design system: not set`. While that line stands, build no screen beyond a skeleton, and choose no colour, typeface or spacing. The design system comes in through `design-system add`, or through `figma-to-html`'s `tokens` command; then replace the line with where it comes from.
 
