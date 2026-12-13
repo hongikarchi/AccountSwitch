@@ -27,6 +27,8 @@ export interface ServiceStatus {
   login?: string;
   reason?: string;
   job?: ServiceJob;
+  /** GitHub only (SPEC 8.6): a git setting is missing on this PC. */
+  git?: 'incomplete';
 }
 export interface ServiceLoginOptions {
   /** Tests: the CLI to run (a `.mjs` runs through Node); null: the CLI is missing. */
@@ -200,7 +202,7 @@ function stopTree(child: ChildProcess) {
 export class ServiceLogin {
   private job?: Job;
   private last: ServiceStatus = { state: 'unknown' };
-  private loggingOut = false;
+  protected loggingOut = false;
   private readonly definition: ServiceDefinition;
   private readonly options: ServiceLoginOptions;
   constructor(definition: ServiceDefinition, options: ServiceLoginOptions = {}) {
@@ -208,7 +210,7 @@ export class ServiceLogin {
     this.options = options;
   }
 
-  private launch(): Launch | undefined {
+  protected launch(): Launch | undefined {
     const program = this.options.program;
     if (program === null) return undefined;
     if (program === undefined) return this.definition.find();
@@ -230,7 +232,7 @@ export class ServiceLogin {
   }
 
   /** Runs a short command; its output stays here. */
-  private run(launch: Launch, args: string[], timeoutMs: number) {
+  protected run(launch: Launch, args: string[], timeoutMs: number) {
     return new Promise<{ code: number | null; out: string; err: string }>((resolve) => {
       const child = this.spawn(launch, args);
       let out = '';
@@ -263,7 +265,7 @@ export class ServiceLogin {
     return read(code, out, err);
   }
 
-  private running() {
+  protected running() {
     return this.job?.status.state === 'running';
   }
 
@@ -338,6 +340,7 @@ export class ServiceLogin {
           await this.run(launch, args, timeoutMs);
         }
         this.last = await this.ask(launch);
+        if (this.last.state === 'connected') await this.afterConnected(launch);
         if (this.last.state !== 'connected')
           reason = exited ? (login.failure?.(seen) ?? codes.loginFailed) : codes.loginTimeout;
       }
@@ -351,6 +354,9 @@ export class ServiceLogin {
     child.once('close', (code) => void finish(code));
     return this.answer(this.last);
   }
+
+  /** Runs once a sign-in ended connected (GitHub: SPEC 8.6's git settings); must not throw. */
+  protected async afterConnected(_launch: Launch): Promise<void> {}
 
   private stop(job: Job, reason: 'cancelled' | 'timeout' | 'done') {
     if (job.status.state !== 'running' || job.stopped) return;

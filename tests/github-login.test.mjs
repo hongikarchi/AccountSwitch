@@ -7,14 +7,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/server/server.ts';
 import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/github-login.ts';
+import { incomplete, plan, readAccount, readValue } from '../src/core/git-settings.ts';
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here.
 const FAKE_GH = fileURLToPath(new URL('./fake-gh.mjs', import.meta.url));
+// git is always the stand-in here, so no test can change this PC's real git configuration.
+const FAKE_GIT = fileURLToPath(new URL('./fake-git.mjs', import.meta.url));
 const TOKEN = 'gho_FAKEtokenFAKEtokenFAKEtokenFAKE0000';
 
-function fakeGh(state = {}) {
+function fakeGh(state = {}, git) {
   const folder = mkdtempSync(join(tmpdir(), 'accountswitch-gh-'));
   writeFileSync(join(folder, 'state.json'), JSON.stringify(state));
+  if (git) writeFileSync(join(folder, 'git.json'), JSON.stringify(git));
   process.env.FAKE_GH_DIR = folder;
   return {
     folder,
@@ -26,6 +30,18 @@ function fakeGh(state = {}) {
             .split('\n')
             .map((line) => JSON.parse(line))
         : [],
+    gitConfig: () =>
+      existsSync(join(folder, 'git.json'))
+        ? (JSON.parse(readFileSync(join(folder, 'git.json'), 'utf8')).config ?? {})
+        : {},
+    gitWrites: () =>
+      existsSync(join(folder, 'git-calls.log'))
+        ? readFileSync(join(folder, 'git-calls.log'), 'utf8')
+            .trim()
+            .split('\n')
+            .map((line) => JSON.parse(line))
+            .filter((args) => args[2] !== '--get')
+        : [],
   };
 }
 
@@ -35,7 +51,7 @@ async function server(options) {
   const original = { log: console.log, error: console.error, warn: console.warn };
   for (const name of Object.keys(original))
     console[name] = (...parts) => logged.push(parts.map(String).join(' '));
-  const app = await startServer({ directory, github: options });
+  const app = await startServer({ directory, github: { git: FAKE_GIT, ...options } });
   const origin = new URL(app.url).origin;
   const token = new URL(app.launchUrl).hash.slice(1);
   const session = await fetch(origin + '/api/v1/session', {
@@ -177,7 +193,7 @@ test('gh missing points to the 설치 tab; cancel stops a sign-in; a failed one 
 
 test('an old gh is reported as too old, not as signed out', async () => {
   fakeGh({ old: true, login: 'octo-cat' });
-  const github = new GitHubLogin({ gh: FAKE_GH });
+  const github = new GitHubLogin({ gh: FAKE_GH, git: FAKE_GIT });
   assert.deepEqual(await github.status(), { state: 'unknown', reason: 'GH_TOO_OLD' });
   await github.start();
   const status = await until(async () => {
@@ -254,4 +270,171 @@ test('the page offers one button per state and names every reason in plain Korea
   ])
     assert.ok(errors[code], code);
   assert.match(errors.GH_UNAVAILABLE, /설치 탭/);
+});
+
+const LONGPATHS = process.platform === 'win32' ? { 'core.longpaths': 'true' } : {};
+
+test('after a sign-in, git gets the account name and the noreply e-mail, only where empty', async () => {
+  const gh = fakeGh({ name: 'Octo Cat' });
+  const app = await server({ gh: FAKE_GH });
+  try {
+    await app.call('/github/login', {});
+    await until(async () => (await app.call('/github')).body.job?.code);
+    gh.approve();
+    const done = await until(async () => {
+      const { body } = await app.call('/github');
+      return body.job?.state === 'succeeded' ? body : undefined;
+    });
+    assert.equal(done.git, undefined);
+    assert.deepEqual(gh.gitConfig(), {
+      'user.name': 'Octo Cat',
+      'user.email': '1234567+octo-cat@users.noreply.github.com',
+      ...LONGPATHS,
+    });
+    const api = gh.calls().find((item) => item.args[0] === 'api').args;
+    assert.deepEqual(api, ['api', 'user', '--hostname', 'github.com', '--jq', '{id,login,name}']);
+    for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('gho_'), text);
+  } finally {
+    await app.close();
+  }
+
+  // A name already there stays; only the empty e-mail is filled, and gh's login is the name.
+  const kept = fakeGh({}, { config: { 'user.name': 'Someone Else' } });
+  const second = await server({ gh: FAKE_GH });
+  try {
+    await second.call('/github/login', {});
+    await until(async () => (await second.call('/github')).body.job?.code);
+    kept.approve();
+    await until(async () => (await second.call('/github')).body.job?.state === 'succeeded');
+    assert.deepEqual(kept.gitConfig(), {
+      'user.name': 'Someone Else',
+      'user.email': '1234567+octo-cat@users.noreply.github.com',
+      ...LONGPATHS,
+    });
+  } finally {
+    await second.close();
+  }
+});
+
+test('a connected PC with empty git settings is told so, and filled only on the button', async () => {
+  const gh = fakeGh({ login: 'octo-cat' });
+  const app = await server({ gh: FAKE_GH });
+  try {
+    const before = (await app.call('/github')).body;
+    assert.deepEqual(before, { state: 'connected', login: 'octo-cat', git: 'incomplete' });
+    assert.deepEqual(gh.gitWrites(), [], 'the state check wrote to git');
+    const filled = await app.call('/github/git', {});
+    assert.equal(filled.status, 200);
+    assert.deepEqual(filled.body, { state: 'connected', login: 'octo-cat' });
+    assert.equal(gh.gitConfig()['user.name'], 'octo-cat');
+    assert.equal(gh.gitConfig()['user.email'], '1234567+octo-cat@users.noreply.github.com');
+  } finally {
+    await app.close();
+  }
+
+  const out = fakeGh({});
+  const signedOut = await server({ gh: FAKE_GH });
+  try {
+    assert.equal((await signedOut.call('/github/git', {})).body.code, 'GITHUB_NOT_CONNECTED');
+    assert.deepEqual(out.gitWrites(), []);
+  } finally {
+    await signedOut.close();
+  }
+
+  fakeGh({ login: 'octo-cat' });
+  const noGit = await server({ gh: FAKE_GH, git: null });
+  try {
+    assert.deepEqual((await noGit.call('/github')).body, { state: 'connected', login: 'octo-cat' });
+    assert.equal((await noGit.call('/github/git', {})).body.code, 'GIT_UNAVAILABLE');
+  } finally {
+    await noGit.close();
+  }
+
+  // A config git cannot read: nothing is written, and the button says it failed.
+  const broken = fakeGh({ login: 'octo-cat' }, { broken: true });
+  const unreadable = await server({ gh: FAKE_GH });
+  try {
+    assert.equal((await unreadable.call('/github')).body.git, undefined);
+    assert.equal((await unreadable.call('/github/git', {})).body.code, 'GIT_SETUP_FAILED');
+    assert.deepEqual(broken.gitWrites(), []);
+  } finally {
+    await unreadable.close();
+  }
+});
+
+test('a failed account answer leaves the sign-in done and git untouched', async () => {
+  const gh = fakeGh({ failApi: true });
+  const app = await server({ gh: FAKE_GH });
+  try {
+    await app.call('/github/login', {});
+    await until(async () => (await app.call('/github')).body.job?.code);
+    gh.approve();
+    const done = await until(async () => {
+      const { body } = await app.call('/github');
+      return body.job && body.job.state !== 'running' ? body : undefined;
+    });
+    assert.equal(done.job.state, 'succeeded');
+    assert.equal(gh.gitConfig()['user.name'], undefined);
+    assert.equal(gh.gitConfig()['user.email'], undefined);
+  } finally {
+    await app.close();
+  }
+});
+
+test('git settings: only empty values are filled; long paths on Windows only', () => {
+  const unset = { kind: 'unset' };
+  const set = (value) => ({ kind: 'set', value });
+  const account = { id: 7, login: 'octo-cat', name: 'Octo Cat' };
+  const empty = { name: unset, email: unset, longpaths: unset };
+  assert.deepEqual(plan(empty, account, 'darwin'), [
+    ['user.name', 'Octo Cat'],
+    ['user.email', '7+octo-cat@users.noreply.github.com'],
+  ]);
+  assert.deepEqual(plan(empty, account, 'win32').at(-1), ['core.longpaths', 'true']);
+  assert.deepEqual(
+    plan({ name: set('A'), email: set('a@b'), longpaths: set('false') }, account, 'win32'),
+    [['core.longpaths', 'true']],
+  );
+  assert.deepEqual(
+    plan({ name: set('A'), email: set('a@b'), longpaths: set('true') }, account, 'win32'),
+    [],
+  );
+  assert.equal(plan({ ...empty, email: { kind: 'broken' } }, account, 'darwin'), undefined);
+  assert.equal(
+    incomplete({ name: set('A'), email: set('a@b'), longpaths: unset }, 'darwin'),
+    false,
+  );
+  assert.equal(incomplete({ name: set('A'), email: set('a@b'), longpaths: unset }, 'win32'), true);
+  assert.equal(incomplete({ ...empty, name: { kind: 'broken' } }, 'darwin'), false);
+
+  assert.deepEqual(readValue({ code: 0, out: 'x\n' }), set('x'));
+  assert.deepEqual(readValue({ code: 0, out: '  \n' }), unset);
+  assert.deepEqual(readValue({ code: 1, out: '' }), unset);
+  assert.deepEqual(readValue({ code: 3, out: '' }), { kind: 'broken' });
+  assert.deepEqual(readValue({ code: null, out: '' }), { kind: 'broken' });
+
+  assert.deepEqual(readAccount(0, '{"id":7,"login":"octo-cat","name":null}'), {
+    id: 7,
+    login: 'octo-cat',
+    name: 'octo-cat',
+  });
+  assert.equal(readAccount(0, '{"id":7,"login":"octo-cat","name":"a\\nb"}').name, 'octo-cat');
+  assert.equal(readAccount(0, '{"id":7,"login":"octo-cat","name":"  Octo  "}').name, 'Octo');
+  assert.equal(readAccount(0, '{"id":-1,"login":"octo-cat"}'), undefined);
+  assert.equal(readAccount(0, '{"id":7,"login":"<script>"}'), undefined);
+  assert.equal(readAccount(1, '{"id":7,"login":"octo-cat"}'), undefined);
+  assert.equal(readAccount(0, 'garbage'), undefined);
+});
+
+test('the GitHub row links to sign-up and names the git errors in plain Korean', async () => {
+  const { SERVICES, SIGNUP_URL, parseService } = await import('../src/ui/service-logic.ts');
+  const { errors } = await import('../src/ui/gateway.ts');
+  assert.equal(SIGNUP_URL, 'https://github.com/signup');
+  assert.equal(SERVICES.find((view) => view.id === 'github').signup, SIGNUP_URL);
+  assert.ok(SERVICES.filter((view) => view.id !== 'github').every((view) => !view.signup));
+  assert.equal(
+    parseService({ state: 'connected', login: 'a', git: 'incomplete' }).git,
+    'incomplete',
+  );
+  for (const code of ['GIT_UNAVAILABLE', 'GIT_SETUP_FAILED']) assert.ok(errors[code], code);
 });

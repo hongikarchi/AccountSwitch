@@ -1,5 +1,5 @@
 // A stand-in for the GitHub CLI, for tests of GitHub 연결 (SPEC 8.6). It never talks to GitHub.
-// FAKE_GH_DIR holds `state.json` ({ login?, state?, old?, failLogin? }), `calls.log` (one JSON
+// FAKE_GH_DIR holds `state.json` ({ login?, name?, state?, old?, failLogin?, failApi? }), `calls.log` (one JSON
 // array of arguments per run, with whether token variables reached it) and, for a sign-in,
 // `approve`: the sign-in waits until that file exists, as gh waits for the browser approval.
 // It prints a token-shaped string on purpose, so tests can check that none ever leaves the engine.
@@ -22,6 +22,14 @@ if (state.old && args.some((arg) => arg === '--json' || arg === '--clipboard')) 
   process.exit(1);
 }
 const [group, command] = args;
+// `gh api user --jq '{id,login,name}'`: the account, as the real filter would print it.
+if (group === 'api' && command === 'user') {
+  if (!state.login || state.failApi) process.exit(1);
+  process.stdout.write(
+    JSON.stringify({ id: 1234567, login: state.login, name: state.name ?? null }) + '\n',
+  );
+  process.exit(0);
+}
 if (group !== 'auth') process.exit(2);
 if (command === 'status') {
   const hosts = state.login
@@ -53,7 +61,8 @@ if (command === 'status') {
     if (!existsSync(join(folder, 'approve'))) return;
     clearInterval(timer);
     if (state.failLogin) process.exit(1);
-    writeFileSync(file, JSON.stringify({ ...state, login: 'octo-cat', state: 'success' }));
+    const now = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ ...now, login: 'octo-cat', state: 'success' }));
     process.stderr.write('✓ Authentication complete.\n✓ Logged in as octo-cat\n');
     process.exit(0);
   }, 20);

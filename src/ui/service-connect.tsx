@@ -105,6 +105,11 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
           <p className="secret-description">
             {status.state === 'missing' ? view.missingLine : view.line}
           </p>
+          {view.signup && offer === 'connect' ? (
+            <a className="secret-link" href={view.signup} target="_blank" rel="noreferrer">
+              GitHub 계정이 없으면 가입하기
+            </a>
+          ) : null}
         </div>
         <div className="secret-actions">
           {confirming ? (
@@ -203,6 +208,20 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
             <small role="status">{view.waitNote}</small>
           )}
         </div>
+      ) : null}
+      {status.git === 'incomplete' && !waiting && !confirming ? (
+        <p className="secret-description">
+          이 PC의 git 설정(이름·이메일 등)이 비어 있어요. 채우면 바로 커밋할 수 있어요. 이미 있는
+          값은 바꾸지 않아요.{' '}
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => void post(`${path}/git`)}
+          >
+            {busy ? '채우는 중…' : 'git 설정 채우기'}
+          </button>
+        </p>
       ) : null}
       {status.state === 'unknown' && reason ? <p className="secret-error">{reason}</p> : null}
       {error ? <p className="secret-error">{error}</p> : null}

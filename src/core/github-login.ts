@@ -2,7 +2,14 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { z } from 'zod';
-import { ServiceLogin, type ServiceDefinition, type ServiceStatus } from './service-login.ts';
+import { DomainError } from './errors.ts';
+import { GitSettings, readAccount } from './git-settings.ts';
+import {
+  ServiceLogin,
+  type Launch,
+  type ServiceDefinition,
+  type ServiceStatus,
+} from './service-login.ts';
 
 // GitHub 연결 (SPEC 8.6, ADR-027): starts the GitHub CLI's own browser sign-in and shows its
 // state. gh asks GitHub for the token and keeps it in its own credential store; this module
@@ -17,6 +24,8 @@ export interface GitHubLoginOptions {
   gh?: string | null;
   /** The sign-in's limit; a device code expires in 15 minutes. */
   timeoutMs?: number;
+  /** Tests: the git to run (a `.mjs` runs through Node); null: git is missing. */
+  git?: string | null;
 }
 
 const HOST = 'github.com';
@@ -158,7 +167,48 @@ export function githubService(): ServiceDefinition {
 }
 
 export class GitHubLogin extends ServiceLogin {
+  private readonly git: GitSettings;
   constructor(options: GitHubLoginOptions = {}) {
     super(githubService(), { program: options.gh, timeoutMs: options.timeoutMs });
+    this.git = new GitSettings({ git: options.git });
+  }
+
+  /** The account's id, login and name, asked of gh; the token stays with gh. */
+  private async account(launch: Launch) {
+    const { code, out } = await this.run(
+      launch,
+      ['api', 'user', '--hostname', HOST, '--jq', '{id,login,name}'],
+      15_000,
+    );
+    return readAccount(code, out);
+  }
+
+  /** After a sign-in: git's name, e-mail and long paths (SPEC 8.6); a failure is ignored. */
+  protected override async afterConnected(launch: Launch) {
+    try {
+      await this.git.fill(() => this.account(launch));
+    } catch {
+      // Like setup-git: the sign-in itself stays done, and the page offers the button.
+    }
+  }
+
+  /** The state, with `git: 'incomplete'` for a connected PC whose git settings are missing. */
+  override async status(): Promise<ServiceStatus> {
+    const status = await super.status();
+    if (status.state !== 'connected' || this.running() || this.loggingOut) return status;
+    return (await this.git.incomplete().catch(() => false))
+      ? { ...status, git: 'incomplete' }
+      : status;
+  }
+
+  /** git 설정 채우기: fills the missing git settings of a connected PC (SPEC 8.6). */
+  async fillGit(): Promise<ServiceStatus> {
+    const launch = this.launch();
+    if (!launch) throw new DomainError('GH_UNAVAILABLE');
+    if (this.running() || this.loggingOut) throw new DomainError('GITHUB_BUSY');
+    const now = await super.status();
+    if (now.state !== 'connected') throw new DomainError('GITHUB_NOT_CONNECTED');
+    await this.git.fill(() => this.account(launch));
+    return this.status();
   }
 }

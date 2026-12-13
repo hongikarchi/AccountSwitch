@@ -482,6 +482,14 @@ export async function startServer({
         send(200, await connections[connection[1]].status());
         return;
       }
+      // git 설정 채우기 (SPEC 8.6): fills the missing git settings of a connected PC.
+      if (url.pathname === '/api/v1/github/git' && request.method === 'POST') {
+        z.object({})
+          .strict()
+          .parse(await body(request));
+        send(200, await github.fillGit());
+        return;
+      }
       if (connection?.[2] && request.method === 'POST') {
         z.object({})
           .strict()
