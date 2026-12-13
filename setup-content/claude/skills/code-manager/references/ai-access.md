@@ -18,7 +18,7 @@ A plugin inside a host program (Rhino, Blender) follows the same rows: its API i
 | Where the program runs | Transport | Sign-in |
 |---|---|---|
 | On this PC, started by Claude for the session | stdio: Claude Code or Codex starts the MCP server as a child process | none of its own. A key the program needs comes from the environment, read through the `secret-store` skill, never written into the server's arguments or a file in git |
-| On this PC, already running (a desktop app, a plugin inside a host) | Streamable HTTP on `127.0.0.1` only, on a fixed port the program's SPEC names | none. The server binds to `127.0.0.1`, never to all addresses, and refuses a request whose `Origin` header is not its own |
+| On this PC, already running (a desktop app, a plugin inside a host) | Streamable HTTP on `127.0.0.1` only, on a fixed port, recorded in the project's ADR (below) | none. The server binds to `127.0.0.1`, never to all addresses, and refuses a request whose `Origin` header is not its own |
 | On a server | Streamable HTTP over `https` | OAuth 2.1, with the same accounts as the program's screen. Each person signs in as themselves, and Claude acts with that person's rights. No shared key in anyone's settings |
 
 - HTTP with SSE, the older transport, is not used.
