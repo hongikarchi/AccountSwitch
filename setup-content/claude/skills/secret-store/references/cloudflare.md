@@ -55,9 +55,9 @@ Use an **account API token**: it belongs to the one account, so it reaches nothi
 1. Open `https://dash.cloudflare.com/<account ID>/api-tokens` and follow **Create Token** (a link to `/api-tokens/create`).
 2. Fill the form:
    - **Token name**: the project and `deploy`, such as `my-site-deploy`.
-   - **Permission policies**: **Start from scratch** · **Custom**. The policy's scope is **Entire account**, for this account. In **Search for permission groups...** search `Workers Scripts` and tick **Edit** on **Workers Scripts** (marked Legacy; the newer **Workers** group has Editor and Admin), then search `R2` and tick **Edit** on **Workers R2 Storage**. Nothing else unless the deploy needs it (a custom domain's route; ask the user first). **Close editor** shows the policy as "Workers Scripts Write, Workers R2 Storage Write".
+   - **Permission policies**: **Start from scratch** · **Custom**. The policy's scope is **Entire account**, for this account. In **Search for permission groups...** search `Workers Scripts` and tick **Edit** on **Workers Scripts** (marked Legacy; the newer **Workers** group has Editor and Admin), then search `R2` and tick **Edit** on **Workers R2 Storage**. Nothing else unless the project needs it, and ask the user first: **Edit** on **D1** only when the project uses a D1 database, a custom domain's route likewise. **Close editor** shows the policy as "Workers Scripts Write, Workers R2 Storage Write".
    - **Token expiration**: **No expiration** unless the user wants an end date. Leave **Client IP address filtering** empty (GitHub Actions runs from changing addresses).
-3. Press **Review token**. A snapshot here is fine: check the summary lists only that account and those two permissions.
+3. Press **Review token**. A snapshot here is fine: check the summary lists only that account and the permissions chosen in step 2.
 4. Press **Create token**. From now on take **no snapshot and no screenshot** until the page has been left: the token is on it, once, under "Your API Token". The same page also shows R2's S3 credentials (Access Key ID, a 64-character hexadecimal Secret Access Key), so a loose pattern matches two values.
 5. Save it straight from the page with `ego-save.mjs`, with a pattern only the token matches (it starts `cf`, a few letters and `_`):
 
@@ -92,5 +92,7 @@ Use an **account API token**: it belongs to the one account, so it reaches nothi
   ```
 
   `<wrangler.js>` is the full path, on Windows usually `%APPDATA%\npm\node_modules\wrangler\bin\wrangler.js` written out (`run` starts no shell, so nothing in it is expanded).
+
+- **A permission added later** (such as D1, when a project starts to need it; ask the user first): on the account's API tokens page, **Token actions** · **Edit** · **Edit policy**, tick it, **Close editor**, **Review token**, **Update token**. The token keeps its value (measured 2026-12-14), so nothing is saved again in the 키 tab or in any repository. Not **Roll**, which makes a new value. If Cloudflare asks for a payment or for terms to be accepted, stop and ask the user.
 
 - A token that leaked, or is no longer needed, is deleted on the account's API tokens page (**Roll** makes a new value, which is saved again with 3.5).
