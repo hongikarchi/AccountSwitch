@@ -35,7 +35,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
   - Release when finished work has gathered, or at once for a fix people are waiting for; not for every merge, and not while a task that belongs to it is half done. The checks below have passed on what is released.
   - Ask first when the release changes account switching or stored logins and keys, removes something people use, starts something without a press, or holds a choice the user has not made.
   - Afterwards tell the user what changed and what to do, such as updating the app.
-- Before reporting work done: `npm test`, `npm run typecheck`, `npm run format:check`; for shell changes also `npm run build:desktop`.
+- Before reporting work done: `npm test`, `npm run typecheck`, `npm run format:check`, `npm run check:structure` (folders and names: the `code-manager` skill's rules, this repository's exceptions in `structure.json`, each the user's decision); for shell changes also `npm run build:desktop`.
 
 ## Workspaces (Paseo)
 

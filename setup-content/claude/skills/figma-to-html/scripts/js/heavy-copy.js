@@ -4,9 +4,9 @@
 // the left of the canvas. The original frame is not changed. In the copy every light layer is renamed
 // "<name> #<original id>" (so the code read from the copy names the original layers), and each heavy subtree with no
 // text in it (over HEAVY layers: a CAD plot) is swapped for an empty rectangle "__heavy__ #<original id>" at its drawn
-// bounds; that subtree is exported whole from the original (export_svg.js). A layer with more than HEAVY direct
+// bounds; that subtree is exported whole from the original (export-svg.js). A layer with more than HEAVY direct
 // children that also holds text is removed whole in one call and one such rectangle takes its place.
-// Delete the copy with heavy_drop.js right after get_design_context has read it, in the same task.
+// Delete the copy with heavy-drop.js right after get_design_context has read it, in the same task.
 // The heavy subtrees are never walked layer by layer: a walk over thousands of layers runs out of memory.
 // `figma_to_html.py figma-js --heavy-copy <frame id>` writes this text with the ids in place of __CFG__.
 const C = __CFG__;

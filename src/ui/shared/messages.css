@@ -1,0 +1,89 @@
+/* "?": advice only some need (5.5). */
+.hint {
+  position: relative;
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.hint > button {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 14px;
+}
+.hint-text {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: -24px;
+  z-index: 5;
+  display: none;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  white-space: normal;
+}
+/* No room under it (hint.tsx). */
+.hint-text[data-above='true'] {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.hint:hover > .hint-text,
+.hint:focus-within > .hint-text {
+  display: block;
+}
+
+/* Empty and error states (5.7): tile, one bold line, one muted line, one button. No color. */
+.empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-block: 24px;
+}
+.empty-tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  color: var(--muted);
+}
+.empty-title {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.empty-detail,
+.empty-state small {
+  color: var(--muted);
+}
+.empty-state[data-size='large'] {
+  padding-block: 40px;
+}
+.empty-state[data-size='large'] .empty-title {
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.02em;
+}
+.empty-state[data-size='large'] .empty-detail {
+  margin-top: 4px;
+}
+.empty-body {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+}

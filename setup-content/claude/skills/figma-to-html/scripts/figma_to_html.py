@@ -62,11 +62,11 @@ def cmd_figma_js(a, cfg):
         d.mkdir(parents=True, exist_ok=True)
         if a.heavy_drop:
             js = d / "drop.js"
-            js.write_text(PF.render_js("heavy_drop.js", {"page": page}), encoding="utf-8", newline="\n")
+            js.write_text(PF.render_js("heavy-drop.js", {"page": page}), encoding="utf-8", newline="\n")
             print(f"{js}: run it with use_figma; it deletes the temporary copies and says how many are left (0)")
         else:
             js = d / f"copy_{a.heavy_copy.replace(':', '-')}.js"
-            js.write_text(PF.render_js("heavy_copy.js", {"page": page, "frame": a.heavy_copy, "heavy": PF.COLLAPSE}),
+            js.write_text(PF.render_js("heavy-copy.js", {"page": page, "frame": a.heavy_copy, "heavy": PF.COLLAPSE}),
                           encoding="utf-8", newline="\n")
             print(f"{js}: {hint} {js.with_suffix('.json')}. It ADDS a temporary copy of the frame to the Figma page: "
                   "read the copy with get_design_context, then run --heavy-drop in the same task.")
@@ -156,7 +156,7 @@ def cmd_tokens(a, cfg):
     for m in a.mode:
         name, sep, path = m.partition("=")
         if not sep or not name.strip() or not path.strip():
-            sys.exit(f"--mode {m}: write it as <name>=<file>, for example dark=variables_dark.json")
+            sys.exit(f"--mode {m}: write it as <name>=<file>, for example dark=variables-dark.json")
         modes[name.strip()] = path.strip()
     r = T.write(a.defs, out, cfg, modes)
     print(f"{r['count']} tokens -> {r['css']}, {r['ts']}")
@@ -225,7 +225,7 @@ def main(argv=None):
     p.add_argument("page")
     p.add_argument("export", help="the saved answer (the code as text, or the saved tool result)")
     p.add_argument("--assets", help="take the pictures from this folder by file name, instead of fetching them")
-    p.add_argument("--copy", help="what heavy_copy.js returned, when the answer was read from a temporary copy")
+    p.add_argument("--copy", help="what heavy-copy.js returned, when the answer was read from a temporary copy")
     p = add("heavy", help="store the whole export of a heavy layer")
     p.add_argument("page")
     p.add_argument("node")

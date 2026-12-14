@@ -17,7 +17,7 @@ import { aiWriter, backupFolderOf } from './install-ai-settings.ts';
 // app's own plan and writer, so the installed app then shows those rows as 같음. It never runs an
 // install, never reads or writes a credential, and never starts Paseo's CLI.
 
-export interface DevSyncOptions {
+interface DevSyncOptions {
   content: AiContent;
   platform: string;
   home: string;
@@ -39,9 +39,9 @@ export interface DevSyncOptions {
 }
 
 /** What the command does with a row. */
-export type DevSyncVerdict = 'apply' | 'same' | 'skip' | 'changed' | 'out-of-scope';
+type DevSyncVerdict = 'apply' | 'same' | 'skip' | 'changed' | 'out-of-scope';
 
-export interface DevSyncRow {
+interface DevSyncRow {
   id: string;
   target: string;
   /** The app's action; undefined for the Paseo row, whose config is not read here. */
@@ -52,7 +52,7 @@ export interface DevSyncRow {
   result?: 'done' | 'failed';
 }
 
-export interface DevSyncResult {
+interface DevSyncResult {
   rows: DevSyncRow[];
   /** Where this run's backups are, when it backed anything up. */
   backupFolder?: string;

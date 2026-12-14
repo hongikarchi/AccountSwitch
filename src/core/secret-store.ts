@@ -77,7 +77,7 @@ export const KNOWN_SECRETS: readonly Known[] = [
 export const CLOUDFLARE_TOKEN_NAME = /^CLOUDFLARE_API_TOKEN_([A-Z0-9][A-Z0-9_]{0,42})$/;
 
 /** The row a per-account token gets, worked out from its name like a known entry. */
-export function cloudflareToken(name: string): Known | undefined {
+function cloudflareToken(name: string): Known | undefined {
   const account = CLOUDFLARE_TOKEN_NAME.exec(name)?.[1];
   if (!account) return undefined;
   return {
@@ -169,7 +169,7 @@ export interface SecretList {
   entries: SecretRow[];
 }
 
-export interface SaveInput {
+interface SaveInput {
   name: string;
   kind: SecretKind;
   description?: string;

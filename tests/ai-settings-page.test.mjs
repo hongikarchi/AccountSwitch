@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {
   actionFor,
   canStart,
@@ -211,7 +211,10 @@ test('the page has no panel, no mode and no plan route left', () => {
   for (const gone of ['ai-settings.tsx', 'ai-settings-logic.ts'])
     for (const folder of ['', 'setup/'])
       assert.equal(existsSync(new URL(`../src/ui/${folder}${gone}`, import.meta.url)), false, gone);
-  const page = readFileSync(new URL('../src/ui/setup/setup.tsx', import.meta.url), 'utf8');
+  const folder = new URL('../src/ui/setup/', import.meta.url);
+  const files = readdirSync(folder).filter((name) => /\.tsx?$/.test(name));
+  assert.ok(files.includes('setup-checklist.tsx'));
+  const page = files.map((name) => readFileSync(new URL(name, folder), 'utf8')).join('\n');
   assert.doesNotMatch(
     page,
     /setup\/ai-settings|AiSettingsPanel|채워 넣기|바꾸기|내 것 유지|설정 보기/,

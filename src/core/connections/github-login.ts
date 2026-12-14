@@ -18,7 +18,7 @@ import {
 // Not the 키 store (secret-store.ts), not the setup wizard, no account module. It runs through
 // the shared connection of service-login.ts, as Cloudflare and Vercel do (SPEC 8.7).
 
-export type GitHubStatus = ServiceStatus;
+type GitHubStatus = ServiceStatus;
 export interface GitHubLoginOptions {
   /** Tests: the gh to run (a `.mjs` runs through Node); null: gh is missing. */
   gh?: string | null;
@@ -49,7 +49,7 @@ function onPath(name: string) {
 }
 
 /** gh, where the setup wizard installs it (SPEC 3.3, 3.12), then PATH; undefined when missing. */
-export function ghExecutable() {
+function ghExecutable() {
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
     return (
@@ -109,7 +109,7 @@ export function readStatus(code: number | null, out: string, err: string): GitHu
 }
 
 /** GitHub 연결 as a definition of the shared connection (SPEC 8.6, ADR-027). */
-export function githubService(): ServiceDefinition {
+function githubService(): ServiceDefinition {
   return {
     codes: {
       unavailable: 'GH_UNAVAILABLE',

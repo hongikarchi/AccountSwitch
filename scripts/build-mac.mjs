@@ -61,7 +61,6 @@ for (const name of ['menubar-template.png', 'menubar-template@2x.png'])
   cpSync(join(brand, name), join(app, 'Contents', 'Resources', name));
 
 // The app icon from the 1024-pixel picture.
-cpSync(join(brand, 'icon.png'), join(source, 'icon.png'));
 const iconset = join(out, 'AppIcon.iconset');
 mkdirSync(iconset);
 for (const size of [16, 32, 128, 256, 512])
@@ -73,7 +72,7 @@ for (const size of [16, 32, 128, 256, 512])
         '-z',
         String(size * scale),
         String(size * scale),
-        join(source, 'icon.png'),
+        join(brand, 'icon.png'),
         '--out',
         join(iconset, name),
       ],

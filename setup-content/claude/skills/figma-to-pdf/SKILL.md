@@ -21,7 +21,7 @@ Needs: the Figma MCP tools (`use_figma`, `download_assets`), `uv`. Load the `fig
 
 Work in a new local folder `<work>/pdf_<YYMMDD>/` outside git (PDFs are never committed). `<skill>` below is this skill's folder.
 
-1. **Read the frames.** Set `PAGE_ID` in `<skill>/scripts/list_frames.js` (and `ORDER`: `name` when frame names start with page numbers, `canvas` when the layout on the canvas is the order) and run it with `use_figma`. It returns the export list (`file`, `id`, `name`) and what to settle first:
+1. **Read the frames.** Set `PAGE_ID` in `<skill>/scripts/list-frames.js` (and `ORDER`: `name` when frame names start with page numbers, `canvas` when the layout on the canvas is the order) and run it with `use_figma`. It returns the export list (`file`, `id`, `name`) and what to settle first:
    - `samePlace`: two frames on one place (a duplicate, often one hidden). Export the visible one.
    - `sameNumber`: two visible frames with the same page number. Ask which one counts.
    - `hidden`, `otherSizes`: left out; say so if the user might expect them.

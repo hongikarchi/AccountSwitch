@@ -21,6 +21,7 @@
     "build:icons": "node scripts/build-icons.mjs",
     "test": "node --test tests/*.test.mjs",
     "typecheck": "tsc -p tsconfig.ui.json && tsc -p tsconfig.server.json",
+    "check:structure": "node setup-content/claude/skills/code-manager/scripts/check-structure.mjs",
     "format": "prettier --write \"{src,tests,scripts}/**/*.{ts,tsx,mjs,css,json}\" \"*.{json,ts}\"",
     "format:check": "prettier --check \"{src,tests,scripts}/**/*.{ts,tsx,mjs,css,json}\" \"*.{json,ts}\""
   },

@@ -28,7 +28,7 @@ A made-up product page, "달빛 노트", drawn for the first live run of the scr
 | File | What it is |
 |---|---|
 | `read_f2h-screen.json`, `read_f2h-screen.from80.json` | the return of `read_<page>.js`, read with `--hashes` at a small budget so that it came in two parts (80 and 10 layers) |
-| `variables.json`, `variables_dark.json` | `get_variable_defs` on the frame, and on a copy of it set to the dark mode |
+| `variables.json`, `variables-dark.json` | `get_variable_defs` on the frame, and on a copy of it set to the dark mode |
 | `export/home.jsx` | `get_design_context`'s code for the frame: note `<button>` on the two menu links that scroll within the page |
 | `screen/` | the page the agent built from them by SKILL.md's screen steps: plain HTML+CSS, the pad and phone layouts derived by rules 6 |
 | `config.yaml` | the run's config |

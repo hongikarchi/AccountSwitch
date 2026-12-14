@@ -10,8 +10,8 @@ import { DomainError } from '../errors.ts';
 // what the service's definition names, and shows the state. It never reads, stores, logs or
 // returns a token. Not the 키 store (secret-store.ts), not the setup wizard, no account module.
 
-export type ServiceState = 'missing' | 'disconnected' | 'connected' | 'expired' | 'unknown';
-export interface ServiceJob {
+type ServiceState = 'missing' | 'disconnected' | 'connected' | 'expired' | 'unknown';
+interface ServiceJob {
   state: 'running' | 'succeeded' | 'failed' | 'cancelled';
   /** A one-time code the user matches or types in the browser, only while the sign-in runs. */
   code?: string;
@@ -43,7 +43,7 @@ export interface Launch {
   args: string[];
 }
 
-export interface ServiceCodes {
+interface ServiceCodes {
   unavailable: string;
   busy: string;
   notConnected: string;
@@ -104,7 +104,7 @@ function onPath(name: string) {
 }
 
 /** Node, where the setup wizard installs it (SPEC 3.3, 3.12), then PATH. */
-export function nodeExecutable() {
+function nodeExecutable() {
   if (process.platform === 'win32')
     return (
       [join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe')].find((file) =>

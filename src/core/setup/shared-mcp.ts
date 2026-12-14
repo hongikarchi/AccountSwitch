@@ -139,7 +139,7 @@ function tomlList(value: string) {
  * The tables of `~/.codex/config.toml` that an earlier version wrote (through `codex mcp add`), as
  * text by name. Not a whole TOML reader: a line it does not expect makes the entry the user's.
  */
-export function sharedCodexServers(
+function sharedCodexServers(
   config: Buffer,
   path: (template: string) => string,
 ): Record<string, string> {
@@ -229,7 +229,7 @@ function codexProjects(config: Buffer) {
   return [...folders].filter(([key]) => !untrusted.has(key)).map(([, folder]) => folder);
 }
 
-export type ReadLater = (path: string) => Promise<Buffer | undefined>;
+type ReadLater = (path: string) => Promise<Buffer | undefined>;
 
 /** Drives whose last read never answered: not asked again until it does, so reads do not pile up. */
 const silent = new Set<string>();

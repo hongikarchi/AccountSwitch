@@ -6,7 +6,7 @@
 - the page side (media queries, viewport units, inlining) on the example site copied into a temporary folder;
 - the offline chain on the saved fixtures of examples/fixtures: prepare -> uploaded -> read-js -> name-js -> verify ->
   record, and the faults verify must catch;
-- the two Figma scripts, run by Node against fake_figma.mjs, a stand-in for the plugin API (skipped without Node). Their
+- the two Figma scripts, run by Node against fake-figma.mjs, a stand-in for the plugin API (skipped without Node). Their
   returns must equal the saved fixtures, so the stand-in and the scripts cannot drift from what Figma did.
 
 The fixtures are real: they were read from a Figma page on 2026-12-10, where the example site was captured at three
@@ -297,7 +297,7 @@ def fixture(name):
 
 
 def node(canvas_file, *scripts):
-    got = subprocess.run([NODE, str(TESTS / "fake_figma.mjs"), str(canvas_file), *map(str, scripts)],
+    got = subprocess.run([NODE, str(TESTS / "fake-figma.mjs"), str(canvas_file), *map(str, scripts)],
                          capture_output=True, text=True, encoding="utf-8")
     assert got.returncode == 0, got.stderr
     return json.loads(got.stdout)

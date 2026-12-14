@@ -1,0 +1,17 @@
+/* What stops moving when the system asks for less motion. It comes after the rules it turns off. */
+@media (prefers-reduced-motion: reduce) {
+  .theme-knob,
+  .theme-label {
+    transition: none;
+  }
+  :root[data-theme-changing] body,
+  :root[data-theme-changing] body *,
+  :root[data-theme-changing] body *::before,
+  :root[data-theme-changing] body *::after {
+    transition: none !important;
+  }
+  .tab-panel,
+  .icon-button[data-busy='true'] .icon {
+    animation: none;
+  }
+}

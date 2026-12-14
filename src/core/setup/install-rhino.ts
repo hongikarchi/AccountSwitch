@@ -44,7 +44,7 @@ export function applyMarkedBlock(
   return { text, changed: text !== source };
 }
 
-export const BACKUP_SUFFIX = '.accountswitch-bak';
+const BACKUP_SUFFIX = '.accountswitch-bak';
 
 /**
  * A file this code may rewrite. `missing` is only a file that does not exist; `read-error` could be

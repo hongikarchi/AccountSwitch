@@ -1,7 +1,7 @@
-// A stand-in for Figma's plugin API, enough to run js/read_page.js without a Figma file.
-//   node fake_figma.mjs <script.js> <read.json>   prints what the script returns, as JSON
+// A stand-in for Figma's plugin API, enough to run js/read-page.js without a Figma file.
+//   node fake-figma.mjs <script.js> <read.json>   prints what the script returns, as JSON
 // The canvas is built back from a saved read (read.json, whole): every frame and layer becomes a node that answers
-// what read_page.js asks of it. What a read does not keep cannot come back: the layers inside a drawing or a pile
+// what read-page.js asks of it. What a read does not keep cannot come back: the layers inside a drawing or a pile
 // are made up from its counts, and the layers a read skipped inside hidden ones are gone.
 import fs from 'node:fs';
 

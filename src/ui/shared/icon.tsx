@@ -11,7 +11,7 @@ const paths = {
   down: 'M4 6.2L8 10l4-3.8',
   up: 'M4 9.8L8 6l4 3.8',
 };
-export type IconName = keyof typeof paths;
+type IconName = keyof typeof paths;
 
 /** The drawing alone, for a control or a word that already has its name. */
 export function Icon({ name }: { name: IconName }) {

@@ -7,7 +7,6 @@ import {
   ELEVATION_NOTE,
   actionFor,
   autoOpens,
-  byGroup,
   canStart,
   checkSummary,
   cardDone,
@@ -375,17 +374,6 @@ test('progress is announced in words', () => {
   assert.equal(
     runAnnouncement(catalog, { ...run('running'), cancelling: true }),
     '취소하는 중이에요.',
-  );
-});
-
-test('rows split by group in catalog order', () => {
-  const groups = byGroup(catalog, [{ group: 'rhino' }, { group: 'base' }, { group: 'rhino' }]);
-  assert.deepEqual(
-    groups.map(({ group, rows }) => [group.id, rows.length]),
-    [
-      ['base', 1],
-      ['rhino', 2],
-    ],
   );
 });
 

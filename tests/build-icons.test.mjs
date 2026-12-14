@@ -89,11 +89,19 @@ test('the committed icons are valid and hold the listed sizes', () => {
   assert.deepEqual(dimensions('assets/brand/menubar-template@2x.png'), [36, 36]);
 });
 
-test('the copies the shell and the Mac app build from match the brand folder', () => {
-  assert.ok(
-    repo('src/desktop/shell/accountswitch.ico').equals(repo('assets/brand/accountswitch.ico')),
-  );
-  assert.ok(repo('src/desktop/mac/icon.png').equals(repo('assets/brand/icon.png')));
+test('both programs are built with the icons of the brand folder', () => {
+  const project = repo('src/desktop/shell/AccountSwitch.Desktop.csproj').toString();
+  const icons = [...project.matchAll(/[^">]*\.ico(?=["<])/g)].map(([path]) => path);
+  const files = icons.filter((path) => path.includes('/'));
+  assert.ok(files.length >= 4);
+  for (const path of files)
+    assert.ok(
+      readFileSync(new URL(path, new URL('../src/desktop/shell/', import.meta.url))).length,
+    );
+  assert.match(project, /<ApplicationIcon>.*assets\/brand\/accountswitch\.ico</);
+  const mac = repo('scripts/build-mac.mjs').toString();
+  assert.match(mac, /brand = join\(root, 'assets', 'brand'\)/);
+  assert.match(mac, /join\(brand, 'icon\.png'\)/);
 });
 
 test('the SVG master and the generator agree on the mark', () => {

@@ -40,7 +40,7 @@ const targetExists = (target: string) =>
   );
 
 /** True, false, or undefined when `pgrep` did not say. Looks only; nothing here ever stops one. */
-export async function isMacProgramRunning(context: StepContext, name: string) {
+async function isMacProgramRunning(context: StepContext, name: string) {
   const result = await context.exec(
     { program: PGREP, args: ['-x', name] },
     { label: `pgrep: ${name}`, quiet: true },
@@ -323,7 +323,7 @@ const profileOpen = (message = PROFILE_LEFT) => new StepStop('needs-user', 'PROF
  * Add the folders new terminals do not find yet to AccountSwitch's block in the shell profile. Only
  * what is missing, never twice, and nothing outside the block (SPEC 3.12). True when it wrote.
  */
-export function addToTerminalPath(context: StepContext, folders: string[]) {
+function addToTerminalPath(context: StepContext, folders: string[]) {
   const { check, files } = context.deps;
   const path = profileFile(check.env, check.home, check.exists);
   if (!path)

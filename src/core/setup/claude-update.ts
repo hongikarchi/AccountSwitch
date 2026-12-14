@@ -3,7 +3,7 @@ import { win32 } from 'node:path';
 // SPEC 3.10: a Claude Code update that stopped after moving the old claude.exe aside and before
 // putting the new one in its place. Read only; the repair is the `claude-restore` install step.
 
-export interface StuckUpdate {
+interface StuckUpdate {
   /** Where claude.exe belongs. */
   target: string;
   /** The build the update was installing: `versions\<version>`. */
@@ -13,7 +13,7 @@ export interface StuckUpdate {
   leftovers: string[];
 }
 
-export interface FolderReader {
+interface FolderReader {
   exists: (path: string) => boolean;
   /** Names of the files directly inside a folder; empty when it cannot be read. */
   listFiles: (path: string) => string[];

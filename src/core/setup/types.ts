@@ -1,7 +1,7 @@
 // The shapes of the setup catalog and of /api/v1/setup. Types only and no Node imports, so the page
 // can `import type` from here. Everything in the catalog is plain data that survives JSON.
 
-export type SetupGroupId =
+type SetupGroupId =
   | 'base'
   | 'claude'
   | 'codex'
@@ -14,7 +14,7 @@ export type SetupGroupId =
   | 'ai';
 
 /** Where an item applies; without `platforms`, Windows only (SPEC 1, 3.11). */
-export type SetupPlatform = 'win32' | 'darwin';
+type SetupPlatform = 'win32' | 'darwin';
 
 export interface SetupGroup {
   id: SetupGroupId;
@@ -29,7 +29,7 @@ export interface SetupGroup {
 }
 
 /** One version command. `versionPattern` is a regular expression whose first group is the version. */
-export interface VersionCommand {
+interface VersionCommand {
   program: string;
   args: string[];
   versionPattern?: string;
@@ -278,7 +278,7 @@ export type LatestSource =
 /** Whose disk image `mac-signed-app` looks up (SPEC 3.12). */
 export type SignedRelease = 'slack-mac';
 
-export interface InstallSpec {
+interface InstallSpec {
   /** One Korean line on how this gets installed. */
   summary: string;
   /** False when the user has to do it (Rhino). */
@@ -332,7 +332,7 @@ export interface SetupCatalog {
  * - `error`: could not be checked, so the state is unknown.
  * - `unsupported`: this platform has no setup feature.
  */
-export type CheckStatus =
+type CheckStatus =
   | 'installed'
   | 'missing'
   | 'version-mismatch'
@@ -438,7 +438,7 @@ export interface RunItemProgress {
  * - `waiting`: stopped on a failed item until skip, retry or cancel.
  * - `finished`, `cancelled`: over; a new run may start.
  */
-export type RunPhase = 'running' | 'waiting' | 'finished' | 'cancelled';
+type RunPhase = 'running' | 'waiting' | 'finished' | 'cancelled';
 
 /** GET /api/v1/setup/run returns `{ run: RunProgress | null }`. */
 export interface RunProgress {

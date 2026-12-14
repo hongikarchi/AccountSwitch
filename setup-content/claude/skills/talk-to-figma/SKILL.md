@@ -30,7 +30,7 @@ Enter each file read from outside the project in the project's list of sources, 
 5. **Mark how sure the tie is**: sure, likely, unsure. Transcripts mishear names and numbers, and handwriting can be read two ways. Unsure items go into a table of their own with the crop and the quoted words, as questions to the user.
 6. **Leave out** what must not go onto a page or a shared canvas: fees and contract talk, remarks about people, anything the project's rules keep internal. Say that something was left out and where it is kept, without repeating it.
 7. **Show the user the table first**: page, place, the remark in short, kind, who does it, how sure. Then the unsure ones. Wait for corrections on the unsure ones; the sure ones can go on.
-8. **Put it in Figma.** Fill `NOTES` in `<skill>/scripts/place_notes.js` (one note per frame, a line per item, a head line naming the review and its date) and run it with `use_figma` (load `figma:figma-use` first). The notes go above each frame, over the notes already there, in the project's colour for review notes. Without Figma, write the same table as a file where the project keeps such notes.
+8. **Put it in Figma.** Fill `NOTES` in `<skill>/scripts/place-notes.js` (one note per frame, a line per item, a head line naming the review and its date) and run it with `use_figma` (load `figma:figma-use` first). The notes go above each frame, over the notes already there, in the project's colour for review notes. Without Figma, write the same table as a file where the project keeps such notes.
 9. **Hand over**: the changes are then done with the `prompt-in-figma` skill, one page at a time, each note answered in place.
 
 ## Rules

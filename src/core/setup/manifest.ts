@@ -893,15 +893,15 @@ const items: SetupItem[] = [
 // --- macOS (SPEC 3.12): straight from each publisher, no Homebrew, no password (ADR-016).
 
 /** Where user-scope programs live on macOS. */
-export const MAC_BIN = '%HOME%/.local/bin';
+const MAC_BIN = '%HOME%/.local/bin';
 /** The Node the wizard installs: the unpacked tarball, whole. */
-export const MAC_NODE = '%HOME%/.local/node';
-export const MAC_NODE_BIN = `${MAC_NODE}/bin`;
+const MAC_NODE = '%HOME%/.local/node';
+const MAC_NODE_BIN = `${MAC_NODE}/bin`;
 /** Looked in after PATH; the engine's PATH already ends with these (SPEC 3.12). */
 export const MAC_FOLDERS = [MAC_BIN, MAC_NODE_BIN, '/opt/homebrew/bin', '/usr/local/bin'];
 const MAC_PYTHON = `python${PINS.python}`;
 /** The user's own applications folder first: it is where the wizard installs. */
-export const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
+const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
 const MAC_PASEO_RESTART = {
   image: 'Paseo',
   message:

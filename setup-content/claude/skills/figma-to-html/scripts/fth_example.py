@@ -167,7 +167,7 @@ def run(dst, offline=True, browser=True):
     step("map (live screen) refuses the faulty frame", [p["name"] for p in pages] == ["home"] and "home-faulty" in pages.refused
          and [p["name"] for p in pages.pictures] == ["hero-desk"],
          f"{sum(len(p['elements']) for p in pages)} elements, refused {list(pages.refused)}")
-    t = T.write(dst / LIVE / "variables.json", lv["out"] / "styles", lv, {"dark": dst / LIVE / "variables_dark.json"})
+    t = T.write(dst / LIVE / "variables.json", lv["out"] / "styles", lv, {"dark": dst / LIVE / "variables-dark.json"})
     left = T.scan([lv["out"] / "styles" / "site.css", lv["out"] / "index.html"], t["tokens"])
     step("tokens (live screen, light and dark)", t["count"] > 0 and t["modes"]["dark"]["count"] > 0 and not left,
          f"{t['count']} tokens, {t['modes']['dark']['count']} differ in dark, {len(left)} values hard-coded")

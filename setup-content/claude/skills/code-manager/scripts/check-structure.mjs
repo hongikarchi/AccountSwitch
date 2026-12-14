@@ -271,6 +271,11 @@ const SCRIPT_EXT = new Set(['.mjs', '.js', '.cjs', '.ts', '.py', '.sh', '.ps1', 
 // Source files whose language names them otherwise: with underscores, or with capitals.
 const SNAKE_EXT = new Set('.py .pyi .ipynb .rs .rb .go .c .h .cpp .hpp .sql .r .rmd'.split(' '));
 const CAPITAL_EXT = new Set('.cs .java .kt .swift .vb .fs .csproj .sln .slnx'.split(' '));
+// Of those, the project files .NET's own tools name after the namespace: `Company.Product.csproj`.
+const PROJECT_FILE = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*\.(csproj|sln|slnx)$/;
+// A file kept as a template for another project, and the component files it can hold.
+const TEMPLATE_END = /(?<=.)\.tmpl$/;
+const COMPONENT_EXT = ['.tsx', '.jsx'];
 // What is source code also inside a data folder, and so follows the naming rule there.
 const SOURCE_EXT = new Set([
   ...SCRIPT_EXT,
@@ -351,9 +356,32 @@ const under = (file, folder) => file === folder || file.startsWith(folder + '/')
 const dirOf = (file) => path.posix.dirname(file);
 const baseOf = (file) => path.posix.basename(file);
 
+/** A template file's name in the project it is for: `AGENTS.md.tmpl` becomes `AGENTS.md`. */
+const liveName = (name) => name.replace(TEMPLATE_END, '');
+
 /** A file known by a conventional name: a licence, a changelog, a readme. */
 function isPaper(name) {
   return CONVENTIONAL.test(name) || (LICENCE.test(name) && LICENCE_TEXT.has(ext(name)));
+}
+
+/**
+ * A font's licence named after the font, beside it: `Inter-OFL.txt` with `Inter.woff2` or
+ * `Inter-Regular.woff2`. Without that font in the same folder the name is like any other.
+ */
+function isFontLicence(project, file) {
+  const name = baseOf(file);
+  if (!LICENCE_TEXT.has(ext(name))) return false;
+  return project.files.some((font) => {
+    if (!FONT_EXT.has(ext(font)) || dirOf(font) !== dirOf(file)) return false;
+    // The font's whole name, or its family: the part before the style.
+    const whole = baseOf(font).slice(0, -ext(font).length);
+    return [whole, whole.split(/[-_.[]/)[0]].some(
+      (of) =>
+        /^[-_]/.test(name.slice(of.length)) &&
+        name.startsWith(of) &&
+        LICENCE.test(name.slice(of.length + 1)),
+    );
+  });
 }
 
 /** The folders of a path, from a part's root, that lead into a folder of licence texts. */
@@ -406,7 +434,7 @@ const withTail = (stem, name) =>
 export function fixedName(name) {
   const stem = kebab(stemOf(name));
   if (!stem) return null;
-  return withTail(SNAKE_EXT.has(ext(name)) ? stem.replaceAll('-', '_') : stem, name);
+  return withTail(SNAKE_EXT.has(ext(liveName(name))) ? stem.replaceAll('-', '_') : stem, name);
 }
 
 function pascalName(name, stem = stemOf(name)) {
@@ -828,20 +856,23 @@ export function readProject(root) {
 /** Whether a file's own name follows the naming rule. */
 function nameOk(project, file) {
   const part = project.partOf(file);
-  const rel = part.rel(file);
+  // A template is judged by the name it gets where it is used.
+  const isTemplate = TEMPLATE_END.test(baseOf(file));
+  const rel = liveName(part.rel(file));
   const dir = path.posix.dirname(rel);
   const name = path.posix.basename(rel);
   if (CAPITAL_DOC.test(name) || isPaper(name) || TOOL_NAMED.has(name)) return true;
   if (dir === '.') return true; // the root rule decides about a part's root files
   // Received data is not renamed, and a licence text keeps the name its publisher gave it.
-  if (isData(part, rel) || licenceFolderAt(rel)) return true;
+  if (isData(part, rel) || licenceFolderAt(rel) || isFontLicence(project, file)) return true;
   // A font keeps the name its publisher gave it; the font rule decides about its place.
   if (FONT_EXT.has(ext(name))) return /^[A-Za-z0-9._-]+$/.test(name);
   if (dir === 'docs' && DOC_FILES.includes(name)) return true;
-  if (dir === 'docs/adr') return ADR.test(name);
+  if (dir === 'docs/adr' || (isTemplate && dir.endsWith('/docs/adr'))) return ADR.test(name);
   // A file kept under the name its publisher gave it (a font and its licence).
   if (part.rules.asPublished.some((folder) => under(rel, folder)))
     return /^[A-Za-z0-9._-]+$/.test(name);
+  if (PROJECT_FILE.test(name)) return true;
   const stem = stemOf(name);
   const tail = tailOf(name);
   const e = ext(name);
@@ -855,6 +886,12 @@ function nameOk(project, file) {
     if (capitals.extensions.includes(e)) return true;
     return capitals.extensions.some((x) => project.has(`${path.posix.dirname(file)}/${stem}${x}`));
   }
+  // The same for a template's component: which tree it will lie in is not known here.
+  if (isTemplate && PASCAL.test(stem))
+    return (
+      COMPONENT_EXT.includes(e) ||
+      COMPONENT_EXT.some((x) => project.has(`${dirOf(file)}/${stem}${x}.tmpl`))
+    );
   return false;
 }
 
@@ -863,7 +900,7 @@ function folderCases(files) {
   const snake = new Set();
   const capital = new Set();
   for (const file of files) {
-    const e = ext(file);
+    const e = ext(liveName(file));
     const into = SNAKE_EXT.has(e) ? snake : CAPITAL_EXT.has(e) ? capital : null;
     if (!into) continue;
     const parts = file.split('/');
@@ -891,6 +928,7 @@ function paperPlace(project, file) {
       f.startsWith(home + '/') &&
       project.partOf(f) === part &&
       !isPaper(baseOf(f)) &&
+      !isFontLicence(project, f) &&
       !licenceFolderAt(part.rel(f)),
   );
   const beside = others.filter((f) => dirOf(f) === home);
@@ -934,7 +972,8 @@ export function suggestPlace(project, file) {
   const plain = isData(part, rel) ? name : (fixedName(name) ?? name);
   const to = (place, why) => ({ to: part.at(place), why });
 
-  if (isPaper(name) || licenceFolderAt(rel)) return paperPlace(project, file);
+  if (isPaper(name) || licenceFolderAt(rel) || isFontLicence(project, file))
+    return paperPlace(project, file);
   if (FONT_EXT.has(e)) {
     const place = rules.places.fonts;
     if (!place || under(rel, place)) return null;
@@ -1290,7 +1329,7 @@ export function checkStructure(root) {
         const want =
           PASCAL.test(stemOf(name)) && capitals
             ? `A name in capitals is only for a component file (${capitals.extensions.join(', ')}) under \`${part.at(capitals.under)}/\` and the files named after it.`
-            : `Lowercase letters, digits and ${SNAKE_EXT.has(e) ? 'underscores' : 'hyphens'}${fixedName(name) ? `, such as \`${fixedName(name)}\`` : ''}.`;
+            : `Lowercase letters, digits and ${SNAKE_EXT.has(ext(liveName(name))) ? 'underscores' : 'hyphens'}${fixedName(name) ? `, such as \`${fixedName(name)}\`` : ''}.`;
         add('error', 'name', file, `A file name off the rule. ${want}`);
       }
     }

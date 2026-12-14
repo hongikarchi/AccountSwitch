@@ -7,7 +7,7 @@ import { PINS } from './manifest.ts';
 // redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.
 
 const MAX_REDIRECTS = 5;
-export const MAX_INSTALLER_BYTES = 4 * 1024 * 1024 * 1024;
+const MAX_INSTALLER_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 
 const anyPath = () => true;
@@ -86,7 +86,7 @@ function explain(error: unknown, cancel: AbortSignal, timedOut: AbortSignal) {
   return new StepStop('failed', 'DOWNLOAD_FAILED', FAILED, true);
 }
 
-export interface DownloadOptions {
+interface DownloadOptions {
   fetcher: Fetcher;
   /** A cancel of the run. */
   cancel: AbortSignal;

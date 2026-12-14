@@ -10,7 +10,7 @@ const MAX_LOG_ANSWER = 64 * 1024;
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
-export function logFile(directory: string, now: Date) {
+function logFile(directory: string, now: Date) {
   const day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   return join(directory, 'logs', `setup-${day}.log`);
 }

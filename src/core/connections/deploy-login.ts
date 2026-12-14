@@ -23,7 +23,7 @@ const QUIET = { NO_COLOR: '1', FORCE_COLOR: '0' };
  * sign-in to another server, or refuse it (a FedRAMP region has no OAuth). `CI` makes it treat
  * every command as unattended.
  */
-export const CLOUDFLARE_DROPPED = [
+const CLOUDFLARE_DROPPED = [
   'CLOUDFLARE_API_TOKEN',
   'CF_API_TOKEN',
   'CLOUDFLARE_API_KEY',
@@ -78,7 +78,7 @@ export function readCloudflare(code: number | null, out: string, err: string): S
 
 const CLOUDFLARE_PAGE = 'https://dash.cloudflare.com';
 /** wrangler's callback server, and its own limit for the sign-in (measured, wrangler 4.173). */
-export const CLOUDFLARE_PORT = 8976;
+const CLOUDFLARE_PORT = 8976;
 const CLOUDFLARE_LIMIT_MS = 120_000;
 
 /** The sign-in's address, when it is Cloudflare's own page and returns to wrangler on this PC. */
@@ -97,7 +97,7 @@ export function cloudflareUrl(text: string) {
   }
 }
 
-export function cloudflareService(): ServiceDefinition {
+function cloudflareService(): ServiceDefinition {
   return {
     codes: {
       unavailable: 'WRANGLER_UNAVAILABLE',
@@ -139,7 +139,7 @@ export function cloudflareService(): ServiceDefinition {
 // ---- Vercel (vercel) ----
 
 /** Variables that make vercel use a token of the environment; `CI` keeps it from the browser. */
-export const VERCEL_DROPPED = [
+const VERCEL_DROPPED = [
   'VERCEL_TOKEN',
   'VERCEL_AUTH_TOKEN',
   'VERCEL_OIDC_TOKEN',
@@ -184,7 +184,7 @@ export function vercelDevice(text: string) {
   };
 }
 
-export function vercelService(): ServiceDefinition {
+function vercelService(): ServiceDefinition {
   return {
     codes: {
       unavailable: 'VERCEL_UNAVAILABLE',

@@ -82,7 +82,7 @@ export interface ServiceView {
 }
 
 /** GitHub's own page for the one-time code; fixed, never taken from gh's output. */
-export const DEVICE_URL = 'https://github.com/login/device';
+const DEVICE_URL = 'https://github.com/login/device';
 /** GitHub's sign-up page; the user signs up there themselves. */
 export const SIGNUP_URL = 'https://github.com/signup';
 

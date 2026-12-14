@@ -248,13 +248,8 @@ export function buildAll() {
 if (import.meta.main) {
   const output = fileURLToPath(new URL('../assets/brand', import.meta.url));
   mkdirSync(output, { recursive: true });
-  const icons = buildAll();
-  for (const [name, bytes] of Object.entries(icons)) {
+  for (const [name, bytes] of Object.entries(buildAll())) {
     writeFileSync(join(output, name), bytes);
     console.log(`${name}: ${bytes.length} bytes`);
   }
-  // The committed copies the two build scripts refresh, so they cannot lag on any one platform.
-  const desktop = fileURLToPath(new URL('../src/desktop', import.meta.url));
-  writeFileSync(join(desktop, 'shell', 'accountswitch.ico'), icons['accountswitch.ico']);
-  writeFileSync(join(desktop, 'mac', 'icon.png'), icons['icon.png']);
 }

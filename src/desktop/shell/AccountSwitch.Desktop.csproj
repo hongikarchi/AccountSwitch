@@ -10,7 +10,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>AccountSwitch</AssemblyName>
     <RootNamespace>AccountSwitch.Desktop</RootNamespace>
-    <ApplicationIcon>accountswitch.ico</ApplicationIcon>
+    <ApplicationIcon>../../../assets/brand/accountswitch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Version>0.0.0</Version>
     <Product>AccountSwitch</Product>
@@ -28,7 +28,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Inside the exe, because the installed and portable layouts differ. Built from scripts/build-icons.mjs. -->
-    <EmbeddedResource Include="accountswitch.ico" LogicalName="accountswitch.ico" />
+    <EmbeddedResource Include="../../../assets/brand/accountswitch.ico" LogicalName="accountswitch.ico" />
     <EmbeddedResource Include="../../../assets/brand/tray-light-taskbar.ico" LogicalName="tray-light-taskbar.ico" />
     <EmbeddedResource Include="../../../assets/brand/tray-dark-taskbar.ico" LogicalName="tray-dark-taskbar.ico" />
   </ItemGroup>

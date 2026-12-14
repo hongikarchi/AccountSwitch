@@ -1,0 +1,105 @@
+/* Usage under a row: fixed columns, so bars align across rows and accounts. */
+.account-usage {
+  display: grid;
+  gap: 4px;
+}
+.usage-line {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 40px 96px;
+  align-items: center;
+  column-gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-label {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.usage-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.usage-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.usage-value {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-reset {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-line[data-level='limit'] .usage-fill {
+  background: var(--danger);
+}
+.usage-line[data-level='limit'] .usage-value {
+  color: var(--danger);
+}
+.usage-note {
+  margin-top: 4px;
+  color: var(--muted);
+}
+.usage-note[data-error='true'] {
+  color: var(--danger);
+}
+
+/* Auto switch, the launch buttons and refresh, once at the bottom of the page. */
+.usage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 16px;
+}
+.usage-toolbar small {
+  color: var(--muted);
+}
+.usage-toolbar .remote-error {
+  color: var(--danger);
+}
+.toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.auto-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+.auto-switch select {
+  padding: 0 8px;
+  border-radius: 999px;
+}
+.toolbar-notes {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.toolbar-notes:empty {
+  display: none;
+}

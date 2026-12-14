@@ -1,9 +1,9 @@
-"""Tests for the read of a Figma page (js/read_page.js, and what fth_preflight.py does with its return): a read that
+"""Tests for the read of a Figma page (js/read-page.js, and what fth_preflight.py does with its return): a read that
 comes back in parts is joined, every part is checked against its own checksum, a part that is missing names the next
 command, chosen frames, and the optional keys other skills read (a hash per top-level layer, the canvas position, a
 missing font, the paths of a vector).
 
-The script runs in node against a stand-in for Figma's plugin API (fake_figma.mjs), built back from a saved read; the
+The script runs in node against a stand-in for Figma's plugin API (fake-figma.mjs), built back from a saved read; the
 tests that need it are skipped on a PC without node. What is the same in JS and Python (the checksum) is also tested
 on fixed values, which need no node.
 
@@ -31,7 +31,7 @@ EX = C.SKILL / "examples"
 NODE = shutil.which("node")
 try:
     import pytest
-    needs_node = pytest.mark.skipif(not NODE, reason="node is not on this PC: read_page.js cannot run")
+    needs_node = pytest.mark.skipif(not NODE, reason="node is not on this PC: read-page.js cannot run")
 except ImportError:       # run as a plain script: the runner at the end leaves these tests out without node
     def needs_node(fn):
         fn.needs_node = True
@@ -69,7 +69,7 @@ def source(td):
 
 
 def run(js, canvas):
-    r = subprocess.run([NODE, str(TESTS / "fake_figma.mjs"), str(js), str(canvas)], capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run([NODE, str(TESTS / "fake-figma.mjs"), str(js), str(canvas)], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stderr[-2000:]
     return r.stdout
 
@@ -277,10 +277,10 @@ def test_a_read_without_a_checksum_still_loads():
 
 # --- the scripts as the agent passes them ---------------------------------------------------------------------------
 def test_a_script_carries_no_comment_lines_and_fits_use_figma():
-    for name, values in (("read_page.js", {"page": "P", "sep": ":", "frames": [], "collapse": 300, "heavy": 2000, "maxLayers": 6000,
+    for name, values in (("read-page.js", {"page": "P", "sep": ":", "frames": [], "collapse": 300, "heavy": 2000, "maxLayers": 6000,
                                            "from": 0, "budget": PF.READ_BUDGET, "only": [], "hashes": True}),
-                         ("shot_frame.js", {"id": "1:2", "format": "JPG", "scale": 0.5}), ("export_svg.js", {"id": "1:2"}),
-                         ("heavy_copy.js", {"page": "P", "frame": "1:2", "heavy": 300}), ("heavy_drop.js", {"page": "P"})):
+                         ("shot-frame.js", {"id": "1:2", "format": "JPG", "scale": 0.5}), ("export-svg.js", {"id": "1:2"}),
+                         ("heavy-copy.js", {"page": "P", "frame": "1:2", "heavy": 300}), ("heavy-drop.js", {"page": "P"})):
         text = PF.render_js(name, values)
         lines = text.split("\n")
         assert lines[0].startswith(f"// {name}, written by figma_to_html.py")
