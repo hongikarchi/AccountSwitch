@@ -15,6 +15,8 @@ namespace AccountSwitch.Desktop
         public bool TrayHintShown { get; set; }
         /// <summary>Optional update feed override (folder or URL); empty uses the release feed.</summary>
         public string UpdateSource { get; set; } = "";
+        /// <summary>The version whose icon Windows was last told about (ShortcutIcons).</summary>
+        public string IconVersion { get; set; }
         public int[] Window { get; set; }
         public bool Maximized { get; set; }
 
