@@ -766,11 +766,13 @@ It also carries `scripts/ego-save.mjs` (#202): `node ego-save.mjs <NAME> --host 
 
 ### 8.5 Screen
 
-A third top-level tab **키**, after 계정 and 설치 (user, 2026-12-11; DESIGN 5.8), on Windows and macOS. It lists the entries in two parts, API 키 and 사이트 로그인. Each row: its Korean title, with **열기** beside it for a known entry, which opens the address above in the default browser so the user can get the value there (user, 2026-12-11, #155); under it the name and its line of explanation; and 저장됨 (with `····abcd` when there is a hint) or 비어 있음; **입력** or **바꾸기**, and **지우기** for a stored entry. Pressing 입력 or 바꾸기 opens the fields under the row: the value (a password field) for a key; site address, 아이디 and 비밀번호 for a login, with no agent-use checkbox: saving it is the consent (user, 2026-12-11, #151). Fields always start empty: a stored value is never shown back or filled in. 지우기 asks once in place. **+ 직접 추가** under each part adds an entry with a name and a line of its own.
+A third top-level tab **키**, after 계정 and 설치 (user, 2026-12-11; DESIGN 5.8), on Windows and macOS. It lists the entries in two parts, API 키 and 사이트 로그인. Each row is one line (user, 2026-12-14, #206): its Korean title, with **열기** beside it for a known entry, which opens the address above in the default browser so the user can get the value there (user, 2026-12-11, #155); and 저장됨 (with `····abcd` when there is a hint) or 비어 있음; **입력** or **바꾸기**, and **지우기** for a stored entry. Pressing 입력 or 바꾸기 opens the fields under the row: the value (a password field) for a key; site address, 아이디 and 비밀번호 for a login, with no agent-use checkbox: saving it is the consent (user, 2026-12-11, #151). Fields always start empty: a stored value is never shown back or filled in. 지우기 asks once in place. **+ 직접 추가** under each part adds an entry with a name and a line of its own.
 
-The top of the tab says, in plain Korean: values are locked so only this user on this PC can open them; the screen shows at most the last four characters; a value the agent reads or types stays in the conversation record and goes to the AI company, so use a password not used anywhere else; Claude·ChatGPT·GitHub·Cloudflare·Vercel·메일·은행 accounts are never stored here and stay your own sign-in; GitHub, Cloudflare and Vercel sign in with their 연결 rows above instead (8.6, 8.7).
+The name, its line of explanation and a login's site address are not shown in the row; they are the row's tooltip, so the code name stays one hover away for the user and agents.
 
-Under that text, the **연결** part comes first, above API 키 and 사이트 로그인: GitHub 연결 (8.6), then Cloudflare 연결 and Vercel 연결 (8.7).
+The top of the tab is the title "키와 로그인" and one short line, nothing else: no standing list of warnings (user, 2026-12-14, #206: they read as disclaimers). The reserved names and sites of 8.1 are refused when saved, with a message that says which accounts never go here and that GitHub, Cloudflare and Vercel sign in with their 연결 rows (8.6, 8.7); the page checks a typed name the same way before 저장.
+
+Under the title, the **연결** part comes first, above API 키 and 사이트 로그인: GitHub 연결 (8.6), then Cloudflare 연결 and Vercel 연결 (8.7).
 
 ### 8.6 GitHub 연결 (#165)
 
@@ -829,14 +831,14 @@ An unknown state never reads as signed out: it keeps the login last known, and o
 - The job ends when gh exits. Exit 0 runs `setup-git` and asks the state again: `connected` fills the git settings (above) and is `succeeded`, anything else `failed` with `GITHUB_LOGIN_FAILED`. A nonzero exit is `failed` with `GITHUB_LOGIN_FAILED` (`GH_TOO_OLD` for an unknown flag). 15 minutes without an end stops gh, `failed` with `GITHUB_LOGIN_TIMEOUT`. 취소 stops gh, `cancelled`. The engine stops a running gh when it closes.
 - Errors are codes only: `GH_UNAVAILABLE`, `GH_TOO_OLD`, `GITHUB_BUSY`, `GITHUB_NOT_CONNECTED`, `GITHUB_LOGIN_FAILED`, `GITHUB_LOGIN_TIMEOUT`, `GITHUB_LOGOUT_FAILED`, `GITHUB_STATUS_FAILED`, `GIT_UNAVAILABLE`, `GIT_SETUP_FAILED`.
 
-**Screen** (DESIGN 5.8). The first row of the part **연결**, first on the tab: **GitHub 연결**, with the line "Claude가 GitHub에 올리고 받을 때 쓰는 로그인이에요. 토큰은 GitHub 프로그램(gh)이 보관하고 AccountSwitch에는 저장하지 않아요."
+**Screen** (DESIGN 5.8). The first row of the part **연결**, first on the tab: **GitHub 연결**, one line with its title, state and button and no explanation under it (user, 2026-12-14, #206).
 
-- **가입하기** (when the row offers 연결): a link "GitHub 계정이 없으면 가입하기" to the fixed `https://github.com/signup` in the default browser. The user signs up there; nothing else happens.
-- **git 설정 채우기** (when `git: 'incomplete'`): a line "이 PC의 git 설정(이름·이메일 등)이 비어 있어요. 채우면 바로 커밋할 수 있어요. 이미 있는 값은 바꾸지 않아요." and the text button; it posts `/api/v1/github/git` and the row shows the answer. A failure shows its message under the row.
+- **가입** (when the row offers 연결): a small link right after the title to the fixed `https://github.com/signup` in the default browser. The user signs up there; nothing else happens.
+- **git 설정 채우기** (when `git: 'incomplete'`): one short line "이 PC의 git 이름·이메일이 비어 있어요." and the text button (values already set are never changed); it posts `/api/v1/github/git` and the row shows the answer. A failure shows its message under the row.
 - **연결** (when `disconnected` or `expired`): the page opens `https://github.com/login/device` in the default browser in the same click, before asking the engine (a new window from a click goes to the default browser in both shells; the address is fixed, never taken from gh's output), then starts the sign-in.
 - While it runs, a panel under the row: "브라우저에 이 코드를 붙여 넣고 승인하세요", the code large in mono, "클립보드에 복사해 두었어요." when gh copied it, **코드 복사**, a link "브라우저 다시 열기", the time left and 취소. Before the code arrives: "코드를 받는 중…". The page asks `GET /api/v1/github` every 0.3 s until the code is there, then every 1.5 s while the job runs and flips the row to 연결됨 by itself when it ends; no other press is needed.
 - **연결 끊기** (when `connected` or `expired`) asks once in place, "연결을 끊을까요?", like 지우기. It signs gh out on this PC only; GitHub itself keeps the authorization until the user revokes it on GitHub, which the confirmation says.
-- `missing`: the row says gh is missing and to install it from the 설치 tab's 기본 group; no button.
+- `missing`: the state says "gh 없음" and one short line under the row says to install it from the 설치 tab's 기본 group; no button.
 - A failed job or request: its message under the row in `--danger`.
 
 ### 8.7 Cloudflare 연결 and Vercel 연결 (#169, #170)
@@ -888,6 +890,6 @@ What vercel does without a terminal: the device flow. It prints "Visit https://v
 
 **Errors**: `WRANGLER_UNAVAILABLE`, `CLOUDFLARE_BUSY`, `CLOUDFLARE_NOT_CONNECTED`, `CLOUDFLARE_LOGIN_FAILED`, `CLOUDFLARE_LOGIN_TIMEOUT`, `CLOUDFLARE_PORT_BUSY`, `CLOUDFLARE_LOGOUT_FAILED`, `CLOUDFLARE_STATUS_FAILED`; `VERCEL_UNAVAILABLE`, `VERCEL_BUSY`, `VERCEL_NOT_CONNECTED`, `VERCEL_LOGIN_FAILED`, `VERCEL_LOGIN_TIMEOUT`, `VERCEL_LOGOUT_FAILED`, `VERCEL_STATUS_FAILED`.
 
-**Screen** (DESIGN 5.8). Rows **Cloudflare 연결** ("Claude가 웹페이지와 간단한 서버를 Cloudflare에 올릴 때 쓰는 로그인이에요. 토큰은 Cloudflare 프로그램(wrangler)이 보관하고 AccountSwitch에는 저장하지 않아요.") and **Vercel 연결** ("Claude가 웹 앱을 Vercel에 올릴 때 쓰는 로그인이에요. 토큰은 Vercel 프로그램(vercel)이 보관하고 AccountSwitch에는 저장하지 않아요."), with 연결, the panel while a sign-in runs, 연결 끊기 with its one confirmation, and the `missing` line pointing to the 설치 tab's 기본 group, as in 8.6. 연결 opens nothing itself: the CLI opens the browser.
+**Screen** (DESIGN 5.8). Rows **Cloudflare 연결** and **Vercel 연결**, one line each like GitHub's, with 연결, the panel while a sign-in runs, 연결 끊기 with its one confirmation, and the `missing` line pointing to the 설치 tab's 기본 group, as in 8.6. 연결 opens nothing itself: the CLI opens the browser.
 
 **verify** on Windows and on a real Mac with a real account (#169, #170): that each CLI opens the default browser from the engine's hidden window; that the approval flips the row to 연결됨 by itself; that 연결 끊기 flips it back; and, on Windows, that `node.exe` runs the package's script from `%APPDATA%\npm`, and that the first `vercel --version` after an install (a native program of about 100 MB, scanned by Defender on its first start) answers within the check's 15 s.

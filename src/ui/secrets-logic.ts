@@ -46,12 +46,19 @@ const RESERVED = [
 /** Allowed despite the prefix: `ALLOWED_RESERVED_NAMES` in src/core/secret-store.ts (#202). */
 const ALLOWED = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
 
+/**
+ * The refusal of a reserved name, the same on the page and from the engine (`SECRET_NAME_RESERVED`
+ * in gateway.ts). It replaces the standing warning the tab once had (SPEC 8.5, #206).
+ */
+export const RESERVED_NAME_MESSAGE =
+  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub·Cloudflare·Vercel은 위의 연결에서 로그인해요.';
+
 /** Why a typed name cannot be used, in Korean; empty when it can. */
 export function nameProblem(name: string, taken: readonly string[]) {
   if (!name) return '';
   if (!NAME_PATTERN.test(name)) return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.';
   if (!ALLOWED.includes(name) && RESERVED.some((prefix) => name.startsWith(prefix)))
-    return 'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub은 위의 GitHub 연결로 로그인해요.';
+    return RESERVED_NAME_MESSAGE;
   if (taken.includes(name)) return '같은 이름이 이미 있어요.';
   return '';
 }
@@ -100,9 +107,8 @@ export function saveRequest(kind: SecretKind, draft: Draft, existing?: SecretRow
 }
 
 /**
- * The left of a row: the title, then a line with the code name and the description. A part that
- * would only repeat the title is left out, so the user's own entry without a description shows
- * its name once.
+ * A row's title, and the code name and description behind it. A part that would only repeat the
+ * title is left out, so the user's own entry without a description shows its name once.
  */
 export function rowLines(entry: SecretRow) {
   return {
@@ -110,6 +116,12 @@ export function rowLines(entry: SecretRow) {
     code: entry.title === entry.name ? '' : entry.name,
     description: entry.description === entry.title ? '' : entry.description,
   };
+}
+
+/** The row's tooltip: code name, description, then a login's site (SPEC 8.5, DESIGN 5.8). */
+export function rowTooltip(entry: SecretRow) {
+  const lines = rowLines(entry);
+  return [lines.code, lines.description, entry.site].filter(Boolean).join('\n');
 }
 
 /** The state at the right of a row. */
@@ -122,10 +134,3 @@ export const KIND_TITLES: Record<SecretKind, string> = {
   key: 'API 키',
   login: '사이트 로그인',
 };
-
-/** What to know, at the top of the tab (SPEC 8.5). */
-export const NOTES = [
-  '값은 이 PC의 이 사용자만 열 수 있게 잠가서 저장해요. 화면에는 끝 네 글자까지만 보여요.',
-  '에이전트가 읽거나 입력한 값은 대화 기록에 남고 AI 회사로 전송돼요. 다른 곳에 쓰지 않는 비밀번호만 넣으세요.',
-  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·메일·은행 계정은 넣지 마세요. 그런 로그인은 지금처럼 직접 하고, GitHub·Cloudflare·Vercel은 아래 연결에서 해요.',
-];

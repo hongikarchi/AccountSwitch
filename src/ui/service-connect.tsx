@@ -19,6 +19,8 @@ const message = (error: unknown) => failureMessage(error, errors);
 // Quick until the code or the address is there (the CLI prints it within a second), then calmer.
 const POLL_MS = 1500;
 const FIRST_POLL_MS = 300;
+// The one line under a row whose CLI is missing (its state says "gh 없음" and the like).
+const MISSING_LINE = '설치 탭의 기본 항목에서 먼저 설치하세요.';
 
 function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
   const [status, setStatus] = useState<ServiceStatus>();
@@ -101,15 +103,21 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
     <li className="secret-row">
       <div className="secret-line">
         <div className="secret-text">
-          <p className="secret-name">{view.title}</p>
-          <p className="secret-description">
-            {status.state === 'missing' ? view.missingLine : view.line}
+          <p className="secret-name">
+            {view.title}
+            {view.signup && offer === 'connect' ? (
+              <a
+                className="secret-open"
+                href={view.signup}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="GitHub 계정 가입하기"
+              >
+                가입
+              </a>
+            ) : null}
           </p>
-          {view.signup && offer === 'connect' ? (
-            <a className="secret-link" href={view.signup} target="_blank" rel="noreferrer">
-              GitHub 계정이 없으면 가입하기
-            </a>
-          ) : null}
+          {status.state === 'missing' ? <p className="secret-description">{MISSING_LINE}</p> : null}
         </div>
         <div className="secret-actions">
           {confirming ? (
@@ -211,8 +219,7 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
       ) : null}
       {status.git === 'incomplete' && !waiting && !confirming ? (
         <p className="secret-description">
-          이 PC의 git 설정(이름·이메일 등)이 비어 있어요. 채우면 바로 커밋할 수 있어요. 이미 있는
-          값은 바꾸지 않아요.{' '}
+          이 PC의 git 이름·이메일이 비어 있어요.{' '}
           <button
             type="button"
             className="text-button"

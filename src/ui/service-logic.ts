@@ -66,8 +66,6 @@ export function remaining(expiresAt: string | undefined, now = Date.now()) {
 export interface ServiceView {
   id: 'github' | 'cloudflare' | 'vercel';
   title: string;
-  line: string;
-  missingLine: string;
   missingState: string;
   /** A fixed page opened in the 연결 click itself, before the engine starts the sign-in. */
   openFirst?: string;
@@ -90,8 +88,6 @@ export const SERVICES: ServiceView[] = [
   {
     id: 'github',
     title: 'GitHub 연결',
-    line: 'Claude가 GitHub에 올리고 받을 때 쓰는 로그인이에요. 토큰은 GitHub 프로그램(gh)이 보관하고 AccountSwitch에는 저장하지 않아요.',
-    missingLine: 'GitHub 프로그램(gh)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
     missingState: 'gh 없음',
     openFirst: DEVICE_URL,
     signup: SIGNUP_URL,
@@ -103,8 +99,6 @@ export const SERVICES: ServiceView[] = [
   {
     id: 'cloudflare',
     title: 'Cloudflare 연결',
-    line: 'Claude가 웹페이지와 간단한 서버를 Cloudflare에 올릴 때 쓰는 로그인이에요. 토큰은 Cloudflare 프로그램(wrangler)이 보관하고 AccountSwitch에는 저장하지 않아요.',
-    missingLine: 'Cloudflare 프로그램(wrangler)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
     missingState: 'wrangler 없음',
     waitTitle: '열린 브라우저에서 Cloudflare에 로그인하고 허용을 누르세요',
     waitNote: '브라우저를 여는 중…',
@@ -113,8 +107,6 @@ export const SERVICES: ServiceView[] = [
   {
     id: 'vercel',
     title: 'Vercel 연결',
-    line: 'Claude가 웹 앱을 Vercel에 올릴 때 쓰는 로그인이에요. 토큰은 Vercel 프로그램(vercel)이 보관하고 AccountSwitch에는 저장하지 않아요.',
-    missingLine: 'Vercel 프로그램(vercel)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
     missingState: 'vercel 없음',
     waitTitle: '열린 브라우저에 이 코드가 보이면 승인하세요',
     waitNote: '브라우저를 여는 중…',
