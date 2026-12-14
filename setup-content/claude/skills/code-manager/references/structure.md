@@ -107,7 +107,7 @@ Only these files lie at the root of a part. Everything else there is a loose fil
 
 | From | Files |
 |---|---|
-| every project | `README.md`, `CLAUDE.md`, `AGENTS.md`, `SKILLS.md`, `SLACK.md`, `CALENDAR.md`, `LICENSE`, `paseo.json`, `structure.json`, `design-system.json` (what `design-system add` brought), `design-system.map.json` (in a design system's own repository: what goes where when it is brought in), `.gitignore`, `.gitattributes`, `.worktreeinclude`, `.editorconfig`, `.env.example` |
+| every project | `README.md`, `CLAUDE.md`, `AGENTS.md`, `SKILLS.md`, `SLACK.md`, `CALENDAR.md`, `LICENSE`, `paseo.json`, `structure.json`, `design-system.json` (what `design-system add` brought), `design-system.map.json` (in a design system's own repository: what goes where when it is brought in), `.gitignore`, `.gitattributes`, `.worktreeinclude`, `.mcp.json`, `.editorconfig`, `.env.example` |
 | Node (marker `package.json`) | `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `tsconfig.json` and `tsconfig.<name>.json`, `<tool>.config.js` (also `.cjs`, `.mjs`, `.ts`), `.npmrc`, `.nvmrc`, `.node-version`, `.prettierrc.json`, `.prettierignore` |
 | Python (marker `pyproject.toml`, `setup.py` or `requirements.txt`) | `pyproject.toml`, `uv.lock`, `poetry.lock`, `requirements.txt` and `requirements-<name>.txt`, `setup.py`, `setup.cfg`, `conftest.py`, `noxfile.py`, `tox.ini`, `pytest.ini`, `MANIFEST.in`, `.python-version` |
 | Rust (marker `Cargo.toml`) | `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `build.rs` |
@@ -115,7 +115,7 @@ Only these files lie at the root of a part. Everything else there is a loose fil
 | the part's template | its own list (below) |
 | a conventional name | any file of the list under Names: `LICENSE`, `CHANGELOG.md`, `CONTRIBUTING.md` |
 
-Folders: `src`, `scripts`, `tests`, `docs`, `contracts`, `LICENSES`, `.github` and `.claude` belong to every project. A template fixes the rest of the tree, and a folder outside it is an error. Without a template other folders are the project's own (`notebooks`, `data`), unless their name marks a leftover.
+Folders: `src`, `scripts`, `tests`, `docs`, `contracts`, `LICENSES`, `.github`, `.claude` and `.codex` belong to every project. A template fixes the rest of the tree, and a folder outside it is an error. Without a template other folders are the project's own (`notebooks`, `data`), unless their name marks a leftover.
 
 ### Scratch folder (`scratch`)
 

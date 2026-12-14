@@ -38,7 +38,7 @@ On macOS say plainly that the Rhino connection works on Windows only for now.
 
 ## When a server does not connect
 
-- **The tools are missing.** `claude mcp get <name>` names the state. `Pending approval`: the user approves it by starting `claude` in that folder. Not found: the branch does not have the files yet.
+- **The tools are missing.** `claude mcp get <name>` names the state. `Pending approval`: the user approves it by starting `claude` in that folder. Not found: the branch does not have the files yet. While the older registration for every project is still there, it can answer `User config` and `folder not trusted` although a Paseo tab uses the project's file: look instead at whether the conversation has the tools, or at the launcher path of the started program (the project's file writes it with `/` after the local data folder).
 - **`rhino`**: Rhino must be open, and the plugin and its launcher installed (AccountSwitch, 설치 tab, Rhino).
 - **`cordyceps`**: Grasshopper must be open with the Cordyceps component on the canvas before the conversation starts; otherwise reconnect with `/mcp`.
 - **`blender`**: Blender must be open, with its add-on installed (설치 tab, Blender).
