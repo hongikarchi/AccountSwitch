@@ -159,6 +159,97 @@ test('init makes the web tree, the documents and the checker, and its own check 
   assert.deepEqual(rulesOf(root), []);
 });
 
+/** Runs the web template's tokens.test.ts, as it is, on the given values; what it found wrong, or ''. */
+function tokensTest(t, css, tokens) {
+  const root = scratch(t);
+  const folder = path.join(SKILL, 'templates/web/files/src/tokens');
+  const template = fs.readFileSync(path.join(folder, 'tokens.test.ts.tmpl'), 'utf8');
+  const text = template
+    .replace("'vitest'", "'./runner.ts'")
+    .replace("'./tokens'", "'./tokens.ts'")
+    .replace("'./tokens.css?raw'", "'./css.ts'");
+  write(root, 'tokens.test.ts', text);
+  const own = (name) => fs.readFileSync(path.join(folder, name), 'utf8');
+  write(root, 'css.ts', `export default ${JSON.stringify(css ?? own('tokens.css.tmpl'))};\n`);
+  write(
+    root,
+    'tokens.ts',
+    tokens ? `export const tokens = ${JSON.stringify(tokens)};\n` : own('tokens.ts.tmpl'),
+  );
+  write(
+    root,
+    'runner.ts',
+    `import assert from 'node:assert/strict';
+export const test = (_name: string, run: () => void) => run();
+export const expect = (got: unknown, what: string) => ({
+  toBeDefined: () => assert.notEqual(got, undefined, \`\${what} is not declared\`),
+  toBe: (wanted: unknown) => assert.equal(got, wanted, \`\${what}: \${got} is not \${wanted}\`),
+});
+`,
+  );
+  const result = spawnSync(process.execPath, ['tokens.test.ts'], { cwd: root, encoding: 'utf8' });
+  if (result.status === 0) return '';
+  return /AssertionError.*: (--.*)/.exec(result.stderr)?.[1] ?? result.stderr;
+}
+
+test("the web template's tokens test follows references and compares the base values only (#232)", (t) => {
+  const css = `@import '/fonts/fonts.css';
+/* a note; with { signs } and it's one quote */
+:root {
+  --color-blue: #1144cc;
+  --color-accent: var(--color-blue);
+  --color-link: var( --color-accent );
+  --color-edge: var(--color-none, var(--color-link));
+  --color-soft: color-mix(in srgb, var(--color-link) 20%, white);
+  --color-loop: var(--color-loop);
+  --space-8: 8px;
+  --space-gap: var(--space-8);
+  --type-body-font-family: "Made Up";
+  --type-lead-font-family:
+    'Made Up', system-ui,
+    sans-serif;
+}
+:root[data-theme='dark'] {
+  --color-blue: #88aaff;
+  --color-accent: #99bbff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --color-link: #aaccff }
+}
+@layer base { :root, [data-theme='light'] { --space-16: 16px } }
+`;
+  const color = {
+    blue: '#1144cc',
+    accent: '#1144cc',
+    link: '#1144cc',
+    edge: '#1144cc',
+    soft: 'color-mix(in srgb, #1144cc 20%, white)',
+    loop: 'var(--color-loop)',
+  };
+  const tokens = {
+    color,
+    space: { 8: 8, gap: 8, 16: 16 },
+    type: {
+      body: { fontFamily: 'Made Up' },
+      lead: { fontFamily: "'Made Up', system-ui, sans-serif" },
+    },
+  };
+  assert.equal(tokensTest(t, css, tokens), '');
+  assert.equal(tokensTest(t), '', 'the placeholder values of the template itself');
+
+  // A value that really differs still fails: the end of a reference, a theme's value, the unresolved text.
+  const wrong = (change) => tokensTest(t, css, { color: { ...color, ...change } });
+  assert.equal(wrong({ link: '#1144cd' }), '--color-link: #1144cc is not #1144cd');
+  assert.equal(wrong({ blue: '#88aaff' }), '--color-blue: #1144cc is not #88aaff');
+  assert.match(wrong({ accent: 'var(--color-blue)' }), /^--color-accent: #1144cc is not var/);
+  assert.equal(wrong({ missing: '#000000' }), '--color-missing is not declared');
+  const dark = "[data-theme='dark'] { --color-only-dark: #000000; }";
+  assert.equal(
+    tokensTest(t, dark, { color: { onlyDark: '#000000' } }),
+    '--color-only-dark is not declared',
+  );
+});
+
 test('init without a template makes the documents and the checker for any code project', (t) => {
   const root = repo(path.join(scratch(t), 'rain-stats'));
   write(root, 'pyproject.toml', '[project]\nname = "rain-stats"\n');
