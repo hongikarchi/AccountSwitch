@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/server/server.ts';
-import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/github-login.ts';
-import { incomplete, plan, readAccount, readValue } from '../src/core/git-settings.ts';
+import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/connections/github-login.ts';
+import { incomplete, plan, readAccount, readValue } from '../src/core/connections/git-settings.ts';
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here.
 const FAKE_GH = fileURLToPath(new URL('./fake-gh.mjs', import.meta.url));

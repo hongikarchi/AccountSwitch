@@ -12,10 +12,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AccountProfiles } from '../src/core/account-profiles.ts';
-import { DefaultLogin } from '../src/core/default-login.ts';
-import { claudeKeychainService } from '../src/core/keychain.ts';
-import { LoginExpired } from '../src/core/token-refresh.ts';
+import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
+import { DefaultLogin } from '../src/core/accounts/default-login.ts';
+import { claudeKeychainService } from '../src/core/accounts/keychain.ts';
+import { LoginExpired } from '../src/core/accounts/token-refresh.ts';
 
 const NOW = Date.parse('2026-10-03T00:00:00Z');
 const jwt = (payload) =>

@@ -1,5 +1,5 @@
-import { DomainError } from './errors.ts';
-import { providers, type Provider } from './providers.ts';
+import { DomainError } from '../errors.ts';
+import { providers, type Provider } from '../providers.ts';
 import type { AccountProfiles } from './account-profiles.ts';
 import type { AccountUsageService } from './account-usage.ts';
 

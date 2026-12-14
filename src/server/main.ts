@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { restoreDefaultLogins } from '../core/restore.ts';
+import { restoreDefaultLogins } from '../core/accounts/restore.ts';
 import { dataFolder } from './data-folder.ts';
 import { startServer } from './server.ts';
 

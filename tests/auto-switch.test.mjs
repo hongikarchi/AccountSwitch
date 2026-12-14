@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AutoSwitch } from '../src/core/auto-switch.ts';
+import { AutoSwitch } from '../src/core/accounts/auto-switch.ts';
 import { DomainError } from '../src/core/errors.ts';
 
 // Usage and accounts are stand-ins: what matters here is when a switch happens.

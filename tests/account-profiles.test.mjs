@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AccountProfiles, accountIds } from '../src/core/account-profiles.ts';
+import { AccountProfiles, accountIds } from '../src/core/accounts/account-profiles.ts';
 const swaps = [];
 const swap = (from, to) => swaps.push([from, to]);
 test('profile metadata persists, provider identities stay separate and a switch moves the login', () => {

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AccountProfiles } from './account-profiles.ts';
 import { DefaultLogin } from './default-login.ts';
-import { providers } from './providers.ts';
+import { providers } from '../providers.ts';
 
 /**
  * Put each service's original login (the one before any switch) back into ~/.claude / ~/.codex,

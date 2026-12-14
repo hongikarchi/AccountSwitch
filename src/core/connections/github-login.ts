@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { z } from 'zod';
-import { DomainError } from './errors.ts';
+import { DomainError } from '../errors.ts';
 import { GitSettings, readAccount } from './git-settings.ts';
 import {
   ServiceLogin,

@@ -2,8 +2,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { killOwnedProcess } from './cli.ts';
-import { DomainError } from './errors.ts';
+import { killOwnedProcess } from '../cli.ts';
+import { DomainError } from '../errors.ts';
 
 // One shape for the connections of the 키 tab (SPEC 8.6, 8.7; ADR-027, ADR-029): a service's own
 // CLI signs in through the browser and keeps its credential; this module starts it, reads only

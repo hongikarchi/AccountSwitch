@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { DomainError } from './errors.ts';
-import type { Provider } from './providers.ts';
-import { subscriptionEnvironment, codexEnvironment, killOwnedProcess } from './cli.ts';
+import { DomainError } from '../errors.ts';
+import type { Provider } from '../providers.ts';
+import { subscriptionEnvironment, codexEnvironment, killOwnedProcess } from '../cli.ts';
 
 type State = 'running' | 'stopping' | 'succeeded' | 'failed' | 'cancelled';
 /**

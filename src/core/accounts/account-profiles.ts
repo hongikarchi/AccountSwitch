@@ -1,4 +1,4 @@
-import { DomainError } from './errors.ts';
+import { DomainError } from '../errors.ts';
 import {
   mkdirSync,
   readFileSync,
@@ -14,8 +14,8 @@ import {
 import { join, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { providers } from './providers.ts';
-import type { Provider } from './providers.ts';
+import { providers } from '../providers.ts';
+import type { Provider } from '../providers.ts';
 const profile = z
   .object({
     id: z.string().uuid(),

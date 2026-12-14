@@ -13,10 +13,10 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AccountProfiles } from '../src/core/account-profiles.ts';
-import { DefaultLogin } from '../src/core/default-login.ts';
-import { restoreDefaultLogins } from '../src/core/restore.ts';
-import { claudeKeychainService } from '../src/core/keychain.ts';
+import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
+import { DefaultLogin } from '../src/core/accounts/default-login.ts';
+import { restoreDefaultLogins } from '../src/core/accounts/restore.ts';
+import { claudeKeychainService } from '../src/core/accounts/keychain.ts';
 import { createHash } from 'node:crypto';
 
 // Everything runs in a temporary home; the real ~/.claude and ~/.codex are never touched.

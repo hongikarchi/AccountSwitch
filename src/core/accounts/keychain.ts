@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { userInfo } from 'node:os';
-import { DomainError } from './errors.ts';
+import { DomainError } from '../errors.ts';
 
 // macOS: Claude Code keeps its login in the login keychain, not in .credentials.json. The item's
 // service is "Claude Code-credentials" for ~/.claude, and for a CLAUDE_CONFIG_DIR that name plus

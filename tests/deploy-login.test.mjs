@@ -15,7 +15,7 @@ import {
   readVercel,
   vercelDevice,
   vercelEnvironment,
-} from '../src/core/deploy-login.ts';
+} from '../src/core/connections/deploy-login.ts';
 
 // Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here.
 const FAKE = {
