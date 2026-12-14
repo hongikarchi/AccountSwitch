@@ -15,6 +15,7 @@ import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
 import ortho                                             # noqa: E402  (the same TM formulas, written separately)
 

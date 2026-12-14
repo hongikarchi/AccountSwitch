@@ -32,7 +32,8 @@ test them. Start from this set and change only what the task needs.
 - The map data: the user downloads it (playbook, step 0). The skill ships none.
 
 S is this skill's folder. **Nothing is written into S**: every tool takes `--out` and refuses a folder inside
-S. The pasteable importer, pictures and models go into the project's work folder.
+S. The pasteable importer, pictures and models go into the project's work folder. Python's own `__pycache__` too:
+a script that imports another sets `sys.dont_write_bytecode` before it, so the commands need no flag.
 
 ## Read in this order
 
