@@ -515,7 +515,9 @@ for bi, ci in enumerate(sel):
                 ud = g.UserDictionary
                 for k, v in meta.items():
                     try:
-                        ud.Set(str(k), "" if v is None else str(v))
+                        # Not ud.Set(...): choosing among its overloads gets slower with every
+                        # call, and a whole map sheet then takes minutes (traps F6).
+                        ud[str(k)] = "" if v is None else str(v)
                     except Exception:
                         pass
 

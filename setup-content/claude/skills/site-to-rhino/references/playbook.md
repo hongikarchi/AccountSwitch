@@ -41,6 +41,49 @@ repository (SKILL.md, Data and licences).
 
 ---
 
+## In one command, without a window
+
+```
+uv run --no-project --python 3.13 --with rhinoinside --with pythonnet python -X utf8 "S/scripts/site_model.py" ^
+    --topo "<topographic folder>" --cadastral "<cadastral folder>" --query "45-6" --query "45-7" --out "W/site"
+```
+
+One `--query` for each parcel of the site. Without `--cadastral` the parcels come from V-World's API: put
+`node "<secret-store>/scripts/secret.mjs" run VWORLD_KEY VWORLD_DOMAIN -- ` in front, and give addresses or PNUs. The
+rest (`--around`, `--units`, `--anchor` to match an earlier model, `--flat`, `--ortho`, `--rules`) is in the script's
+docstring.
+
+It writes `site.3dm`, `site.txt` (the reports and checks in Korean, for the person) and `site.json` (the same as
+numbers). Each building stands on the lowest ground under its footprint; roads and a second copy of the parcels are
+laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's user text holds its map attributes,
+`_높이`, `_높이출처` (how the height was found) and `_ground_m`.
+
+> **[check]** Exit code 0 and no `!! 실패` in `site.txt`. 1: the files are there, a check failed: read it. 2: nothing
+> was written; the message says why (a term that matches several parcels stops here, instead of a guess).
+> Then show the user the model once: the checks cannot see whether the right place was asked for.
+
+**Heights from the building register**: add `--heights`, with `DATA_GO_KR_KEY` in the `secret.mjs run` in front (and
+`VWORLD_KEY VWORLD_DOMAIN` when the parcels come from the API too). The cadastral folder must hold the neighbours'
+lots; without `--cadastral` they are fetched. How a building is matched:
+
+| Step | Rule |
+|---|---|
+| Where to look | the lot under the building's centre; for a building of the site, every lot of the site |
+| Same building? | footprint within 1.5 times and storeys within one (a tenth, for a tall one) |
+| Two that fit alike, with other heights | none is taken |
+| Stated height | used when it is there and comes to 2 to 10 m a storey |
+| Everything else | stays storeys times a storey height, with the reason counted in `site.txt` |
+
+The answers are kept in `register.json` beside the model for 30 days, so that a second run asks nothing. A whole
+neighbourhood is asked for at once when that takes fewer calls than its lots; `--max-calls` (100) is the limit of a run.
+
+> **[check]** `[건물 높이]` in `site.txt`: how many came from the register, and why the others did not. Compare the
+> tallest building with what the user knows.
+
+The steps below do the same by hand on a Grasshopper canvas, for a person who wants to see and change them.
+
+---
+
 ## 1. Build and test, before the canvas
 
 ```
@@ -200,8 +243,8 @@ front, `9999010100 45-6`, or the PNU).
 3. `step` (default 5 m) sets how close the points along a contour lie. Larger is lighter.
 
 The building masses stand on Z = 0, the terrain has real heights: in a model that shows both, move the masses
-up to the terrain or keep the terrain as a separate layer for the setting. This set does not seat buildings on
-the terrain.
+up to the terrain or keep the terrain as a separate layer for the setting. The components do not seat buildings on
+the terrain; `site_model.py` does.
 
 > **[check]** `report`:
 > - `등고선` and `표고점` counts are not 0 (0 means the two layers were not downloaded, step 0)
@@ -228,7 +271,10 @@ uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" crop "<pic
 
 `--crs` is needed when the picture does not name its CRS (a world file never does).
 
-**A picture without coordinates**: pick two or more points, far apart, that can be found in the picture and in
+**A picture of one whole 1:5,000 sheet without coordinates** (the institute's orthophoto, once the user has decided):
+`ortho.py sheet` places it by its sheet number; `references/orthophoto.md` has the command.
+
+**Any other picture without coordinates**: pick two or more points, far apart, that can be found in the picture and in
 the model (building corners, a road crossing), three or four to catch a wrong pick. For each: its pixel column
 and row in the picture, and its place in the model in metres from the anchor (a point's Rhino coordinates
 divided by the unit factor of `info`):

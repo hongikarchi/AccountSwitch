@@ -157,6 +157,29 @@ def api_answer(crs="5186"):
                          "result": {"featureCollection": {"type": "FeatureCollection", "features": feats}}}}
 
 
+def register_rows():
+    """Title rows of the made-up block in the register's shape: {pnu: [row]}. Lots are 40 x 30 m (write_cadastral)."""
+    def row(pk, pnu, heit, floors, area, name=" "):
+        return dict(mgmBldrgstPk=pk, platGbCd="0", bun=pnu[11:15], ji=pnu[15:], bldNm=name, dongNm=" ",
+                    mainAtchGbCd="0", heit=heit, grndFlrCnt=floors, archArea=area, useAprDay="20100101",
+                    platPlc="made up")
+    site, shop, flat = PNU, DONG_CODE + "100460005", DONG_CODE + "100470007"
+    return {
+        site: [row(1, site, 47.3, 12, 318.0, BUILDING), row(2, site, 4.0, 1, 30.0)],    # the tower, and a shed
+        shop: [row(3, shop, 0, 4, 430.0)],                                              # no height stated
+        flat: [row(4, flat, 41.2, 15, 395.0)],
+    }
+
+
+# Metadata of a made-up orthophoto: what the real file was reported to hold (CRS, pixel size, sheet number and no
+# corner coordinates). Its tag names are invented: the reader goes by the values. The sheet is the rule's own example.
+ORTHO_SHEET = "36715098"
+ORTHO_XML = """<?xml version="1.0"?>
+<metadata><fileIdentifier>ORTHO_%s</fileIdentifier><dateStamp>37605012</dateStamp>
+<referenceSystem>GRS80 중부원점</referenceSystem><지상표본거리>0.25</지상표본거리><도엽번호>%s</도엽번호></metadata>
+""" % (ORTHO_SHEET, ORTHO_SHEET)
+
+
 def write_bessel(folder):
     """One layer in an old Bessel system: the importer must warn and must not shift it (TRAPS A2)."""
     layer(folder, "N3A_B0010000", 5, [[[(200000.0 + x, 450000.0 + y) for x, y in rect_cw(0, 0, 10, 10)]]],

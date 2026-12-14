@@ -2,11 +2,13 @@
 # Building masses -- lifts the topographic map's building polygons by storey count
 #
 #   The map holds no measured height, only the storey count (nmly). So
-#   height = storeys x storey height, and the storey height differs by the kind (BDK)
-#   and use (BDS) codes.  The ground is the plane Z = 0; 4_terrain.py makes the terrain.
+#   height = storeys x storey height, unless the attributes carry _대장높이, the height in
+#   metres that scripts/site_model.py found in the building register. The storey height
+#   differs by the kind (BDK) and use (BDS) codes.  The ground is the plane Z = 0; 4_terrain.py makes the terrain.
 #
 #   mass  = solids of ordinary buildings,  canopy = wall-less buildings (parking canopies,
-#   pilotis) apart,  rules = "BDS002=3.6" to set a code's storey height by hand
+#   pilotis) apart,  mass_attr / canopy_attr = their attributes with _높이 (m) and _높이출처,
+#   rules = "BDS002=3.6" to set a code's storey height by hand
 # =============================================================================
 import json, re, math
 
@@ -82,6 +84,8 @@ for r in (rules or []):
 
 mass = DataTree[object]()
 canopy = DataTree[object]()
+mass_attr = DataTree[object]()      # 1:1 with mass: the map's attributes, the height and where it came from
+canopy_attr = DataTree[object]()    # 1:1 with canopy
 height = DataTree[object]()
 bad = []
 lines = []
@@ -91,7 +95,7 @@ if not HAVE:
     warn("bldg 에 건물 폴리곤을 연결하세요 (importer 의 geo, 또는 필지 검색의 bldg)")
 
 # --- masses -----------------------------------------------------------------
-n_ok = n_open = n_bad = n_skip = 0
+n_ok = n_open = n_bad = n_skip = n_reg = 0
 skipped = {}
 foot_total = 0.0        # sum of footprints (m2)
 gfa_total = 0.0         # estimated total floor area (m2)
@@ -147,8 +151,17 @@ for path in (bldg.Paths if HAVE else []):
         else:
             h1, src, lab = FH, "", "(floor_h 기본값)"
         h = (nfl * h1) if nfl > 0 else MINH
-        e = used_h.setdefault(src or "~", [h1, lab, 0])
-        e[2] += 1
+        how = "추정: 층수 x 층고" if nfl > 0 else "추정: 층수 모름"
+        try:
+            reg = float(d.get("_대장높이") or 0.0)
+        except (TypeError, ValueError):
+            reg = 0.0
+        if reg > 0.0:
+            h, how = reg, "건축물대장"
+            n_reg += 1
+        else:
+            e = used_h.setdefault(src or "~", [h1, lab, 0])
+            e[2] += 1
 
         # A shapefile's outer ring runs clockwise, so its plane normal is -Z and a plain
         # extrusion goes underground. Turn it counter-clockwise, then lift along +Z.
@@ -170,6 +183,9 @@ for path in (bldg.Paths if HAVE else []):
 
         is_open = (kind == "BDK005")            # 무벽건물 (wall-less building)
         (canopy if is_open else mass).Add(brep, path)
+        (canopy_attr if is_open else mass_attr).Add(json.dumps(
+            dict(d, _높이=round(h, 2), _높이출처=how),
+            ensure_ascii=False), path)
         height.Add(h * M, path)
         if is_open:
             n_open += 1
@@ -183,6 +199,8 @@ for path in (bldg.Paths if HAVE else []):
 
 # --- report -----------------------------------------------------------------
 lines.append("건물 매스  --  높이 = 층수 x 층고 (수치지형도에 실측 높이가 없음)")
+if n_reg:
+    lines.append("  높이 출처   건축물대장 %d동, 나머지 %d동은 층수로 추정" % (n_reg, n_ok + n_open - n_reg))
 lines.append("  지반       Z = 0 평면 (지형은 4_terrain 이 따로 만듭니다)")
 lines.append("  일반 건물   %d 동" % n_ok)
 lines.append("  무벽건물    %d 동  -> canopy 출력으로 분리 (주차 캐노피/필로티 등)" % n_open)
