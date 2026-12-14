@@ -483,12 +483,12 @@ test('the page: drafts, what 저장 needs, and the row state', () => {
   assert.deepEqual(rowLines(list.entries[2]), { title: '메모', code: 'MY_NOTE', description: '' });
   assert.deepEqual(rowLines(list.entries[3]), { title: 'MY_BARE', code: '', description: '' });
   // The row shows only its title; the rest is its tooltip (#206).
-  assert.equal(rowTooltip(list.entries[0]), 'VWORLD_KEY\n받는 곳');
-  assert.equal(rowTooltip(list.entries[2]), 'MY_NOTE');
-  assert.equal(rowTooltip(list.entries[3]), '');
+  assert.equal(rowTooltip(list.entries[0]), '브이월드 인증키\nVWORLD_KEY\n받는 곳');
+  assert.equal(rowTooltip(list.entries[2]), '메모\nMY_NOTE');
+  assert.equal(rowTooltip(list.entries[3]), 'MY_BARE');
   assert.equal(
     rowTooltip({ ...list.entries[3], kind: 'login', site: 'https://example.org' }),
-    'https://example.org',
+    'MY_BARE\nhttps://example.org',
   );
   assert.equal(stateText(list.entries[0]), '저장됨 ····abcd');
   assert.equal(stateText(list.entries[1]), '비어 있음');

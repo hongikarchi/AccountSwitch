@@ -1,6 +1,6 @@
 # ADR-024 AI 작업 설정 installs with one press, and the shipped rules and skills always win
 
-Status: accepted, 2026-12-10 (#114, SPEC 3.11, DESIGN 5.6). Amends ADR-008 (no modes, no panel, a changed file is replaced with a backup) and ADR-017 (the panel it describes is gone).
+Status: accepted, 2026-12-10 (#114, SPEC 3.11, DESIGN 5.6); its point on 전체 설치 is replaced by ADR-032 (2026-12-14). Amends ADR-008 (no modes, no panel, a changed file is replaced with a backup) and ADR-017 (the panel it describes is gone).
 
 ## Context
 
@@ -24,7 +24,7 @@ The user decided, after this difference was laid out (2026-12-10):
   - The parts of the row, at most six lines instead of one per skill.
   - After the run, the result on the same row, kept until the next run: what was put in, which targets were found changed and were backed up and replaced, and where the backup is. For this a finished item's line now stays on its row after the run, for every item; before, it showed only while the run was on.
 - **Old state.** `ai-settings.json` of an earlier version holds `mode` and `keep`. Neither is read, whatever its value, and both are dropped at the next write, the way `branchPrefix` was (ADR-017).
-- **전체 설치 still leaves the item out** (SPEC 3.2). The user asked for one press on this row, not for the settings to ride along with the programs.
+- **전체 설치 still leaves the item out** (SPEC 3.2). *Replaced by ADR-032.* The user asked for one press on this row, not for the settings to ride along with the programs.
 
 ## Consequences
 

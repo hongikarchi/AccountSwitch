@@ -85,7 +85,7 @@ test('optional groups stay out until the user ticks the group', () => {
   assert.ok(visibleItems(catalog, none).every((entry) => entry.group === 'base'));
 
   const on = missingItems(catalog, state, new Set(['blender']));
-  assert.deepEqual(inCatalogOrder(catalog, on), ['git', 'blender']);
+  assert.deepEqual(inCatalogOrder(catalog, on), ['git', 'blender', 'ai-settings']);
 });
 
 test('ticking a group does not take what is already there or of another version', () => {
@@ -94,7 +94,7 @@ test('ticking a group does not take what is already there or of another version'
     'blender-mcp-addon': missing,
   });
   const on = missingItems(catalog, state, new Set(['blender']));
-  assert.deepEqual(inCatalogOrder(catalog, on), ['blender-mcp-addon']);
+  assert.deepEqual(inCatalogOrder(catalog, on), ['blender-mcp-addon', 'ai-settings']);
 });
 
 test('the items go in catalog order, and only they go', () => {
@@ -343,7 +343,7 @@ test('a run item the catalog does not know still gets a row', () => {
 test('counts', () => {
   // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '29개 중 27개 완료');
+  assert.equal(checkSummary(catalog, state, none), '30개 중 28개 완료');
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
   assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
@@ -461,15 +461,16 @@ test('the cards are the optional groups in order, and the base group comes along
     'rhinomcp-mcp': missing,
   });
   const items = (picked) => inCatalogOrder(catalog, missingItems(catalog, state, new Set(picked)));
-  assert.deepEqual(items(['claude']), ['git', 'claude']);
-  assert.deepEqual(items(['codex']), ['git', 'codex']);
-  assert.deepEqual(items(['claude', 'blender']), ['git', 'claude', 'blender-mcp']);
+  assert.deepEqual(items(['claude']), ['git', 'claude', 'ai-settings']);
+  assert.deepEqual(items(['codex']), ['git', 'codex', 'ai-settings']);
+  assert.deepEqual(items(['claude', 'blender']), ['git', 'claude', 'blender-mcp', 'ai-settings']);
   assert.deepEqual(items(['claude', 'codex', 'rhino', 'blender']), [
     'git',
     'claude',
     'codex',
     'rhinomcp-mcp',
     'blender-mcp',
+    'ai-settings',
   ]);
 });
 
@@ -489,9 +490,19 @@ test('a connection applies only to a terminal program in use', () => {
     'blender-mcp-codex': missing,
   });
   const items = (picked) => inCatalogOrder(catalog, missingItems(catalog, state, new Set(picked)));
-  assert.deepEqual(items(['codex', 'blender']), ['codex', 'blender', 'blender-mcp-codex']);
-  assert.deepEqual(items(['claude', 'blender']), ['claude', 'blender', 'blender-mcp']);
-  assert.deepEqual(items(['blender']), ['blender']);
+  assert.deepEqual(items(['codex', 'blender']), [
+    'codex',
+    'blender',
+    'blender-mcp-codex',
+    'ai-settings',
+  ]);
+  assert.deepEqual(items(['claude', 'blender']), [
+    'claude',
+    'blender',
+    'blender-mcp',
+    'ai-settings',
+  ]);
+  assert.deepEqual(items(['blender']), ['blender', 'ai-settings']);
 });
 
 test('a terminal program already installed is in use without being picked', () => {
@@ -500,6 +511,7 @@ test('a terminal program already installed is in use without being picked', () =
   assert.ok(picksCli(catalog, usingGroups(catalog, state)));
   assert.deepEqual(inCatalogOrder(catalog, missingItems(catalog, state, new Set(['blender']))), [
     'blender-mcp',
+    'ai-settings',
   ]);
   const nothing = report({ claude: missing, codex: missing });
   assert.ok(!picksCli(catalog, usingGroups(catalog, nothing)));
@@ -652,7 +664,8 @@ test('the count speaks of what 전체 설치 covers: 완료 only when it has not
     'rhinomcp-launcher': missing,
   });
   const all = installAll(catalog, state, none);
-  assert.deepEqual([...all.items], ['rhinomcp-launcher']);
+  // AI 작업 설정 is checked again at the end of a run that adds to a program (ADR-032).
+  assert.deepEqual([...all.items], ['rhinomcp-launcher', 'ai-settings']);
   const [total, done] = checkSummary(catalog, state, none).match(/\d+/g).map(Number);
   assert.equal(total - done, 1);
   // Nothing left for 전체 설치: everything counted is done.
@@ -672,8 +685,7 @@ test('전체 설치 replaces nothing: 버전 다름 rows stay their own press (#
   assert.equal(runRequest(items, 'check', []).replace, undefined);
 });
 
-test('전체 설치 takes what is missing in use, but no panel item and nothing unknown (#63)', () => {
-  const panelItem = catalog.items.find((entry) => entry.check.kind === 'ai-settings');
+test('전체 설치 takes what is missing in use and AI 작업 설정 last, and nothing unknown (#63, #216)', () => {
   const state = report({
     git: missing,
     codex: missing,
@@ -681,11 +693,17 @@ test('전체 설치 takes what is missing in use, but no panel item and nothing 
     'rhinomcp-codex': missing,
     blender: { status: 'version-mismatch' },
     uv: { status: 'timeout' },
-    ...(panelItem ? { [panelItem.id]: missing } : {}),
+    'ai-settings': missing,
   });
   const all = installAll(catalog, state, new Set(['codex']));
   assert.equal(all.needsChoice, false);
-  assert.deepEqual(inCatalogOrder(catalog, all.items), ['git', 'codex', 'rhino', 'rhinomcp-codex']);
+  assert.deepEqual(inCatalogOrder(catalog, all.items), [
+    'git',
+    'codex',
+    'rhino',
+    'rhinomcp-codex',
+    'ai-settings',
+  ]);
   assert.equal(canStart(catalog, all.items), true);
   // Only what the user must install: nothing to start.
   const manual = installAll(catalog, report({ rhino: missing }), none);
@@ -736,7 +754,12 @@ test('전체 설치 after a restart serves the programs already there (#63)', ()
   });
   const all = installAll(catalog, state, none);
   assert.equal(all.needsChoice, false);
-  assert.deepEqual(inCatalogOrder(catalog, all.items), ['git', 'rhinomcp-mcp', 'cordyceps-mcp']);
+  assert.deepEqual(inCatalogOrder(catalog, all.items), [
+    'git',
+    'rhinomcp-mcp',
+    'cordyceps-mcp',
+    'ai-settings',
+  ]);
 });
 
 test('a group’s 설치 brings what its items miss outside the group (#63)', () => {

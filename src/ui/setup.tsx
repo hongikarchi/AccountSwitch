@@ -55,6 +55,7 @@ import {
   SummaryBar,
   WarningDialog,
 } from './setup-stepper.tsx';
+import { TabScreen } from './tab-screen.tsx';
 import { EmptyState } from './usage.tsx';
 import './setup.css';
 
@@ -85,6 +86,15 @@ export function useSetupAutoOpen(open: () => void) {
   }, []);
 }
 
+/** One screen of the tab: what scrolls, and its summary bar under it (DESIGN 7). */
+function SetupScreen({ foot, children }: { foot?: ReactNode; children: ReactNode }) {
+  return (
+    <TabScreen foot={foot}>
+      <div className="setup-page">{children}</div>
+    </TabScreen>
+  );
+}
+
 /** The first screen (DESIGN 5.6). */
 function FirstScreen({
   choose,
@@ -112,7 +122,7 @@ function FirstScreen({
           <span className="choice-text">
             <span className="choice-title">자동으로 설정해 주세요</span>
             <span className="choice-detail">
-              쓰는 프로그램을 고르면 필요한 것을 차례대로 설치해요.
+              쓰는 프로그램을 고르면 필요한 것과 AI 작업 설정을 차례대로 설치해요.
             </span>
           </span>
           <Chevron />
@@ -171,7 +181,20 @@ function ProgramScreen({
   back: () => void;
 }) {
   return (
-    <>
+    <SetupScreen
+      foot={
+        <SummaryBar {...(checking ? { line: '확인하는 중이에요' } : {})} error={error}>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={checking || busy || !report}
+            onClick={next}
+          >
+            다음
+          </button>
+        </SummaryBar>
+      }
+    >
       <PageHead title="어떤 프로그램을 쓰세요?" back={back} />
       <div className="program-cards">
         {cardGroups(overview.catalog).map((group) =>
@@ -193,17 +216,7 @@ function ProgramScreen({
         )}
         <ProgramCard name="ZWCAD" note="준비 중" />
       </div>
-      <SummaryBar {...(checking ? { line: '확인하는 중이에요' } : {})} error={error}>
-        <button
-          type="button"
-          className="primary-button"
-          disabled={checking || busy || !report}
-          onClick={next}
-        >
-          다음
-        </button>
-      </SummaryBar>
-    </>
+    </SetupScreen>
   );
 }
 
@@ -483,28 +496,29 @@ export function SetupTab({ active }: { active: boolean }) {
     </button>
   );
 
+  const plain = (screen: ReactNode) => <SetupScreen>{screen}</SetupScreen>;
   const content = () => {
     if (loadError)
-      return (
+      return plain(
         <EmptyState size="large" kind="error" title="설치 화면을 열지 못했어요" detail={loadError}>
           <button type="button" onClick={() => void load()}>
             다시 시도
           </button>
-        </EmptyState>
+        </EmptyState>,
       );
-    if (!overview) return <p className="setup-loading">불러오는 중이에요.</p>;
+    if (!overview) return plain(<p className="setup-loading">불러오는 중이에요.</p>);
     if (!overview.supported || report?.supported === false)
-      return (
+      return plain(
         <EmptyState
           size="large"
           kind="install"
           title="이 컴퓨터에서는 쓸 수 없어요"
           detail="설치 화면은 Windows와 macOS에서 쓸 수 있어요. 계정 화면은 그대로 쓸 수 있어요."
-        />
+        />,
       );
     const picks = hasPrograms(overview.catalog);
     if (!overview.catalog.items.length)
-      return (
+      return plain(
         <EmptyState
           size="large"
           kind="install"
@@ -514,13 +528,13 @@ export function SetupTab({ active }: { active: boolean }) {
           <button type="button" onClick={() => void load()}>
             다시 시도
           </button>
-        </EmptyState>
+        </EmptyState>,
       );
     if (run) return checklist();
     // Without anything to pick, the checklist is the whole tab.
-    if (!mode && picks) return <FirstScreen choose={choose} platform={overview.platform} />;
+    if (!mode && picks) return plain(<FirstScreen choose={choose} platform={overview.platform} />);
     if (checkError && !report)
-      return (
+      return plain(
         <EmptyState size="large" kind="error" title="점검하지 못했어요" detail={checkError}>
           <button
             type="button"
@@ -528,7 +542,7 @@ export function SetupTab({ active }: { active: boolean }) {
           >
             다시 시도
           </button>
-        </EmptyState>
+        </EmptyState>,
       );
     if (mode === 'auto' && picking)
       return (
@@ -750,8 +764,66 @@ export function SetupTab({ active }: { active: boolean }) {
     const baseFold = foldSettled(listed, itemSettled);
     const programFold = foldSettled(programs, groupSettled);
 
+    const foot = run ? (
+      <SummaryBar
+        line={runSummary(run)}
+        detail={
+          run.cancelling
+            ? '취소하는 중이에요. 지금 하던 작업이 끝나면 멈춰요.'
+            : connectionLost
+              ? '연결이 끊겼어요. 다시 연결하는 중이에요.'
+              : undefined
+        }
+        error={actionError}
+      >
+        {logButton}
+        <button
+          type="button"
+          disabled={busy || run.cancelling}
+          onClick={() => void act(() => api('/setup/cancel', 'POST', {}))}
+        >
+          {run.cancelling ? '취소하는 중' : '취소'}
+        </button>
+      </SummaryBar>
+    ) : (
+      <SummaryBar
+        line={checking && !report ? '확인하는 중이에요' : checkSummary(catalog, report, openGroups)}
+        {...(checking
+          ? { detail: '지금 상태를 확인하는 중이에요.' }
+          : picks && report && everything.needsChoice
+            ? { detail: '전체 설치를 누르면 먼저 쓰는 프로그램을 골라요.' }
+            : {})}
+        error={actionError || checkError}
+      >
+        {lastRun ? logButton : null}
+        <button
+          type="button"
+          className={picks ? 'text-button' : 'primary-button'}
+          disabled={checking}
+          onClick={() => void runCheck()}
+        >
+          다시 확인
+        </button>
+        {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
+        {picks ? (
+          <button
+            type="button"
+            className="primary-button"
+            disabled={!report || !startable || busy || checking || !!confirming}
+            onClick={() =>
+              everything.needsChoice
+                ? choose('auto')
+                : requestRun(inCatalogOrder(catalog, everything.items), listMode)
+            }
+          >
+            전체 설치
+          </button>
+        ) : null}
+      </SummaryBar>
+    );
+
     return (
-      <>
+      <SetupScreen foot={foot}>
         <PageHead
           title={
             run
@@ -767,7 +839,7 @@ export function SetupTab({ active }: { active: boolean }) {
                 : '이 화면을 떠나도 설치는 계속돼요. 돌아오면 이어서 보여 드려요.'
               : (outcome?.detail ??
                 (auto
-                  ? '설치를 누른 항목만 설치해요. 전체 설치는 고른 프로그램에 필요한 것을 모두 설치해요.'
+                  ? '설치를 누른 항목만 설치해요. 전체 설치는 고른 프로그램에 필요한 것과 AI 작업 설정을 모두 설치해요.'
                   : '확인만 했어요. 아무것도 바꾸지 않았어요. 설치를 누른 것만 설치해요.'))
           }
           {...(run || !picks ? {} : { back: backToFirst })}
@@ -820,71 +892,12 @@ export function SetupTab({ active }: { active: boolean }) {
           />
         ) : null}
         {logPanel}
-        {run ? (
-          <SummaryBar
-            line={runSummary(run)}
-            detail={
-              run.cancelling
-                ? '취소하는 중이에요. 지금 하던 작업이 끝나면 멈춰요.'
-                : connectionLost
-                  ? '연결이 끊겼어요. 다시 연결하는 중이에요.'
-                  : undefined
-            }
-            error={actionError}
-          >
-            {logButton}
-            <button
-              type="button"
-              disabled={busy || run.cancelling}
-              onClick={() => void act(() => api('/setup/cancel', 'POST', {}))}
-            >
-              {run.cancelling ? '취소하는 중' : '취소'}
-            </button>
-          </SummaryBar>
-        ) : (
-          <SummaryBar
-            line={
-              checking && !report ? '확인하는 중이에요' : checkSummary(catalog, report, openGroups)
-            }
-            {...(checking
-              ? { detail: '지금 상태를 확인하는 중이에요.' }
-              : picks && report && everything.needsChoice
-                ? { detail: '전체 설치를 누르면 먼저 쓰는 프로그램을 골라요.' }
-                : {})}
-            error={actionError || checkError}
-          >
-            {lastRun ? logButton : null}
-            <button
-              type="button"
-              className={picks ? 'text-button' : 'primary-button'}
-              disabled={checking}
-              onClick={() => void runCheck()}
-            >
-              다시 확인
-            </button>
-            {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
-            {picks ? (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={!report || !startable || busy || checking || !!confirming}
-                onClick={() =>
-                  everything.needsChoice
-                    ? choose('auto')
-                    : requestRun(inCatalogOrder(catalog, everything.items), listMode)
-                }
-              >
-                전체 설치
-              </button>
-            ) : null}
-          </SummaryBar>
-        )}
-      </>
+      </SetupScreen>
     );
   }
 
   return (
-    <div ref={root} className="setup-page">
+    <div ref={root} className="setup-tab">
       {content()}
     </div>
   );

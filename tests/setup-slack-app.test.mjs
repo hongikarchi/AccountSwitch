@@ -382,7 +382,7 @@ test('with the Slack card ticked, a missing Slack app installs and counts', () =
   for (const of of [catalog, mac]) {
     const state = report(of, { [ID]: missing });
     const ticked = new Set(['slack']);
-    assert.deepEqual([...installAll(of, state, ticked).items], [ID]);
+    assert.deepEqual([...installAll(of, state, ticked).items], [ID, 'ai-settings']);
     const [total, done] = checkSummary(of, state, ticked).match(/\d+/g).map(Number);
     assert.equal(total - done, 1);
   }

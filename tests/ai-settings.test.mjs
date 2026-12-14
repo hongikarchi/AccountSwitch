@@ -1073,6 +1073,35 @@ test('with nothing saved one run does it all: nothing is chosen or typed first',
     assert.deepEqual(Object.keys(saved), ['version', 'written']);
   }));
 
+test('a Codex CLI installed earlier in the same run gets its rules and skills (#216)', () =>
+  withRunner(
+    {
+      present: [
+        'C:\\Program Files\\nodejs\\node.exe',
+        'C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js',
+      ],
+      on: (request, name, pc) => {
+        if (name === 'node' && request.args.includes('@openai/codex'))
+          pc.add(`${HOME}\\AppData\\Roaming\\npm\\codex.cmd`);
+        return undefined;
+      },
+    },
+    async ({ runner, pc, directory }) => {
+      pc.check.dataDirectory = directory;
+      // Applied once without Codex CLI, so the item is installed when the next run starts.
+      runner.start({ items: ['ai-settings'], mode: 'check' });
+      await runner.settled();
+      assert.equal(pc.files.store.has(AGENTS), false);
+      runner.start({ items: ['codex', 'ai-settings'], mode: 'check' });
+      await runner.settled();
+      const run = runner.progress();
+      assert.equal(itemOf(run, 'codex').status, 'done', JSON.stringify(run.items));
+      assert.equal(itemOf(run, 'ai-settings').status, 'done', JSON.stringify(run.items));
+      assert.ok(pc.files.store.has(AGENTS));
+      assert.ok(pc.files.store.has(`${HOME}\\.agents\\skills\\paseo-workflow\\SKILL.md`));
+    },
+  ));
+
 test('a PC that saved a mode and kept rows runs like any other, and the saved choices are gone (#114)', () =>
   withRunner(
     { present: [`${SKILLS}\\paseo-workflow\\SKILL.md`] },

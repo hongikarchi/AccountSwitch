@@ -108,8 +108,9 @@ const isOptional = (groups: SetupGroup[], id: string) =>
   groups.find((group) => group.id === id)?.optional ?? false;
 
 /**
- * An item that only its own row's 설치 runs (SPEC 3.11, AI 작업 설정): never a card, a group's
- * button, 전체 설치 or auto mode. Known by its check, so no item id is named here.
+ * An item listed as its own row (SPEC 3.11, AI 작업 설정): never a card and never part of a group's
+ * button. 전체 설치 and auto mode's 다음 run it last (`missingItems`). Known by its check, so no
+ * item id is named here.
  */
 export const hasOwnRow = (item: SetupItem) => item.check.kind === 'ai-settings';
 
@@ -152,8 +153,11 @@ export function visibleItems(catalog: SetupCatalog, openGroups: ReadonlySet<stri
  * What auto mode's 다음 runs: what is missing, in the groups on screen. 버전 다름 and unknown stay
  * out. A missing item only the user can install goes along: the run reports it as `needs-user`, and
  * what depends on it then says what it waits for (SPEC 3.4). An item that needs a group the user did
- * not pick stays out too (SPEC 3.2), and so does an item that only its own row's 설치 runs
- * (SPEC 3.11).
+ * not pick stays out too (SPEC 3.2).
+ *
+ * AI 작업 설정 comes along whatever is picked (ADR-032): when it is missing, and also when it is
+ * installed but the run adds an item of an optional group, since a program that arrives in the run
+ * can give it new parts. The runner checks it at its turn and changes nothing without need.
  */
 export function missingItems(
   catalog: SetupCatalog,
@@ -162,16 +166,20 @@ export function missingItems(
 ) {
   const results = resultsById(report);
   const using = usingGroups(catalog, report, openGroups);
-  return new Set(
-    visibleItems(catalog, openGroups)
-      .filter(
-        (item) =>
-          results.get(item.id)?.status === 'missing' &&
-          !hasOwnRow(item) &&
-          !needsClosedGroup(catalog, item, using),
-      )
-      .map((item) => item.id),
+  const programs = visibleItems(catalog, openGroups).filter(
+    (item) =>
+      !hasOwnRow(item) &&
+      results.get(item.id)?.status === 'missing' &&
+      !needsClosedGroup(catalog, item, using),
   );
+  const addsProgram = programs.some(
+    (item) => item.install.automatic && isOptional(catalog.groups, item.group),
+  );
+  const ownRows = catalog.items.filter((item) => {
+    const status = results.get(item.id)?.status;
+    return hasOwnRow(item) && (status === 'missing' || (status === 'installed' && addsProgram));
+  });
+  return new Set([...programs, ...ownRows].map((item) => item.id));
 }
 
 const isThere = (status: CheckResult['status'] | undefined) =>
@@ -368,7 +376,7 @@ export interface InstallAll {
 
 /**
  * What 전체 설치 runs (SPEC 3.2): the recommended list, which is what auto mode's 다음 runs for the
- * groups in use. Nothing of a program the user did not choose; no item run from its own row. An item
+ * groups in use, AI 작업 설정 included. Nothing of a program the user did not choose. An item
  * only the user can install goes along and ends `needs-user`.
  */
 export function installAll(
@@ -670,9 +678,7 @@ export function checkSummary(
   const chosen = hasPrograms(catalog) && picksCli(catalog, using);
   const counted = (item: SetupItem) =>
     chosen
-      ? !isOptional(catalog.groups, item.group) ||
-        // Such a row counts once it has been part of a run, as before.
-        (using.has(item.group) && (!hasOwnRow(item) || openGroups.has(item.group)))
+      ? !isOptional(catalog.groups, item.group) || hasOwnRow(item) || using.has(item.group)
       : isListed(catalog, item.group, openGroups);
   const items = catalog.items.filter(
     (item) => counted(item) && !needsClosedGroup(catalog, item, using),

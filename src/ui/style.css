@@ -65,14 +65,28 @@
 * {
   box-sizing: border-box;
 }
+/* The page never scrolls; only a tab's middle part does (7). `none` also stops the bounce of a
+   touchpad or a touch screen, which would move the whole page. */
+html,
+body,
+#root {
+  height: 100%;
+}
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 body {
   margin: 0;
-  min-height: 100vh;
+}
+#root {
+  display: flex;
+  flex-direction: column;
 }
 [data-theme] body {
   background: var(--bg);
 }
-/* The foot stays at the window's bottom edge when a page is short. */
 [hidden] {
   display: none !important;
 }
@@ -209,10 +223,13 @@ select {
 
 /* Header (5.1). */
 .app-head {
+  flex: none;
+  padding-right: var(--scrollbar-width, 0px);
   border-bottom: 1px solid var(--line);
 }
 .app-head-inner,
-.app-body {
+.app-body,
+.tab-foot-inner {
   max-width: 1104px;
   margin: 0 auto;
   padding-inline: 32px;
@@ -309,15 +326,38 @@ select {
 .app-body {
   padding-block: 40px;
 }
+.app-main {
+  flex: 1;
+  min-height: 0;
+}
 .tab-panel {
-  display: grid;
-  gap: 40px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   animation: tab-in 150ms ease-out;
 }
 @keyframes tab-in {
   from {
     opacity: 0;
   }
+}
+/* What scrolls. The scroll bar's room is always kept, so nothing shifts when it comes or goes. */
+.tab-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+}
+/* Beside the scroll area, never in it. Above it, for the popovers that open upward. */
+.tab-foot {
+  position: relative;
+  z-index: 6;
+  flex: none;
+  padding-right: var(--scrollbar-width, 0px);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 .services {
   display: grid;
@@ -331,7 +371,8 @@ select {
 }
 @media (max-width: 559.98px) {
   .app-head-inner,
-  .app-body {
+  .app-body,
+  .tab-foot-inner {
     padding-inline: 20px;
   }
   .app-head-inner {
@@ -550,18 +591,12 @@ select {
 }
 
 /* Auto switch, the launch buttons and refresh, once at the bottom of the page. */
-/* Stays in view at the bottom of the window while the accounts scroll, like the 설치 tab's bar. */
 .usage-toolbar {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
   padding-block: 16px;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
 }
 .usage-toolbar small {
   color: var(--muted);
@@ -679,7 +714,6 @@ select {
   gap: 8px;
 }
 .login-head small,
-.login-panel > small,
 .login-panel li small {
   color: var(--muted);
 }
@@ -694,7 +728,12 @@ select {
 }
 .login-panel li > * {
   display: block;
-  margin-top: 4px;
+}
+.login-panel li > * + * {
+  margin-top: 8px;
+}
+.login-step {
+  font-weight: 500;
 }
 .login-panel li > .login-actions {
   display: flex;
@@ -747,6 +786,80 @@ select {
 .login-failed .text-button {
   padding-inline: 4px;
   color: var(--muted);
+}
+
+/* 제거 asks here, in the account's own box (5.3). */
+.account-confirm {
+  display: grid;
+  gap: 12px;
+  scroll-margin-block: 16px;
+  padding: 16px;
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.account-confirm:focus {
+  outline: none;
+}
+.account-confirm-title {
+  font-weight: 500;
+}
+.account-confirm-detail {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.account-confirm-failure {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 18px;
+}
+.account-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-confirm-actions .danger {
+  color: var(--danger);
+}
+
+/* "?": advice only some need (5.5). */
+.hint {
+  position: relative;
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.hint > button {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 14px;
+}
+.hint-text {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: -24px;
+  z-index: 5;
+  display: none;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.hint:hover > .hint-text,
+.hint:focus-within > .hint-text {
+  display: block;
 }
 
 /* Empty and error states (5.7): tile, one bold line, one muted line, one button. No color. */

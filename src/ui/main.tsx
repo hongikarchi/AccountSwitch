@@ -8,6 +8,7 @@ import { EmptyState, UsageToolbar, useUsage } from './usage.tsx';
 import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher.tsx';
 import { SecretsTab } from './secrets.tsx';
 import { SetupTab, useSetupAutoOpen } from './setup.tsx';
+import { followScrollbarWidth, TabScreen } from './tab-screen.tsx';
 import { api, connect } from './gateway.ts';
 import { providers, type Provider } from '../core/providers.ts';
 
@@ -279,7 +280,7 @@ function App() {
   return (
     <>
       <AppHead tab={tab} choose={chooseTab} />
-      <main className="app-body">
+      <main className="app-main">
         {/* Both panels stay mounted: leaving a tab must not interrupt a sign-in being followed. */}
         <div
           className="tab-panel"
@@ -288,36 +289,41 @@ function App() {
           aria-labelledby="tab-accounts"
           hidden={tab !== 'accounts'}
         >
-          <div className="services">
-            {providers.map((provider) => (
-              <section
-                key={provider}
-                className="service"
-                data-provider={provider}
-                aria-labelledby={`${provider}-title`}
-              >
-                {installed && !installed[provider] && !stuck[provider] ? (
-                  <>
-                    <ServiceHead provider={provider} />
-                    <CliMissing provider={provider} />
-                  </>
-                ) : (
-                  <AccountSettings
-                    provider={provider}
-                    usage={usage?.accounts.filter((account) => account.provider === provider)}
-                    notice={
-                      stuck[provider] ? (
-                        <ClaudeRepairNotice onFixed={() => recheck.current()} />
-                      ) : undefined
-                    }
-                  />
-                )}
-              </section>
-            ))}
-          </div>
-          <UsageToolbar usage={usage} failure={failure} load={load}>
-            <Launcher openSetup={() => chooseTab('setup')} />
-          </UsageToolbar>
+          <TabScreen
+            foot={
+              <UsageToolbar usage={usage} failure={failure} load={load}>
+                <Launcher openSetup={() => chooseTab('setup')} />
+              </UsageToolbar>
+            }
+          >
+            <div className="services">
+              {providers.map((provider) => (
+                <section
+                  key={provider}
+                  className="service"
+                  data-provider={provider}
+                  aria-labelledby={`${provider}-title`}
+                >
+                  {installed && !installed[provider] && !stuck[provider] ? (
+                    <>
+                      <ServiceHead provider={provider} />
+                      <CliMissing provider={provider} />
+                    </>
+                  ) : (
+                    <AccountSettings
+                      provider={provider}
+                      usage={usage?.accounts.filter((account) => account.provider === provider)}
+                      notice={
+                        stuck[provider] ? (
+                          <ClaudeRepairNotice onFixed={() => recheck.current()} />
+                        ) : undefined
+                      }
+                    />
+                  )}
+                </section>
+              ))}
+            </div>
+          </TabScreen>
         </div>
         <div
           className="tab-panel"
@@ -335,29 +341,34 @@ function App() {
           aria-labelledby="tab-secrets"
           hidden={tab !== 'secrets'}
         >
-          <SecretsTab active={tab === 'secrets'} />
+          <TabScreen>
+            <SecretsTab active={tab === 'secrets'} />
+          </TabScreen>
         </div>
       </main>
     </>
   );
 }
 
+followScrollbarWidth();
 const root = createRoot(document.getElementById('root')!);
 connect()
   .then(() => root.render(<App />))
   .catch((error: unknown) =>
     root.render(
-      <main className="app-body">
-        <EmptyState
-          size="large"
-          kind="error"
-          title="연결하지 못했어요"
-          detail={error instanceof Error ? error.message : undefined}
-        >
-          <button type="button" onClick={() => location.reload()}>
-            다시 시도
-          </button>
-        </EmptyState>
+      <main className="app-main tab-panel">
+        <TabScreen>
+          <EmptyState
+            size="large"
+            kind="error"
+            title="연결하지 못했어요"
+            detail={error instanceof Error ? error.message : undefined}
+          >
+            <button type="button" onClick={() => location.reload()}>
+              다시 시도
+            </button>
+          </EmptyState>
+        </TabScreen>
       </main>,
     ),
   );

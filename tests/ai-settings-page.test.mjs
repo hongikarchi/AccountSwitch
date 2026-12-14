@@ -4,6 +4,7 @@ import { catalog } from '../src/core/setup/manifest.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import {
   actionFor,
+  canStart,
   cardGroups,
   checkSummary,
   installAll,
@@ -88,30 +89,46 @@ test('macOS has nothing to pick, so the tab is the checklist with every row coun
   assert.equal(checkSummary(mac, report(mac), none), '1개 중 1개 완료');
 });
 
-test('on Windows the AI row counts like Rhino: once it has been part of a run', () => {
+test('on Windows the AI row counts with what 전체 설치 covers (#216)', () => {
   const state = report(windows, { [panelItem.id]: { status: 'missing' } });
-  assert.equal(isListed(windows, panelItem.group, none), false);
-  assert.equal(
-    checkSummary(windows, state, none),
-    checkSummary(withoutPanel, report(withoutPanel), none),
-  );
-  assert.equal(isListed(windows, panelItem.group, new Set([panelItem.group])), true);
+  const numbers = (text) => text.match(/\d+/g).map(Number);
+  const [total, done] = numbers(checkSummary(windows, state, none));
+  const [programs] = numbers(checkSummary(withoutPanel, report(withoutPanel), none));
+  assert.deepEqual([total, done], [programs + 1, programs]);
 });
 
-test('the AI item is never checked for an auto-mode run, even with its group open', () => {
+test('다음 and 전체 설치 run the AI item last, without it being picked (#216, ADR-032)', () => {
   const state = report(windows, {
     git: { status: 'missing' },
     [panelItem.id]: { status: 'missing' },
   });
-  const open = new Set(['claude', panelItem.group]);
-  assert.deepEqual([...missingItems(windows, state, open)], ['git']);
-  assert.deepEqual(
-    [...missingItems(mac, report(mac, { [panelItem.id]: { status: 'missing' } }), none)],
-    [],
-  );
-  // Missing, its row offers 설치, and 전체 설치 still leaves it to that button (SPEC 3.2).
+  assert.deepEqual([...missingItems(windows, state, new Set(['claude']))], ['git', panelItem.id]);
+  assert.deepEqual([...installAll(windows, state, none).items], ['git', panelItem.id]);
   assert.equal(actionFor(panelItem, { id: panelItem.id, status: 'missing' }).kind, 'install');
-  assert.equal(installAll(windows, state, open).items.has(panelItem.id), false);
+});
+
+test('a PC that only lacks the newer rules or skills: 전체 설치 is on and runs just that', () => {
+  const state = report(windows, { [panelItem.id]: { status: 'missing' } });
+  const all = installAll(windows, state, none);
+  assert.deepEqual([...all.items], [panelItem.id]);
+  assert.equal(canStart(windows, all.items), true);
+  // With nothing left at all there is nothing to start.
+  assert.equal(installAll(windows, report(windows), none).items.size, 0);
+});
+
+test('an installed AI item joins a run that adds a program, and no other', () => {
+  const items = (overrides, picked = none) => [
+    ...installAll(windows, report(windows, overrides), picked).items,
+  ];
+  assert.deepEqual(items({ codex: { status: 'missing' } }, new Set(['codex'])), [
+    'codex',
+    panelItem.id,
+  ]);
+  assert.deepEqual(items({ git: { status: 'missing' } }), ['git']);
+  // A state nobody could check is never run over.
+  assert.deepEqual(items({ git: { status: 'missing' }, [panelItem.id]: { status: 'timeout' } }), [
+    'git',
+  ]);
 });
 
 // --- One press, no choices (#114, SPEC 3.11, ADR-024)
