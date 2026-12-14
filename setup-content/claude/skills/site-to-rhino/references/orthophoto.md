@@ -86,10 +86,9 @@ Where each line comes from:
 
 Only with the operator's consent to save, in writing, and the user's own key. Then:
 
-- **The key never goes into a file, a chat line or a log.** The user sets it themselves as an environment
-  variable of their own Windows account (for V-World, say, `VWORLD_KEY`: Windows settings > 환경 변수 > a new
-  user variable) and a tool reads it from there. Do not ask the user to paste it, do not print the variable,
-  and do not write a request address into a log: a tile address carries the key in its path.
+- **The key never goes into a file, a chat line or a log.** The user enters it in AccountSwitch's 키 tab and a
+  tool gets it through the `secret-store` skill. Do not write a request address into a log: a tile address
+  carries the key in its path.
 - The picture that comes out is then used like any picture with coordinates (`crop`), with the mark the
   operator asks for.
 

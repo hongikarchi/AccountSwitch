@@ -1,6 +1,6 @@
 ---
 name: site-to-rhino
-description: Site to Rhino. Brings the Korean national map data of a site into Rhino 8 and Grasshopper with a tested set of four Python script components - reads the SHP files of 국토지리정보원's 연속수치지형도 and of the 연속지적도, tells the plane coordinate system from the .prj (EPSG:5179 UTM-K, 5185 to 5188) and reprojects, reads the text encoding from the .cpg, explains the ministry's layer and code abbreviations in Korean, finds the site's parcel by lot number, address, PNU or building name, raises the surrounding buildings as masses from their storeys, builds a terrain mesh from contours and spot heights, and lays an aerial picture (orthophoto) the user has the right to use onto that terrain by world coordinates. Says what must hold for the textured terrain to reach Blender. Use for 국토부 SHP, 국토정보플랫폼, 수치지형도, 연속지적도, 지번으로 대지 찾기, PNU, 대지 분석, 규모검토, 주변 건물 매스, 지형 만들기, 등고선, 항공사진 입히기, 정사영상, or any request to put a Korean site into Rhino. The set is tested; do not write it again from nothing.
+description: Site to Rhino. Brings the Korean national map data of a site into Rhino 8 and Grasshopper with a tested set of four Python script components - reads the SHP files of 국토지리정보원's 연속수치지형도 and of the 연속지적도, tells the plane coordinate system from the .prj (EPSG:5179 UTM-K, 5185 to 5188) and reprojects, reads the text encoding from the .cpg, explains the ministry's layer and code abbreviations in Korean, gets the site's parcels from V-World's data API in a plane coordinate system, finds them by lot number, address, PNU or building name, raises the surrounding buildings as masses from their storeys, builds a terrain mesh from contours and spot heights, and lays an aerial picture (orthophoto) the user has the right to use onto that terrain by world coordinates. Says what must hold for the textured terrain to reach Blender. Use for 국토부 SHP, 국토정보플랫폼, 수치지형도, 연속지적도, 지번으로 대지 찾기, PNU, 대지 분석, 규모검토, 주변 건물 매스, 지형 만들기, 등고선, 항공사진 입히기, 정사영상, or any request to put a Korean site into Rhino. The set is tested; do not write it again from nothing.
 ---
 
 # Site to Rhino
@@ -11,12 +11,14 @@ test them. Start from this set and change only what the task needs.
 | File | What |
 |---|---|
 | `components/1_importer.py` | SHP folder to curves and points, with the attributes of each item beside it. The source without its dictionary; `scripts/build.py` makes the copy to paste |
-| `components/2_site.py` | The site's parcel by lot number, address, PNU or building name; buildings, roads and surroundings |
+| `components/2_site.py` | The site's parcels, one or several, by lot number, address, PNU or building name; buildings, roads and surroundings of them together |
 | `components/3_mass.py` | Buildings as solids, storeys times a storey height by structure |
 | `components/4_terrain.py` | Terrain mesh from contours and spot heights, with a picture on it |
 | `components/io.json` | The exact inputs and outputs of the four, and the wires between them |
 | `data/ngii_spec.json` | The dictionary: 107 layers, 66 attribute fields, 503 code values, 423 unified codes |
 | `scripts/build.py` | Packs the dictionary into the importer |
+| `scripts/parcels.py` | The site's parcels from V-World's data API, asked for in a plane CRS, as GeoJSON and as SHP for the importer; also converts an answer saved earlier |
+| `scripts/shp_write.py` | Writes a shapefile set; used by `parcels.py` and `fixtures.py` |
 | `scripts/ortho.py` | A picture of the site to `ortho.jpg` and `ortho.json` for 4_terrain |
 | `scripts/selftest.py`, `gh_stubs.py`, `fixtures.py` | The checks without Rhino, on made-up map data |
 | `scripts/rhino_check.py`, `blender_check.py` | The same sources on the real Rhino without a window, and the terrain's picture in Blender |
@@ -26,10 +28,13 @@ test them. Start from this set and change only what the task needs.
 
 - Rhino 8 (SR18 or later) with Grasshopper. The components are Python 3 script components (`#! python 3`) and
   need no package: they parse shp, dbf, cpg and prj themselves.
-- Python 3 for the scripts. `build.py`, `selftest.py` and `parse_spec.py --text` need nothing else;
+- Python 3 for the scripts. `build.py`, `parcels.py`, `selftest.py` and `parse_spec.py --text` need nothing else;
   `ortho.py` needs Pillow, `parse_spec.py --pdf` needs pypdf: run those through `uv run --no-project --with …`
   as `references/playbook.md` writes them.
-- The map data: the user downloads it (playbook, step 0). The skill ships none.
+- The map data: the topographic map is downloaded, the parcels come from the API or a download (playbook,
+  step 0). The skill ships none.
+- For `parcels.py fetch` the user's own V-World key, entered in AccountSwitch's 키 tab (`VWORLD_KEY`, and
+  `VWORLD_DOMAIN` when the key is bound to an address) and read only through the `secret-store` skill.
 
 S is this skill's folder. **Nothing is written into S**: every tool takes `--out` and refuses a folder inside
 S. The pasteable importer, pictures and models go into the project's work folder.
@@ -115,15 +120,23 @@ Tell the user; do not hide them.
   a doubt remains that only the institute can remove. Do not describe the dictionary as released under an
   open-licence type. Whoever must not rely on this deletes the file and builds the dictionary from the PDF
   (playbook, step 11): the parser is shipped for that.
-- **No map data is shipped, and none goes into a public place.** The cadastral map is released under
+- **Parcels from V-World's data API: the published terms do not agree** (checked 2026-12-14). The public data
+  portal lists the 2D data API as free and 공공누리 제1유형, use with the source named
+  (`https://www.data.go.kr/data/15140372/openapi.do`). V-World's own terms, article 19, say that data of the
+  platform may not be saved without permission, except download items that carry a licence of their own
+  (`https://www.vworld.kr/v4po_prcint_a001.do`). `parcels.py` saves the parcels of one site. Tell the user
+  this before the first fetch in a project. Who must not rely on the portal's line takes the download instead.
+  Either way: fetch only the site and what it needs around it, keep the files inside the project, and name the
+  source (국토교통부, 브이월드).
+- **No map data is shipped, and none goes into a public place.** The cadastral map's download is released under
   non-commercial, no-derivatives terms (공공누리 4유형), and the topographic map, though openly licensed,
   falls under the spatial data law's limits on taking map data abroad. The fixtures of the tests are made up
   in the same schema; the lot, the neighbourhood and the building names in them and in the examples do not
   exist. Never replace them with a project's real ones.
 - **Coordinates with heights or with a fine picture stay inside the project**: `references/orthophoto.md`,
   What follows for this skill.
-- **A key never goes into a file, a chat line or a log.** This skill needs none. Should a project ever get a
-  map service's consent, the same file says where the user keeps the key.
+- **A key never goes into a file, a chat line or a log.** The `secret-store` skill says how a key is read;
+  `parcels.py` takes it from the environment only and leaves the request address out of every message.
 
 ## Into Blender
 
@@ -168,6 +181,7 @@ second way.
 | Check | Shows | State on 2026-12-10 |
 |---|---|---|
 | `selftest.py` | Parsing, CRS and encoding, anchor, parcel search, counts, texture arithmetic, on stand-ins | Passes on the made-up data and passed on a real download |
+| `parcels.py fetch` | Real answers of V-World: two lots of a public place by address, in EPSG:5186 and 5179, with neighbours (103 parcels), then read by the importer and `2_site` on stand-ins | Passed 2026-12-14. Placing against a surveyed drawing was measured in a real project: traps A5 |
 | `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
 | `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
 | A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |
@@ -182,7 +196,7 @@ what turns up to `references/traps.md`.
 | Part | Language | Why |
 |---|---|---|
 | `components/` | Python 3 | The host requires it: a Script component of Rhino 8's Grasshopper, run in one document, with no plugin to install |
-| `scripts/` | Python 3 | Tools of that part: they run the component sources unchanged (stand-ins, Rhino.Inside, Blender's own Python) and pack the importer. `ortho.py` is kept in the same language so that its arithmetic and the component's are tested together; it uses Pillow for reading and writing pictures |
+| `scripts/` | Python 3 | Tools of that part: they run the component sources unchanged (stand-ins, Rhino.Inside, Blender's own Python) and pack the importer. `parcels.py` writes what the importer reads, and is tested by running the importer on it. `ortho.py` is kept in the same language so that its arithmetic and the component's are tested together; it uses Pillow for reading and writing pictures |
 
 ## What the project provides
 
@@ -197,6 +211,7 @@ file that `SKILLS.md` names. The download itself stays out of git.
 - Never write the set again from nothing, and never "fix" a rule of Six rules away because no error shows.
 - Never write into the skill folder, and never paste the unbuilt importer.
 - Never fetch tiles or pictures from a map service, capture its screen, or use a key that is not the user's.
+  (The parcels of V-World's data API are no picture: Data and licences.)
 - Never put real map data, a real lot or address of a project, `ortho.json`, or a terrain in real
   coordinates into a public repository or page.
 - Never leave diagnostic components on the user's canvas.

@@ -1,6 +1,7 @@
 # Traps: the mistakes this work has already made
 
-Sections A to E were each met and fixed on a live Grasshopper canvas. Section F came with the terrain and the
+Sections A to E were each met and fixed on a live Grasshopper canvas, except A5 and B4, which came from real use of
+the cadastral map without a canvas. Section F came with the terrain and the
 orthophoto and says where each was measured. Most of them raise no error and give a wrong result quietly, which is
 what makes them dangerous; those are marked ★.
 
@@ -75,6 +76,29 @@ us = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Meters, sc.doc.ModelUnitSystem)
 
 ---
 
+### A5. Parcels from an API that lie off by a little
+
+**Symptom** Parcels fetched from V-World lie beside the map or the survey drawing.
+
+**Cause** The API's default answer is longitude and latitude (EPSG:4326). A script then turns it into metres, and
+without a projection library falls back on an approximation.
+
+**Fix** Ask for a plane system: the API takes `crs=EPSG:5185` to `5188` and `5179`. `scripts/parcels.py` always
+does. Measured 2026-12-14:
+
+| How | Difference |
+|---|---|
+| Asked in 5186 and 5187, against a cadastral CAD drawing (a real project) | at most 1.8 mm |
+| The same parcel asked in 5179, 5186 and 5187, brought together with this skill's formulas | below 0.1 mm |
+| Asked in 4326, then the full projection | 4 mm |
+
+So the API is not what is off. An offset of metres is an approximation, a wrong anchor (A1) or a wrong belt.
+
+**Mind** The answer does **not say** which system its coordinates are in: write it down when saving an answer.
+`parcels.geojson` names it.
+
+---
+
 ## B. Geometry
 
 ### B1. A shapefile's outer ring runs clockwise -> the mass goes underground ★
@@ -121,6 +145,20 @@ Print how many were left out, so that it can be seen.
 parking canopies, pilotis, rain shelters. They must not count as floor area.
 
 **Fix** A separate output, switched on only when wanted.
+
+---
+
+### B4. A parcel is more than one curve ★
+
+**Symptom** Part of a parcel is missing, a courtyard that belongs to a neighbour counts as site, or the main
+building of a site is listed under a small lot beside it.
+
+**Cause** The importer gives **one curve per ring**. A parcel of two parts, or with a hole, arrives as several curves
+with the same attributes. And a building has one centre: on a site of several parcels it falls on one of them.
+
+**Fix** `2_site` gathers the rings by PNU, counts a point inside by all rings together (a hole is outside), and
+looks for buildings on all the parcels asked for at once. A hole's curve carries `"_hole": true` in `site_attr`:
+leave it out when the boundary is extruded.
 
 ---
 
