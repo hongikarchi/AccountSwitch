@@ -58,6 +58,8 @@ a script that imports another sets `sys.dont_write_bytecode` before it, so the c
 4. `references/orthophoto.md` before any picture is put on a terrain.
 5. `references/download.md` when the map has to be fetched from 국토정보플랫폼 first. The agent does the steps; the
    application form (birth date, purpose, consent) stays the user's.
+6. `references/street-view.md` when the model should show how the street looks (fronts, shops, trees, poles). It says
+   which services an agent may look at; two of the four forbid it.
 
 ## Six rules
 
@@ -240,7 +242,10 @@ file that `SKILLS.md` names. The download itself stays out of git.
 
 - Never write the set again from nothing, and never "fix" a rule of Six rules away because no error shows.
 - Never write into the skill folder, and never paste the unbuilt importer.
-- Never fetch tiles or pictures from a map service, capture its screen, or use a key that is not the user's.
+- Never fetch tiles or pictures from a map service, keep a capture of its screen, use one as a texture, collect from it in
+  bulk, or use a key that is not the user's. Never read Kakao's or Google's street view yourself, since their terms forbid
+  a program to: the person looks there. Naver's and V-World's you read without asking, place by place
+  (`references/street-view.md`).
   (The parcels of V-World's data API are no picture: Data and licences.)
 - Never send map files, aerial pictures or models made from them to a server abroad without the user's decision for that
   project (Data and licences).
