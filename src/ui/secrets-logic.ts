@@ -123,13 +123,16 @@ export function rowLines(entry: SecretRow) {
   };
 }
 
-/** The row's tooltip: code name, description, then a login's site (SPEC 8.5, DESIGN 5.8). */
+/**
+ * The row's tooltip: the whole title, which the row may cut, then the code name, the description and
+ * a login's site (SPEC 8.5, DESIGN 5.8).
+ */
 export function rowTooltip(entry: SecretRow) {
   const lines = rowLines(entry);
-  return [lines.code, lines.description, entry.site].filter(Boolean).join('\n');
+  return [lines.title, lines.code, lines.description, entry.site].filter(Boolean).join('\n');
 }
 
-/** The state at the right of a row. */
+/** The state at the right of a row: the label of its check, or of nothing to see (DESIGN 5.8). */
 export function stateText(entry: SecretRow) {
   if (!entry.stored) return '비어 있음';
   return entry.hint ? `저장됨 ····${entry.hint}` : '저장됨';

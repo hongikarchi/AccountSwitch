@@ -104,7 +104,7 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
       <div className="secret-line">
         <div className="secret-text">
           <p className="secret-name">
-            {view.title}
+            <span className="secret-title">{view.title}</span>
             {view.signup && offer === 'connect' ? (
               <a
                 className="secret-open"

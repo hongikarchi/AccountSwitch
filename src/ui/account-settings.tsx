@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { api } from './gateway.ts';
 import { AccountUsageLines, EmptyState, type AccountUsage } from './usage.tsx';
+import { AccountConfirm } from './account-confirm.tsx';
+import { Hint } from './hint.tsx';
 import { providers } from '../core/providers.ts';
 import type { Provider } from '../core/providers.ts';
 const schema = z.object({
@@ -93,29 +95,31 @@ function LoginPanel({
   return (
     <div className="login-panel" aria-label={`${service[provider]} 로그인`}>
       <div className="login-head">
-        <strong>
-          {login.mode === 'browser'
-            ? '기본 브라우저에서 로그인하세요'
-            : '브라우저에서 로그인하세요'}
-        </strong>
+        <strong>{service[provider]} 로그인</strong>
         <small>{stopping ? '멈추는 중…' : `남은 시간 ${remaining(login.expiresAt)}`}</small>
         <button type="button" className="text-button" disabled={stopping} onClick={cancel}>
           취소
         </button>
       </div>
       {login.mode === 'browser' ? (
-        prompt?.url ? (
-          <p>브라우저가 열리지 않았으면 {address}</p>
-        ) : null
+        address
       ) : (
         <ol>
           <li>
-            <span>로그인할 계정의 브라우저에 이 주소를 붙여 넣으세요.</span>
+            <span className="login-step">
+              브라우저에서 로그인
+              {provider === 'claude-cli' ? (
+                <Hint label="인증 메일이 오면">
+                  인증 메일이 오면 메일의 버튼 대신 링크를 복사해, 이 주소를 연 브라우저에 붙여
+                  넣으세요.
+                </Hint>
+              ) : null}
+            </span>
             {address}
           </li>
           {provider === 'codex-cli' ? (
             <li>
-              <span>화면의 안내대로 이 코드를 입력하세요. 입력하면 자동으로 끝나요.</span>
+              <span className="login-step">브라우저에 코드 입력</span>
               {prompt?.code ? (
                 <span className="login-actions">
                   <code className="login-code">{prompt.code}</code>
@@ -129,7 +133,7 @@ function LoginPanel({
             </li>
           ) : (
             <li>
-              <span>승인하면 화면에 코드가 나와요. 그 코드를 붙여 넣으세요.</span>
+              <span className="login-step">코드 붙여 넣기</span>
               {prompt?.codeSent ? (
                 <small role="status">코드를 확인하는 중…</small>
               ) : (
@@ -159,11 +163,6 @@ function LoginPanel({
           )}
         </ol>
       )}
-      {provider === 'claude-cli' && login.mode !== 'browser' ? (
-        <small>
-          인증 메일이 오면 메일의 버튼 대신 링크를 복사해, 이 주소를 연 브라우저에 붙여 넣으세요.
-        </small>
-      ) : null}
     </div>
   );
 }
@@ -215,6 +214,8 @@ export function AccountSettings({
   const [dismissed, setDismissed] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
   const [newName, setNewName] = useState('');
+  // The account whose 제거 is being asked about, in its own box (DESIGN 5.3).
+  const [removing, setRemoving] = useState<string>();
   // Dragging a row onto another moves it there (the order is saved per service).
   const [dragging, setDragging] = useState<string>();
   const [over, setOver] = useState<string>();
@@ -322,6 +323,13 @@ export function AccountSettings({
       const result = loginSchema.parse(await api('/accounts/login/cancel', 'POST', { provider }));
       setLogin(result.find((row) => row.provider === provider));
     });
+  const remove = async (id: string) => {
+    await api('/accounts/remove', 'POST', { provider, id, deleteLocalData: true });
+    setRemoving(undefined);
+    // Removed; a list that cannot be read now is the next poll's to report.
+    await refresh().catch(() => undefined);
+    window.dispatchEvent(new Event('accounts-changed'));
+  };
   const order = data?.order?.[provider] ?? [];
   const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
   const rows = [
@@ -495,7 +503,16 @@ export function AccountSettings({
                         사용
                       </button>
                     ) : null}
-                    <details className="account-more">
+                    <details
+                      className="account-more"
+                      onToggle={(event) => {
+                        // Near the end of the scroll area the menu would open out of sight.
+                        if (event.currentTarget.open)
+                          event.currentTarget
+                            .querySelector('.account-menu')
+                            ?.scrollIntoView({ block: 'nearest' });
+                      }}
+                    >
                       <summary aria-label={`${row.label} 더보기`}>⋯</summary>
                       <div className="account-menu">
                         <button
@@ -541,22 +558,8 @@ export function AccountSettings({
                                 className="danger"
                                 disabled={kept}
                                 onClick={menu(() => {
-                                  if (
-                                    !window.confirm(
-                                      `${row.label} 계정을 목록에서 제거하고 이 계정의 로컬 CLI 설정·이력을 삭제할까요?` +
-                                        (row.id === 'default'
-                                          ? ' 처음부터 있던 계정이라 제거하면 다시 생기지 않아요.'
-                                          : ''),
-                                    )
-                                  )
-                                    return;
-                                  void action(async () => {
-                                    await api('/accounts/remove', 'POST', {
-                                      provider,
-                                      id: row.id,
-                                      deleteLocalData: true,
-                                    });
-                                  });
+                                  setMessage('');
+                                  setRemoving(row.id);
                                 })}
                               >
                                 제거
@@ -570,6 +573,14 @@ export function AccountSettings({
                   </span>
                 )}
               </div>
+              {removing === row.id ? (
+                <AccountConfirm
+                  label={row.label}
+                  original={row.id === 'default'}
+                  confirm={() => remove(row.id)}
+                  cancel={() => setRemoving(undefined)}
+                />
+              ) : null}
               <AccountUsageLines account={current} />
               {mine && loggingIn && login ? (
                 <LoginPanel

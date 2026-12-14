@@ -121,6 +121,23 @@ function Fields({
   );
 }
 
+/** A stored value, as a check; the words and the last four letters are its tooltip (DESIGN 5.8). */
+function StoredMark({ label }: { label: string }) {
+  return (
+    <span className="secret-stored" role="img" aria-label={label} title={label}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M3.5 8.5l3 3 6-7"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export function SecretsTab({ active }: { active: boolean }) {
   const [data, setData] = useState<SecretList>();
   const [loadError, setLoadError] = useState('');
@@ -225,13 +242,12 @@ export function SecretsTab({ active }: { active: boolean }) {
   const row = (entry: SecretRow) => {
     const editing = open?.name === entry.name;
     const lines = rowLines(entry);
-    const tooltip = rowTooltip(entry);
     return (
       <li key={entry.name} className="secret-row">
         <div className="secret-line">
-          <div className="secret-text" title={tooltip || undefined}>
+          <div className="secret-text" title={rowTooltip(entry)}>
             <p className="secret-name">
-              {lines.title}
+              <span className="secret-title">{lines.title}</span>
               {entry.url ? (
                 <a
                   className="secret-open"
@@ -268,9 +284,11 @@ export function SecretsTab({ active }: { active: boolean }) {
               </>
             ) : (
               <>
-                <span className="secret-state" data-empty={entry.stored ? undefined : 'true'}>
-                  {stateText(entry)}
-                </span>
+                {entry.stored ? (
+                  <StoredMark label={stateText(entry)} />
+                ) : (
+                  <span className="sr-only">{stateText(entry)}</span>
+                )}
                 {editing ? null : (
                   <button
                     type="button"

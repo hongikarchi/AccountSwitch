@@ -895,10 +895,11 @@ test('the page offers the cards and installs only what the chosen programs need 
       'claude',
       'paseo',
       'paseo-settings',
+      // Last, and without being picked (#216, ADR-032).
+      'ai-settings',
     ],
   );
   assert.equal(picked.has('codex'), false);
-  assert.equal(picked.has('ai-settings'), false);
 });
 
 // --- The Mac window
