@@ -107,6 +107,9 @@ Tell the user; do not hide them.
   `site_model.py --heights` the buildings that can be matched with certainty take the height the building register
   states; it is empty there for many older buildings, and those stay estimates. `_높이출처` on each building and the
   record say which is which: pass that on to the user with the count.
+- **The map can be older than the city.** A tower finished after the map was drawn stands in the model as the one-storey
+  site office the map holds. With `--heights` such buildings are listed first in `site.txt` and orange in the model
+  (playbook): "every check passed" does not mean that the list is empty. Without `--heights` nothing tells.
 - **The terrain is as coarse as the map**: contours every 5 m and a few spot heights on a 1:5,000 map. It
   shows the slope of the land, not kerbs, walls or cuts. `3_mass` leaves the masses on Z = 0; `site_model.py`
   moves each up to the lowest ground under its footprint, which is an estimate from that coarse terrain.
@@ -202,7 +205,7 @@ second way.
 | `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
 | `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
 | `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. **Not yet run on a real download** |
-| `register.py` | The register's real answers for a public place's lots (2026-12-14); the matching on made-up buildings, and through `site_model.py` on Rhino 8 | Passed. **Matching a real map's buildings is not yet run** |
+| `register.py` | The matching on made-up buildings, and through `site_model.py` on Rhino 8; then a real map of a dense city block (2026-12-14, 258 buildings, 85 of them wall-less) | Passed. On the real map 62 of 173 buildings with walls took the register's height, every one of 10 storeys and more among them; all 53 that an earlier model of the place could be compared with agree with it within 0.5 m. 30 have no height in the register, 21 no row, 57 a row that does not fit. 6 were listed to look at |
 | A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |
 
 When 4_terrain runs on a canvas for the first time, go through its `[check]` lines in the playbook and add
