@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import {
   blendListsModule,
-  codexMcpServer,
   DEFAULT_TIMEOUTS,
-  findPackage,
-  userMcpServer,
   refreshEnginePath,
   runChecks,
   versionMatches,
@@ -100,16 +97,11 @@ test('nothing installed: everything is missing, and no command runs for what can
   const programs = calls.map((call) => win32.basename(call.program));
   assert.deepEqual(programs, ['powershell.exe']);
   for (const result of report.results) {
-    if (result.id === 'env') continue;
+    // No connection of an earlier version is left either, so that one is done.
+    if (['env', 'shared-mcp'].includes(result.id)) continue;
     assert.equal(result.status, 'missing', result.id);
   }
   assert.deepEqual(statusOf(report, 'codex').waitingFor, ['node']);
-  assert.deepEqual(statusOf(report, 'rhinomcp-mcp').waitingFor, [
-    'claude',
-    'uv',
-    'rhinomcp-plugin',
-    'rhinomcp-launcher',
-  ]);
   assert.deepEqual(statusOf(report, 'rhinomcp-plugin').waitingFor, ['rhino']);
   assert.equal(statusOf(report, 'py-packages').missingPackages.length, 15);
 });
@@ -334,30 +326,47 @@ test('the Rhino check only looks at a file and never starts Rhino', async () => 
 });
 
 const LAUNCHER = `${LOCAL}\\AccountSwitch\\mcp\\rhinomcp-launch.py`;
-/** rhinomcp as the wizard registers it now: the launcher that follows the plugin (SPEC 3.3). */
-const launched = (program = 'uv', path = LAUNCHER) => ({
+const RHINO = (over = {}) => ({
   type: 'stdio',
-  command: program,
-  args: ['run', '--no-project', '--quiet', path],
-  env: { RHINO_MCP_HOST: '127.0.0.1', TOKEN: SECRET },
+  command: 'uv',
+  args: ['run', '--no-project', '--quiet', LAUNCHER],
+  env: { RHINO_MCP_HOST: '127.0.0.1' },
+  ...over,
+});
+const CORDYCEPS = { type: 'http', url: 'http://127.0.0.1:26929/mcp' };
+const BLENDER = (...args) => ({
+  type: 'stdio',
+  command: 'uvx',
+  args,
+  env: { DISABLE_TELEMETRY: 'true' },
 });
 
-function mcpPc(config, folders = {}) {
+function mcpPc(config, codex) {
   const pc = fakePc({
-    folders,
-    contents: config === undefined ? {} : { [CLAUDE_CONFIG]: config },
-    answers: { claude: () => ok('2.1.5') },
+    contents: {
+      ...(config === undefined ? {} : { [CLAUDE_CONFIG]: config }),
+      ...(codex === undefined ? {} : { [`${HOME}\\.codex\\config.toml`]: codex }),
+    },
+    answers: { claude: () => ok('2.1.5'), codex: () => ok('codex-cli 0.170.0') },
   });
-  pc.deps.executable = (provider) => (provider === 'claude-cli' ? 'C:\\c\\claude.exe' : undefined);
+  pc.deps.executable = (provider) =>
+    provider === 'claude-cli'
+      ? 'C:\\c\\claude.exe'
+      : codex === undefined
+        ? undefined
+        : 'C:\\c\\codex.cmd';
   return pc;
 }
+const shared = async (config, codex) =>
+  statusOf(await runChecks(mcpPc(config, codex).deps), 'shared-mcp');
 
-test('MCP checks: the file is read inside the lock, no server starts, no secret comes back', async () => {
+test('connections of an earlier version are found inside the lock; nothing starts, nothing leaks', async () => {
   const pc = mcpPc(
     mcpConfig({
-      rhino: launched(),
-      cordyceps: http('http://127.0.0.1:26929/mcp'),
-      blender: uvx('--with', 'mcp==1.30.0', 'blender-mcp@1.5.5'),
+      rhino: RHINO(),
+      cordyceps: CORDYCEPS,
+      blender: BLENDER('--with', 'mcp==1.30.0', 'blender-mcp@1.5.5'),
+      cad: uvx('cad'),
     }),
   );
   let inLock = 0;
@@ -376,67 +385,92 @@ test('MCP checks: the file is read inside the lock, no server starts, no secret 
     }
   };
   const report = await runChecks(pc.deps);
-  assert.equal(statusOf(report, 'rhinomcp-mcp').status, 'installed');
-  assert.equal(statusOf(report, 'cordyceps-mcp').status, 'installed');
-  assert.equal(statusOf(report, 'blender-mcp').status, 'installed');
-  assert.equal(seenInLock.length, 3);
-  assert.ok(seenInLock.every((depth) => depth >= 1));
+  const found = statusOf(report, 'shared-mcp');
+  assert.equal(found.status, 'version-mismatch');
+  assert.equal(
+    found.message,
+    '지우면 연결 파일이 없는 프로젝트에서 Rhino·Grasshopper·Blender 연결이 끊겨요.',
+  );
+  assert.deepEqual(seenInLock, [1]);
   // `claude mcp get` would start the server, and uvx could download it.
   assert.equal(pc.calls.filter((call) => call.args[0] === 'mcp').length, 0);
   assert.equal(pc.calls.filter((call) => /uvx/i.test(call.program)).length, 0);
   assert.doesNotMatch(JSON.stringify(report), new RegExp(SECRET));
 });
 
-test('MCP registrations that differ are 버전 다름 and say how', async () => {
-  const check = async (id, servers) =>
-    statusOf(await runChecks(mcpPc(mcpConfig(servers)).deps), id);
-  // A version written into the registration falls behind the plugin (SPEC 3.3): re-add it.
-  for (const rhino of [uvx('rhinomcp@0.4.1.1'), uvx('rhinomcp'), launched('uv', 'C:\\x.py')]) {
-    const old = await check('rhinomcp-mcp', { rhino });
-    assert.equal(old.status, 'version-mismatch');
-    assert.match(old.message, /저절로 따라가도록/);
-  }
-  // The launcher, by uv on PATH or by its full path, in any letter case.
-  for (const program of ['uv', `${BIN}\\uv.exe`, 'UV'])
-    assert.equal((await check('rhinomcp-mcp', { rhino: launched(program) })).status, 'installed');
-  const unpinned = await check('blender-mcp', { blender: uvx('blender-mcp') });
-  assert.equal(unpinned.status, 'version-mismatch');
-  assert.match(unpinned.message, /고정/);
-  const other = await check('blender-mcp', { blender: uvx('something-else') });
-  assert.equal(other.status, 'version-mismatch');
-  assert.match(other.message, /다른 방식/);
-  const address = await check('cordyceps-mcp', { cordyceps: http('http://127.0.0.1:1/mcp') });
-  assert.equal(address.status, 'version-mismatch');
-  assert.doesNotMatch(JSON.stringify(address), /127\.0\.0\.1:1/);
+test('only an entry that is wholly what a released version wrote counts', async () => {
+  const status = async (servers) => (await shared(mcpConfig(servers))).status;
+  const env = { RHINO_MCP_HOST: '127.0.0.1' };
+  for (const servers of [
+    { rhino: RHINO() },
+    { rhino: RHINO({ type: undefined }) },
+    { rhino: RHINO({ args: ['run', '--no-project', '--quiet', LAUNCHER.replaceAll('\\', '/')] }) },
+    { rhino: { type: 'stdio', command: 'uvx', args: ['rhinomcp'], env } },
+    { rhino: { type: 'stdio', command: 'uvx', args: ['rhinomcp@0.4.1.1'], env } },
+    { blender: BLENDER('blender-mcp@1.5.5') },
+    { cordyceps: CORDYCEPS },
+  ])
+    assert.equal(await status(servers), 'version-mismatch', JSON.stringify(servers));
+  for (const servers of [
+    {},
+    { rhino: RHINO({ env: { ...env, TOKEN: SECRET } }) },
+    { rhino: RHINO({ env: undefined }) },
+    { rhino: RHINO({ env: { RHINO_MCP_HOST: '10.0.0.5' } }) },
+    { rhino: RHINO({ timeout: 600000 }) },
+    { rhino: RHINO({ command: 'C:\\mine\\uv.exe' }) },
+    { rhino: RHINO({ args: ['run', '--no-project', '--quiet', 'C:\\x.py'] }) },
+    { rhino: { type: 'stdio', command: 'uvx', args: ['rhinomcp@0.3.0'], env } },
+    { blender: { ...BLENDER('blender-mcp@1.5.5'), env: {} } },
+    { blender: BLENDER('--with', 'mcp==1.30.0', 'blender-mcp') },
+    { cordyceps: http('http://127.0.0.1:26929/mcp') },
+    { cordyceps: { type: 'http', url: 'http://127.0.0.1:1/mcp' } },
+    { zwcad: RHINO() },
+  ])
+    assert.equal(await status(servers), 'installed', JSON.stringify(servers));
+  // Another scope, no file, and a file nobody can read.
+  const local = JSON.stringify({ projects: { 'C:/work': { mcpServers: { rhino: RHINO() } } } });
+  assert.equal((await shared(local)).status, 'installed');
+  assert.equal((await shared(undefined)).status, 'installed');
+  assert.equal((await shared('{ not json')).status, 'error');
 });
 
-test('an MCP server that is absent, in another scope, or unreadable gets its own status', async () => {
-  const check = async (config) => statusOf(await runChecks(mcpPc(config).deps), 'rhinomcp-mcp');
-  assert.equal((await check(undefined)).status, 'missing');
-  assert.equal((await check(mcpConfig({ other: uvx('x') }))).status, 'missing');
-  assert.equal((await check(JSON.stringify({ numStartups: 1 }))).status, 'missing');
-  const local = JSON.stringify({
-    projects: { 'C:/work': { mcpServers: { rhino: uvx('rhinomcp@0.4.1.1') } } },
-  });
-  assert.equal((await check(local)).status, 'missing');
-  assert.equal((await check('{ not json')).status, 'error');
+test("Codex CLI's tables are read the same way, in both string forms, and never with extras", async () => {
+  const rhino = (path, more = '') =>
+    `model = "x"\n[mcp_servers.rhino]\ncommand = "uv"\nargs = ["run", "--no-project", "--quiet", ${path}]\n${more}\n[mcp_servers.rhino.env]\nRHINO_MCP_HOST = "127.0.0.1"\n\n# about tui\n[tui]\na = 1\n`;
+  const status = async (text) => (await shared(undefined, text)).status;
+  assert.equal(await status(rhino(`'${LAUNCHER}'`)), 'version-mismatch');
+  assert.equal(await status(rhino(JSON.stringify(LAUNCHER))), 'version-mismatch');
+  assert.equal(await status(rhino(`'${LAUNCHER}'`).replaceAll('\n', '\r\n')), 'version-mismatch');
+  assert.equal(
+    await status('[mcp_servers.cordyceps]\nurl = "http://127.0.0.1:26929/mcp"\n'),
+    'version-mismatch',
+  );
+  for (const text of [
+    rhino("'C:\\x.py'"),
+    rhino(`'${LAUNCHER}'`, 'startup_timeout_sec = 30\n'),
+    `${rhino(`'${LAUNCHER}'`)}[mcp_servers.rhino.tools.run_command]\napproval_mode = "approve"\n`,
+    rhino(`'${LAUNCHER}'`).replace('"127.0.0.1"', '"10.0.0.5"'),
+    '[mcp_servers.cordyceps]\nurl = "http://127.0.0.1:1/mcp"\n',
+    '[mcp_servers.zwcad]\ncommand = "cad"\n',
+    '[[mcp_servers.rhino]]\ncommand = "uv"\n',
+    'not toml at all',
+  ])
+    assert.equal(await status(text), 'installed', text);
 });
 
-test('without Claude Code the MCP checks read nothing and take no lock', async () => {
-  const { deps, calls } = fakePc({ contents: { [CLAUDE_CONFIG]: mcpConfig({}) } });
+test('without Claude Code and Codex CLI the files are not read and no lock is taken', async () => {
+  const { deps } = fakePc({ contents: { [CLAUDE_CONFIG]: mcpConfig({ rhino: RHINO() }) } });
   let locked = 0;
   deps.exclusive = (task) => {
     locked++;
     return task();
   };
-  const report = await runChecks(deps);
-  assert.equal(statusOf(report, 'rhinomcp-mcp').status, 'missing');
+  assert.equal(statusOf(await runChecks(deps), 'shared-mcp').status, 'installed');
   assert.equal(locked, 0);
-  assert.equal(calls.filter((call) => call.args[0] === 'mcp').length, 0);
 });
 
 test('a lock that never frees gives a timeout; a task that starts later reads nothing', async () => {
-  const pc = mcpPc(mcpConfig({ rhino: uvx('rhinomcp@0.4.1.1') }));
+  const pc = mcpPc(mcpConfig({ rhino: RHINO() }));
   const late = [];
   pc.deps.exclusive = (task) =>
     new Promise((resolve) => {
@@ -450,8 +484,8 @@ test('a lock that never frees gives a timeout; a task that starts later reads no
     return readFile(path);
   };
   const report = await runChecks(pc.deps);
-  assert.equal(statusOf(report, 'rhinomcp-mcp').status, 'timeout');
-  assert.match(statusOf(report, 'rhinomcp-mcp').message, /계정 전환/);
+  assert.equal(statusOf(report, 'shared-mcp').status, 'timeout');
+  assert.match(statusOf(report, 'shared-mcp').message, /계정 전환/);
   await Promise.all(late.map((start) => start()));
   assert.equal(reads, 0);
 });
@@ -694,28 +728,6 @@ test('versionMatches knows latest, a series, and an exact version', () => {
   assert.equal(versionMatches('5.2.3', '5.2.30'), false);
 });
 
-test('userMcpServer keeps only what the checks need', () => {
-  const config = Buffer.from(
-    mcpConfig({ rhino: uvx('rhinomcp@0.4.1.1'), web: http(' http://a/ ') }),
-  );
-  const stdio = userMcpServer(config, 'rhino');
-  assert.deepEqual(stdio, { command: 'uvx rhinomcp@0.4.1.1', url: undefined });
-  assert.doesNotMatch(JSON.stringify(stdio), new RegExp(SECRET));
-  assert.deepEqual(userMcpServer(config, 'web'), { command: '', url: 'http://a/' });
-  assert.equal(userMcpServer(config, 'nothing'), undefined);
-  assert.equal(userMcpServer(config, 'constructor'), undefined);
-  assert.equal(userMcpServer(Buffer.from('nope'), 'rhino'), null);
-  assert.equal(userMcpServer(Buffer.from('\uFEFF{"mcpServers":{}}'), 'rhino'), undefined);
-});
-
-test('findPackage finds a name as a whole word, with or without a version', () => {
-  assert.deepEqual(findPackage('uvx rhinomcp@0.4.1.1', 'rhinomcp'), { version: '0.4.1.1' });
-  assert.deepEqual(findPackage('uvx rhinomcp', 'rhinomcp'), { version: undefined });
-  assert.deepEqual(findPackage('C:\\bin\\blender-mcp.exe', 'blender-mcp'), { version: undefined });
-  assert.equal(findPackage('uvx not-rhinomcp@1', 'rhinomcp'), undefined);
-  assert.equal(findPackage('uvx rhinomcp-extra@1', 'rhinomcp'), undefined);
-});
-
 test('blendListsModule reads plain .blend bytes and admits what it cannot read', () => {
   assert.equal(blendListsModule(Buffer.from('BLENDER17..a\0'), 'a'), true);
   assert.equal(blendListsModule(Buffer.from('BLENDER17..ab\0'), 'a'), false);
@@ -749,98 +761,4 @@ test('pathHasFolder ignores letter case and a trailing backslash', () => {
   assert.equal(pathHasFolder('C:\\A;C:\\B\\', 'c:\\b'), true);
   assert.equal(pathHasFolder('C:\\A', 'C:\\A\\sub'), false);
   assert.equal(pathHasFolder(null, 'C:\\A'), false);
-});
-
-const CODEX_CONFIG = `${HOME}\\.codex\\config.toml`;
-const CODEX_TOML = `cli_auth_credentials_store = "file"
-
-[mcp_servers.rhino]
-command = "uvx"
-args = ["rhinomcp@0.4.1.1"]
-
-[mcp_servers.rhino.env]
-RHINO_MCP_HOST = "127.0.0.1"
-RHINO_TOKEN = "${SECRET}"
-
-[mcp_servers.cordyceps]
-url = "http://127.0.0.1:26929/mcp"
-
-[mcp_servers.blender]
-command = 'uvx'
-args = [
-  "blender-mcp@1.4.0",
-]
-
-[profiles.other]
-url = "http://elsewhere"
-`;
-
-test('codexMcpServer reads one table and nothing of its env', () => {
-  const config = Buffer.from(CODEX_TOML);
-  const rhino = codexMcpServer(config, 'rhino');
-  assert.deepEqual(rhino, { command: 'uvx rhinomcp@0.4.1.1', url: undefined });
-  assert.ok(!JSON.stringify(rhino).includes(SECRET));
-  assert.equal(codexMcpServer(config, 'cordyceps').url, 'http://127.0.0.1:26929/mcp');
-  assert.equal(codexMcpServer(config, 'blender').command, 'uvx blender-mcp@1.4.0');
-  assert.equal(codexMcpServer(config, 'other'), undefined);
-  assert.equal(
-    codexMcpServer(Buffer.from('\uFEFF[mcp_servers."rhino"]\r\nurl = "x"\r\n'), 'rhino').url,
-    'x',
-  );
-});
-
-test('a Codex registration of the launcher counts, in the escaped backslashes of TOML', async () => {
-  const toml = `[mcp_servers.rhino]
-command = "uv"
-args = ["run", "--no-project", "--quiet", "${LAUNCHER.replaceAll('\\', '\\\\')}"]
-`;
-  const pc = fakePc({ contents: { [CODEX_CONFIG]: toml } });
-  pc.deps.executable = (provider) => (provider === 'codex-cli' ? 'C:\\c\\codex.cmd' : undefined);
-  assert.equal(statusOf(await runChecks(pc.deps), 'rhinomcp-codex').status, 'installed');
-});
-
-test("Codex CLI's connections are read from Codex's config, with no lock and no secret", async () => {
-  const pc = fakePc({
-    contents: { [CODEX_CONFIG]: CODEX_TOML },
-    answers: { codex: () => ok('0.163.0') },
-  });
-  pc.deps.executable = (provider) => (provider === 'codex-cli' ? 'C:\\c\\codex.cmd' : undefined);
-  let locked = 0;
-  pc.deps.exclusive = async (task) => {
-    locked++;
-    return task();
-  };
-  const report = await runChecks(pc.deps);
-  // 0.3.5 and earlier registered a version, which falls behind the plugin (SPEC 3.3).
-  assert.equal(statusOf(report, 'rhinomcp-codex').status, 'version-mismatch');
-  assert.match(statusOf(report, 'rhinomcp-codex').message, /저절로 따라가도록/);
-  assert.equal(statusOf(report, 'cordyceps-codex').status, 'installed');
-  const other = statusOf(report, 'blender-mcp-codex');
-  assert.equal(other.status, 'version-mismatch');
-  assert.equal(other.foundVersion, '1.4.0');
-  // Claude Code is not there, so its connections are simply missing, without reading its file.
-  assert.equal(statusOf(report, 'rhinomcp-mcp').status, 'missing');
-  assert.equal(locked, 0);
-  assert.ok(!JSON.stringify(report).includes(SECRET));
-});
-
-test('without Codex CLI, its connections are missing whatever the file says', async () => {
-  const pc = fakePc({ contents: { [CODEX_CONFIG]: CODEX_TOML } });
-  pc.deps.executable = () => undefined;
-  const report = await runChecks(pc.deps);
-  assert.equal(statusOf(report, 'rhinomcp-codex').status, 'missing');
-  assert.ok(statusOf(report, 'rhinomcp-codex').waitingFor.includes('codex'));
-});
-
-test('a Blender connection registered without its MCP SDK pin is to be added again', async () => {
-  for (const [args, status] of [
-    [['blender-mcp@1.5.5'], 'version-mismatch'],
-    [['--with', 'mcp==1.29.0', 'blender-mcp@1.5.5'], 'version-mismatch'],
-    [['--with', 'mcp==1.30.0', 'blender-mcp@1.5.5'], 'installed'],
-  ]) {
-    const pc = mcpPc(mcpConfig({ blender: uvx(...args) }));
-    const result = statusOf(await runChecks(pc.deps), 'blender-mcp');
-    assert.equal(result.status, status, args.join(' '));
-    if (status !== 'installed') assert.match(result.message, /다시 등록/);
-  }
 });

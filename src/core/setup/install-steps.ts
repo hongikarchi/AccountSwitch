@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { join, posix, win32 } from 'node:path';
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
-import { rawUserMcpServer } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import type { CommandRequest, CommandResult } from './commands.ts';
 import { expandPath, findProgram, powershellPath } from './environment.ts';
@@ -27,6 +26,7 @@ import { applyRhinoSettings } from './install-rhino.ts';
 import { applyEnvironment } from './install-windows.ts';
 import { findLatest } from './install-latest.ts';
 import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
+import { removeSharedMcp } from './install-shared-mcp.ts';
 import type { CheckResult, InstallStep, SetupItem } from './types.ts';
 
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
@@ -72,7 +72,7 @@ export interface StepContext {
   deps: InstallDeps;
   item: SetupItem;
   precheck: CheckResult;
-  /** The user confirmed registering this MCP server again (SPEC 3.3). */
+  /** The user said yes to what this clean-up item asks (SPEC 3.3). */
   replace: boolean;
   log: SetupLog;
   /** Fires at once on a cancel. */
@@ -486,142 +486,6 @@ async function runYak(context: StepContext, step: Extract<InstallStep, { kind: '
   return judge(await context.exec({ program, args: ['install', step.package, ...version] }));
 }
 
-const LAUNCHER_MISSING = 'rhinomcp 실행기 파일이 없어요. 먼저 설치해 주세요.';
-
-/**
- * The step's arguments with `%NAME%` paths filled in. A registration that runs a launcher needs the
- * launcher there first: it would otherwise point at nothing (SPEC 3.3).
- */
-function registeredArgs(context: StepContext, step: { args: string[] }) {
-  const { item } = context;
-  if (item.check.kind === 'mcp' && item.check.launcher) {
-    const launcher = context.path(item.check.launcher);
-    if (!context.deps.check.exists(launcher))
-      throw new StepStop('failed', 'LAUNCHER_MISSING', LAUNCHER_MISSING);
-  }
-  return step.args.map((arg) => (arg.includes('%') ? context.path(arg) : arg));
-}
-
-const CLAUDE_MISSING = 'Claude Code를 찾지 못했어요. 먼저 설치해 주세요.';
-const MCP_FAILED = 'Claude Code에 등록하지 못했어요. 로그를 확인해 보세요.';
-const CODEX_MISSING = 'Codex CLI를 찾지 못했어요. 먼저 설치해 주세요.';
-const CODEX_MCP_FAILED = 'Codex CLI에 등록하지 못했어요. 로그를 확인해 보세요.';
-const MCP_CONFIG_UNREADABLE =
-  'Claude Code 설정 파일을 읽지 못해서 등록을 그대로 뒀어요. 다시 시도해 보세요.';
-const MCP_PUT_BACK = '새 설정으로 등록하지 못해서 원래 설정으로 되돌렸어요.';
-const MCP_NOT_PUT_BACK =
-  '새 설정으로 등록하지 못했고, 원래 설정도 되돌리지 못했어요. 이 연결은 지금 Claude Code에 등록되어 있지 않으니 직접 다시 등록해 주세요.';
-const RESTORE_TIMEOUT_MS = 30 * 1000;
-
-const ended = (failure: StepFailure): StepResult => ({
-  ran: true,
-  stop: { status: 'failed', ...failure },
-});
-
-/**
- * Put back the entry that `claude mcp remove` took away. Past the item's time and past a cancel, since
- * otherwise those are exactly what would lose it. `entry` can hold secrets: only how the command ended
- * is logged, and nothing of it goes anywhere else (SPEC 3.7).
- */
-async function restoreMcpServer(context: StepContext, claude: string, name: string, entry: object) {
-  const { check } = context.deps;
-  context.log.line(`$ claude mcp add-json: ${name} 되돌리기`);
-  const result = await check.run({
-    program: claude,
-    args: ['mcp', 'add-json', '-s', 'user', name, JSON.stringify(entry)],
-    cwd: check.home,
-    env: context.childEnv(),
-    timeoutMs: RESTORE_TIMEOUT_MS,
-  });
-  context.log.result(result, { quiet: true });
-  return result.code === 0;
-}
-
-/**
- * Inside DefaultLogin.exclusive, without CLAUDE_CONFIG_DIR (SPEC 3.7). Output is not logged: `claude
- * mcp` prints env values. Registered differently, the old entry goes first, and only when the user
- * confirmed; the runner never gets here otherwise. That entry is kept in memory first, and put back
- * if the add does not succeed.
- */
-async function runClaudeMcp(
-  context: StepContext,
-  step: Extract<InstallStep, { kind: 'claude-mcp-add' }>,
-) {
-  const { check } = context.deps;
-  const { item, precheck, replace } = context;
-  return context.claudeLock(async () => {
-    const claude = check.executable('claude-cli');
-    if (!claude) throw new StepStop('failed', 'CLAUDE_MISSING', CLAUDE_MISSING);
-    // Before anything is removed, so a missing plugin leaves the old entry alone.
-    const args = registeredArgs(context, step);
-    const failure = { reason: 'MCP_FAILED', message: MCP_FAILED };
-    const request = (args: string[]) => ({ program: claude, args, cwd: check.home });
-    let previous: { name: string; entry: object } | undefined;
-    if (precheck.status === 'version-mismatch') {
-      if (!replace || item.check.kind !== 'mcp')
-        throw new StepStop('failed', 'REPLACE_NOT_CONFIRMED', MCP_FAILED);
-      const { name } = item.check;
-      const paths = check.platform === 'win32' ? win32 : posix;
-      const config = check.readFile(paths.join(check.home, '.claude.json'));
-      const entry = config ? rawUserMcpServer(config, name) : null;
-      // Nothing to put back later means nothing may be taken away now.
-      if (entry === null) throw new StepStop('failed', 'MCP_FAILED', MCP_CONFIG_UNREADABLE);
-      // Gone since the check: nothing to remove, and nothing to put back.
-      if (entry) {
-        const removed = await context.exec(request(['mcp', 'remove', '-s', 'user', name]), {
-          quiet: true,
-        });
-        if (removed.code !== 0)
-          return removed.spawnError ? judge(removed, [], failure) : ended(failure);
-        previous = { name, entry };
-      }
-    }
-    if (!previous) return judge(await context.exec(request(args), { quiet: true }), [], failure);
-    const { name, entry } = previous;
-    let added: CommandResult;
-    try {
-      added = await context.exec(request(args), { quiet: true });
-    } catch (error) {
-      // A timeout or a cancel: the add was stopped, and the entry is still gone.
-      if (!(error instanceof StepStop)) throw error;
-      const back = await restoreMcpServer(context, claude, name, entry);
-      throw new StepStop(
-        error.status,
-        error.reason,
-        `${error.userMessage} ${back ? MCP_PUT_BACK : MCP_NOT_PUT_BACK}`,
-      );
-    }
-    if (added.code === 0) return { ran: true };
-    const back = await restoreMcpServer(context, claude, name, entry);
-    return ended(
-      back
-        ? { reason: 'MCP_FAILED', message: MCP_PUT_BACK }
-        : { reason: 'MCP_RESTORE_FAILED', message: MCP_NOT_PUT_BACK },
-    );
-  });
-}
-
-/**
- * No lock: an account switch changes only Codex's auth.json. The add replaces an entry of the same
- * name in place, so there is nothing to remove first and a failed add leaves the old one (SPEC 3.7).
- * Output is not logged, for the same reason as `claude mcp`.
- */
-async function runCodexMcp(
-  context: StepContext,
-  step: Extract<InstallStep, { kind: 'codex-mcp-add' }>,
-) {
-  const { check } = context.deps;
-  if (context.precheck.status === 'version-mismatch' && !context.replace)
-    throw new StepStop('failed', 'REPLACE_NOT_CONFIRMED', CODEX_MCP_FAILED);
-  const codex = check.executable('codex-cli');
-  if (!codex) throw new StepStop('failed', 'CODEX_MISSING', CODEX_MISSING);
-  const result = await context.exec(
-    { program: codex, args: registeredArgs(context, step), cwd: check.home },
-    { quiet: true },
-  );
-  return judge(result, [], { reason: 'MCP_FAILED', message: CODEX_MCP_FAILED });
-}
-
 export async function executeStep(context: StepContext, step: InstallStep): Promise<StepResult> {
   switch (step.kind) {
     case 'winget': {
@@ -666,10 +530,8 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return runPip(context, step);
     case 'yak':
       return runYak(context, step);
-    case 'codex-mcp-add':
-      return runCodexMcp(context, step);
-    case 'claude-mcp-add':
-      return runClaudeMcp(context, step);
+    case 'remove-shared-mcp':
+      return removeSharedMcp(context);
     case 'environment':
       return applyEnvironment(context, step);
     case 'blender-addon':

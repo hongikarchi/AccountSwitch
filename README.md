@@ -27,12 +27,12 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
 | 기본 | Git, GitHub CLI(gh), Node.js(최신 LTS), Cloudflare 배포 프로그램(wrangler), Vercel 배포 프로그램(vercel), uv, Python 3.13, 터미널 기본 설정, Python 패키지(엑셀·PDF·이미지, 지도, 3D를 한 번에) |
 | Claude Code | Claude Code |
 | Codex CLI | Codex CLI |
-| Rhino | Rhino 8은 직접 설치하고, 플러그인과 Claude Code·Codex CLI 연결(rhinomcp, Cordyceps)을 설치합니다 |
-| Blender | Blender 5.2.3, 애드온, Claude Code·Codex CLI 연결(blender-mcp) |
+| Rhino | Rhino 8은 직접 설치하고, 연결에 필요한 플러그인(rhinomcp, Cordyceps)을 설치합니다. 연결은 쓰는 프로젝트에서 따로 켭니다(아래) |
+| Blender | Blender 5.2.3과 연결에 필요한 애드온. 연결은 쓰는 프로젝트에서 따로 켭니다(아래) |
 | Paseo | Paseo (내 계정용 설치), 창을 닫아도 계속 실행 |
 | ego lite (Windows·Mac) | AI가 웹사이트를 열고 다루는 브라우저. 처음부터 골라져 있습니다. Windows는 winget으로 설치하고 관리자 확인 창이 뜹니다. 설치 뒤 ego가 여는 첫 설정 창(Chrome 로그인·기록 가져오기 여부 등)은 직접 진행합니다. 업데이트는 ego가 스스로 합니다. Mac은 공식 페이지 링크만 안내합니다 |
 | Slack (Windows·Mac) | Slack 프로그램(사람이 슬랙을 보는 데스크톱 프로그램. 이미 있으면 그대로 둡니다) |
-| AI 작업 설정 (Windows·Mac) | Claude Code·Codex CLI·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 21개(아래), Paseo 설정 |
+| AI 작업 설정 (Windows·Mac) | Claude Code·Codex CLI·Paseo로 일하는 전체 규칙, Claude 설정, 스킬 25개(아래), Paseo 설정 |
 
 - **Mac에서는** 같은 항목을 Mac 방식으로 설치합니다. Homebrew를 쓰지 않고 각 프로그램의 공식 배포처에서 바로 받아, 관리자 암호 없이 내 계정 폴더에만 넣습니다. Apple 칩 Mac, macOS 13 이상에서 됩니다.
 
@@ -68,6 +68,7 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
     - 일하는 방식: paseo-workflow(작업마다 탭 나누기), progress-report(진행 상황 표), ui-review(화면 점검)
     - 슬랙: slack-in-project(프로젝트의 슬랙 봇 만들기와 연결 순서, 슬랙에서 할 수 있는 일과 꼭 지킬 것, 알림 채널 만들기. 채널과 정리 방식은 프로젝트마다 그 저장소의 `SLACK.md` 파일에 적습니다)
     - 캘린더: calendar-in-project(구글 캘린더에 일정 넣기와 읽기. 넣기 전에 일정 내용과 넣을 캘린더를 보여 주고 확인받습니다. 다른 사람에게 초대나 알림을 보내지 않습니다. 연결은 claude.ai 설정의 커넥터에서 사용자가 한 번 하고, 넣을 캘린더는 프로젝트마다 그 저장소의 `CALENDAR.md` 파일에 적습니다)
+    - 프로그램 연결: mcp-in-project(Rhino, Grasshopper, Blender 연결을 그 프로젝트에만 넣기)
     - 코드 프로젝트: code-manager(코드 프로젝트의 폴더와 문서를 처음에 잡아 주고, 규칙을 검사하고, 어지러워진 폴더를 정리합니다. "웹 프로젝트 시작해줘"라고 하면 웹 프로젝트 기본 틀을 한 번에 만들고, "폴더 정리해줘"라고 하면 무엇을 어디로 옮길지 표로 먼저 보여 준 뒤 승인한 것만 옮깁니다. 파일을 지우지는 않습니다. 지울 만한 것은 목록으로만 알려 줍니다. 웹이 아닌 코드 프로젝트(예: Python)도 검사하고 정리할 수 있습니다. 발표 자료나 문서 쪽처럼 빌드 없이 HTML 파일 하나로 여는 쪽을 위한 틀도 있습니다. 디자인 시스템을 가져오면 값, 부품, 화면 없는 코드, 글꼴, 그림을 각자 맞는 폴더에 넣고, 가져온 파일은 디자인 시스템 쪽 규칙을 따르는 것으로 보아 검사에서 따로 다룹니다. 새 코드를 어떤 언어로 쓸지도 표로 정해 두었습니다. 화면과 가벼운 서버는 TypeScript, 계산과 오래 쓸 핵심 코드는 Rust, Rhino와 CAD 플러그인은 C#, Python은 꼭 필요한 이유가 있을 때만 쓰고 그 이유를 적어 둡니다. 화면 모양은 지어내지 않고, 디자인 시스템이 정해질 때까지 "디자인 시스템 미정"이라고 적어 둡니다)
     - Figma와 PDF: figma-to-pdf(Figma 페이지를 PDF 하나로), compress-pdf(PDF 가볍게), print-check(인쇄 전 점검)
     - Figma 메모: talk-to-figma(회의 녹음과 메모를 Figma에 정리), prompt-in-figma(Figma에 적힌 메모 처리)
@@ -82,8 +83,10 @@ Claude Code와 Codex CLI(ChatGPT)의 **구독 계정을 여러 개** 등록해 �
   - Paseo 설정은 Paseo 명령으로 넣고, 휴대폰 연결(다른 기기에서 이 PC의 Paseo에 접속하는 기능)은 켜진 채로 넣습니다. 이미 정해 둔 값은 바꾸지 않습니다. 그래서 휴대폰 연결이 이미 꺼져 있는 PC(직접 껐거나 예전 버전이 꺼진 채로 넣은 PC)는 꺼진 채로 남습니다. 켜려면 Paseo의 설정에서 직접 켜세요.
   - 바꾸는 파일은 모두 먼저 `~/.claude/backups/accountswitch-ai-settings-<시각>/`에 백업합니다.
 - **기본은 최신 버전입니다.** 새 버전이 무언가를 깨뜨린다고 알려진 경우에만 버전을 고정합니다. 지금 고정된 것은 Python 3.13과 Blender 묶음뿐입니다. Node.js는 최신 LTS를 받고, 이미 22 이상이 있으면 그대로 둡니다. winget이 안 될 때 받는 Git·GitHub CLI·Node.js 설치 파일도, 설치하는 그때 공식 사이트에서 최신 버전과 그 공식 해시를 읽어 확인한 뒤 실행합니다.
-- **rhinomcp는 Rhino 플러그인 버전을 저절로 따라갑니다.** 플러그인과 Claude Code·Codex CLI 연결은 서로 같은 버전이어야 하는데, Rhino는 플러그인을 스스로 업데이트합니다. 그래서 연결에는 버전을 적지 않고, 켜질 때마다 PC에 깔린 플러그인 버전을 읽어 그 버전으로 실행하는 작은 실행기(`%LOCALAPPDATA%\AccountSwitch\mcp\rhinomcp-launch.py`)를 등록합니다. 그 버전이 아직 PyPI에 없으면 받을 수 있는 가장 새 버전으로 실행합니다. 0.3.5까지 버전을 적어 등록한 PC는 점검에서 "버전 다름"으로 보이니, 한 번 눌러서 다시 등록하면 됩니다.
-- **이미 있는 프로그램은 건드리지 않습니다.** 다른 버전이 있으면 "버전 다름"으로 알려 주고 그대로 둡니다. Claude Code 연결을 다시 등록하는 일과, 점검만 모드에서 다른 버전의 Blender 옆에 설치하는 일은 먼저 물어봅니다. winget으로 Blender를 설치하면 다른 버전이 지워질 수 있어 경고합니다.
+- **Rhino, Grasshopper, Blender 연결은 쓰는 프로젝트에만 켭니다.** 예전 버전은 모든 프로젝트에 연결을 넣어서, 대화를 열 때마다 연결 프로그램이 켜지고 메모리를 약 400MB씩 썼습니다. 이제 프로젝트에서 처음 쓸 때 AI가 그 프로젝트에 연결 파일(`.mcp.json`, `.codex/config.toml`)을 넣습니다. "라이노 연결해줘"라고 해도 됩니다. 그다음 **새 대화를 열면** 연결됩니다. 터미널에서 연 Claude Code는 처음에 이 연결을 쓸지 물으니 허용하세요(Windows에서는 작업 폴더마다 한 번). Paseo 탭은 묻지 않고 연결하므로, 남이 만든 저장소를 열 때는 그 안의 `.mcp.json`을 먼저 확인하세요. Rhino 연결은 지금은 Windows에서만 됩니다.
+- **예전 버전이 넣은 공통 연결은 설치 탭에서 "정리"를 눌러 지웁니다.** 저절로 지우지 않습니다. 지우면 연결 파일이 없는 프로젝트에서는 연결이 끊기니, 쓰는 프로젝트에 연결 파일을 먼저 넣으세요. AccountSwitch가 넣은 그대로인 것만 지우고, 직접 넣거나 고친 연결(예: CAD)은 건드리지 않습니다. 지우기 전에 `~/.claude/backups/accountswitch-mcp-<시각>/`에 백업합니다.
+- **rhinomcp는 Rhino 플러그인 버전을 저절로 따라갑니다.** 플러그인과 Claude Code·Codex CLI 연결은 서로 같은 버전이어야 하는데, Rhino는 플러그인을 스스로 업데이트합니다. 그래서 연결에는 버전을 적지 않고, 켜질 때마다 PC에 깔린 플러그인 버전을 읽어 그 버전으로 실행하는 작은 실행기(`%LOCALAPPDATA%\AccountSwitch\mcp\rhinomcp-launch.py`)를 씁니다. 그 버전이 아직 PyPI에 없으면 받을 수 있는 가장 새 버전으로 실행합니다.
+- **이미 있는 프로그램은 건드리지 않습니다.** 다른 버전이 있으면 "버전 다름"으로 알려 주고 그대로 둡니다. 점검만 모드에서 다른 버전의 Blender 옆에 설치하는 일은 먼저 물어봅니다. winget으로 Blender를 설치하면 다른 버전이 지워질 수 있어 경고합니다.
 - **로그인 정보를 읽거나 쓰지 않습니다.** `~/.claude.json`에 쓰는 일은 계정 전환과 겹치지 않게 하나씩 실행합니다.
 - **받는 곳**: winget, 각 프로젝트의 공식 주소, npm, PyPI만 씁니다. 버전을 고정한 설치 파일은 공개된 해시로 확인한 뒤 실행합니다.
 - **켜면 바로 연결됩니다.** Rhino를 켜면 `mcpstart`가 저절로 실행되고, Blender를 켜면 "Connect to Claude"를 누르지 않아도 연결이 시작됩니다. Grasshopper 연결(Cordyceps)은 Grasshopper를 열고 캔버스에 **Cordyceps 컴포넌트를 직접 놓아야** 켜집니다. **Rhino → Grasshopper·Cordyceps → Paseo 열기(또는 터미널 열기)** 순서로 하면 바로 연결됩니다. Claude를 먼저 열었다면 Claude Code에서 `/mcp`를 입력해 cordyceps를 다시 연결하세요(Codex CLI는 새로 여세요). cordyceps 옆에 ✗가 없으면 연결된 것입니다. 설치할 때 이미 열려 있던 Rhino나 Blender는 한 번 닫았다 다시 켜면 됩니다.

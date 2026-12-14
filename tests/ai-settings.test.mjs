@@ -68,7 +68,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
-test('the bundled content has the rules, settings, twenty-four skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, twenty-five skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -88,6 +88,7 @@ test('the bundled content has the rules, settings, twenty-four skills and Paseo,
     'law-db',
     'link-figma-and-html',
     'link-to-figma',
+    'mcp-in-project',
     'media-to-web',
     'output-to-server',
     'paseo-workflow',

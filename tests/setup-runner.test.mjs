@@ -44,9 +44,7 @@ import {
   LATEST_URLS,
   LAUNCHER,
   LAUNCHER_COMMAND,
-  RHINOMCP_PLUGIN,
   RHINOMCP_ROOT,
-  RHINOMCP_VERSION,
   withRunner,
 } from './setup-install-helpers.mjs';
 
@@ -584,9 +582,9 @@ test('skip and retry are refused unless the run waits on that item', () =>
 // --- Dependencies and needs-user (end of SPEC 3.4)
 
 test('Rhino missing is needs-user, does not stop the run, and its items wait with a message', () =>
-  withRunner({ present: [CLAUDE, UV, UVX], on: registers }, async ({ runner, pc }) => {
+  withRunner({ present: [CLAUDE, UV, UVX] }, async ({ runner, pc }) => {
     runner.start(
-      auto('rhino', 'rhinomcp-plugin', 'cordyceps-plugin', 'rhino-settings', 'cordyceps-mcp'),
+      auto('rhino', 'rhinomcp-plugin', 'rhinomcp-launcher', 'cordyceps-plugin', 'rhino-settings'),
     );
     await runner.settled();
     const run = runner.progress();
@@ -601,8 +599,8 @@ test('Rhino missing is needs-user, does not stop the run, and its items wait wit
       assert.match(item.message, /Rhino 8/);
     }
     assert.equal(pc.named('yak').length, 0);
-    // cordyceps-mcp does not need Rhino to be registered.
-    assert.equal(statusOf(run, 'cordyceps-mcp'), 'done');
+    // The launcher does not need Rhino to be written.
+    assert.equal(statusOf(run, 'rhinomcp-launcher'), 'done');
   }));
 
 test('a dependency failed and skipped makes what needs it skipped too; the rest continue', () =>
@@ -641,19 +639,14 @@ test('a dependency outside the run is checked instead', () =>
 test('a check that cannot answer is failed, and nothing installs over the unknown', () =>
   withRunner(
     {
-      folders: RHINOMCP_PLUGIN,
       present: [CLAUDE, UV, UVX],
       files: { [CLAUDE_CONFIG]: '{ broken' },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhinomcp-mcp'));
+      runner.start(confirmed);
       await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-      assert.equal(item.reason, 'CHECK_FAILED');
-      assert.equal(
-        pc.calls.filter((call) => commandName(call) === 'claude' && call.args[1] === 'add').length,
-        0,
-      );
+      assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'CHECK_FAILED');
+      assert.equal(mcpWrites(pc).length, 0);
       assert.equal(pc.files.read(CLAUDE_CONFIG).toString(), '{ broken');
     },
   ));
@@ -1127,233 +1120,188 @@ test('a policy the user chose is left alone', () =>
 const claudeCalls = (pc) => pc.calls.filter((call) => commandName(call) === 'claude');
 const mcpWrites = (pc) => claudeCalls(pc).filter((call) => call.args[0] === 'mcp');
 
-function registers(request, name, pc) {
-  if (name !== 'claude' || request.args[0] !== 'mcp') return undefined;
-  if (request.args[1] === 'add') {
-    const config = JSON.parse(pc.files.read(CLAUDE_CONFIG)?.toString() ?? '{}');
-    const args = request.args;
-    const separator = args.indexOf('--');
-    const server =
-      separator > 0
-        ? { command: args[separator + 1], args: args.slice(separator + 2) }
-        : { type: 'http', url: args.at(-1) };
-    const index = args.findIndex((arg) => arg === 'user') + 1;
-    const nameAt = args[index] === '--transport' ? index + 2 : index;
-    config.mcpServers = { ...config.mcpServers, [args[nameAt]]: server };
-    pc.files.write(CLAUDE_CONFIG, JSON.stringify(config));
-  }
-  if (request.args[1] === 'remove') {
-    const config = JSON.parse(pc.files.read(CLAUDE_CONFIG).toString());
-    delete config.mcpServers[request.args.at(-1)];
-    pc.files.write(CLAUDE_CONFIG, JSON.stringify(config));
-  }
-  return { code: 0, stdout: `registered with ${SECRET}`, stderr: `env ${SECRET}`, timedOut: false };
-}
+const CODEX_CONFIG = `${HOME}\\.codex\\config.toml`;
+const confirmed = { items: ['shared-mcp'], mode: 'auto', replace: ['shared-mcp'] };
 
-test('every MCP write runs inside the lock, without CLAUDE_CONFIG_DIR, and is not logged raw', () =>
+const OURS = {
+  rhino: {
+    type: 'stdio',
+    command: 'uv',
+    args: LAUNCHER_COMMAND.slice(1),
+    env: { RHINO_MCP_HOST: '127.0.0.1' },
+  },
+  cordyceps: { type: 'http', url: 'http://127.0.0.1:26929/mcp' },
+  blender: {
+    type: 'stdio',
+    command: 'uvx',
+    args: ['--with', `mcp==${PINS.blenderMcpSdk}`, `blender-mcp@${PINS.blenderMcp}`],
+    env: { DISABLE_TELEMETRY: 'true' },
+  },
+};
+/** A CAD server the user added, with a secret. */
+const CAD = { type: 'stdio', command: 'cad-mcp', args: [], env: { TOKEN: SECRET } };
+const config = (mcpServers) =>
+  JSON.stringify({ oauthAccount: { emailAddress: SECRET }, mcpServers });
+const CODEX_TEXT = [
+  '[mcp_servers.cad]',
+  `env = { TOKEN = "${SECRET}" }`,
+  '',
+  '[mcp_servers.cordyceps]',
+  'url = "http://127.0.0.1:26929/mcp"',
+  '',
+].join('\n');
+
+/** `mcp remove` of both programs, on the pretend files. */
+function removes(request, name, pc) {
+  if (request.args[0] !== 'mcp') return undefined;
+  assert.equal(request.args[1], 'remove');
+  const server = request.args.at(-1);
+  if (name === 'claude') {
+    const now = JSON.parse(pc.files.read(CLAUDE_CONFIG).toString());
+    delete now.mcpServers[server];
+    pc.files.write(CLAUDE_CONFIG, JSON.stringify(now));
+  } else {
+    const text = pc.files.read(CODEX_CONFIG).toString();
+    pc.files.write(CODEX_CONFIG, text.slice(0, text.indexOf(`[mcp_servers.${server}]`)));
+  }
+  return { code: 0, stdout: SECRET, stderr: SECRET, timedOut: false };
+}
+const backups = (pc) => [...pc.files.store.keys()].filter((path) => path.includes('\\backups\\'));
+
+test('정리: without the yes nothing is removed, in either mode', () =>
   withRunner(
-    { present: [CLAUDE, UV, UVX, RHINO, BLENDER], folders: RHINOMCP_PLUGIN, on: registers },
+    { present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, on: removes },
     async ({ runner, pc }) => {
-      runner.start(auto('rhinomcp-mcp', 'cordyceps-mcp', 'blender-mcp'));
+      for (const mode of ['auto', 'check']) {
+        runner.start({ items: ['shared-mcp'], mode });
+        await runner.settled();
+        const item = itemOf(runner.progress(), 'shared-mcp');
+        assert.equal(item.status, 'needs-user');
+        assert.equal(item.reason, 'REPLACE_NOT_CONFIRMED');
+        assert.match(item.message, /Rhino·Grasshopper·Blender 연결이 끊겨요/);
+      }
+      assert.equal(mcpWrites(pc).length, 0);
+      assert.deepEqual(backups(pc), []);
+    },
+  ));
+
+test('정리: only what AccountSwitch wrote goes, saved first, inside the lock, with nothing logged', () =>
+  withRunner(
+    {
+      present: [CLAUDE, CODEX],
+      files: {
+        [CLAUDE_CONFIG]: config({
+          ...OURS,
+          cad: CAD,
+          // The user changed this one, so it stays.
+          blender: { ...OURS.blender, env: { DISABLE_TELEMETRY: 'false' } },
+        }),
+        [CODEX_CONFIG]: CODEX_TEXT,
+      },
+      on: (request, name, pc) => {
+        if (request.args[0] === 'mcp')
+          assert.ok(backups(pc).length, 'saved before the first one goes');
+        return removes(request, name, pc);
+      },
+    },
+    async ({ runner, pc }) => {
+      runner.start(confirmed);
       await runner.settled();
-      const run = runner.progress();
-      for (const id of ['rhinomcp-mcp', 'cordyceps-mcp', 'blender-mcp'])
-        assert.equal(statusOf(run, id), 'done', id);
-      const writes = mcpWrites(pc);
-      assert.equal(writes.length, 3);
-      for (const call of writes) {
-        assert.ok(pc.insideLock.includes(call), call.args.join(' '));
+      const item = itemOf(runner.progress(), 'shared-mcp');
+      assert.equal(item.status, 'done');
+      assert.match(
+        item.message,
+        /Rhino·Grasshopper 공통 연결을 지웠어요\. 백업은 ~\/\.claude\/backups\//,
+      );
+      assert.deepEqual(
+        mcpWrites(pc).map((call) => call.args),
+        ['rhino', 'cordyceps'].map((name) => ['mcp', 'remove', '-s', 'user', name]),
+      );
+      for (const call of mcpWrites(pc)) {
+        assert.ok(pc.insideLock.includes(call));
         assert.equal(call.env.CLAUDE_CONFIG_DIR, undefined);
         assert.equal(call.env.ANTHROPIC_API_KEY, undefined);
       }
-      assert.deepEqual(writes[0].args, [
-        'mcp',
-        'add',
-        '-s',
-        'user',
-        'rhino',
-        '-e',
-        'RHINO_MCP_HOST=127.0.0.1',
-        '--',
-        ...LAUNCHER_COMMAND,
-      ]);
-      assert.deepEqual(writes[1].args.slice(4), [
-        '--transport',
-        'http',
-        'cordyceps',
-        'http://127.0.0.1:26929/mcp',
-      ]);
-      assert.deepEqual(writes[2].args.slice(4), [
-        'blender',
-        '-e',
-        'DISABLE_TELEMETRY=true',
-        '--',
-        'uvx',
-        '--with',
-        `mcp==${PINS.blenderMcpSdk}`,
-        `blender-mcp@${PINS.blenderMcp}`,
-      ]);
-      const log = pc.log();
-      assert.ok(log.length > 0);
-      assert.ok(!log.includes(SECRET), 'the output of claude mcp stays out of the log');
-      assert.ok(!log.includes('RHINO_MCP_HOST=127.0.0.1'));
+      const codex = pc.named('codex').filter((call) => call.args[0] === 'mcp');
+      assert.deepEqual(
+        codex.map((call) => call.args),
+        [['mcp', 'remove', 'cordyceps']],
+      );
+      const left = JSON.parse(pc.files.read(CLAUDE_CONFIG)).mcpServers;
+      assert.deepEqual(Object.keys(left).sort(), ['blender', 'cad']);
+      assert.deepEqual(left.cad, CAD);
+
+      const saved = backups(pc);
+      assert.deepEqual(
+        saved.map((path) => path.split('\\').at(-1)),
+        ['claude.json', 'codex-config.toml'],
+      );
+      assert.deepEqual(JSON.parse(pc.files.read(saved[0])), {
+        mcpServers: { rhino: OURS.rhino, cordyceps: OURS.cordyceps },
+      });
+      assert.match(pc.files.read(saved[1]).toString(), /^\[mcp_servers\.cordyceps\]\nurl = /);
+      for (const text of [...saved.map((path) => pc.files.read(path).toString()), pc.log()])
+        assert.ok(!text.includes(SECRET));
     },
   ));
 
-test('nothing in a run ever writes ~/.claude.json outside the lock', () =>
-  withRunner(
-    { present: [CLAUDE, UV, UVX], folders: RHINOMCP_PLUGIN, on: registers },
+test('정리: a backup that cannot be written, and a remove that fails, take nothing more', async () => {
+  const pcOf = (on) => ({ present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, on });
+  await withRunner(pcOf(removes), async ({ runner, pc }) => {
+    const { write } = pc.files;
+    pc.files.write = (path, data) => {
+      if (path.includes('\\backups\\')) throw new Error('disk full');
+      write(path, data);
+    };
+    runner.start(confirmed);
+    await until(() => runner.progress().phase === 'waiting');
+    assert.equal(mcpWrites(pc).length, 0);
+  });
+  await withRunner(
+    pcOf((request) => (request.args[0] === 'mcp' ? exit(1, SECRET) : undefined)),
     async ({ runner, pc }) => {
-      runner.start(auto('rhinomcp-mcp'));
-      await runner.settled();
-      assert.equal(mcpWrites(pc).length, 1);
-      assert.ok(pc.insideLock.includes(mcpWrites(pc)[0]));
-    },
-  ));
-
-const oldRhino = {
-  mcpServers: { rhino: { command: 'uvx', args: ['rhinomcp@0.1.0'], env: { TOKEN: SECRET } } },
-};
-
-test('registered differently: left alone until the user confirms', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: JSON.stringify(oldRhino) },
-      on: registers,
-    },
-    async ({ runner, pc }) => {
-      for (const mode of ['auto', 'check']) {
-        runner.start({ items: ['rhinomcp-mcp'], mode });
-        await runner.settled();
-        const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-        assert.equal(item.status, 'needs-user');
-        assert.equal(item.reason, 'REPLACE_NOT_CONFIRMED');
-        assert.match(item.message, /저절로 따라가도록/);
-        assert.ok(!item.message.includes(SECRET));
-      }
-      assert.equal(mcpWrites(pc).length, 0);
-      assert.equal(runner.progress().phase, 'finished');
-    },
-  ));
-
-test('named in replace: removed and added again, inside one lock', () => {
-  const held = [];
-  let holder = 0;
-  const pcHolder = {};
-  return withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: JSON.stringify(oldRhino) },
-      on: (request, name, pc) => {
-        if (name === 'claude' && request.args[0] === 'mcp') held.push(holder);
-        return registers(request, name, pc);
-      },
-      exclusive: async (task) => {
-        holder++;
-        pcHolder.pc.lockHolders++;
-        try {
-          return await task();
-        } finally {
-          pcHolder.pc.lockHolders--;
-        }
-      },
-    },
-    async ({ runner, pc }) => {
-      pcHolder.pc = pc;
-      runner.start({ items: ['rhinomcp-mcp'], mode: 'auto', replace: ['rhinomcp-mcp'] });
-      await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'rhinomcp-mcp'), 'done');
-      const writes = mcpWrites(pc);
-      assert.deepEqual(writes[0].args, ['mcp', 'remove', '-s', 'user', 'rhino']);
-      assert.equal(writes[1].args[1], 'add');
-      assert.equal(held[0], held[1], 'the same lock turn');
-    },
-  );
-});
-
-test('replace does nothing to a registration that is already right', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: {
-        [CLAUDE_CONFIG]: JSON.stringify({
-          mcpServers: { rhino: { command: 'uv', args: LAUNCHER_COMMAND.slice(1) } },
-        }),
-      },
-      on: registers,
-    },
-    async ({ runner, pc }) => {
-      runner.start({ items: ['rhinomcp-mcp'], mode: 'auto', replace: ['rhinomcp-mcp'] });
-      await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'rhinomcp-mcp'), 'done');
-      assert.equal(mcpWrites(pc).length, 0);
-    },
-  ));
-
-test('a failed add is failed, and claude mcp output still stays out of the log', () =>
-  withRunner(
-    {
-      present: [CLAUDE, UV, UVX],
-      on: (request, name) =>
-        name === 'claude' && request.args[1] === 'add'
-          ? { code: 1, stdout: SECRET, stderr: SECRET, timedOut: false }
-          : undefined,
-    },
-    async ({ runner, pc }) => {
-      runner.start(auto('cordyceps-mcp'));
+      runner.start(confirmed);
       await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'cordyceps-mcp');
-      assert.equal(item.reason, 'MCP_FAILED');
+      assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'MCP_FAILED');
+      assert.equal(mcpWrites(pc).length, 1);
       assert.ok(!pc.log().includes(SECRET));
     },
-  ));
+  );
+});
 
-test('a lock that never comes ends in a timeout rather than a hang', () => {
-  const never = new Promise(() => {});
+test('정리: a lock that never comes ends in a timeout rather than a hang', () => {
+  // The check of the item reads under the same lock, so only the second turn hangs.
+  let turn = 0;
+  const exclusive = async (task) => (++turn === 1 ? task() : new Promise(() => {}));
   return withRunner(
-    {
-      present: [CLAUDE],
-      itemTimeoutMs: 20,
-      // The check of the item reads under the same lock, so only the second turn hangs.
-      exclusive: (() => {
-        let turn = 0;
-        return async (task) => (++turn === 1 ? task() : never);
-      })(),
-    },
+    { present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, itemTimeoutMs: 20, exclusive },
     async ({ runner, pc }) => {
-      runner.start(auto('cordyceps-mcp'));
+      runner.start(confirmed);
       await until(() => runner.progress().phase === 'waiting');
-      assert.equal(itemOf(runner.progress(), 'cordyceps-mcp').reason, 'TIMEOUT');
+      assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'TIMEOUT');
       assert.equal(mcpWrites(pc).length, 0);
     },
   );
 });
 
-test('cancel while waiting for the lock ends the wait, and nothing runs when the lock comes', () => {
+test('정리: a cancel while waiting for the lock ends the wait, and nothing runs when it comes', () => {
   let turn = 0;
   let letGo;
   let waiting = false;
+  const exclusive = async (task) => {
+    if (++turn === 1) return task();
+    waiting = true;
+    await new Promise((resolve) => (letGo = resolve));
+    return task();
+  };
   return withRunner(
-    {
-      present: [CLAUDE],
-      exclusive: async (task) => {
-        if (++turn === 1) return task();
-        waiting = true;
-        await new Promise((resolve) => (letGo = resolve));
-        return task();
-      },
-    },
+    { present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, exclusive },
     async ({ runner, pc }) => {
-      runner.start(auto('cordyceps-mcp'));
+      runner.start(confirmed);
       await until(() => waiting, 'waiting for the lock');
       runner.cancel();
       await runner.settled();
-      assert.equal(runner.progress().phase, 'cancelled');
-      assert.equal(itemOf(runner.progress(), 'cordyceps-mcp').reason, 'CANCELLED');
+      assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'CANCELLED');
       letGo();
       await new Promise((resolve) => setImmediate(resolve));
       assert.equal(mcpWrites(pc).length, 0);
@@ -1400,23 +1348,19 @@ test('Yak installs the newest rhinomcp and the newest Cordyceps, by full path', 
     },
   ));
 
-test('any rhinomcp plugin already there is kept, and its servers run the launcher', () =>
+test('any rhinomcp plugin already there is kept, whatever its version', () =>
   withRunner(
     {
       present: [RHINO, YAK, CLAUDE, UV, UVX],
       folders: { [RHINOMCP_ROOT]: ['0.3.0'] },
-      on: registers,
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhinomcp-plugin', 'rhinomcp-mcp'));
+      runner.start(auto('rhinomcp-plugin'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'rhinomcp-plugin');
       assert.equal(item.status, 'done');
       assert.equal(item.foundVersion, '0.3.0');
       assert.equal(pc.named('yak').length, 0);
-      // No version in the registration: the launcher reads it at every start (SPEC 3.3).
-      assert.deepEqual(mcpWrites(pc)[0].args.slice(-5), LAUNCHER_COMMAND);
-      assert.equal(statusOf(runner.progress(), 'rhinomcp-mcp'), 'done');
     },
   ));
 
@@ -1428,27 +1372,6 @@ test('the launcher is written whole, and an older text is replaced', () =>
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'rhinomcp-launcher'), 'done');
       assert.equal(pc.files.read(LAUNCHER).toString(), rhinomcpLauncher());
-    },
-  ));
-
-test('without the launcher and the plugin, an old registration is not touched, even when asked', () =>
-  withRunner(
-    {
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: JSON.stringify(oldRhino) },
-      on: registers,
-    },
-    async ({ runner, pc }) => {
-      runner.start({ items: ['rhinomcp-mcp'], mode: 'check', replace: ['rhinomcp-mcp'] });
-      await runner.settled();
-      const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-      assert.equal(item.status, 'skipped');
-      assert.equal(item.reason, 'WAITING_FOR');
-      assert.equal(mcpWrites(pc).length, 0);
-      assert.equal(
-        JSON.parse(pc.files.read(CLAUDE_CONFIG)).mcpServers.rhino.args[0],
-        'rhinomcp@0.1.0',
-      );
     },
   ));
 

@@ -26,9 +26,9 @@ const stamp = (date: Date) =>
     .replace(/[-:]/g, '')
     .replace('T', '-');
 
-/** Where one run's backups go: `~/.claude/backups/accountswitch-ai-settings-<time>`. */
-export const backupFolderOf = (places: Places, home: string, now: Date) =>
-  places.join(home, '.claude', 'backups', `accountswitch-ai-settings-${stamp(now)}`);
+/** Where one run's backups go: `~/.claude/backups/accountswitch-<what>-<time>`. */
+export const backupFolderOf = (places: Places, home: string, now: Date, what = 'ai-settings') =>
+  places.join(home, '.claude', 'backups', `accountswitch-${what}-${stamp(now)}`);
 
 /**
  * The writer of a run, from plain file access: shared by the app's step and `npm run dev:ai-sync`

@@ -1,6 +1,4 @@
-import { win32 } from 'node:path';
-
-// SPEC 3.3: the rhinomcp server follows the Rhino plugin on disk. Its registration runs this
+// SPEC 3.3: the rhinomcp server follows the Rhino plugin on disk. A project's connection runs this
 // launcher through `uv run --no-project --quiet`, and the launcher picks the version each time it
 // starts, so a plugin that Rhino updated by itself never leaves the server behind.
 
@@ -89,16 +87,5 @@ if __name__ == "__main__":
 `;
 }
 
-/** What `uv` is given to run the launcher; the registration adds the launcher's path. */
+/** What `uv` is given to run the launcher, before the launcher's path. */
 export const LAUNCHER_RUN = ['run', '--no-project', '--quiet'];
-
-/** One spelling for a command line: case, slashes, and the doubled backslashes of TOML text. */
-const normal = (text: string) => text.replace(/\\\\/g, '\\').replace(/\//g, '\\').toLowerCase();
-
-/** Whether a registered command line is `uv run --no-project --quiet <launcher>`, uv by any path. */
-export function runsLauncher(command: string, launcher: string) {
-  const line = normal(command).trim();
-  const first = line.split(/\s+/, 1)[0] ?? '';
-  if (!/^uv(\.exe)?$/.test(win32.basename(first))) return false;
-  return line.slice(first.length).trim() === normal([...LAUNCHER_RUN, launcher].join(' '));
-}

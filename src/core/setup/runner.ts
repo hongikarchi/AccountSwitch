@@ -60,7 +60,7 @@ function validated(request: RunRequest, own = catalog) {
   if (!request.items.length || request.items.some((id) => !byId.has(id)))
     throw new DomainError('INVALID_INPUT');
   const replace = request.replace ?? [];
-  if (replace.some((id) => byId.get(id)?.check.kind !== 'mcp'))
+  if (replace.some((id) => byId.get(id)?.check.kind !== 'shared-mcp'))
     throw new DomainError('INVALID_INPUT');
   const wanted = new Set(request.items);
   return {
@@ -372,13 +372,13 @@ export class SetupRunner {
 
   /** SPEC 3.3: what a user already has stays, unless they asked for this very item. */
   private keepExisting(run: Run, item: SetupItem, precheck: CheckResult): Outcome | undefined {
-    if (item.check.kind === 'mcp')
+    if (item.check.kind === 'shared-mcp')
       return run.replace.has(item.id)
         ? undefined
         : {
             status: 'needs-user',
             reason: 'REPLACE_NOT_CONFIRMED',
-            message: `${precheck.message ?? '다른 설정으로 등록되어 있어요.'} 바꾸려면 확인해 주세요.`,
+            message: `${precheck.message} 지우려면 확인해 주세요.`,
           };
     if (run.progress.mode !== 'auto') return undefined;
     return {

@@ -1,0 +1,174 @@
+// The connections a project carries itself (SPEC 3.3 and 3.11, ADR-033): what the skill's script
+// writes, what it leaves alone, and that its versions are the manifest's.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadAiContent } from '../src/core/setup/ai-content.ts';
+import { PINS, RHINOMCP_LAUNCHER } from '../src/core/setup/manifest.ts';
+import { LAUNCHER_RUN } from '../src/core/setup/rhinomcp-launcher.ts';
+import { CORDYCEPS_URL } from '../src/core/setup/shared-mcp.ts';
+import {
+  codexTable,
+  mergeClaude,
+  mergeCodex,
+  parseArgs,
+  Refused,
+  run,
+  SERVERS,
+} from '../setup-content/claude/skills/mcp-in-project/scripts/add.mjs';
+
+const ALL = ['rhino', 'cordyceps', 'blender'];
+
+test('the versions, the address and the launcher are those of the setup manifest', () => {
+  const launcher = RHINOMCP_LAUNCHER.replace('%LOCALAPPDATA%', '${LOCALAPPDATA}').replaceAll(
+    '\\',
+    '/',
+  );
+  for (const client of ['claude', 'codex']) {
+    const { rhino, cordyceps, blender } = SERVERS[client];
+    assert.equal(cordyceps.url, CORDYCEPS_URL);
+    assert.deepEqual(blender.args, [
+      '--with',
+      `mcp==${PINS.blenderMcpSdk}`,
+      `blender-mcp@${PINS.blenderMcp}`,
+    ]);
+    assert.deepEqual(blender.env, { DISABLE_TELEMETRY: 'true' });
+    assert.deepEqual(rhino.args.slice(0, LAUNCHER_RUN.length), LAUNCHER_RUN);
+    assert.ok(rhino.args.at(-1).includes(launcher));
+  }
+  assert.equal(SERVERS.claude.rhino.args.at(-1), launcher);
+  // Both files are committed: no drive, no home folder.
+  assert.doesNotMatch(JSON.stringify(SERVERS), /[A-Z]:[\\/]|Users|\/home\//);
+});
+
+test('a new .mcp.json holds only the servers asked for', () => {
+  const { text, outcome } = mergeClaude(undefined, ['rhino', 'cordyceps']);
+  assert.deepEqual(outcome, { rhino: 'added', cordyceps: 'added' });
+  const { rhino, cordyceps } = SERVERS.claude;
+  assert.deepEqual(JSON.parse(text), { mcpServers: { rhino, cordyceps } });
+  assert.ok(text.endsWith('}\n'));
+});
+
+test('an existing .mcp.json keeps its other entries, keys, indent and line ends', () => {
+  const before =
+    '{\r\n    "note": 1,\r\n    "mcpServers": {\r\n        "mine": { "command": "x" }\r\n    }\r\n}\r\n';
+  const { text } = mergeClaude(before, ['blender']);
+  assert.deepEqual(JSON.parse(text), {
+    note: 1,
+    mcpServers: { mine: { command: 'x' }, blender: SERVERS.claude.blender },
+  });
+  assert.match(text, /\r\n {4}"note"/);
+  assert.doesNotMatch(text, /[^\r]\n/);
+  // A second run has nothing to write.
+  const again = mergeClaude(text, ['blender']);
+  assert.equal(again.text, text);
+  assert.deepEqual(again.outcome, { blender: 'same' });
+});
+
+test('an entry of the same name that differs is left alone unless told to replace it', () => {
+  const claude = JSON.stringify({ mcpServers: { rhino: { command: 'mine' } } });
+  const left = mergeClaude(claude, ['rhino']);
+  assert.deepEqual([left.text, left.outcome.rhino], [claude, 'different']);
+  const put = mergeClaude(claude, ['rhino'], { replace: true });
+  assert.deepEqual(JSON.parse(put.text).mcpServers.rhino, SERVERS.claude.rhino);
+
+  const codex = '[mcp_servers.rhino]\ncommand = "mine"\n\n[tui]\na = 1\n';
+  assert.deepEqual(mergeCodex(codex, ['rhino']), { text: codex, outcome: { rhino: 'different' } });
+  const replaced = mergeCodex(codex, ['rhino'], { replace: true }).text;
+  assert.equal(replaced, `[tui]\na = 1\n\n${codexTable('rhino')}\n`);
+  // What the user set under it, or wrote in it, is never replaced.
+  for (const own of [
+    `${codexTable('rhino')}\n\n[mcp_servers.rhino.tools.run_command]\napproval_mode = "approve"\n`,
+    '[mcp_servers.rhino]\n# mine\ncommand = "mine"\n',
+  ])
+    assert.equal(mergeCodex(own, ['rhino'], { replace: true }).text, own);
+});
+
+test('a file that is not understood is refused', () => {
+  for (const text of ['{ nope', '[]', '{"mcpServers": []}'])
+    assert.throws(() => mergeClaude(text, ['rhino']), Refused, text);
+  for (const text of [
+    'mcp_servers = { rhino = { command = "x" } }\n',
+    'mcp_servers.rhino.command = "x"\n',
+    'note = """\n[mcp_servers.rhino]\n"""\n',
+  ])
+    assert.throws(() => mergeCodex(text, ['rhino']), Refused, text);
+});
+
+test("Codex CLI's file is only added to, and a second run writes nothing", () => {
+  const before = '# mine\nmodel = "x"\n\n[mcp_servers.other]\ncommand = "a"';
+  const { text } = mergeCodex(before, ALL);
+  assert.ok(text.startsWith(`${before}\n\n[mcp_servers.rhino]\ncommand = "uv"\n`));
+  assert.match(text, /\[mcp_servers\.rhino\.env\]\nRHINO_MCP_HOST = "127\.0\.0\.1"/);
+  assert.match(text, /\[mcp_servers\.cordyceps\]\nurl = /);
+  const again = mergeCodex(text, ALL);
+  assert.equal(again.text, text);
+  assert.deepEqual(again.outcome, { rhino: 'same', cordyceps: 'same', blender: 'same' });
+});
+
+test('the arguments: names needed, unknown ones refused', () => {
+  assert.deepEqual(parseArgs(['rhino', '--only', 'claude', '--dir', 'x', '--replace']), {
+    names: ['rhino'],
+    only: 'claude',
+    replace: true,
+    dir: 'x',
+  });
+  for (const bad of [
+    [],
+    ['zwcad'],
+    ['rhino', '--only', 'x'],
+    ['rhino', '--only'],
+    ['rhino', '--dir'],
+  ])
+    assert.throws(() => parseArgs(bad), Refused, bad.join(' '));
+});
+
+test('a run writes both files at the project root, or neither', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'accountswitch-mcp-'));
+  try {
+    const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    assert.equal(git('init', '-q').status, 0);
+    const inside = join(root, 'a', 'b');
+    mkdirSync(inside, { recursive: true });
+    const said = [];
+    run(['rhino', '--dir', inside], (line) => said.push(line), 'darwin');
+    assert.deepEqual(JSON.parse(readFileSync(join(root, '.mcp.json'), 'utf8')), {
+      mcpServers: { rhino: SERVERS.claude.rhino },
+    });
+    assert.ok(existsSync(join(root, '.codex', 'config.toml')));
+    assert.match(said.join('\n'), /Windows only for now/);
+    assert.match(said.join('\n'), /new conversation/);
+
+    // One file it cannot read: the other is not written either.
+    const codex = readFileSync(join(root, '.codex', 'config.toml'), 'utf8');
+    writeFileSync(join(root, '.mcp.json'), '{ nope');
+    assert.throws(() => run(['blender', '--dir', root], () => {}), Refused);
+    assert.equal(readFileSync(join(root, '.codex', 'config.toml'), 'utf8'), codex);
+
+    writeFileSync(join(root, '.gitignore'), '.codex/\n');
+    const warned = [];
+    run(['blender', '--only', 'codex', '--dir', root], (line) => warned.push(line), 'win32');
+    assert.match(warned.join('\n'), /ignored by git/);
+    assert.equal(readFileSync(join(root, '.mcp.json'), 'utf8'), '{ nope');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the rules say when, the skill says how, and nothing approves for the user', () => {
+  const content = loadAiContent();
+  const rules = content.get('claude/CLAUDE.md').split('## Rhino, Grasshopper and Blender\n')[1];
+  assert.match(rules, /first time a project needs one of them[^\n]*`mcp-in-project` skill/);
+  assert.match(rules, /new conversation is needed/);
+  assert.match(rules, /other worktrees gets the files when its branch/);
+  const skill = content.get('claude/skills/mcp-in-project/SKILL.md');
+  assert.match(skill, /^---\nname: mcp-in-project\ndescription: MCP in Project\./);
+  assert.match(skill, /새 대화를 열면 연결됩니다/);
+  assert.match(skill, /Windows only for now/);
+  assert.match(skill, /Never approve or trust for the user/);
+  assert.match(skill, /starts the servers of a repository's `\.mcp\.json` without asking/);
+});

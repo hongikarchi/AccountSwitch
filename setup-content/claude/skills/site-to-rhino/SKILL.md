@@ -97,8 +97,8 @@ Breaking one gives a **wrong result without an error**.
   to the dictionary is followed by `build.py`.
 
 Placing the components: the set was proven on a live canvas with Wireify, an MCP server for Grasshopper, and
-by hand; the playbook has both. The `rhino` and `cordyceps` tools this setup installs were not tried for
-creating script components with type hints: until someone has, use the by-hand path and check every hint.
+by hand; the playbook has both. The `rhino` and `cordyceps` tools (a project gets them
+through the `mcp-in-project` skill) were not tried for creating script components with type hints: until someone has, use the by-hand path and check every hint.
 
 ## Limits
 

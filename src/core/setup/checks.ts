@@ -33,9 +33,10 @@ import {
 } from './ai-settings.ts';
 import { catalogFor } from './manifest.ts';
 import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
-import { runsLauncher, rhinomcpLauncher } from './rhinomcp-launcher.ts';
+import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
 import { keepRunningState } from './paseo-desktop.ts';
 import { hasRoleNote } from './role-note.ts';
+import { programNames, sharedClaudeServers, sharedCodexServers } from './shared-mcp.ts';
 import { onTerminalPath, profileFile } from './shell-profile.ts';
 import type { CheckPart, CheckReport, CheckResult, CheckSpec, SetupItem } from './types.ts';
 
@@ -172,89 +173,6 @@ export function newestVersionFolder(listFolders: (path: string) => string[], roo
   return listFolders(root)
     .filter((name) => /^\d/.test(name))
     .sort(newestFirst)[0];
-}
-
-/**
- * One server of `mcpServers` in ~/.claude.json, whole, secrets included. Only for putting it back
- * after a failed re-registration (SPEC 3.7): it stays in memory and is never logged. Undefined: not
- * registered. Null: the file cannot be understood.
- */
-export function rawUserMcpServer(config: Buffer, name: string): object | null | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(config.toString('utf8').replace(/^\uFEFF/, ''));
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== 'object') return null;
-  const servers = (parsed as { mcpServers?: unknown }).mcpServers;
-  if (!servers || typeof servers !== 'object' || !Object.hasOwn(servers, name)) return undefined;
-  const server = (servers as Record<string, unknown>)[name];
-  return server && typeof server === 'object' ? server : undefined;
-}
-
-/**
- * A user-scope server in ~/.claude.json, where `claude mcp add -s user` puts it. Only what the checks
- * need: `env` and `headers` may hold secrets and are dropped here. Undefined: not registered. Null:
- * the file cannot be understood. `claude mcp get` would tell the same, but it starts the server.
- */
-export function userMcpServer(config: Buffer, name: string) {
-  const server = rawUserMcpServer(config, name);
-  if (!server) return server;
-  const { command, args, url } = server as { command?: unknown; args?: unknown; url?: unknown };
-  return {
-    /** The command line of a stdio server. */
-    command: [command, ...(Array.isArray(args) ? args : [])]
-      .filter((part) => typeof part === 'string')
-      .join(' '),
-    url: typeof url === 'string' ? url.trim() : undefined,
-  };
-}
-
-/**
- * One `[mcp_servers.<name>]` of Codex's config.toml, where `codex mcp add` puts it (SPEC 3.7). Only
- * what the checks need: its `env` table is another section and is never looked at. Undefined: not
- * registered. Not a whole TOML reader; a server written some other way counts as not registered, and
- * adding it then replaces it.
- */
-export function codexMcpServer(config: Buffer, name: string) {
-  const lines = config
-    .toString('utf8')
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/);
-  const table = (line: string) =>
-    /^\s*\[(.+)\]\s*(?:#.*)?$/.exec(line)?.[1]?.replace(/["'\s]/g, '');
-  const start = lines.findIndex((line) => table(line) === `mcp_servers.${name}`);
-  if (start < 0) return undefined;
-  const after = lines.slice(start + 1);
-  const end = after.findIndex((line) => table(line) !== undefined);
-  const body = (end < 0 ? after : after.slice(0, end)).join('\n');
-  const text = (key: string) =>
-    new RegExp(`^\\s*${key}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'm')
-      .exec(body)
-      ?.slice(1)
-      .find(Boolean);
-  const args = /^\s*args\s*=\s*\[([^\]]*)\]/m.exec(body)?.[1] ?? '';
-  return {
-    /** The command line of a stdio server. */
-    command: [
-      text('command'),
-      ...[...args.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => m[1] ?? m[2]),
-    ]
-      .filter(Boolean)
-      .join(' '),
-    url: text('url')?.trim(),
-  };
-}
-
-/** Whether the registered command runs this package, and its `name@version`. */
-export function findPackage(command: string, name: string) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(
-    `(?:^|[\\s\\\\/"'])${escaped}(?:@([^\\s"']+)|\\.exe)?(?=$|[\\s"'])`,
-    'i',
-  ).exec(command);
-  return match ? { version: match[1] } : undefined;
 }
 
 /**
@@ -535,68 +453,29 @@ function insideLock<T>(deps: CheckDeps, task: () => Promise<T>) {
   });
 }
 
-async function checkMcp(
-  context: Context,
-  spec: Extract<CheckSpec, { kind: 'mcp' }>,
-): Promise<Outcome> {
-  if (spec.client === 'codex') {
-    if (!context.deps.executable('codex-cli')) return { status: 'missing' };
-    const config = context.deps.readFile(
-      pathsOf(context.deps).join(context.deps.home, '.codex', 'config.toml'),
-    );
-    const server = config && codexMcpServer(config, spec.name);
-    return server ? mcpOutcome(context, spec, server) : { status: 'missing' };
+/** Both programs' settings files; a program that is not there has nothing to remove (SPEC 3.3). */
+async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
+  const { join } = pathsOf(deps);
+  const names: string[] = [];
+  if (deps.executable('claude-cli')) {
+    // Inside the lock so the read never meets an account switch rewriting the file (SPEC 3.7).
+    const read = await insideLock(deps, async () => ({
+      config: deps.readFile(join(deps.home, '.claude.json')),
+    }));
+    if (!read) return { status: 'timeout', message: '계정 전환이 끝나지 않아 확인하지 못했어요.' };
+    const found = read.config ? sharedClaudeServers(read.config, path) : {};
+    if (!found) return { status: 'error', message: 'Claude Code 설정 파일을 읽지 못했어요.' };
+    names.push(...Object.keys(found));
   }
-  if (!context.deps.executable('claude-cli')) return { status: 'missing' };
-  // Inside the lock so the read never meets an account switch rewriting the file (SPEC 3.7).
-  const read = await insideLock(context.deps, async () => ({
-    config: context.deps.readFile(pathsOf(context.deps).join(context.deps.home, '.claude.json')),
-  }));
-  if (!read) return { status: 'timeout', message: '계정 전환이 끝나지 않아 확인하지 못했어요.' };
-  if (!read.config) return { status: 'missing' };
-  const server = userMcpServer(read.config, spec.name);
-  if (server === null)
-    return { status: 'error', message: 'Claude Code 설정 파일을 읽지 못했어요.' };
-  if (!server) return { status: 'missing' };
-  return mcpOutcome(context, spec, server);
-}
-
-/** What a registered server is, against what the catalog expects of it. */
-function mcpOutcome(
-  context: Context,
-  spec: Extract<CheckSpec, { kind: 'mcp' }>,
-  server: { command: string; url?: string | undefined },
-): Outcome {
-  if (spec.url && server.url !== spec.url)
-    return { status: 'version-mismatch', message: '다른 주소로 등록되어 있어요.' };
-  // SPEC 3.3: the server follows the plugin through the launcher; a fixed version falls behind.
-  if (spec.launcher)
-    return runsLauncher(server.command, context.path(spec.launcher))
-      ? { status: 'installed' }
-      : {
-          status: 'version-mismatch',
-          message: 'Rhino 플러그인 버전을 저절로 따라가도록 다시 등록해야 해요.',
-        };
-  if (spec.package) {
-    const found = findPackage(server.command, spec.package);
-    if (!found) return { status: 'version-mismatch', message: '다른 방식으로 등록되어 있어요.' };
-    if (!found.version)
-      return { status: 'version-mismatch', message: '버전을 고정하지 않고 등록되어 있어요.' };
-    if (spec.version && found.version !== spec.version)
-      return { status: 'version-mismatch', foundVersion: found.version };
-    const words = server.command.split(/\s+/);
-    const lacking = (spec.with ?? []).some(
-      (extra) => !words.some((word, index) => word === extra && words[index - 1] === '--with'),
-    );
-    if (lacking)
-      return {
-        status: 'version-mismatch',
-        foundVersion: found.version,
-        message: '예전 방식으로 등록되어 있어서 연결되지 않아요. 다시 등록해 주세요.',
-      };
-    return { status: 'installed', foundVersion: found.version };
+  if (deps.executable('codex-cli')) {
+    const config = deps.readFile(join(deps.home, '.codex', 'config.toml'));
+    if (config) names.push(...Object.keys(sharedCodexServers(config, path)));
   }
-  return { status: 'installed' };
+  if (!names.length) return { status: 'installed' };
+  return {
+    status: 'version-mismatch',
+    message: `지우면 연결 파일이 없는 프로젝트에서 ${programNames(names)} 연결이 끊겨요.`,
+  };
 }
 
 /**
@@ -797,8 +676,8 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
     }
     case 'versioned-folder':
       return checkVersionedFolder(context, check);
-    case 'mcp':
-      return checkMcp(context, check);
+    case 'shared-mcp':
+      return checkSharedMcp(context);
     case 'blender':
       return checkBlender(context, check, item.pinnedVersion);
     case 'blender-addon':
@@ -904,19 +783,8 @@ export async function runChecks(
         item.check.kind === 'pip' || item.check.kind === 'python-packages'
           ? item.check.packages
           : undefined;
-      const needs = packages
-        ? 'python'
-        : item.check.kind === 'mcp'
-          ? item.check.client === 'codex'
-            ? 'codex'
-            : 'claude'
-          : '';
-      if (needs && waitingFor.includes(needs))
-        return {
-          ...base,
-          status: 'missing',
-          ...(packages ? { missingPackages: packages } : {}),
-        };
+      if (packages && waitingFor.includes('python'))
+        return { ...base, status: 'missing', missingPackages: packages };
       try {
         return { ...base, ...(await checkOne(context, item)) };
       } catch {

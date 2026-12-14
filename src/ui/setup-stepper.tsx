@@ -277,7 +277,9 @@ export function ConfirmPanel({
       }}
     >
       <h2 id="setup-confirm-title" className="confirm-title">
-        이미 있는 것을 바꿔요. 진행할까요?
+        {entries.every((entry) => entry.replace)
+          ? '연결을 지워요. 진행할까요?'
+          : '이미 있는 것을 바꿔요. 진행할까요?'}
       </h2>
       <ul className="confirm-list">
         {entries.map((entry) => (

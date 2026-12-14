@@ -18,6 +18,7 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'python',
       'env',
       'py-packages',
+      'shared-mcp',
       'claude',
       'codex',
       'paseo',
@@ -26,17 +27,11 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'rhino',
       'rhinomcp-plugin',
       'rhinomcp-launcher',
-      'rhinomcp-mcp',
-      'rhinomcp-codex',
       'cordyceps-plugin',
-      'cordyceps-mcp',
-      'cordyceps-codex',
       'rhino-settings',
       'blender',
       'blender-mcp-addon',
       'blender-mcp-start',
-      'blender-mcp',
-      'blender-mcp-codex',
       'slack-app',
       'ai-settings',
     ],
@@ -69,20 +64,6 @@ test('dependencies follow the spec rules', () => {
   assert.deepEqual(dependsOn('codex'), ['node']);
   assert.deepEqual(dependsOn('py-packages'), ['python']);
   assert.deepEqual(dependsOn('rhinomcp-launcher'), ['uv']);
-  assert.deepEqual(dependsOn('rhinomcp-mcp'), [
-    'claude',
-    'uv',
-    'rhinomcp-plugin',
-    'rhinomcp-launcher',
-  ]);
-  assert.deepEqual(dependsOn('rhinomcp-codex'), [
-    'codex',
-    'uv',
-    'rhinomcp-plugin',
-    'rhinomcp-launcher',
-  ]);
-  assert.deepEqual(dependsOn('blender-mcp'), ['claude', 'uv']);
-  assert.deepEqual(dependsOn('cordyceps-mcp'), ['claude']);
   assert.deepEqual(dependsOn('rhinomcp-plugin'), ['rhino']);
   assert.deepEqual(dependsOn('cordyceps-plugin'), ['rhino']);
   assert.deepEqual(dependsOn('blender-mcp-addon'), ['blender']);
@@ -116,23 +97,6 @@ test('the pins of the spec are what checks and installs use', () => {
   );
   assert.deepEqual(byId.get('rhinomcp-launcher').check, { kind: 'launcher', file: launcher });
   assert.deepEqual(step('rhinomcp-launcher'), { kind: 'launcher', file: launcher });
-  for (const id of ['rhinomcp-mcp', 'rhinomcp-codex']) {
-    assert.deepEqual(
-      step(id).args.slice(-5),
-      ['uv', 'run', '--no-project', '--quiet', launcher],
-      id,
-    );
-    assert.equal(byId.get(id).check.launcher, launcher, id);
-    assert.equal(byId.get(id).check.package, undefined, id);
-    assert.ok(byId.get(id).dependsOn.includes('rhinomcp-launcher'), id);
-  }
-  assert.deepEqual(step('blender-mcp').args.slice(-4), [
-    'uvx',
-    '--with',
-    'mcp==1.30.0',
-    'blender-mcp@1.5.5',
-  ]);
-  assert.equal(byId.get('blender-mcp').check.version, '1.5.5');
   assert.equal(step('cordyceps-plugin').version, undefined);
   assert.equal(byId.get('cordyceps-plugin').check.version, undefined);
   assert.equal(byId.get('cordyceps-plugin').check.marker, 'Cordyceps.gha');
@@ -173,50 +137,6 @@ test('one Python item checks and installs every package, in one go (#155)', () =
   assert.equal(item.install.steps.length, 1);
   assert.deepEqual(item.install.steps[0].packages, item.check.packages);
   for (const id of ['py-base', 'py-gis', 'py-3d']) assert.equal(byId.has(id), false, id);
-});
-
-test("Codex CLI's connections run the same servers, with telemetry off and the same pins", () => {
-  const step = (id) => byId.get(id).install.steps[0];
-  assert.deepEqual(step('rhinomcp-codex'), {
-    kind: 'codex-mcp-add',
-    args: [
-      'mcp',
-      'add',
-      'rhino',
-      '--env',
-      'RHINO_MCP_HOST=127.0.0.1',
-      '--',
-      'uv',
-      'run',
-      '--no-project',
-      '--quiet',
-      '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py',
-    ],
-  });
-  assert.deepEqual(step('cordyceps-codex').args, [
-    'mcp',
-    'add',
-    'cordyceps',
-    '--url',
-    'http://127.0.0.1:26929/mcp',
-  ]);
-  assert.deepEqual(step('blender-mcp-codex').args, [
-    'mcp',
-    'add',
-    'blender',
-    '--env',
-    'DISABLE_TELEMETRY=true',
-    '--',
-    'uvx',
-    '--with',
-    'mcp==1.30.0',
-    'blender-mcp@1.5.5',
-  ]);
-  for (const id of ['rhinomcp-codex', 'cordyceps-codex', 'blender-mcp-codex']) {
-    assert.equal(byId.get(id).check.client, 'codex');
-    assert.ok(byId.get(id).dependsOn.includes('codex'));
-    assert.ok(!byId.get(id).dependsOn.includes('claude'));
-  }
 });
 
 test('every winget step has the standard flags and the declined exit code', () => {
@@ -264,7 +184,6 @@ test('every download comes from a host the spec allows', () => {
 });
 
 test('blender telemetry stays off and its prefs are never reset', () => {
-  assert.ok(byId.get('blender-mcp').install.steps[0].args.includes('DISABLE_TELEMETRY=true'));
   const addon = byId.get('blender-mcp-addon').install.steps[0];
   assert.match(addon.sha256, /^[0-9a-f]{64}$/);
   assert.match(addon.url, /\/[0-9a-f]{40}\/addon\.py$/);
@@ -275,8 +194,17 @@ test('blender telemetry stays off and its prefs are never reset', () => {
 test('Claude config writes are marked for the account-switch lock', () => {
   const script = byId.get('claude').install.steps.find((step) => step.kind === 'powershell-script');
   assert.equal(script.insideClaudeLock, true);
-  for (const id of ['rhinomcp-mcp', 'cordyceps-mcp', 'blender-mcp'])
-    assert.equal(byId.get(id).install.steps[0].kind, 'claude-mcp-add');
+});
+
+test('the wizard registers no MCP server, and only its own clean-up removes any (ADR-033)', () => {
+  assert.doesNotMatch(JSON.stringify(catalog), /-mcp-add"|"mcp","add"/);
+  const removing = catalog.items.filter((item) =>
+    item.install.steps.some((step) => step.kind === 'remove-shared-mcp'),
+  );
+  assert.deepEqual(
+    removing.map((item) => [item.id, item.check.kind]),
+    [['shared-mcp', 'shared-mcp']],
+  );
 });
 
 test('Claude Code tries the restore of a stopped update before the install script (SPEC 3.10)', () => {
