@@ -1,6 +1,6 @@
 ---
 name: secret-store
-description: Secret Store. How a skill or a project reads an API key or a data-site login that the user entered in AccountSwitch's 키 tab (VWORLD_KEY, VWORLD_DOMAIN, DATA_GO_KR_KEY, NGII_LOGIN, LAW_OC, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and the user's own), with the script `scripts/secret.mjs` - a key handed to a program as an environment variable so it is never printed, put into a GitHub repository's Actions secrets without being printed, a key shown once on a web page (Cloudflare's new API token) moved from ego lite into the 키 tab with `scripts/ego-save.mjs` without Claude seeing it, the steps to turn on Cloudflare R2 and make a scoped deploy token, a site login only typed into that site's sign-in form, in ego lite through `scripts/ego-fill.mjs` without Claude seeing it, or in Paseo's browser as the fallback - and the rules that hold everywhere - never ask for a value in chat, never write one into chat, issues, documents, commits or logs, never store or type an account of Claude, GPT, GitHub, Cloudflare, Vercel, mail, banking or AccountSwitch (a scoped Cloudflare deploy token is not an account). Use when a skill or script needs an API key or a site login, when a site asks for a sign-in during a data download, when a key is missing, when a repository's GitHub Actions need a key as a secret, when a Cloudflare deploy token or R2 is needed, or for 키 넣었어, GitHub 비밀 값, Actions secret, Cloudflare 토큰, 배포용 토큰, R2 켜기, API 키, 인증키, 브이월드 키, 공공데이터 키, 법제처 키, 국토정보플랫폼 로그인, 사이트 로그인.
+description: Secret Store. How a skill or a project reads an API key or a data-site login that the user entered in AccountSwitch's 키 tab (VWORLD_KEY, VWORLD_DOMAIN, DATA_GO_KR_KEY, NGII_LOGIN, LAW_OC, a Cloudflare deploy token per Cloudflare account CLOUDFLARE_API_TOKEN_<ACCOUNT>, and the user's own), with the script `scripts/secret.mjs` - a key handed to a program as an environment variable so it is never printed, put into a GitHub repository's Actions secrets without being printed, a key shown once on a web page (Cloudflare's new API token) moved from ego lite into the 키 tab with `scripts/ego-save.mjs` without Claude seeing it, which Cloudflare account a project deploys to (its wrangler config's account_id) and the token that goes with it, the steps to turn on Cloudflare R2 and make a deploy token for one account, a site login only typed into that site's sign-in form, in ego lite through `scripts/ego-fill.mjs` without Claude seeing it, or in Paseo's browser as the fallback - and the rules that hold everywhere - never ask for a value in chat, never write one into chat, issues, documents, commits or logs, never store or type an account of Claude, GPT, GitHub, Cloudflare, Vercel, mail, banking or AccountSwitch (a scoped Cloudflare deploy token is not an account). Use when a skill or script needs an API key or a site login, when a site asks for a sign-in during a data download, when a key is missing, when a repository's GitHub Actions need a key as a secret, when a Cloudflare deploy token or R2 is needed, or for 키 넣었어, GitHub 비밀 값, Actions secret, Cloudflare 토큰, 배포용 토큰, R2 켜기, API 키, 인증키, 브이월드 키, 공공데이터 키, 법제처 키, 국토정보플랫폼 로그인, 사이트 로그인.
 ---
 
 # Secret Store
@@ -21,13 +21,16 @@ It needs only Node. It reads `ACCOUNTSWITCH_DATA` when set, as AccountSwitch doe
 | Command | Does |
 |---|---|
 | `node secret.mjs list` | names, kinds and sites, one per line; never a value. Use it to see what is there |
-| `node secret.mjs run <NAME>... -- <program> [args...]` | runs the program with each named key as an environment variable of that name. Prints nothing of its own |
+| `node secret.mjs run [--cloudflare <project>] <NAME>[=<ENV>]... -- <program> [args...]` | runs the program with each named key as an environment variable of that name, or of `<ENV>`. Prints nothing of its own. `--cloudflare`: below |
 | `node secret.mjs get <NAME>` | prints a key's value, exactly, with no newline |
 | `node secret.mjs get <NAME> id` / `password` / `site` | a site login's id, password or address |
 | `node secret.mjs set <NAME>` | saves a key read from **standard input** into the 키 tab, through the running AccountSwitch (which must be open). Prints `saved <NAME>` |
-| `node secret.mjs gh-secret <NAME>[=<SECRET>]... --repo <owner/repo>` | puts each key into that repository's GitHub Actions secrets, under its own name or `<SECRET>`, with `gh secret set`, the value on gh's standard input. Prints `set <SECRET> in <repo>`, and gh's lines with any value masked |
+| `node secret.mjs remove <NAME>` | deletes an entry, through the running AccountSwitch. Only when the user asks |
+| `node secret.mjs gh-secret [--cloudflare <project>] <NAME>[=<SECRET>]... --repo <owner/repo>` | puts each key into that repository's GitHub Actions secrets, under its own name or `<SECRET>`, with `gh secret set`, the value on gh's standard input. Prints `set <SECRET> in <repo>`, and gh's lines with any value masked |
+| `node secret.mjs cloudflare-account [<project>]` | the `account_id` of the project's wrangler config (`wrangler.jsonc`, `wrangler.json` or `wrangler.toml`, top level), or exit 1 when it names none |
+| `node secret.mjs cloudflare-token [<project>]` | the name of the stored `CLOUDFLARE_API_TOKEN_<ACCOUNT>` that is a token of that account, found by asking Cloudflare's own check for account tokens; never its value |
 
-`set` is only for a value Claude never sees (handed over by `ego-save.mjs`) or one that is not secret (the Cloudflare account ID). Never ask the user for a value to feed it: the user types secrets into the 키 tab.
+`set` is only for a value Claude never sees (handed over by `ego-save.mjs`) or one that is not secret. Never ask the user for a value to feed it: the user types secrets into the 키 tab.
 
 Exit codes: 0 done; 1 not stored, or refused; 2 a usage mistake; 3 the store cannot be read or unlocked. The message on standard error says what to do and never holds a value.
 
@@ -48,7 +51,7 @@ A script of a skill may also call `get` itself and keep the value in memory. Nev
 Only when the user asks for it, for a named repository. GitHub 연결 in the 키 tab must be signed in (gh's own login):
 
 ```sh
-node ~/.claude/skills/secret-store/scripts/secret.mjs gh-secret CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SHARE_PASSWORD=PAGE_PASSWORD --repo owner/repo
+node ~/.claude/skills/secret-store/scripts/secret.mjs gh-secret SHARE_PASSWORD=PAGE_PASSWORD --repo owner/repo
 ```
 
 A value the user chose (a shared page's password) is entered in the 키 tab first as a key of its own (**+ 직접 추가**), then put in the same way. Site logins are refused. Afterwards `gh secret list --repo owner/repo` shows the names and dates, never a value.
@@ -68,16 +71,21 @@ Some sites show a new key once (Cloudflare's "token created" page). Never read i
 2. Run it with the entry's name and the page's host:
 
    ```sh
-   node ~/.claude/skills/secret-store/scripts/ego-save.mjs CLOUDFLARE_API_TOKEN --host dash.cloudflare.com <script file>
+   node ~/.claude/skills/secret-store/scripts/ego-save.mjs CLOUDFLARE_API_TOKEN_<ACCOUNT> --host dash.cloudflare.com <script file>
    ```
 
    `egoSave` checks the page's host, takes the one field value or text on the page that matches the whole pattern (none or two different ones: it stops), and hands it back under a random mark. `ego-save.mjs` takes that line out of ego's output, masks the value everywhere else, and saves it with `secret.mjs set`. It prints `ego-save: saved <NAME> in the 키 tab`, or why nothing was saved. Codex CLI: `~/.agents/skills/secret-store/scripts/ego-save.mjs`.
 
 3. Check with `node secret.mjs list`. When it fails, ask the user to press the page's copy button and paste the value into the row in the 키 tab, before leaving the page (it is not shown again).
 
-## Cloudflare: R2 and the deploy token
+## Cloudflare: which account, its token, R2
 
-The steps for turning on R2 and making the deploy token in ego lite, who types what, and how a deploy uses it: [references/cloudflare.md](references/cloudflare.md).
+One Cloudflare login (an e-mail) can hold several Cloudflare accounts, and the user may sign in with other e-mails too. Each project deploys to **one account**, and each account has **one deploy token** in the 키 tab, `CLOUDFLARE_API_TOKEN_<ACCOUNT>`: an account API token of that account only, so which e-mail owns it does not matter. The account ID is not a secret and is not in the 키 tab: the project names its account in one place, the `account_id` of its wrangler config, which wrangler reads anyway.
+
+- `--cloudflare <project>` (for `gh-secret` and `run`) reads that `account_id`, finds the account's token (`cloudflare-token`), and hands both over under the plain names `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. A repository's secrets and a local deploy therefore always use the plain names; the project's deploy setup never changes with the account.
+- Local deploys use the same token: `run --cloudflare <project> -- node <wrangler.js> deploy`. The 키 tab's Cloudflare 연결 login does not decide the account.
+
+A project with no account yet, the account's token, R2, and what each step leaves to the user: [references/cloudflare.md](references/cloudflare.md).
 
 ## Using a site login
 
@@ -139,6 +147,6 @@ What Claude reads or types is part of the conversation: it stays in the session'
 
 ## Never
 
-- Never store, read or type an account of Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking or AccountSwitch itself. Those stay the person's own sign-in. AccountSwitch refuses such names and addresses as well. The one exception is a Cloudflare **deploy token** with only the permissions in [references/cloudflare.md](references/cloudflare.md), and the account ID, as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (user, 2026-12-14, #202): never the Global API Key, the account's e-mail or password.
+- Never store, read or type an account of Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking or AccountSwitch itself. Those stay the person's own sign-in. AccountSwitch refuses such names and addresses as well. The one exception is a Cloudflare **deploy token** of one account with only the permissions in [references/cloudflare.md](references/cloudflare.md), as `CLOUDFLARE_API_TOKEN_<ACCOUNT>` (user, 2026-12-14, #202, #209): never the Global API Key, the account's e-mail or password.
 - Never read the store file directly, and never look at another credential store (a browser's passwords, the keychain, Windows Credential Manager), not even to check whether something exists.
 - Never copy a value between PCs or into a repository secret on your own: `gh-secret` runs only when the user asks, for the repository they name.

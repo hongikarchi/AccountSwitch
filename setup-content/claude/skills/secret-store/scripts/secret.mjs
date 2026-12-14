@@ -4,14 +4,22 @@
 //   node secret.mjs get <NAME>                   a key's value, exactly, no newline
 //   node secret.mjs get <NAME> id|password|site  a site login's field
 //   node secret.mjs list                         names, kinds and sites; never a value
-//   node secret.mjs run <NAME>... -- <program> [args...]
+//   node secret.mjs run [--cloudflare <project>] <NAME>[=<ENV>]... -- <program> [args...]
 //                                                the program with each key as an environment
-//                                                variable of its name; nothing is printed
+//                                                variable (its name, or <ENV>); nothing is printed
 //   node secret.mjs set <NAME>                   saves a key from standard input through the
 //                                                running AccountSwitch (it stays the one writer)
-//   node secret.mjs gh-secret <NAME>[=<SECRET>]... --repo <owner/repo>
+//   node secret.mjs remove <NAME>                deletes an entry through the running AccountSwitch
+//   node secret.mjs gh-secret [--cloudflare <project>] <NAME>[=<SECRET>]... --repo <owner/repo>
 //                                                puts each key into that repository's GitHub
 //                                                Actions secrets through gh, on standard input
+//   node secret.mjs cloudflare-account [<project>]
+//                                                the account_id of the project's wrangler config
+//   node secret.mjs cloudflare-token [<project>] the name of the stored CLOUDFLARE_API_TOKEN_<X>
+//                                                that is a token of that account (asks Cloudflare)
+//
+// --cloudflare <project>: CLOUDFLARE_API_TOKEN from the token of the project's account and
+// CLOUDFLARE_ACCOUNT_ID from the project (SPEC 8.4, #209).
 //
 // Exit codes: 0 done, 1 not there (or refused), 2 usage, 3 the store cannot be read or unlocked.
 // Messages go to standard error and never hold a value. Node only, Windows and macOS.
@@ -21,7 +29,8 @@
 // (Windows DPAPI current-user, or the macOS login keychain). Format: AccountSwitch SPEC 8.2.
 //
 // Test stand-ins: ACCOUNTSWITCH_SECRET_POWERSHELL, ACCOUNTSWITCH_SECRET_SECURITY,
-// ACCOUNTSWITCH_SECRET_GH (a .mjs runs through Node).
+// ACCOUNTSWITCH_SECRET_GH (a .mjs runs through Node), ACCOUNTSWITCH_SECRET_CLOUDFLARE_API (the API's
+// base address).
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createDecipheriv } from 'node:crypto';
@@ -34,9 +43,15 @@ const ENTROPY = 'AccountSwitch secret store';
 const SERVICE = 'accountswitch-secret-store';
 const WHERE = 'AccountSwitch의 키 탭';
 
+/** Thrown by fail and caught once at the end: exiting while fetch is open crashes Node on Windows. */
+class Exit extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
 function fail(code, message) {
-  process.stderr.write(message + '\n');
-  process.exit(code);
+  throw new Exit(code, message);
 }
 
 function dataFolder() {
@@ -135,8 +150,11 @@ function entryOf(data, name) {
 const usage = () =>
   fail(
     2,
-    'usage: secret.mjs get <NAME> [id|password|site] | list | run <NAME>... -- <program> [args...]' +
-      ' | set <NAME> (value on standard input) | gh-secret <NAME>[=<SECRET>]... --repo <owner/repo>',
+    'usage: secret.mjs get <NAME> [id|password|site] | list' +
+      ' | run [--cloudflare <project>] <NAME>[=<ENV>]... -- <program> [args...]' +
+      ' | set <NAME> (value on standard input) | remove <NAME>' +
+      ' | gh-secret [--cloudflare <project>] <NAME>[=<SECRET>]... --repo <owner/repo>' +
+      ' | cloudflare-account [<project>] | cloudflare-token [<project>]',
   );
 
 /** A program's whole output with every form of each value replaced, so none is ever printed. */
@@ -160,28 +178,25 @@ const SAVE_ERRORS = {
 };
 
 /**
- * Saves a key through the running AccountSwitch, with the launch link it leaves in its data
- * folder for a second start (readable by this user only, like the store). The engine stays the
- * one writer of the store, so nothing here seals or writes it. Answers what went wrong, or
- * nothing: exiting while fetch is open crashes Node on Windows, so the caller sets the code.
+ * Sends one write to the running AccountSwitch, with the launch link it leaves in its data folder
+ * for a second start (readable by this user only, like the store). The engine stays the one
+ * writer of the store, so nothing here seals or writes it.
  */
-async function saveKey(name, value) {
-  const notRunning = {
-    code: 1,
-    message: 'secret-store: AccountSwitch is not running. Ask the user to open it, then try again.',
-  };
+async function engine(path, body, name) {
+  const notRunning = () =>
+    fail(1, 'secret-store: AccountSwitch is not running. Ask the user to open it, then try again.');
   let link;
   try {
     link = new URL(JSON.parse(readFileSync(join(dataFolder(), 'launch.json'), 'utf8')).url);
   } catch {
-    return notRunning;
+    notRunning();
   }
   const token = link.hash.slice(1);
   if (link.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(link.hostname) || !token)
-    return notRunning;
+    notRunning();
   const origin = link.origin;
-  const post = (path, data, cookie) =>
-    fetch(new URL(path, origin), {
+  const post = (to, data, cookie) =>
+    fetch(new URL(to, origin), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -192,21 +207,23 @@ async function saveKey(name, value) {
       redirect: 'error',
     });
   let answer;
+  let code;
   try {
     const session = await post('/api/v1/session', { token });
     await session.text();
     const cookie = (session.headers.get('set-cookie') ?? '').split(';')[0];
-    if (!session.ok || !cookie) return notRunning;
-    answer = await post('/api/v1/secrets', { name, kind: 'key', value }, cookie);
-  } catch {
-    return notRunning;
+    if (!session.ok || !cookie) notRunning();
+    answer = await post(path, body, cookie);
+    code = (await answer.json().catch(() => ({})))?.code;
+  } catch (error) {
+    if (error instanceof Exit) throw error;
+    notRunning();
   }
-  const code = (await answer.json().catch(() => ({})))?.code;
-  if (answer.ok) return undefined;
-  return {
-    code: code === 'INVALID_INPUT' ? 2 : 1,
-    message: `secret-store: ${name} was not saved: ${SAVE_ERRORS[code] ?? code ?? 'AccountSwitch refused it.'}`,
-  };
+  if (answer.ok) return;
+  fail(
+    code === 'INVALID_INPUT' ? 2 : 1,
+    `secret-store: ${name}: ${SAVE_ERRORS[code] ?? code ?? 'AccountSwitch refused it.'}`,
+  );
 }
 
 /** Standard input, with one line ending taken off. */
@@ -218,109 +235,253 @@ function readInput() {
   }
 }
 
-const [command, ...rest] = process.argv.slice(2);
+/** A per-account Cloudflare deploy token (SPEC 8.1, #209). */
+const CLOUDFLARE_TOKEN = /^CLOUDFLARE_API_TOKEN_[A-Z0-9][A-Z0-9_]{0,42}$/;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
 
-if (command === 'list') {
-  const data = readStore();
-  const lines = data.entries
-    .filter((entry) => NAME.test(entry?.name ?? ''))
-    .map((entry) =>
-      [entry.name, entry.kind, entry.kind === 'login' ? (entry.site ?? '') : ''].join('\t'),
-    );
-  process.stdout.write(lines.length ? lines.join('\n') + '\n' : '');
-} else if (command === 'get') {
-  const [name, part, extra] = rest;
-  if (!name || extra !== undefined) usage();
-  const data = readStore();
-  const entry = entryOf(data, name);
-  let field;
-  if (entry.kind === 'key') {
-    if (part !== undefined) fail(2, `secret-store: ${name} is a key; ask for it without a field.`);
-    field = 'value';
-  } else if (entry.kind === 'login') {
-    if (part === 'site') {
-      process.stdout.write(String(entry.site ?? ''));
-      process.exit(0);
+/** The account_id of a project's wrangler config: the one place a project names its account. */
+function projectAccount(folder) {
+  for (const file of ['wrangler.jsonc', 'wrangler.json', 'wrangler.toml']) {
+    let text;
+    try {
+      text = readFileSync(join(folder, file), 'utf8');
+    } catch {
+      continue;
     }
-    if (part !== 'id' && part !== 'password')
-      fail(2, `secret-store: ${name} is a site login; ask for id, password or site.`);
-    field = part;
-  } else fail(3, `secret-store: ${name} has a kind this script does not know.`);
-  if (typeof entry.fields?.[field] !== 'string') fail(1, `secret-store: ${name} has no ${field}.`);
-  process.stdout.write(open(storeKey(data.key), name, field, entry.fields[field]));
-} else if (command === 'run') {
-  const split = rest.indexOf('--');
-  const names = split < 0 ? [] : rest.slice(0, split);
-  const [program, ...args] = split < 0 ? [] : rest.slice(split + 1);
-  if (!names.length || !program) usage();
-  const data = readStore();
-  const entries = names.map((name) => entryOf(data, name));
-  for (const entry of entries)
-    if (entry.kind !== 'key')
-      fail(2, `secret-store: ${entry.name} is a site login; logins are only typed into the site.`);
-  const key = storeKey(data.key);
-  const env = { ...process.env };
-  for (const entry of entries) env[entry.name] = open(key, entry.name, 'value', entry.fields.value);
-  // No shell: nothing in the arguments is parsed again. On Windows the program is an .exe.
-  const child = spawn(program, args, { env, stdio: 'inherit' });
-  child.on('error', () =>
-    fail(2, `secret-store: cannot start ${program}. On Windows use an .exe.`),
-  );
-  child.on('close', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
-} else if (command === 'set') {
-  const [name, extra] = rest;
-  if (!name || extra !== undefined) usage();
-  const value = readInput();
-  if (!value) fail(2, 'secret-store: give the value on standard input, never as an argument.');
-  // Checked here so a value given as the name by mistake is never sent or printed.
-  if (!NAME.test(name)) fail(2, 'secret-store: that is not an entry name (A-Z, 0-9, _).');
-  const problem = await saveKey(name, value);
-  if (problem) {
-    process.stderr.write(problem.message + '\n');
-    process.exitCode = problem.code;
-  } else process.stdout.write(`saved ${name}\n`);
-} else if (command === 'gh-secret') {
-  const at = rest.indexOf('--repo');
-  const repo = at < 0 ? '' : (rest[at + 1] ?? '');
-  const pairs = at < 0 ? rest : [...rest.slice(0, at), ...rest.slice(at + 2)];
-  if (!pairs.length || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) usage();
-  const targets = pairs.map((pair) => {
-    const [name, secret = name, more] = pair.split('=');
-    if (
-      more !== undefined ||
-      !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(secret) ||
-      /^GITHUB_/i.test(secret)
-    )
+    const ids = file.endsWith('.toml')
+      ? [...text.split(/^\s*\[/m)[0].matchAll(/^\s*account_id\s*=\s*["']([^"']*)["']/gm)]
+      : [...text.matchAll(/"account_id"\s*:\s*"([^"]*)"/g)];
+    const distinct = [...new Set(ids.map((match) => match[1]))];
+    if (!distinct.length) continue;
+    if (distinct.length > 1 || !/^[0-9a-f]{32}$/.test(distinct[0]))
       fail(
         2,
-        'secret-store: a GitHub secret name has letters, digits and _, and does not start with GITHUB_.',
+        `secret-store: ${file} has more than one account_id, or one that is not 32 hexadecimal characters.`,
       );
-    return { name, secret };
+    return distinct[0];
+  }
+  fail(
+    1,
+    'secret-store: the project names no Cloudflare account (no account_id in wrangler.jsonc, wrangler.json or wrangler.toml). Ask the user which account, then write it there.',
+  );
+}
+
+/**
+ * The stored token that belongs to an account: each CLOUDFLARE_API_TOKEN_<X> is asked of
+ * Cloudflare's own check for account tokens, which only that account's tokens pass.
+ */
+async function tokenFor(data, key, accountId) {
+  const api = (
+    process.env.ACCOUNTSWITCH_SECRET_CLOUDFLARE_API || 'https://api.cloudflare.com/client/v4'
+  ).replace(/\/$/, '');
+  const candidates = data.entries.filter(
+    (entry) => entry?.kind === 'key' && CLOUDFLARE_TOKEN.test(entry.name),
+  );
+  const found = [];
+  let unreachable = 0;
+  for (const entry of candidates) {
+    const value = open(key, entry.name, 'value', entry.fields.value);
+    try {
+      const answer = await fetch(`${api}/accounts/${accountId}/tokens/verify`, {
+        headers: { Authorization: `Bearer ${value}` },
+      });
+      const body = await answer.json().catch(() => ({}));
+      if (answer.ok && body?.success === true && body?.result?.status === 'active')
+        found.push({ name: entry.name, value });
+    } catch {
+      unreachable++;
+    }
+  }
+  if (found.length > 1)
+    fail(
+      1,
+      `secret-store: ${found.map((one) => one.name).join(', ')} are all tokens of this account. Ask the user to keep one in ${WHERE}.`,
+    );
+  if (!found.length)
+    fail(
+      1,
+      unreachable
+        ? 'secret-store: Cloudflare could not be reached to tell which token is for this account. Check the connection and try again.'
+        : `secret-store: no token in ${WHERE} is for this project's Cloudflare account (${candidates.length} checked). Make one for that account (references/cloudflare.md) and save it as CLOUDFLARE_API_TOKEN_<ACCOUNT>.`,
+    );
+  return found[0];
+}
+
+/** `--cloudflare <project>` taken out of the arguments, and the plain pair it stands for. */
+async function cloudflarePair(args, data, key) {
+  const at = args.indexOf('--cloudflare');
+  if (at < 0) return { rest: args, pair: [] };
+  const folder = args[at + 1];
+  if (!folder || folder.startsWith('--')) usage();
+  const accountId = projectAccount(folder);
+  const token = await tokenFor(data, key(), accountId);
+  process.stderr.write(`secret-store: ${token.name} is the token of the project's account\n`);
+  return {
+    rest: [...args.slice(0, at), ...args.slice(at + 2)],
+    pair: [
+      { from: token.name, to: 'CLOUDFLARE_API_TOKEN', value: token.value },
+      { from: 'the project', to: 'CLOUDFLARE_ACCOUNT_ID', value: accountId },
+    ],
+  };
+}
+
+/** `NAME` or `NAME=OTHER`: the stored entry and the name it is handed over as. */
+function mapped(pairs, check, problem) {
+  return pairs.map((pair) => {
+    const [name, to = name, more] = pair.split('=');
+    if (more !== undefined || !check(to)) fail(2, problem);
+    return { name, to };
   });
-  const data = readStore();
-  const entries = targets.map(({ name }) => entryOf(data, name));
-  for (const entry of entries)
+}
+
+/** Opens each mapped key; site logins are refused. */
+function values(data, key, targets) {
+  return targets.map(({ name, to }) => {
+    const entry = entryOf(data, name);
     if (entry.kind !== 'key')
       fail(2, `secret-store: ${entry.name} is a site login; logins are only typed into the site.`);
-  const key = storeKey(data.key);
-  const values = entries.map((entry) => open(key, entry.name, 'value', entry.fields.value));
-  const gh = process.env.ACCOUNTSWITCH_SECRET_GH || 'gh';
-  const viaNode = /\.m?js$/i.test(gh);
-  for (const [index, { name, secret }] of targets.entries()) {
-    // The value only on gh's standard input, which gh reads when --body is not given.
-    const result = spawnSync(
-      viaNode ? process.execPath : gh,
-      [...(viaNode ? [gh] : []), 'secret', 'set', secret, '--app', 'actions', '--repo', repo],
-      { input: values[index], encoding: 'utf8', windowsHide: true, timeout: 60_000 },
-    );
-    if (result.error)
-      fail(
-        1,
-        'secret-store: cannot start gh. Install it from the 설치 tab and sign in with GitHub 연결.',
+    return { from: name, to, value: open(key(), entry.name, 'value', entry.fields.value) };
+  });
+}
+
+async function main(command, rest) {
+  if (command === 'list') {
+    const data = readStore();
+    const lines = data.entries
+      .filter((entry) => NAME.test(entry?.name ?? ''))
+      .map((entry) =>
+        [entry.name, entry.kind, entry.kind === 'login' ? (entry.site ?? '') : ''].join('\t'),
       );
-    process.stderr.write(masked(String(result.stdout ?? '') + String(result.stderr ?? ''), values));
-    if (result.status !== 0)
-      fail(1, `secret-store: ${secret} was not set in ${repo} (gh ended with ${result.status}).`);
-    process.stdout.write(`set ${secret} in ${repo} from ${name}\n`);
-  }
-} else usage();
+    process.stdout.write(lines.length ? lines.join('\n') + '\n' : '');
+  } else if (command === 'get') {
+    const [name, part, extra] = rest;
+    if (!name || extra !== undefined) usage();
+    const data = readStore();
+    const entry = entryOf(data, name);
+    let field;
+    if (entry.kind === 'key') {
+      if (part !== undefined)
+        fail(2, `secret-store: ${name} is a key; ask for it without a field.`);
+      field = 'value';
+    } else if (entry.kind === 'login') {
+      if (part === 'site') return void process.stdout.write(String(entry.site ?? ''));
+      if (part !== 'id' && part !== 'password')
+        fail(2, `secret-store: ${name} is a site login; ask for id, password or site.`);
+      field = part;
+    } else fail(3, `secret-store: ${name} has a kind this script does not know.`);
+    if (typeof entry.fields?.[field] !== 'string')
+      fail(1, `secret-store: ${name} has no ${field}.`);
+    process.stdout.write(open(storeKey(data.key), name, field, entry.fields[field]));
+  } else if (command === 'run') {
+    const split = rest.indexOf('--');
+    if (split < 0) usage();
+    const data = readStore();
+    const key = once(() => storeKey(data.key));
+    const { rest: names, pair } = await cloudflarePair(rest.slice(0, split), data, key);
+    const [program, ...args] = rest.slice(split + 1);
+    if ((!names.length && !pair.length) || !program) usage();
+    const given = [
+      ...pair,
+      ...values(
+        data,
+        key,
+        mapped(
+          names,
+          (to) => ENV_NAME.test(to),
+          'secret-store: an environment name has letters, digits and _.',
+        ),
+      ),
+    ];
+    const env = { ...process.env };
+    for (const { to, value } of given) env[to] = value;
+    // No shell: nothing in the arguments is parsed again. On Windows the program is an .exe.
+    const child = spawn(program, args, { env, stdio: 'inherit' });
+    await new Promise((resolve) => {
+      child.on('error', () => {
+        process.stderr.write(`secret-store: cannot start ${program}. On Windows use an .exe.\n`);
+        process.exitCode = 2;
+        resolve();
+      });
+      child.on('close', (code, signal) => {
+        process.exitCode = code ?? (signal ? 1 : 0);
+        resolve();
+      });
+    });
+  } else if (command === 'set' || command === 'remove') {
+    const [name, extra] = rest;
+    if (!name || extra !== undefined) usage();
+    // Checked here so a value given as the name by mistake is never sent or printed.
+    if (!NAME.test(name)) fail(2, 'secret-store: that is not an entry name (A-Z, 0-9, _).');
+    if (command === 'remove') {
+      await engine('/api/v1/secrets/remove', { name }, name);
+      return void process.stdout.write(`removed ${name}\n`);
+    }
+    const value = readInput();
+    if (!value) fail(2, 'secret-store: give the value on standard input, never as an argument.');
+    await engine('/api/v1/secrets', { name, kind: 'key', value }, name);
+    process.stdout.write(`saved ${name}\n`);
+  } else if (command === 'cloudflare-account') {
+    if (rest.length > 1) usage();
+    process.stdout.write(projectAccount(rest[0] ?? '.') + '\n');
+  } else if (command === 'cloudflare-token') {
+    if (rest.length > 1) usage();
+    const data = readStore();
+    const accountId = projectAccount(rest[0] ?? '.');
+    process.stdout.write((await tokenFor(data, storeKey(data.key), accountId)).name + '\n');
+  } else if (command === 'gh-secret') {
+    const at = rest.indexOf('--repo');
+    const repo = at < 0 ? '' : (rest[at + 1] ?? '');
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) usage();
+    const data = readStore();
+    const key = once(() => storeKey(data.key));
+    const { rest: pairs, pair } = await cloudflarePair(
+      [...rest.slice(0, at), ...rest.slice(at + 2)],
+      data,
+      key,
+    );
+    if (!pairs.length && !pair.length) usage();
+    const targets = mapped(
+      pairs,
+      (to) => /^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(to) && !/^GITHUB_/i.test(to),
+      'secret-store: a GitHub secret name has letters, digits and _, and does not start with GITHUB_.',
+    );
+    const given = [...pair, ...values(data, key, targets)];
+    const secrets = given.map((one) => one.value);
+    const gh = process.env.ACCOUNTSWITCH_SECRET_GH || 'gh';
+    const viaNode = /\.m?js$/i.test(gh);
+    for (const { from, to, value } of given) {
+      // The value only on gh's standard input, which gh reads when --body is not given.
+      const result = spawnSync(
+        viaNode ? process.execPath : gh,
+        [...(viaNode ? [gh] : []), 'secret', 'set', to, '--app', 'actions', '--repo', repo],
+        { input: value, encoding: 'utf8', windowsHide: true, timeout: 60_000 },
+      );
+      if (result.error)
+        fail(
+          1,
+          'secret-store: cannot start gh. Install it from the 설치 tab and sign in with GitHub 연결.',
+        );
+      process.stderr.write(
+        masked(String(result.stdout ?? '') + String(result.stderr ?? ''), secrets),
+      );
+      if (result.status !== 0)
+        fail(1, `secret-store: ${to} was not set in ${repo} (gh ended with ${result.status}).`);
+      process.stdout.write(`set ${to} in ${repo} from ${from}\n`);
+    }
+  } else usage();
+}
+
+/** A value made once, when first needed (unlocking the store asks the OS). */
+function once(make) {
+  let made;
+  return () => (made ??= make());
+}
+
+try {
+  const [command, ...rest] = process.argv.slice(2);
+  await main(command, rest);
+} catch (error) {
+  if (!(error instanceof Exit)) throw error;
+  process.stderr.write(error.message + '\n');
+  process.exitCode = error.code;
+}

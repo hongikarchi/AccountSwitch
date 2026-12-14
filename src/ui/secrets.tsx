@@ -2,8 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, errors } from './gateway.ts';
 import { failureMessage } from './setup-logic.ts';
 import {
+  CLOUDFLARE_TOKEN_PREFIX,
   KIND_TITLES,
   canSave,
+  cloudflareLabel,
+  cloudflareLabelProblem,
+  isCloudflareToken,
   emptyDraft,
   nameProblem,
   parseSecrets,
@@ -25,7 +29,7 @@ import './secrets.css';
 
 const message = (error: unknown) => failureMessage(error, errors);
 
-type Open = { kind: SecretKind; name?: string } | null;
+type Open = { kind: SecretKind; name?: string; cloudflare?: boolean } | null;
 
 function Fields({
   kind,
@@ -146,19 +150,27 @@ export function SecretsTab({ active }: { active: boolean }) {
     setFormError('');
   };
 
-  const begin = (kind: SecretKind, entry?: SecretRow) => {
+  const begin = (kind: SecretKind, entry?: SecretRow, cloudflare = false) => {
     setRemoving('');
     setRowError(null);
     setFormError('');
-    setOpen({ kind, ...(entry ? { name: entry.name } : {}) });
+    setOpen({
+      kind,
+      ...(entry ? { name: entry.name } : {}),
+      ...(cloudflare ? { cloudflare } : {}),
+    });
     setDraft(emptyDraft(entry?.site ?? ''));
   };
 
-  const save = async (kind: SecretKind, entry?: SecretRow) => {
+  const save = async (
+    kind: SecretKind,
+    entry?: SecretRow,
+    request = saveRequest(kind, draft, entry),
+  ) => {
     setBusy(true);
     setFormError('');
     try {
-      setData(parseSecrets(await api('/secrets', 'POST', saveRequest(kind, draft, entry))));
+      setData(parseSecrets(await api('/secrets', 'POST', request)));
       close();
     } catch (error) {
       setFormError(message(error));
@@ -293,8 +305,9 @@ export function SecretsTab({ active }: { active: boolean }) {
   };
 
   const part = (kind: SecretKind) => {
-    const entries = data?.entries.filter((entry) => entry.kind === kind) ?? [];
-    const adding = open?.kind === kind && !open.name;
+    const entries =
+      data?.entries.filter((entry) => entry.kind === kind && !isCloudflareToken(entry.name)) ?? [];
+    const adding = open?.kind === kind && !open.name && !open.cloudflare;
     return (
       <section className="secret-part" aria-labelledby={`secret-part-${kind}`}>
         <h2 id={`secret-part-${kind}`} className="secret-part-title">
@@ -311,6 +324,79 @@ export function SecretsTab({ active }: { active: boolean }) {
             onClick={() => begin(kind)}
           >
             + 직접 추가
+          </button>
+        )}
+      </section>
+    );
+  };
+
+  // Cloudflare 배포 (SPEC 8.5, DESIGN 5.8, #209): one row per Cloudflare account.
+  const cloudflarePart = () => {
+    const entries = data?.entries.filter((entry) => isCloudflareToken(entry.name)) ?? [];
+    const adding = !!open?.cloudflare;
+    const label = cloudflareLabel(draft.name);
+    const problem = cloudflareLabelProblem(label, taken);
+    return (
+      <section className="secret-part" aria-labelledby="secret-part-cloudflare">
+        <h2 id="secret-part-cloudflare" className="secret-part-title">
+          Cloudflare 배포
+        </h2>
+        {entries.length ? <ul className="secret-list">{entries.map(row)}</ul> : null}
+        {adding ? (
+          <div className="secret-form">
+            <div className="secret-fields">
+              <label className="secret-field">
+                <span>계정 이름</span>
+                <input
+                  className="secret-mono"
+                  value={label}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="EXAMPLE"
+                  onChange={(event) => change({ name: event.target.value })}
+                />
+              </label>
+              {problem ? <p className="secret-error">{problem}</p> : null}
+              <label className="secret-field">
+                <span>토큰</span>
+                <input
+                  type="password"
+                  value={draft.value}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => change({ value: event.target.value })}
+                />
+              </label>
+            </div>
+            {formError ? <p className="secret-error">{formError}</p> : null}
+            <div className="secret-form-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy || !label || !!problem || !draft.value.trim()}
+                onClick={() =>
+                  void save('key', undefined, {
+                    name: CLOUDFLARE_TOKEN_PREFIX + label,
+                    kind: 'key',
+                    value: draft.value,
+                  })
+                }
+              >
+                {busy ? '저장하는 중…' : '저장'}
+              </button>
+              <button type="button" className="text-button" disabled={busy} onClick={close}>
+                취소
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="text-button secret-add"
+            disabled={busy || !data?.supported}
+            onClick={() => begin('key', undefined, true)}
+          >
+            + 계정 추가
           </button>
         )}
       </section>
@@ -348,6 +434,7 @@ export function SecretsTab({ active }: { active: boolean }) {
             <EmptyState kind="error" title="저장된 값을 열지 못했어요" detail={storeError} />
           ) : null}
           {part('key')}
+          {cloudflarePart()}
           {part('login')}
         </>
       )}

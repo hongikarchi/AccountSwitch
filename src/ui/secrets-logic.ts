@@ -43,8 +43,13 @@ const RESERVED = [
   'VERCEL_',
   'ACCOUNTSWITCH_',
 ];
-/** Allowed despite the prefix: `ALLOWED_RESERVED_NAMES` in src/core/secret-store.ts (#202). */
-const ALLOWED = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
+/**
+ * A Cloudflare deploy token of one account, allowed despite the prefix: the same rule as
+ * `CLOUDFLARE_TOKEN_NAME` in src/core/secret-store.ts (#209).
+ */
+export const CLOUDFLARE_TOKEN_NAME = /^CLOUDFLARE_API_TOKEN_([A-Z0-9][A-Z0-9_]{0,42})$/;
+export const CLOUDFLARE_TOKEN_PREFIX = 'CLOUDFLARE_API_TOKEN_';
+export const isCloudflareToken = (name: string) => CLOUDFLARE_TOKEN_NAME.test(name);
 
 /**
  * The refusal of a reserved name, the same on the page and from the engine (`SECRET_NAME_RESERVED`
@@ -57,7 +62,7 @@ export const RESERVED_NAME_MESSAGE =
 export function nameProblem(name: string, taken: readonly string[]) {
   if (!name) return '';
   if (!NAME_PATTERN.test(name)) return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.';
-  if (!ALLOWED.includes(name) && RESERVED.some((prefix) => name.startsWith(prefix)))
+  if (!isCloudflareToken(name) && RESERVED.some((prefix) => name.startsWith(prefix)))
     return RESERVED_NAME_MESSAGE;
   if (taken.includes(name)) return '같은 이름이 이미 있어요.';
   return '';
@@ -134,3 +139,17 @@ export const KIND_TITLES: Record<SecretKind, string> = {
   key: 'API 키',
   login: '사이트 로그인',
 };
+
+/** The Cloudflare part's add form: the account's label, upper-cased as it is typed (#209). */
+export function cloudflareLabel(typed: string) {
+  return typed.toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+}
+
+/** Why a typed account label cannot be used, in Korean; empty when it can. */
+export function cloudflareLabelProblem(label: string, taken: readonly string[]) {
+  if (!label) return '';
+  if (!isCloudflareToken(CLOUDFLARE_TOKEN_PREFIX + label))
+    return '계정 이름은 영문 대문자나 숫자로 시작하고 43글자까지 써요.';
+  if (taken.includes(CLOUDFLARE_TOKEN_PREFIX + label)) return '그 계정의 토큰이 이미 있어요.';
+  return '';
+}
