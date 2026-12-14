@@ -194,6 +194,10 @@ test('the bundled content has the rules, settings, twenty-five skills and Paseo,
     real.get('claude/skills/ui-review/SKILL.md'),
     /ego lite first, Paseo's browser as the fallback/,
   );
+  // The screen review evaluates this file's text in the page, so it has to be one function (#212).
+  const measure = real.get('claude/skills/ui-review/scripts/measure.js');
+  assert.equal(typeof new Function(`return (${measure})`)(), 'function');
+  assert.doesNotMatch(measure, /fetch\(|XMLHttpRequest|import\(|https?:/);
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-fill.mjs'));
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-save.mjs'));
   assert.ok(real.has('claude/skills/secret-store/references/cloudflare.md'));

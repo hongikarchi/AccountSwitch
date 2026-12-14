@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부품 목록</title>
+<!-- A made-up page of samples. Real faults carry an id that begins with `real-`; everything else is either right or
+     shown on purpose. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 24px; font: 16px/1.5 sans-serif; color: #222; background: #fff; }
+  h2 { font-size: 18px; }
+  .frame { border: 1px solid #ccc; border-radius: 12px; padding: 24px; margin: 0 0 24px; background: #f5f5f5; }
+  .card { border: 1px solid #ccc; border-radius: 12px; padding: 16px; background: #fff; }
+  .row { display: flex; gap: 8px; }
+  .glass { padding: 16px; color: #cbb6ff; background: linear-gradient(90deg, #7a3cff, #37c8ff); }
+  .faint { color: #d0d0d0; }
+  .hint { color: #999; }
+  .soft { color: #222; opacity: .45; }
+  .big { font-size: 28px; color: #888; }
+  .stack { position: relative; height: 60px; overflow: hidden; }
+  .stack p { margin: 0; }
+  .over { position: absolute; inset: 0 60% 0 0; background: #fff; pointer-events: none; }
+  .empty { position: absolute; inset: 0; }
+  .clip { width: 120px; height: 24px; overflow: hidden; white-space: nowrap; }
+  input { width: 200px; height: 36px; border: 1px solid #777; }
+  input::placeholder { color: #aaa; opacity: 1; }
+  #real-grow:focus { width: 226px; }
+  .steady { border: 1px solid #777; }
+  .steady:hover { border-color: #000; background: #eee; }
+  .steady:focus-visible { outline: 3px solid #05f; }
+  @media (hover: hover) { #real-bold:hover { border-width: 4px; } }
+  .lift { transition: transform 1s; }
+  .lift:hover { transform: translateY(-2px); }
+</style>
+</head>
+<body>
+<h1>부품 목록</h1>
+
+<h2>카드</h2>
+<div class="frame"><div class="card">카드 안의 글<p class="hint" id="real-hint">옅은 안내 글</p></div></div>
+<div class="frame"><div class="card">두 번째 카드<p class="hint">옅은 안내 글</p></div></div>
+<p class="soft" id="real-soft">반쯤 비치는 글</p>
+<p class="big">큰 글씨는 기준이 낮다</p>
+
+<h2>입력칸</h2>
+<div class="row"><input id="real-grow" placeholder="찾을 말"><button class="steady">찾기</button></div>
+<div class="row"><button class="steady" id="real-bold">두꺼워지는 단추</button><button class="steady lift">움직이는 단추</button></div>
+
+<h2>겹침</h2>
+<div class="stack"><p id="real-covered">앞부분이 가려진 글입니다</p><div class="over"></div></div>
+<div class="stack"><p>빈 층 아래의 글은 보입니다</p><div class="empty"></div></div>
+<div class="clip">잘려서 끝이 안 보이는 긴 글은 가려진 것이 아닙니다</div>
+
+<h2>일부러 보여 주는 것</h2>
+<div class="frame" data-shown="style"><div class="glass">유리 스타일</div></div>
+<div class="frame" data-shown="bad"><p class="faint">나쁜 예: 너무 옅은 글</p></div>
+</body>
+</html>
