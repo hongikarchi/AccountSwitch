@@ -297,6 +297,31 @@ def terrain_checks(A, S, facts, work):
     check("a wrongly picked point shows as a large error", max(ortho.fit_pairs(wrong)[3]) > 5.0)
     check("one pair is not enough", raises(lambda: ortho.fit_pairs(pairs[:1]), "two"))
 
+    print("\n[6b] 1:5,000 sheets by number")
+    b = ortho.sheet_bounds("36715098")                   # the example of the rule's own annex
+    check("the annex's example: the last row, eighth of sheet 15 of 36 N 127 E",
+          all(near(v, w, 1e-9) for v, w in zip(b, (127.675, 36.0, 127.7, 36.025))), b)
+    check("sheet 37705001 begins at 127 E, 37.75 N", near(ortho.sheet_bounds("37705001")[0], 127.0, 1e-9)
+          and near(ortho.sheet_bounds("37705001")[3], 37.75, 1e-9))
+    back = [n for n in ("36715098", "37705001", "37608100", "33609050", "37013001", "38816055")
+            if ortho.sheet_of((ortho.sheet_bounds(n)[0] + ortho.sheet_bounds(n)[2]) / 2.0,
+                              (ortho.sheet_bounds(n)[1] + ortho.sheet_bounds(n)[3]) / 2.0) != n]
+    check("number to place and back", not back, back)
+    check("a number that is no sheet is refused", raises(lambda: ortho.sheet_bounds("36717001"), "no such")
+          and raises(lambda: ortho.sheet_bounds("3671509"), "8 digits"))
+    w84 = [ortho.from_lonlat("5186", *p) for p in ((b[0], b[1]), (b[2], b[3]))]
+    anchor_s = [math.floor(w84[0][0]), math.floor(w84[0][1])]
+    many = ortho.sheets_of([-100.0, 200.0, 300.0, 600.0], "5186", anchor_s)
+    check("an extent over a sheet's edge names both sheets", many == ["36715097", "36715098"], many)
+    said = ortho.read_metadata(fixtures.ORTHO_XML)
+    check("metadata: sheet, belt and pixel size, a date is no sheet",
+          said == dict(sheet={fixtures.ORTHO_SHEET}, crs={"5186"}, gsd={0.25}), said)
+    need = ortho.sheet_affine(fixtures.ORTHO_SHEET, "5186", 2.0, (1200, 1450))
+    check("a picture much larger or smaller than its sheet is refused",
+          raises(lambda: ortho.sheet_affine(fixtures.ORTHO_SHEET, "5186", 2.0, (600, 700)), "Check the sheet")
+          and raises(lambda: ortho.sheet_affine(fixtures.ORTHO_SHEET, "5186", 1.0, (1200, 1450)), "Check the sheet"),
+          "margin %s" % (need[1],))
+
     print("\n[7] terrain with a picture")
     side = os.path.join(work, "ortho_side")
     os.makedirs(side, exist_ok=True)
@@ -547,6 +572,42 @@ def picture_checks(ctx, work):
     meta3, on3, off3 = marked(out3)
     check("crop: a GeoTIFF is read by its own tags, CRS included",
           on3 and off3 and meta3["source_crs"] == "EPSG:5186" and meta3["width"] == meta["width"])
+
+    # A picture of a whole made-up sheet, larger than the sheet, with a mark at a known place.
+    crs, g = "5186", 2.0
+    west, south, east, north = ortho.sheet_bounds(fixtures.ORTHO_SHEET)
+    mx, my = ortho.from_lonlat(crs, west + 0.3 * (east - west), south + 0.6 * (north - south))
+    cx, cy = ortho.from_lonlat(crs, (west + east) / 2.0, (south + north) / 2.0)
+    wide, tall = 1200, 1450
+    sc, sr = (mx - cx) / g + wide / 2.0, (cy - my) / g + tall / 2.0
+    sim = Image.new("RGB", (wide, tall), (128, 128, 128))
+    ImageDraw.Draw(sim).rectangle([sc - 5, sr - 5, sc + 5, sr + 5], fill=(255, 0, 0))
+    sdir = os.path.join(src, "sheet_by_number")
+    os.makedirs(sdir, exist_ok=True)
+    spath = os.path.join(sdir, "photo.tif")
+    sim.save(spath)
+    with open(os.path.join(sdir, "meta.xml"), "w", encoding="utf-8") as fh:
+        fh.write(fixtures.ORTHO_XML.replace(">0.25<", ">2.0<"))
+    ux, uy = ortho.transform(crs, "5179", mx, my)
+    anchor5 = [math.floor(ux / 100) * 100.0, math.floor(uy / 100) * 100.0]
+    lx, ly = ux - anchor5[0], uy - anchor5[1]
+    place = ["--model-crs", "5179", "--anchor", str(anchor5[0]), str(anchor5[1]), "--extent"] + [
+        str(v) for v in (lx - 100, ly - 100, lx + 100, ly + 100)]
+    out5 = os.path.join(work, "out_sheet")
+    ortho.main(["sheet", spath, "--out", out5, "--check", "%f,%f=%f,%f" % (sc, sr, lx, ly)] + place)
+    with open(os.path.join(out5, "ortho.json"), encoding="utf-8") as fh:
+        m5 = json.load(fh)
+    pic5 = Image.open(os.path.join(out5, "ortho.jpg")).convert("RGB")
+    at5 = pic5.getpixel((int((m5["uv"]["a"] * lx + m5["uv"]["b"] * ly + m5["uv"]["c"]) * m5["width"]),
+                         int((1 - m5["uv"]["d"] * lx - m5["uv"]["e"] * ly - m5["uv"]["f"]) * m5["height"])))
+    check("sheet: placed by the number and the metadata alone, the mark under its own coordinate",
+          at5[0] > 200 and at5[1] < 80 and m5["sheet"]["check_errors_m"][0] < 0.01, m5["sheet"])
+    check("sheet: a check point that does not fit stops it",
+          raises(lambda: ortho.main(["sheet", spath, "--out", out5, "--check",
+                                     "%f,%f=%f,%f" % (sc, sr, lx + 3, ly)] + place), "off by up to 3.00"))
+    os.remove(os.path.join(sdir, "meta.xml"))
+    check("sheet: what nothing says is asked for", raises(lambda: ortho.main(["sheet", spath, "--out", out5] + place),
+                                                           "--sheet"))
 
     bare = os.path.join(src, "bare.png")
     im.save(bare)
