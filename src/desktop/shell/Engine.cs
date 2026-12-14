@@ -64,7 +64,7 @@ namespace AccountSwitch.Desktop
             {
                 if (string.IsNullOrEmpty(e.Data)) return;
                 lastError = e.Data;
-                AppendError(e.Data);
+                Log.Write(Log.EngineErrors, e.Data);
             };
             var own = process;
             process.Exited += (s, e) =>
@@ -82,26 +82,6 @@ namespace AccountSwitch.Desktop
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             return ready.Task;
-        }
-
-        private static readonly object ErrorLock = new object();
-        private static void AppendError(string line)
-        {
-            try
-            {
-                string folder = Path.Combine(Paths.Data, "logs");
-                lock (ErrorLock)
-                {
-                    Directory.CreateDirectory(folder);
-                    File.AppendAllText(
-                        Path.Combine(folder, "engine-stderr-" + DateTime.UtcNow.ToString("yyyy-MM-dd") + ".log"),
-                        DateTime.UtcNow.ToString("o") + " " + line + Environment.NewLine);
-                }
-            }
-            catch
-            {
-                // Logging never stops the program.
-            }
         }
 
         public void Stop()
