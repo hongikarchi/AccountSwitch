@@ -18,8 +18,22 @@ and the category (연속수치지형도(SHP파일) is listed there), tick the sh
 follows (birth date, purpose, consent), so the user fills it in and downloads. Unzipped it gives `N3A_*.shp`, `N3L_*.shp`, `N3P_*.shp`, each with
 `.dbf .shx .prj .cpg`. A free account of the platform is needed; the user downloads it.
 
-**Continuous cadastral map (연속지적도)**, when a lot is to be found: V-World's download service (it took over the
-national spatial data portal's downloads), `LSMD_CONT_LDREG_*.shp` per city or district.
+**The site's parcels (연속지적도)**, two ways. Read SKILL.md, Data and licences, first: what the terms say.
+
+1. *By the API, the usual way*, when `VWORLD_KEY` is in the 키 tab (`node <secret-store>/scripts/secret.mjs list`
+   shows the names). One `--lot` for each parcel of the site, as an address or a PNU:
+
+   ```
+   node "<secret-store>/scripts/secret.mjs" run VWORLD_KEY VWORLD_DOMAIN -- python -B -X utf8 "S/scripts/parcels.py" fetch ^
+       --lot "<address with the lot number>" --lot "<the next one>" --out "W/parcels"
+   ```
+
+   The parcels are asked for **in a plane coordinate system**: the belt the site lies in (5185 to 5188), or the one
+   of `--crs`. Never ask for longitude and latitude and convert with a formula found somewhere (traps A5).
+   `--around 50` adds the neighbours. The folder is then the cadastral importer's `folder`. An answer that was
+   saved before goes through `parcels.py convert <file> --crs <the CRS it was asked in> --out "W/parcels"`.
+2. *By download*: V-World's download service (it took over the national spatial data portal's downloads),
+   `LSMD_CONT_LDREG_*.shp` per city or district. For a whole district, or without a key.
 
 **For a terrain** include the contours `F0010000` (등고선) and the spot heights `F0020000` (표고점) when
 downloading. Getting them later means downloading again.
@@ -145,10 +159,19 @@ this whole work.
 | `9999010100100450006` | a PNU, 19 digits |
 | `한빛빌딩` | a building name: the parcel that holds that building |
 
-When several parcels match, all are sent out and `report` says how to narrow down.
+**A site of several parcels**: one line in the Panel for each. Together they are one site: a building that stands
+across two of them belongs to it, and buildings, roads and surroundings come once. When **one** line alone matches
+several parcels, all are sent out and `report` names the line and says how to narrow it down (a legal-dong code in
+front, `9999010100 45-6`, or the PNU).
 
-> **[check]** `report` shows the parcel (lot, PNU, area, coordinates) and the buildings on it. `site` holds one
-> item, `bldg` as many as expected. **`site` empty without an error**: suspect the type hint (traps C1).
+> **[check]** `report` shows each parcel (lot, PNU, area, coordinates), then the site: parcels, total area, buildings.
+> - `site` holds one curve for a plain parcel, more for one of several parts; `bldg` as many as expected.
+>   **`site` empty without an error**: suspect the type hint (traps C1).
+> - `지형도 대조` is how far a building of the topographic map sticks out over the edge of the parcels: the two
+>   maps against each other. Up to 2 m passes. That number is this skill's own, not an official tolerance: the map
+>   is 1:5,000 and the continuous cadastral map is joined from sheets. Above it the report says `!!`: a missing
+>   parcel, a missing wire (step 4), or a cadastral map that lies off there. Look in the Top view.
+> - `!! … 하나에 N개 필지`: narrow the search before anything else; the buildings listed belong to all N.
 
 ---
 

@@ -42,6 +42,9 @@ F_TAB.update({
     "PNU": "필지고유번호(19)", "JIBUN": "지번", "BCHK": "대장구분",
     "SGG_OID": "시군구 객체ID", "COL_ADM_SE": "제공기관 코드",
     "A0": "코드", "A1": "명칭", "A2": "구분",
+    # What V-World's data API adds (scripts/parcels.py)
+    "BONBUN": "본번", "BUBUN": "부번", "ADDR": "주소", "JIGA": "공시지가",
+    "GOSI_YEAR": "기준년", "GOSI_MONTH": "기준월",
 })
 # Code tables of one field only (the global table stays clean: a value like "1" turns up everywhere)
 FIELD_CODES = {"BCHK": {"1": "토지대장", "2": "임야대장"}}

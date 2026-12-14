@@ -6,11 +6,13 @@
 #   (Both importers must share CRS and anchor: wire origin and epsg across.)
 #
 #   query examples:  45-6  /  새말동2가 45-6  /  9999010100100450006  /  한빛빌딩
-#                    Several queries are all searched. When several parcels match, all are
-#                    sent out and the report says so.
+#                    Several queries are all searched, and their parcels together are ONE site.
+#                    When one query alone matches several parcels, all are sent out and the
+#                    report asks for a narrower one.
 #
-#   site  = the parcel's boundary,  bldg = the buildings on it,  road = roads within radius,
-#   ctx   = the other features within radius (one branch per layer),  plane = at its centre
+#   site  = the parcels' boundaries (one curve per ring; a hole carries _hole in its attributes),
+#   bldg  = the buildings whose centre lies in any of the parcels,  road = roads within radius,
+#   ctx   = the other features within radius (one branch per layer),  plane = at the centre
 # =============================================================================
 import json, math, re
 
@@ -128,6 +130,7 @@ def min_dist(ps_a, ps_b):
 tolU = max(sc.doc.ModelAbsoluteTolerance, 1e-9)
 M = Rhino.RhinoMath.UnitScale(Rhino.UnitSystem.Meters, sc.doc.ModelUnitSystem)  # 1 m -> doc
 R = (float(radius) if radius else 30.0) * M
+FIT_M = 2.0                       # m a building may stick out of the site before the report asks for a look
 
 parcels = flatten(parcel, parcel_attr)
 topos = flatten(topo, topo_attr)
@@ -150,25 +153,56 @@ if not qs:
     warn("query 에 지번(45-6), PNU, 또는 건물명을 넣으세요")
 
 # --- 1) query -> parcels -----------------------------------------------------
-hits = []
+class Lot:
+    """One parcel with all its rings. The importer gives one curve per ring, so a parcel of
+          several parts, or with a hole, arrives as several curves with the same attributes."""
+
+    def __init__(self, d):
+        self.d, self.curves, self._rings = d, [], None
+        self.jibun = str(d.get("지번") or d.get("JIBUN") or "")
+        self.pnu = str(d.get("필지고유번호(19)") or d.get("PNU") or "")
+
+    @property
+    def rings(self):
+        """[(curve, points, is it a hole)]. Read late: a city's map holds tens of thousands."""
+        if self._rings is None:
+            own = []
+            for g in self.curves:
+                ps = pts_of(g)
+                twin = any(len(o) == len(ps) and o[0].DistanceTo(ps[0]) < tolU for _, o in own)
+                if len(ps) > 2 and not twin:     # a record kept twice in the file counts once
+                    own.append((g, ps))
+            self._rings = [(g, ps, sum(inside(ps[0].X, ps[0].Y, o) for _, o in own if o is not ps) % 2 == 1)
+                           for g, ps in own]
+        return self._rings
+
+    def area(self):
+        return sum(-ring_area(ps) if hole else ring_area(ps) for _, ps, hole in self.rings) / (M * M)
+
+    def holds(self, x, y):
+        return sum(inside(x, y, ps) for _, ps, _ in self.rings) % 2 == 1
+
+
+lots = {}
+for g, d in parcels:
+    pnu = d.get("필지고유번호(19)") or d.get("PNU")
+    src = d.get("_파일") or d.get("_file")
+    lots.setdefault((src, pnu or d.get("_fid") or id(g)), Lot(d)).curves.append(g)
+
+picked = {}                                      # parcel -> (Lot, the query that found it first)
+wide = []                                        # queries that alone match several parcels
 if qs and parcels:
     for q in qs:
         qn = q.replace(" ", "")
-        qk = jibun_key(q, last=True)            # ('', 45, 6)
-        qdong = re.search(r"\b(\d{10})\b", qn)  # a legal-dong code given along
+        qk = jibun_key(q, last=True)             # ('', 45, 6)
+        qdong = re.search(r"\b(\d{10})\b", q)   # a legal-dong code given along: '9999010100 45-6'
         got = []
-        for g, d in parcels:
-            jb = str(d.get("지번") or d.get("JIBUN") or "")
-            pnu = str(d.get("필지고유번호(19)") or d.get("PNU") or "")
-            if not jb and not pnu:
-                continue
-            if pnu and (qn == pnu or (len(qn) >= 12 and pnu.startswith(qn))):
-                got.append((g, d, q))
-                continue
-            if qk and jibun_key(jb) == qk:
-                if qdong and pnu and not pnu.startswith(qdong.group(1)):
-                    continue
-                got.append((g, d, q))
+        for lot in lots.values():
+            if lot.pnu and (qn == lot.pnu or (len(qn) >= 12 and lot.pnu.startswith(qn))):
+                got.append((lot, q))
+            elif qk and jibun_key(lot.jibun) == qk and not (
+                    qdong and lot.pnu and not lot.pnu.startswith(qdong.group(1))):
+                got.append((lot, q))
         # No lot matched: try as a building name -> the parcel that holds that building
         if not got:
             for tg, td in topos:
@@ -179,49 +213,64 @@ if qs and parcels:
                     if not tps:
                         continue
                     cx, cy = centroid(tps)
-                    for g, d in parcels:
-                        ps = pts_of(g)
-                        if len(ps) > 2 and inside(cx, cy, ps):
-                            got.append((g, d, "%s (건물명 '%s' 로 찾음)" % (q, nm.strip())))
+                    for lot in lots.values():
+                        if lot.holds(cx, cy):
+                            got.append((lot, "%s (건물명 '%s' 로 찾음)" % (q, nm.strip())))
                             break
-        if not got:
+        # Drop repeats: one parcel can match twice, or lie in two files
+        found = {}
+        for lot, why in got:
+            if lot.rings:
+                found.setdefault(lot.pnu or id(lot), (lot, why))
+        if not found:
             lines.append("!! '%s' 에 해당하는 필지를 찾지 못했습니다." % q)
-        hits.extend(got)
+        if len(found) > 1:
+            wide.append((q, len(found)))
+        for k, v in found.items():
+            picked.setdefault(k, v)
+hits = list(picked.values())
 
-# Drop repeats (one parcel can match several queries)
-seen, uniq = set(), []
-for g, d, q in hits:
-    k = str(d.get("필지고유번호(19)") or d.get("PNU") or id(g))
-    if k not in seen:
-        seen.add(k)
-        uniq.append((g, d, q))
-
-# --- 2) per parcel: buildings, roads, surroundings ---------------------------
-ctx_layers = []
-for si, (g, d, q) in enumerate(uniq):
-    ps = pts_of(g)
-    if len(ps) < 3:
-        continue
-    site.append(g)
-    site_attr.append(json.dumps(d, ensure_ascii=False))
-    cx, cy = centroid(ps)
-    area = ring_area(ps) / (M * M)
-    exs = [p.X for p in ps]
-    eys = [p.Y for p in ps]
-
-    if plane is None:
-        plane = rg.Plane(rg.Point3d(cx, cy, 0.0), rg.Vector3d.ZAxis)
-
+# --- 2) the parcels ----------------------------------------------------------
+for lot, q in hits:
+    d = lot.d
+    exs = [p.X for _, ps, _ in lot.rings for p in ps]
+    eys = [p.Y for _, ps, _ in lot.rings for p in ps]
+    cx, cy = centroid(max((ps for _, ps, _ in lot.rings), key=ring_area))
+    for g, _, hole in lot.rings:
+        site.append(g)
+        site_attr.append(json.dumps(dict(d, _hole=True) if hole else d, ensure_ascii=False))
     lines.append("=" * 68)
-    lines.append("필지  %s" % (d.get("지번") or d.get("JIBUN") or "?"))
+    lines.append("필지  %s" % (lot.jibun or "?"))
     lines.append("  질의       %s" % q)
-    lines.append("  PNU        %s" % (d.get("필지고유번호(19)") or d.get("PNU") or "-"))
+    lines.append("  PNU        %s" % (lot.pnu or "-"))
     lines.append("  대장구분     %s" % (d.get("대장구분") or d.get("BCHK") or "-"))
-    lines.append("  면적        %.1f m2  (%.1f 평)" % (area, area / 3.305785))
+    lines.append("  면적        %.1f m2  (%.1f 평)" % (lot.area(), lot.area() / 3.305785))
+    if len(lot.rings) > 1:
+        n_hole = sum(1 for _, _, hole in lot.rings if hole)
+        lines.append("  도형        바깥 경계 %d개, 안쪽 빈 곳 %d개" % (len(lot.rings) - n_hole, n_hole))
     lines.append("  외접        %.1f x %.1f m"
                  % ((max(exs) - min(exs)) / M, (max(eys) - min(eys)) / M))
     lines.append("  모델 좌표    X %.0f  Y %.0f   (%s)"
                  % (cx, cy, sc.doc.ModelUnitSystem))
+
+# --- 3) buildings, roads, surroundings: once, for the parcels together -------
+# A site of several parcels is one piece of land: a building that stands across two of them
+# belongs to the site, whichever parcel its centre happens to fall in.
+ctx_layers = []
+if hits:
+    rings = [ps for lot, _ in hits for _, ps, _ in lot.rings]
+    if len(hits) == 1:
+        px, py = centroid(max(rings, key=ring_area))
+    else:
+        exs, eys = [p.X for ps in rings for p in ps], [p.Y for ps in rings for p in ps]
+        px, py = (min(exs) + max(exs)) / 2.0, (min(eys) + max(eys)) / 2.0
+    plane = rg.Plane(rg.Point3d(px, py, 0.0), rg.Vector3d.ZAxis)
+
+    def off_site(x, y):
+        """How far a point lies outside the site's parcels; 0 inside any of them."""
+        if any(lot.holds(x, y) for lot, _ in hits):
+            return 0.0
+        return min(_v2s([rg.Point3d(x, y, 0.0)], ps) for ps in rings)
 
     b_rows, r_rows = [], []
     for tg, td in topos:
@@ -231,11 +280,12 @@ for si, (g, d, q) in enumerate(uniq):
         lname = layer_of(td)
         tcx, tcy = centroid(tps)
 
-        if "건물" in lname and "담장" not in lname and inside(tcx, tcy, ps):
-            b_rows.append((tg, td))
+        if ("건물" in lname and "담장" not in lname
+                and any(lot.holds(tcx, tcy) for lot, _ in hits)):
+            b_rows.append((tg, td, tps))
             continue
 
-        dm = min_dist(ps, tps)
+        dm = min(min_dist(ps, tps) for ps in rings)
         if dm > R:
             continue
         if "도로" in lname:
@@ -251,14 +301,25 @@ for si, (g, d, q) in enumerate(uniq):
                 if isinstance(t[1].get("층수"), (int, float)) else 0)
     r_rows.sort(key=lambda t: t[0])
 
-    lines.append("  --- 필지 위 건물 %d개 ---" % len(b_rows))
-    for tg, td in b_rows:
+    lines.append("=" * 68)
+    lines.append("대지  필지 %d개, 면적 합 %.1f m2" % (len(hits), sum(lot.area() for lot, _ in hits)))
+    lines.append("  --- 대지 위 건물 %d개 ---" % len(b_rows))
+    for tg, td, _ in b_rows:
         bldg.append(tg)
         bldg_attr.append(json.dumps(td, ensure_ascii=False))
         lines.append("     %-14s %3s층  %-20s %s"
                      % (td.get("명칭") or td.get("주기") or "(무명)",
                         td.get("층수") if td.get("층수") not in (None, "") else "?",
                         td.get("종류") or "", td.get("용도") or ""))
+    # The two maps come from different surveys. How far a building of the topographic map sticks
+    # out of the cadastral map's parcels is the plainest sign that they do not lie on each other.
+    if b_rows:
+        over = max(off_site(p.X, p.Y) for _, _, tps in b_rows for p in tps) / M
+        lines.append("  지형도 대조   건물이 대지 경계 밖으로 최대 %.2f m  (%s)"
+                     % (over, "기준 %.1f m 안" % FIT_M if over <= FIT_M else
+                        "!! 기준 %.1f m 를 넘음: 좌표계, 앵커, 빠진 필지를 확인하세요" % FIT_M))
+    else:
+        lines.append("  지형도 대조   대지 위 건물이 없어 대조하지 못했습니다.")
 
     lines.append("  --- 반경 %.0f m 안 도로 %d개 (가까운 순) ---" % (R / M, len(r_rows)))
     for k, (dm, tg, td, lname) in enumerate(r_rows):
@@ -272,13 +333,12 @@ for si, (g, d, q) in enumerate(uniq):
     if len(r_rows) > 8:
         lines.append("     ... 외 %d개 (road 출력에는 전부 들어 있습니다)" % (len(r_rows) - 8))
 
-if uniq:
     lines.append("=" * 68)
     lines.append("ctx 브랜치: " + (", ".join("{%d} %s" % (i, n)
                                            for i, n in enumerate(ctx_layers)) or "(없음)"))
-    if len(uniq) > 1:
-        lines.append("!! %d개 필지가 걸렸습니다. 법정동코드 10자리를 함께 넣거나"
-                     " PNU 19자리로 좁히세요." % len(uniq))
+    for q, n in wide:
+        lines.append("!! '%s' 하나에 %d개 필지가 걸렸습니다. 법정동코드 10자리를 함께 넣거나"
+                     " PNU 19자리로 좁히세요." % (q, n))
 elif qs and parcels:
     lines.append("찾은 필지가 없습니다. 지번은 '45-6', PNU 는 19자리 전체로 넣어보세요.")
 

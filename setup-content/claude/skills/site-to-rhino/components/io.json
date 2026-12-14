@@ -52,19 +52,19 @@
       {"name": "topo",        "access": "tree", "typeHint": "Curve",  "from": "geo of the topographic map's importer"},
       {"name": "topo_attr",   "access": "tree", "typeHint": "string", "from": "attr of the topographic map's importer"},
       {"name": "query",       "access": "list", "typeHint": "string",
-       "doc": "Lot number '45-6', address '새말동2가 45-6', PNU of 19 digits, or a building name '한빛빌딩'"},
+       "doc": "Lot number '45-6', address '새말동2가 45-6', PNU of 19 digits, or a building name '한빛빌딩'; one item per parcel of the site"},
       {"name": "radius",      "access": "item", "typeHint": "double", "doc": "Search distance for roads and surroundings in m, default 30"}
     ],
     "outputs": [
-      {"name": "site",      "access": "list"},
+      {"name": "site",      "access": "list", "doc": "One curve per ring of the parcels; a hole has _hole true in site_attr"},
       {"name": "site_attr", "access": "list", "typeHint": "string"},
-      {"name": "bldg",      "access": "list", "doc": "Buildings whose centre lies in the parcel"},
+      {"name": "bldg",      "access": "list", "doc": "Buildings whose centre lies in any parcel of the site"},
       {"name": "bldg_attr", "access": "list", "typeHint": "string"},
       {"name": "road",      "access": "list", "doc": "Roads within radius, nearest first"},
       {"name": "road_attr", "access": "list", "typeHint": "string"},
       {"name": "ctx",       "access": "tree", "doc": "The other features within radius, one branch per layer"},
       {"name": "ctx_attr",  "access": "tree", "typeHint": "string", "doc": "1:1 with ctx; without it the masses cannot read storeys"},
-      {"name": "plane",     "access": "item", "doc": "A plane at the parcel's centre"},
+      {"name": "plane",     "access": "item", "doc": "A plane at the site's centre"},
       {"name": "report",    "access": "item"}
     ]
   },

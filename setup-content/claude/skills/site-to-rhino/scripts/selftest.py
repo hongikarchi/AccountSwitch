@@ -26,6 +26,7 @@ import build                                             # noqa: E402
 import fixtures                                          # noqa: E402
 import gh_stubs                                          # noqa: E402
 import ortho                                             # noqa: E402
+import parcels                                           # noqa: E402
 
 gh_stubs.install(unit_system="Millimeters")
 run = gh_stubs.run
@@ -329,8 +330,151 @@ def terrain_checks(A, S, facts, work):
     return dict(want=want, anchor=anchor, to_pixel=to_pixel, img_aff=img_aff, size=size, centre=(cx, cy))
 
 
+def parcel_checks(importer, A, B2, work):
+    print("\n[8] a site of several parcels, and parcels from the data API")
+    facts = fixtures.FACTS
+
+    def search(cad, query, topo=A):
+        return run(SITE, parcel=cad["geo"], parcel_attr=cad["attr"], topo=topo["geo"], topo_attr=topo["attr"],
+                   query=query, radius=50.0)
+
+    both = search(B2, ["45-6", "46-6"])                  # two neighbours, asked for on purpose
+    keys = [a for p in both["ctx_attr"].Paths for a in both["ctx_attr"].Branch(p)]    # each holds its own UFID
+    check("two lots asked for: both found, no call to narrow down", len(both["site"]) == 2
+          and "좁히세요" not in both["report"])
+    check("their areas are added up", "필지 2개, 면적 합 %.1f m2" % (2 * facts["site_area"]) in both["report"])
+    check("surroundings and roads come once, not once per parcel", len(keys) == len(set(keys))
+          and len(both["road_attr"]) == len(set(both["road_attr"])), "%d / %d" % (len(keys), len(both["road_attr"])))
+    dong = search(B2, ["%s 45-6" % fixtures.DONG_CODE])
+    other = search(B2, ["1111010100 45-6"])
+    check("a legal-dong code in front of the lot narrows the search", len(dong["site"]) == 1 and not other["site"])
+
+    answer = os.path.join(work, "answer.json")
+    with open(answer, "w", encoding="utf-8") as f:
+        json.dump(fixtures.api_answer(), f, ensure_ascii=False)
+    out = os.path.join(work, "api")
+    r = parcels.convert([answer], out, crs="5186")
+    check("the API's answer becomes a layer, a repeated parcel once", len(r["features"]) == 4 and r["crs"] == "5186")
+    check("no CRS given: refused, the answer does not name it",
+          raises(lambda: parcels.convert([answer], out), "--crs"))
+    check("coordinates that are not in Korea in the CRS given are refused",
+          raises(lambda: parcels.convert([answer], out, crs="5179"), "Korea"))
+    check("nothing may be written into the skill folder",
+          raises(lambda: parcels.convert([answer], os.path.join(ROOT, "x"), crs="5186"), "outside the skill"))
+    raw = run(importer, folder=out, decode=False)
+    r0 = json.loads(raw["attr"].Branch(raw["attr"].Paths[0])[0])
+    check("attribute names in capitals, Korean whole, the register kind from the PNU",
+          r0["PNU"].startswith(fixtures.DONG_CODE) and fixtures.DONG in r0["ADDR"] and r0["BCHK"] == "1", r0)
+    src = {f["properties"]["pnu"]: parcels.polygons(f) for f in r["features"]}
+    ok, turns = True, set()
+    for p in raw["geo"].Paths:
+        for g, at in zip(raw["geo"].Branch(p), raw["attr"].Branch(p)):
+            d = json.loads(at)
+            rings = [(k == 0, ring) for poly in src[d["PNU"]] for k, ring in enumerate(poly)]
+            outer, ring = rings[d.get("_part", 0)]
+            got = sorted((round(q.X / US + raw["origin"][0], 4), round(q.Y / US + raw["origin"][1], 4)) for q in g.pts[:-1])
+            want = sorted((round(x, 4), round(y, 4)) for x, y in ring[:-1])
+            ok = ok and got == want
+            turns.add((outer, g.ClosedCurveOrientation()))
+    check("every ring comes back where the answer had it", ok)
+    check("outer rings clockwise, holes counter-clockwise", turns == {(True, "CW"), (False, "CCW")}, turns)
+    again = parcels.convert([os.path.join(out, "parcels.geojson")], os.path.join(work, "api2"))
+    check("parcels.geojson names its CRS and is read again without --crs", again["crs"] == "5186")
+    ll = parcels.convert([answer_in("4326", work)], os.path.join(work, "api3"), crs="4326")
+    off = max(math.hypot(a[0] - b[0], a[1] - b[1]) for fa, fb in zip(ll["features"], r["features"])
+              for pa, pb in zip(parcels.polygons(fa), parcels.polygons(fb)) for ra, rb in zip(pa, pb)
+              for a, b in zip(ra, rb))
+    check("longitude and latitude are projected into the site's belt", ll["crs"] == "5186" and off < 1e-3, "%.6f m" % off)
+
+    C = run(importer, folder=out, crs=A["epsg"], anchor=A["origin"])
+    big, small = fixtures.API_LOTS[0][0], fixtures.API_LOTS[1][0]
+    one = search(C, [big])
+    two = search(C, [big, small])
+    check("a building whose centre falls on the small lot belongs to the two lots' site",
+          len(one["bldg"]) == 0 and len(two["bldg"]) == 1 and fixtures.BUILDING in two["report"])
+    check("the report compares the two maps: the building inside its site", "최대 0.00 m  (기준" in two["report"])
+    cut = search(C, [small])
+    check("a missing parcel shows there as a building far over the edge", "!! 기준" in cut["report"])
+    ring = search(C, [fixtures.API_LOTS[2][0]])
+    check("a parcel of two parts with a hole: all rings, the hole marked and taken off the area",
+          len(ring["site"]) == 3 and sum("_hole" in a for a in ring["site_attr"]) == 1
+          and "%.1f m2" % fixtures.API_RING_AREA in ring["report"], ring["report"].splitlines()[5])
+    wide = search(C, ["77"])                             # two neighbourhoods have a lot 77
+    check("one term that matches two parcels asks for a narrower one, and names the term",
+          len(set(json.loads(a)["필지고유번호(19)"] for a in wide["site_attr"])) == 2 and "'77' 하나에 2개" in wide["report"])
+    asked = search(C, [fixtures.API_LOTS[2][0], fixtures.API_LOTS[3][0]])
+    check("the same two by PNU do not", "좁히세요" not in asked["report"])
+
+    print("\n[9] the data API, with made-up answers")
+    calls = []
+
+    def fake(path, **q):
+        calls.append(q)
+        if path == "search":
+            items = [{"id": p, "address": {"parcel": addr}, "point": {"x": "127.0", "y": "37.5"}}
+                     for p, _j, addr in fixtures.API_LOTS]
+            return {"status": "OK", "result": {"items": items}}
+        feats = fixtures.api_answer(q["crs"][5:])["response"]["result"]["featureCollection"]["features"]
+        if "attrFilter" in q:
+            feats = [f for f in feats if q["attrFilter"] == "pnu:=:" + f["properties"]["pnu"]][:1]
+            return {"status": "OK" if feats else "NOT_FOUND", "page": {"total": "1"},
+                    "result": {"featureCollection": {"features": feats}}}
+        k = q["page"]                                    # the neighbours in two pages
+        return {"status": "OK", "page": {"total": "2"},
+                "result": {"featureCollection": {"features": feats[:3] if k == 1 else feats[3:]}}}
+
+    real, parcels.ask = parcels.ask, fake
+    try:
+        r = parcels.fetch(["%s 45-6" % fixtures.DONG], os.path.join(work, "f1"))
+        asked_in = [q["crs"] for q in calls if "attrFilter" in q]
+        check("an address: the exact lot, asked for in the site's belt", r["pnus"] == [big]
+              and asked_in == ["EPSG:5186"] and len(r["features"]) == 1, asked_in)
+        r = parcels.fetch([big, small], os.path.join(work, "f2"), crs="5179", around=20.0)
+        check("PNUs with neighbours: every page, each parcel once, in the CRS given",
+              r["crs"] == "5179" and len(r["features"]) == 4)
+        check("an address that matches two parcels stops with both named",
+              raises(lambda: parcels.fetch(["새말동 77"], work), fixtures.API_LOTS[3][0]))
+        check("a lot that only begins alike is not taken",
+              raises(lambda: parcels.fetch(["%s 45" % fixtures.DONG], work), "no parcel found"))
+        check("a bare lot number is refused", raises(lambda: parcels.fetch(["45-6"], work), "neighbourhood"))
+        check("a PNU the map does not hold stops", raises(lambda: parcels.fetch(["9" * 19], work, crs="5186"), "no such"))
+    finally:
+        parcels.ask = real
+    check("the belt is the nearest central meridian",
+          [parcels.belt_of(x) for x in (126.4, 127.9, 128.1, 130.9)] == ["5186", "5186", "5187", "5188"])
+    kept = {k: os.environ.pop(k, None) for k in ("VWORLD_KEY", "VWORLD_DOMAIN")}
+    real_open = parcels.urllib.request.urlopen
+
+    def refuse(url, timeout=None):
+        raise parcels.urllib.error.HTTPError(url, 502, "bad " + url, None, None)
+
+    try:
+        check("no key: says where the user enters it", raises(lambda: parcels.ask("data"), "키 tab"))
+        os.environ["VWORLD_KEY"] = "made-up-key"
+        parcels.urllib.request.urlopen = refuse
+        said = ""
+        try:
+            parcels.ask("data")
+        except parcels.Stop as e:
+            said = "%s %r %r" % (e, e.__cause__, e.__context__)
+        check("a failed request never shows the key", "502" in said and "made-up-key" not in said, said)
+    finally:
+        parcels.urllib.request.urlopen = real_open
+        for k, v in kept.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
+def answer_in(crs, work):
+    path = os.path.join(work, "answer_%s.json" % crs)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(fixtures.api_answer(crs), f, ensure_ascii=False)
+    return path
+
+
 def picture_checks(ctx, work):
-    print("\n[8] pictures (Pillow)")
+    print("\n[10] pictures (Pillow)")
     try:
         from PIL import Image, ImageDraw
     except ImportError:
@@ -437,11 +581,12 @@ def main(argv=None):
               raises(lambda: run(os.path.join(ROOT, "components", "1_importer.py"), folder=work), "build.py"))
         check("nothing may be built into the skill folder", raises(lambda: build.build(os.path.join(ROOT, "x"))))
         paths = fixtures.write_all(os.path.join(work, "fixture"))
-        A, _B2, S = component_checks(importer, paths["topo"], paths["cadastral"], fixtures.LOT,
+        A, B2, S = component_checks(importer, paths["topo"], paths["cadastral"], fixtures.LOT,
                                      fixtures.FACTS, radius=50.0)
         old = run(importer, folder=paths["bessel"])
         check("an old Bessel file is warned about and not shifted (traps A2)", "Bessel" in old["info"])
         ctx = terrain_checks(A, S, fixtures.FACTS, work)
+        parcel_checks(importer, A, B2, work)
         picture_checks(ctx, work)
         if a.topo:
             print("\n" + "=" * 60 + "\nthe user's own data")
