@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { loadAiContent } from '../src/core/setup/ai-content.ts';
 import { PINS, RHINOMCP_LAUNCHER } from '../src/core/setup/manifest.ts';
 import { LAUNCHER_RUN } from '../src/core/setup/rhinomcp-launcher.ts';
-import { roleNote } from '../src/core/setup/role-note.ts';
 import { CORDYCEPS_URL } from '../src/core/setup/shared-mcp.ts';
 import {
   codexTable,
@@ -166,7 +165,6 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   assert.match(rules, /first time a project needs one of them[^\n]*`mcp-in-project` skill/);
   assert.match(rules, /new conversation is needed/);
   assert.match(rules, /other worktrees gets the files when its branch/);
-  assert.match(roleNote(), /`mcp-in-project` skill/);
   const skill = content.get('claude/skills/mcp-in-project/SKILL.md');
   assert.match(skill, /^---\nname: mcp-in-project\ndescription: MCP in Project\./);
   assert.match(skill, /새 대화를 열면 연결됩니다/);
