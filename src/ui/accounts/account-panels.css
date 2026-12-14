@@ -1,0 +1,187 @@
+/* Menus (5.5). */
+.account-more {
+  position: relative;
+}
+.account-more > summary {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  list-style: none;
+}
+.account-more > summary::-webkit-details-marker {
+  display: none;
+}
+.account-more[open] > summary,
+.account-more > summary:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.account-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: grid;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--bg);
+  box-shadow: var(--shadow-menu);
+}
+/* Menu items are rows of the menu (5.5), not buttons. */
+.account-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+.account-menu button:hover:not(:disabled) {
+  background: var(--panel);
+}
+.account-menu button.danger {
+  color: var(--danger);
+}
+/* Why the greyed items above are off. */
+.account-menu-note {
+  max-width: 220px;
+  padding: 4px 8px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Signing in: one quiet panel under the row. */
+.login-panel {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.login-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.login-head small,
+.login-panel li small {
+  color: var(--muted);
+}
+.login-head .text-button {
+  margin-left: auto;
+}
+.login-panel ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 18px;
+}
+.login-panel li > * {
+  display: block;
+}
+.login-panel li > * + * {
+  margin-top: 8px;
+}
+.login-step {
+  font-weight: 500;
+}
+.login-panel li > .login-actions {
+  display: flex;
+}
+.login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.login-actions input {
+  flex: 1;
+  min-width: 160px;
+  font-family: var(--font-mono);
+}
+.login-actions input::placeholder {
+  font-family: 'Pretendard', 'Malgun Gothic', system-ui, sans-serif;
+}
+.login-actions a {
+  color: var(--muted);
+}
+.login-actions a:hover {
+  color: var(--text);
+}
+.login-code {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+}
+.login-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--danger);
+}
+.login-failed span {
+  flex: 1;
+  min-width: 180px;
+}
+.login-failed button {
+  color: var(--text);
+}
+.login-failed .text-button {
+  padding-inline: 4px;
+  color: var(--muted);
+}
+
+/* 제거 asks here, in the account's own box (5.3). */
+.account-confirm {
+  display: grid;
+  gap: 12px;
+  scroll-margin-block: 16px;
+  padding: 16px;
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.account-confirm:focus {
+  outline: none;
+}
+.account-confirm-title {
+  font-weight: 500;
+}
+.account-confirm-detail {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+.account-confirm-failure {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 18px;
+}
+.account-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-confirm-actions .danger {
+  color: var(--danger);
+}

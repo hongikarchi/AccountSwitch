@@ -1,0 +1,137 @@
+/* Buttons (5.4): every one is the theme toggle's pill, 28 px with 12 px text. A plain <button> is
+   the secondary one; :where keeps these overridable. */
+:where(button) {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+:where(button:hover:not(:disabled)) {
+  background: var(--panel);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.primary-button {
+  border-color: var(--inverse-bg);
+  background: var(--inverse-bg);
+  color: var(--inverse-text);
+}
+.primary-button:hover:not(:disabled) {
+  opacity: 0.85;
+}
+/* A text button reads as text, in the size of the text around it. */
+.text-button {
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 400;
+}
+.text-button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+
+/* Icons (5.9). */
+.icon {
+  display: block;
+  flex: none;
+}
+.mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--text);
+}
+.icon-button[data-busy='true'] .icon {
+  animation: icon-turn 1s linear infinite;
+}
+@keyframes icon-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The check takes the label's place without changing the button's width (5.3). */
+.copy-button {
+  display: inline-grid;
+  place-items: center;
+}
+.copy-button > * {
+  grid-area: 1 / 1;
+}
+.copy-button[data-copied='true'] > span {
+  visibility: hidden;
+}
+.copy-failed {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* Text fields. */
+input:not([type='checkbox']),
+textarea {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+/* A one-line field sits next to the 28 px buttons, so it has their height and text (5.4). */
+input:not([type='checkbox']) {
+  height: 28px;
+  min-height: 0;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 16px;
+}
+input::placeholder {
+  color: var(--faint);
+}
+input:not([type='checkbox']):focus,
+textarea:focus {
+  border-color: var(--line-strong);
+  outline: none;
+}
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--text);
+}
+select {
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  font-size: 12px;
+}
