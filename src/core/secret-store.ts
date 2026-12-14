@@ -67,24 +67,28 @@ export const KNOWN_SECRETS: readonly Known[] = [
     description: '오픈API를 활용 신청한 아이디예요. 이메일이면 @ 앞부분만 넣어요.',
     url: 'https://open.law.go.kr',
   },
-  // A scoped deploy token and the account it deploys to, for a GitHub Actions deploy (#202,
-  // ADR-026 note of 2026-12-14). The account's own login stays refused.
-  {
-    name: 'CLOUDFLARE_API_TOKEN',
-    kind: 'key',
-    title: 'Cloudflare 배포용 토큰',
-    description:
-      'API 토큰 만들기에서 권한을 Workers 스크립트 편집과 R2 저장소 편집만 주고 만들어요. 계정 비밀번호는 넣지 않아요.',
-    url: 'https://dash.cloudflare.com/profile/api-tokens',
-  },
-  {
-    name: 'CLOUDFLARE_ACCOUNT_ID',
-    kind: 'key',
-    title: 'Cloudflare 계정 ID',
-    description: '대시보드 주소의 dash.cloudflare.com/ 다음 32글자예요. 계정 홈 오른쪽에도 있어요.',
-    url: 'https://dash.cloudflare.com',
-  },
 ];
+
+/**
+ * A Cloudflare deploy token of one Cloudflare account, `CLOUDFLARE_API_TOKEN_<ACCOUNT>` (#209,
+ * ADR-026 note of 2026-12-14): an account API token of that account only. The account's own
+ * login, its Global API Key and the plain names of #202 stay refused for saving.
+ */
+export const CLOUDFLARE_TOKEN_NAME = /^CLOUDFLARE_API_TOKEN_([A-Z0-9][A-Z0-9_]{0,42})$/;
+
+/** The row a per-account token gets, worked out from its name like a known entry. */
+export function cloudflareToken(name: string): Known | undefined {
+  const account = CLOUDFLARE_TOKEN_NAME.exec(name)?.[1];
+  if (!account) return undefined;
+  return {
+    name,
+    kind: 'key',
+    title: `Cloudflare 배포용 토큰 · ${account}`,
+    description:
+      '그 Cloudflare 계정의 API 토큰이에요. 권한은 Workers 스크립트 편집과 R2 저장소 편집만 줘요.',
+    url: 'https://dash.cloudflare.com/?to=/:account/api-tokens',
+  };
+}
 
 const NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 const RESERVED_NAMES = [
@@ -99,11 +103,6 @@ const RESERVED_NAMES = [
   'CF_',
   'VERCEL_',
   'ACCOUNTSWITCH_',
-];
-/** Exact names allowed despite a reserved prefix (#202): never the account's login or key. */
-export const ALLOWED_RESERVED_NAMES: readonly string[] = [
-  'CLOUDFLARE_API_TOKEN',
-  'CLOUDFLARE_ACCOUNT_ID',
 ];
 const RESERVED_HOSTS = [
   'claude.ai',
@@ -287,10 +286,7 @@ function checkSite(site: unknown) {
 /** Whether a name may be an entry; the same check the page makes before sending. */
 export function checkName(name: unknown) {
   if (typeof name !== 'string' || !NAME.test(name)) throw new DomainError('SECRET_NAME_INVALID');
-  if (
-    !ALLOWED_RESERVED_NAMES.includes(name) &&
-    RESERVED_NAMES.some((prefix) => name.startsWith(prefix))
-  )
+  if (!CLOUDFLARE_TOKEN_NAME.test(name) && RESERVED_NAMES.some((prefix) => name.startsWith(prefix)))
     throw new DomainError('SECRET_NAME_RESERVED');
   return name;
 }
@@ -397,7 +393,7 @@ export class SecretStore {
 
   private entryFrom(input: SaveInput) {
     const name = checkName(input.name);
-    const known = KNOWN_SECRETS.find((entry) => entry.name === name);
+    const known = KNOWN_SECRETS.find((entry) => entry.name === name) ?? cloudflareToken(name);
     const kind = input.kind;
     if (kind !== 'key' && kind !== 'login') throw new DomainError('SECRET_VALUE_INVALID');
     if (known && known.kind !== kind) throw new DomainError('SECRET_KIND_FIXED');
@@ -538,6 +534,8 @@ function rows(entries: StoredEntry[], hints: Map<string, string>): SecretRow[] {
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
   const row = (name: string, known?: Known): SecretRow => {
     const entry = byName.get(name);
+    known ??= cloudflareToken(name);
+    const shipped = !!known && KNOWN_SECRETS.includes(known);
     const kind = known?.kind ?? entry!.kind;
     const site = entry?.site ?? known?.site;
     const hint = hints.get(name);
@@ -545,7 +543,7 @@ function rows(entries: StoredEntry[], hints: Map<string, string>): SecretRow[] {
     return {
       name,
       kind,
-      known: !!known,
+      known: shipped,
       title: known?.title ?? (description || name),
       description,
       ...(known?.url ? { url: known.url } : {}),

@@ -1,6 +1,6 @@
 # ADR-026 Keys and site logins for agents, kept by AccountSwitch
 
-Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the global rules' Secrets and Browser sections (`setup-content/claude/CLAUDE.md`). *Amended 2026-12-14 by ADR-031: a stored site login is typed in the default browser, ego lite, without the agent seeing it, and in Paseo's browser only as the fallback.* *Amended 2026-12-14 (user, #202): see "Cloudflare deploy token" below.*
+Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the global rules' Secrets and Browser sections (`setup-content/claude/CLAUDE.md`). *Amended 2026-12-14 by ADR-031: a stored site login is typed in the default browser, ego lite, without the agent seeing it, and in Paseo's browser only as the fallback.* *Amended 2026-12-14 (user, #202, #209): see "Cloudflare deploy token" and "One token per Cloudflare account" below.*
 
 ## Context
 
@@ -32,6 +32,15 @@ Two ways in and out of the store come with it, and both keep the rule that value
 
 - `secret.mjs gh-secret` puts named keys into a repository's GitHub Actions secrets through `gh secret set`, the value only on gh's standard input. It runs only when the user asks, for the repository they name.
 - `secret.mjs set` and `ego-save.mjs` put a value in. They do not write `secrets.json` themselves: they go through the running engine with the launch link it leaves in the data folder for a second start, so the engine stays the one writer (no second sealing code, no race between two writers). `ego-save.mjs` takes a value a page shows once from ego lite to the store without the agent seeing it. Rejected: writing the file from the skill (a second writer, and the key sealing duplicated); a new authenticated route for skills (a new door into the engine, when the launch link, which only this user can read like the store, already is one).
+
+## One token per Cloudflare account (2026-12-14, #209)
+
+Replaces the two names of the note above. One Cloudflare login (an e-mail) holds several Cloudflare accounts, the user may sign in with other e-mails, and each project deploys to its own account (user, 2026-12-14). So:
+
+- **A token belongs to one account, not to a login**: `CLOUDFLARE_API_TOKEN_<ACCOUNT>`, an account API token of that account only, `<ACCOUNT>` a label the user confirms. The plain `CLOUDFLARE_API_TOKEN` is refused for saving again.
+- **The account ID is not kept in the store.** It is not a secret, and it belongs to the project: the top-level `account_id` of the project's wrangler config, which wrangler reads anyway. Rejected: `CLOUDFLARE_ACCOUNT_ID_<ACCOUNT>` entries (a second copy of what the project must say anyway); a line in the project's working notes naming the label (a second place for the same choice, and a label means nothing to wrangler).
+- **The token is found from the account**, by asking Cloudflare's own check for account tokens, which only that account's tokens pass. So nothing ties a label to an ID, and renaming a label changes nothing in any project.
+- **Repository secrets and local deploys use the plain names** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (`--cloudflare <project>`), so a project's deploy setup never changes with the account, and a local deploy goes to the project's account rather than to the Cloudflare 연결 login's.
 
 ## Consequences
 
