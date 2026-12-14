@@ -1,16 +1,29 @@
 // SPEC 3.3 and 3.12, ego lite (#200, ADR-031): the default browser of the global rules. Found
-// wherever its installer puts it and left alone; installed by winget alone on Windows, a link only
-// on macOS. Everything is a fake.
+// wherever its installer puts it and left alone; installed by winget alone on Windows, and from its
+// signed disk image on macOS (#263). Everything is a fake.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runChecks } from '../src/core/setup/checks.ts';
+import { isAllowedDownload } from '../src/core/setup/install-download.ts';
+import { developerIdRequirement, findSigned } from '../src/core/setup/install-signed.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { stepFromRun } from '../src/ui/setup/setup-logic.ts';
 import { exit as pcExit, itemOf, LOCAL, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
-import { APPS, fakeMac } from './setup-mac-helpers.mjs';
+import {
+  APPS,
+  exit,
+  fakeMac,
+  ok,
+  PRETEND_DOWNLOAD,
+  runItems,
+  withMacRunner,
+} from './setup-mac-helpers.mjs';
 
 const ID = 'ego-lite';
 const LINK = 'https://github.com/citrolabs/ego-lite';
+const IMAGE = 'https://cdn.ego.app/setup/macos/arm64/egolite.dmg';
+const REQUIREMENT = developerIdRequirement('JGQLC6YQYJ');
+const FIRST_RUN = '이제 ego lite를 한 번 열어 첫 설정을 끝까지 진행해 주세요.';
 const windows = catalog.items.find((item) => item.id === ID);
 const mac = catalogFor('darwin');
 const macItem = mac.items.find((item) => item.id === ID);
@@ -56,13 +69,32 @@ test('Windows installs it through winget alone: no installer of ours, only a lin
   assert.doesNotMatch(JSON.stringify(windows.install), /download-installer|download-latest|sha256/);
 });
 
-test('macOS: a check and a link, nothing downloaded or run', () => {
-  assert.equal(macItem.install.automatic, false);
-  assert.deepEqual(
-    macItem.install.steps.map((step) => [step.kind, step.url]),
-    [['manual', LINK]],
-  );
-  assert.match(macItem.check.path, /\/ego lite\.app$/);
+test('macOS takes ego’s disk image, held to its signature and bundle id, into ~/Applications', () => {
+  assert.equal(macItem.install.automatic, true);
+  const [running, app] = macItem.install.steps;
+  assert.deepEqual([running.kind, running.image], ['stop-if-running', 'ego lite']);
+  assert.deepEqual(app, {
+    kind: 'mac-signed-app',
+    release: 'ego-mac',
+    app: 'ego lite.app',
+    folder: '%HOME%/Applications',
+    bundleId: 'com.citrolabs.ego.lite',
+    note: FIRST_RUN,
+  });
+  assert.match(macItem.description, /한 번 열어 첫 설정을/);
+});
+
+test('only ego’s one address passes the host list, and it needs no lookup', async () => {
+  assert.equal(isAllowedDownload(IMAGE), true);
+  for (const url of [
+    'https://cdn.ego.app/setup/macos/x64/egolite.dmg',
+    'https://cdn.ego.app/setup/windows/x64/egoliteSetup.exe',
+    'https://cdn.ego.app.example.com/setup/macos/arm64/egolite.dmg',
+    'http://cdn.ego.app/setup/macos/arm64/egolite.dmg',
+  ])
+    assert.equal(isAllowedDownload(url), false, url);
+  const found = await findSigned('ego-mac', () => assert.fail('nothing to look up'));
+  assert.deepEqual(found, { url: IMAGE, requirement: REQUIREMENT });
 });
 
 // --- Windows
@@ -142,4 +174,93 @@ test('macOS: an ego lite.app in either applications folder counts as installed',
   }
   const none = await runChecks(fakeMac().check, [macItem]);
   assert.equal(none.results[0].status, 'missing');
+});
+
+/** hdiutil "attaches" an image holding ego lite.app; ditto "copies" it. */
+const egoImage = (request, name, pc) => {
+  if (name === 'hdiutil' && request.args[0] === 'attach') {
+    pc.add(`${request.args.at(-1)}/ego lite.app/Contents/MacOS/ego lite`);
+    return ok();
+  }
+  if (name === 'ditto') {
+    pc.add(`${request.args[1]}/Contents/MacOS/ego lite`);
+    return ok();
+  }
+  return undefined;
+};
+const egoFetch = () => {
+  const downloads = [];
+  const fetch = async (url) => (downloads.push(url), new Response(PRETEND_DOWNLOAD));
+  return { fetch, downloads };
+};
+
+test('macOS: the image and its app are checked, the app copied, and the row says to open it once', () => {
+  const { fetch, downloads } = egoFetch();
+  return withMacRunner({ on: egoImage, fetch }, async ({ runner, mac: pc }) => {
+    const item = itemOf(await runItems(runner, [ID]), ID);
+    assert.equal(item.status, 'done');
+    assert.equal(item.message, FIRST_RUN);
+    assert.deepEqual(downloads, [IMAGE]);
+    const [attach, detach] = pc.named('hdiutil');
+    const mount = attach.args.at(-1);
+    const [image, app] = pc.named('codesign');
+    assert.deepEqual(image.args, ['--verify', '--strict', `-R=${REQUIREMENT}`, attach.args[1]]);
+    assert.deepEqual(app.args, [
+      '--verify',
+      `-R=${REQUIREMENT} and identifier "com.citrolabs.ego.lite"`,
+      `${mount}/ego lite.app`,
+    ]);
+    const [ditto] = pc.named('ditto');
+    const order = [image, attach, app, ditto, detach].map((call) => pc.calls.indexOf(call));
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) => a - b),
+    );
+    assert.equal(pc.has(`${APPS}/ego lite.app/Contents/MacOS/ego lite`), true);
+    assert.equal(pc.has(attach.args[1]), false);
+    // ego is never started or stopped, and nothing asks for a password.
+    assert.equal(
+      pc.calls.some((call) => /open|sudo|osascript|kill/.test(call.program)),
+      false,
+    );
+  });
+});
+
+test('macOS: an image of another signer is never attached, and another app in it never copied', async () => {
+  for (const refused of ['image', 'app']) {
+    const { fetch } = egoFetch();
+    await withMacRunner(
+      {
+        fetch,
+        on: (request, name, pc) =>
+          name === 'codesign' && request.args.includes('--strict') === (refused === 'image')
+            ? exit(3)
+            : egoImage(request, name, pc),
+      },
+      async ({ runner, mac: pc }) => {
+        const item = itemOf(await runItems(runner, [ID]), ID);
+        assert.deepEqual([item.status, item.reason], ['failed', 'SIGNATURE_MISMATCH']);
+        // Attached only for the app's check, and then detached.
+        assert.deepEqual(
+          pc.named('hdiutil').map((call) => call.args[0]),
+          refused === 'image' ? [] : ['attach', 'detach'],
+        );
+        assert.equal(pc.named('ditto').length, 0);
+        assert.equal(pc.has(`${APPS}/ego lite.app`), false);
+      },
+    );
+  }
+});
+
+test('macOS: a running ego lite with no app in either folder is left alone', () => {
+  const { fetch, downloads } = egoFetch();
+  return withMacRunner(
+    { on: egoImage, fetch, running: ['ego lite'] },
+    async ({ runner, mac: pc }) => {
+      const item = itemOf(await runItems(runner, [ID]), ID);
+      assert.deepEqual([item.status, item.reason], ['needs-user', 'APP_RUNNING']);
+      assert.deepEqual(downloads, []);
+      assert.equal(pc.named('hdiutil').length, 0);
+    },
+  );
 });

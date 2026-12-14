@@ -65,7 +65,7 @@ macOS 13 이상, Apple 칩 Mac에서 됩니다. Intel Mac용은 아직 없습니
 |---|---|
 | 기본 | Git, GitHub CLI, Node.js, Cloudflare와 Vercel 배포 프로그램, uv, Python 3.13과 패키지, 터미널 기본 설정 |
 | AI 프로그램 | Claude Code, Codex CLI, Paseo(대화를 탭으로 나눠 쓰는 프로그램) |
-| 브라우저 | ego lite(AI가 웹사이트를 다룰 때 쓰는 브라우저). Mac은 링크만 안내합니다 |
+| 브라우저 | ego lite(AI가 웹사이트를 다룰 때 쓰는 브라우저). Mac에서는 설치한 뒤 한 번 열어 첫 설정을 마쳐야 합니다 |
 | 업무 프로그램 | Slack. Windows에서는 Rhino와 Blender에 필요한 연결 프로그램, ZWCAD 확인도 됩니다 |
 | AI 작업 설정 | AI가 일하는 규칙, Claude 설정, Paseo 설정, [공용 스킬](#공용-스킬) |
 
