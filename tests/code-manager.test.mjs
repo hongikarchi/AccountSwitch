@@ -1956,6 +1956,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     'SKILLS.md',
     'paseo.json',
     '.worktreeinclude',
+    '.mcp.json',
     '.gitignore',
     'structure.json',
   ])

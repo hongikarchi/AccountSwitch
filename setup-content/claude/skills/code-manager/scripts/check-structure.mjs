@@ -53,6 +53,7 @@ export const ROOT_FILES = [
   '.gitignore',
   '.gitattributes',
   '.worktreeinclude',
+  '.mcp.json',
   '.editorconfig',
   '.env.example',
 ];
@@ -66,6 +67,7 @@ export const ROOT_FOLDERS = [
   'LICENSES',
   '.github',
   '.claude',
+  '.codex',
 ];
 
 /**
