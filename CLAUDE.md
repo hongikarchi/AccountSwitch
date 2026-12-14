@@ -30,19 +30,23 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 - Pinned versions live in one place, the setup manifest (SPEC 3.3). Change the manifest and SPEC together.
 - **Public repository.** No personal paths, names, e-mail addresses, client or project names, or keys in code, docs, tests, commit messages, or issues. Design references are linked by URL; never commit other people's images. A common skill is tried on a real project's data only on the PC: no value of it (heights, areas, dates, counts of one building or lot) goes into fixtures, tests, examples or docs; invent those numbers, and before the pull request compare the added numbers with the data used. Write what a trial showed in general words (about a metre off, most heights found), never its counts or the place.
 - Do not launch or kill Rhino or Blender by process name while testing. A killed Rhino leaves `.rhl` lock files that make files open read-only (ADR-003).
-- Commit, tag, and publish only when asked. Pushing a tag `vX.Y.Z` releases to every installed copy through auto-update, so confirm with the user before tagging.
+- **Merging and releasing** (user, 2026-12-14: merge finished work to `main` and release from time to time, without asking each time). Pushing a tag `vX.Y.Z` releases to every installed copy through auto-update.
+  - Only the coordinator tab merges and tags. A task's agent opens its pull request and stops there.
+  - Release when finished work has gathered, or at once for a fix people are waiting for; not for every merge, and not while a task that belongs to it is half done. The checks below have passed on what is released.
+  - Ask first when the release changes account switching or stored logins and keys, removes something people use, starts something without a press, or holds a choice the user has not made.
+  - Afterwards tell the user what changed and what to do, such as updating the app.
 - Before reporting work done: `npm test`, `npm run typecheck`, `npm run format:check`; for shell changes also `npm run build:desktop`.
 
 ## Workspaces (Paseo)
 
 This project's branch prefix is `accountswitch` (user, 2026-11-26). Work is tracked in GitHub issues (Rules). Names of workspaces, tabs, commits and pull requests follow the naming table in `setup-content/claude/skills/paseo-workflow/SKILL.md`; `paseo.json` `metadataGeneration` tells Paseo the same rule (ADR-014, ADR-018, ADR-028).
 
-- Branches: this project uses the **direct flow** (user, 2026-12-09, #77, ADR-015). Task branches are `accountswitch_<task>` (lowercase letters, digits, hyphens), and their PRs target `main`. There is no integration branch. Merging to `main` releases nothing: a release is a tag `vX.Y.Z` pushed from `main`, only when the user asks (Rules).
+- Branches: this project uses the **direct flow** (user, 2026-12-09, #77, ADR-015). Task branches are `accountswitch_<task>` (lowercase letters, digits, hyphens), and their PRs target `main`. There is no integration branch. Merging to `main` releases nothing: a release is a tag `vX.Y.Z` pushed from `main` (Rules, Merging and releasing).
 - The coordinator tab works in the main checkout, which stays on `main`. It talks with the user, writes issues, and merges. It changes no code there, and never stashes, resets, or switches branches there; it updates only with a fast-forward pull when clean.
 - Each task gets its own Paseo workspace on a new worktree, branched off `origin/main`, on a branch `accountswitch_<task>`, with its own agent. Its PR targets `main`.
 - An agent that is already in a worktree works in place and opens its PR from it. It does not make another worktree and does not touch the main checkout.
 - `paseo.json` holds the worktree install command, the naming instructions, and the teardown backup. `.worktreeinclude` lists gitignored local files to copy into new worktrees; Paseo's built-in `worktree-include` plugin copies them when Paseo's plugin switch (`pluginsEnabled`) is on (#44).
-- After a PR that changes `setup-content/claude/` merges, the coordinator fast-forwards `main` and runs `npm run dev:ai-sync` in the main checkout, so this PC's skills and rules match `main` without a release (SPEC 3.11, "Developer command"). A release stays the user's decision.
+- After a PR that changes `setup-content/claude/` merges, the coordinator fast-forwards `main` and runs `npm run dev:ai-sync` in the main checkout, so this PC's skills and rules match `main` without a release (SPEC 3.11, "Developer command"). When to release is in Rules.
 - Archiving a workspace backs up what git does not keep. `paseo.json` `worktree.teardown` runs this repository's own copy of the skill's script, `setup-content/claude/skills/paseo-workflow/scripts/worktree-backup.mjs`; what it copies, what it leaves out, and what to do when it fails are in the skill, section 3. The backup folder is set per PC with `git config paseo-workflow.backupDir`; on the user's PCs it is `%USERPROFILE%\Desktop\AccountSwitch-backup`. A worktree made before #75 has no teardown: run the script by hand before archiving it.
 
 ## Environment
