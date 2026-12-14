@@ -34,12 +34,22 @@ const NODE_FILES = {
 };
 type NodeSource = keyof typeof NODE_FILES;
 
-/** The newest LTS on nodejs.org, and its line in that release's SHASUMS256.txt. */
-async function nodeLts(read: ReadText, source: NodeSource): Promise<LatestInstaller> {
+/** The newest LTS on nodejs.org, of one major version when asked, and its line in SHASUMS256.txt. */
+async function nodeLts(
+  read: ReadText,
+  source: NodeSource,
+  major?: string,
+): Promise<LatestInstaller> {
   const index = json(await read('https://nodejs.org/dist/index.json'));
   if (!Array.isArray(index)) throw unknown();
   // The index lists the newest release first.
-  const entry = index.find((release) => release && typeof release === 'object' && release.lts);
+  const entry = index.find(
+    (release) =>
+      release &&
+      typeof release === 'object' &&
+      release.lts &&
+      (!major || String(release.version).startsWith(`v${major}.`)),
+  );
   const version = typeof entry?.version === 'string' ? entry.version.replace(/^v/, '') : '';
   if (!VERSION.test(version)) throw unknown();
   const file = NODE_FILES[source](version);
@@ -88,8 +98,13 @@ async function githubRelease(read: ReadText, source: GithubSource): Promise<Late
   throw unknown();
 }
 
-export function findLatest(source: LatestSource, read: ReadText): Promise<LatestInstaller> {
+/** `major`: stay within this major version (SPEC 3.13); only Node's list can answer that. */
+export function findLatest(
+  source: LatestSource,
+  read: ReadText,
+  major?: string,
+): Promise<LatestInstaller> {
   return source === 'node-lts' || source === 'node-lts-mac'
-    ? nodeLts(read, source)
+    ? nodeLts(read, source, major)
     : githubRelease(read, source);
 }

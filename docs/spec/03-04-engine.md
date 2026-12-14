@@ -6,6 +6,7 @@ New module `src/core/setup/` (manifest, checks, runner) and endpoints:
 |---|---|
 | `GET /api/v1/setup` | catalog, last check results, `setup-state.json`, whether a run is active |
 | `POST /api/v1/setup/check` | run all checks (read only), return results. Body `{ "record": true }` also writes `setup-state.json`; the page sends it when the user picks 점검만 |
+| `GET /api/v1/setup/updates` | the installed programs of the last check with a newer version (3.13) |
 | `POST /api/v1/setup/run` `{ items: string[], mode: 'check' \| 'auto', replace?: string[] }` | start one run of the given items in catalog order; answers `{ run }`. 409 `SETUP_RUN_ACTIVE` if a run is active, 409 `UNSUPPORTED_PLATFORM` off Windows and macOS, 400 `INVALID_INPUT` for an empty list, an unknown id, or a `replace` id other than `shared-mcp`. `replace` says the user confirmed removing the connections of earlier versions (3.3) |
 | `GET /api/v1/setup/run` | `{ run: RunProgress \| null }` (`src/core/setup/types.ts`): phase, and per item `pending`, `running`, `done`, `failed`, `skipped`, `needs-user`, with message, reason, found version, start and end time |
 | `POST /api/v1/setup/run/skip` `{ item }` | mark a failed item skipped and continue; answers `{ run }`. 409 `SETUP_RUN_NOT_WAITING` unless the run waits on that item |

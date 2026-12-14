@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CheckReport, RunProgress, SetupMode, SetupOverview } from '../../core/setup/types.ts';
+import type {
+  CheckReport,
+  RunProgress,
+  SetupMode,
+  SetupOverview,
+  UpdateNews,
+} from '../../core/setup/types.ts';
 import { api, errors } from '../shared/gateway.ts';
 import {
   canStart,
@@ -15,6 +21,7 @@ import {
   parseOverview,
   parseReport,
   parseRun,
+  parseUpdates,
   picksCli,
   runRequest,
   usingGroups,
@@ -43,6 +50,7 @@ export function SetupTab({ active }: { active: boolean }) {
   const [loadError, setLoadError] = useState('');
   const [mode, setMode] = useState<SetupMode | null>(null);
   const [report, setReport] = useState<CheckReport | null>(null);
+  const [updates, setUpdates] = useState<UpdateNews[]>([]);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState('');
   const [run, setRun] = useState<RunProgress | null>(null);
@@ -81,7 +89,8 @@ export function SetupTab({ active }: { active: boolean }) {
     setOpenGroups(next);
   };
 
-  const runCheck = useCallback(async (record = false) => {
+  /** `again`: the user asked to look again, at newer versions too (SPEC 3.13). */
+  const runCheck = useCallback(async (record = false, again = false) => {
     const seq = ++checkSeq.current;
     setChecking(true);
     setCheckError('');
@@ -89,6 +98,15 @@ export function SetupTab({ active }: { active: boolean }) {
       const next = parseReport(await api('/setup/check', 'POST', record ? { record } : undefined));
       if (seq !== checkSeq.current) return;
       setReport(next);
+      // After the rows are there, so the check is no slower; a lookup that fails shows nothing.
+      void api(`/setup/updates${again ? '?fresh=1' : ''}`).then(
+        (answer) => {
+          if (seq === checkSeq.current) setUpdates(parseUpdates(answer));
+        },
+        () => {
+          if (seq === checkSeq.current) setUpdates([]);
+        },
+      );
     } catch (error) {
       if (seq === checkSeq.current) setCheckError(message(error));
     } finally {
@@ -104,6 +122,8 @@ export function SetupTab({ active }: { active: boolean }) {
       setRun(null);
       setLastRun(ended);
       setConfirming(null);
+      // The run may have changed the versions; the check it starts now looks again.
+      setUpdates([]);
       if (ended && known) {
         const next = new Set(groups.current);
         for (const group of groupsOfRun(known.catalog, ended)) next.add(group);
@@ -318,6 +338,7 @@ export function SetupTab({ active }: { active: boolean }) {
     checklist({
       overview: known,
       report,
+      updates,
       mode,
       run,
       lastRun,

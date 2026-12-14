@@ -13,17 +13,21 @@ import {
   STOP_GRACE_MS,
   type InstallOverrides,
 } from './install-deps.ts';
-import { readLogTail } from './install-log.ts';
+import { fetchBytes } from './install-download.ts';
+import { readLogTail, SetupLog } from './install-log.ts';
 import { catalog, catalogFor } from './manifest.ts';
 import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
-import type { CheckReport, RunProgress, RunRequest, SetupOverview } from './types.ts';
+import type { CheckReport, RunProgress, RunRequest, SetupOverview, UpdateNews } from './types.ts';
+import { UpdateFinder } from './updates.ts';
 
 // What /api/v1/setup answers from. Nothing here starts a program until a route asks.
 
 /** After the grace period, how long a closing engine still waits for the run to end (SPEC 3.4). */
 const CLOSE_MARGIN_MS = 2000;
+/** Per lookup of a newest version (SPEC 3.13). */
+const LOOKUP_MS = 5000;
 export const CLOSE_WAIT_MS = STOP_GRACE_MS + CLOSE_MARGIN_MS;
 
 export class SetupService {
@@ -35,6 +39,8 @@ export class SetupService {
   private running: Promise<CheckReport> | undefined;
   private pathReady: Promise<unknown> | undefined;
   private closing = false;
+  private finder = new UpdateFinder();
+  private stopLookups = new AbortController();
 
   constructor(
     directory: string,
@@ -114,6 +120,7 @@ export class SetupService {
   /** The engine is closing: stop the run gently, and wait for it no longer than SPEC 3.4 allows. */
   async close() {
     this.closing = true;
+    this.stopLookups.abort();
     if (!this.installer) return;
     this.installer.stop();
     const grace = this.installOverrides.stopGraceMs ?? STOP_GRACE_MS;
@@ -167,5 +174,30 @@ export class SetupService {
     this.last = report;
     if (record && report.supported) recordCheck(this.directory, report);
     return report;
+  }
+
+  /**
+   * Installed programs of the last check with a newer version (SPEC 3.13). Never part of a check, and
+   * never an error: a lookup that fails shows nothing.
+   */
+  async updates({ fresh = false }: { fresh?: boolean } = {}): Promise<UpdateNews[]> {
+    const report = this.last;
+    if (this.deps.platform !== 'win32' || !report?.supported) return [];
+    const {
+      files,
+      fetch: fetcher,
+      now,
+    } = buildInstallDeps(this.deps, this.directory, this.installOverrides);
+    const log = new SetupLog(files, this.directory, now);
+    return this.finder.find(catalogFor('win32').items, report, this.deps, {
+      read: (url) =>
+        fetchBytes(url, { fetcher, cancel: this.stopLookups.signal, timeoutMs: LOOKUP_MS }),
+      now: () => now().getTime(),
+      fresh,
+      failed: (id, error) =>
+        log.line(
+          `${id}: 새 버전을 알아보지 못했어요 (${(error as { reason?: string }).reason ?? 'LATEST_UNKNOWN'})`,
+        ),
+    });
   }
 }

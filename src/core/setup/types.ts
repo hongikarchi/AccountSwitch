@@ -328,6 +328,32 @@ interface InstallSpec {
   noteIfRunning?: { image: string; message: string };
 }
 
+/** Where the number of a program's newest version is read (SPEC 3.13). */
+type NewestSource =
+  /** The newest installer of `download-latest`; `sameMajor`: of the major version in use. */
+  | { installer: LatestSource; sameMajor?: boolean }
+  /** `tag_name` of a repository's latest GitHub release. */
+  | { github: string }
+  | { npm: string };
+
+/** A program whose newer versions are shown (SPEC 3.13). */
+export interface UpdateSpec {
+  newest: NewestSource;
+  /** Where an install of ours is; a program found elsewhere is shown, never touched. */
+  folders: string[];
+  /** Set: another program manages this one, wherever it is (nvm's link to Node's folder). */
+  unlessVariable?: string;
+}
+
+/** GET /api/v1/setup/updates: one installed program with a newer version. */
+export interface UpdateNews {
+  id: string;
+  installed: string;
+  latest: string;
+  /** False: installed some other way, so AccountSwitch does not update it. */
+  ours: boolean;
+}
+
 export interface SetupItem {
   id: string;
   label: string;
@@ -339,6 +365,8 @@ export interface SetupItem {
   /** `latest`, a series such as `24.x`, an exact version, or null when versions do not apply. */
   pinnedVersion: string | null;
   mayElevate: boolean;
+  /** Windows only for now (SPEC 3.13). */
+  update?: UpdateSpec;
   /** Without it, Windows only. The engine sends the page only the items of its own platform. */
   platforms?: SetupPlatform[];
 }

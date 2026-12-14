@@ -311,6 +311,7 @@ function npmCliItem(name: string, label: string, description: string): SetupItem
     },
     pinnedVersion: 'latest',
     mayElevate: false,
+    update: { newest: { npm: name }, folders: [NPM_BIN] },
   };
 }
 
@@ -345,6 +346,10 @@ const items: SetupItem[] = [
     pinnedVersion: 'latest',
     // An account in Administrators gets the prompt; a standard account installs per user without.
     mayElevate: true,
+    update: {
+      newest: { installer: 'git-for-windows' },
+      folders: [`${PROGRAM_FILES}\\Git`, '%LOCALAPPDATA%\\Programs\\Git'],
+    },
   },
   {
     id: 'gh',
@@ -367,6 +372,7 @@ const items: SetupItem[] = [
     pinnedVersion: 'latest',
     // The MSI installs for all users.
     mayElevate: true,
+    update: { newest: { installer: 'gh' }, folders: GH_FOLDERS },
   },
   {
     id: 'node',
@@ -389,6 +395,11 @@ const items: SetupItem[] = [
     },
     pinnedVersion: 'latest',
     mayElevate: true,
+    update: {
+      newest: { installer: 'node-lts', sameMajor: true },
+      folders: [`${PROGRAM_FILES}\\nodejs`],
+      unlessVariable: 'NVM_SYMLINK',
+    },
   },
   // The deploy CLIs (SPEC 3.3, #169, #170): installed only; the 키 tab's 연결 rows sign them in.
   npmCliItem(
@@ -423,6 +434,7 @@ const items: SetupItem[] = [
     },
     pinnedVersion: 'latest',
     mayElevate: false,
+    update: { newest: { github: 'astral-sh/uv' }, folders: [LOCAL_BIN] },
   },
   {
     id: 'python',
@@ -573,6 +585,7 @@ const items: SetupItem[] = [
     },
     pinnedVersion: 'latest',
     mayElevate: false,
+    update: { newest: { npm: '@openai/codex' }, folders: [NPM_BIN] },
   },
   {
     id: 'paseo',
@@ -1172,8 +1185,10 @@ export const catalog: SetupCatalog = { groups, items };
 
 const macItems: SetupItem[] = items.flatMap((item) => {
   const variant = Object.hasOwn(mac, item.id) ? mac[item.id] : undefined;
-  if (variant) return [{ ...item, ...variant, platforms: ['win32', 'darwin'] }];
-  return item.platforms?.includes('darwin') ? [item] : [];
+  // Updates are Windows only for now (SPEC 3.13).
+  const { update: _update, ...shared } = item;
+  if (variant) return [{ ...shared, ...variant, platforms: ['win32', 'darwin'] }];
+  return item.platforms?.includes('darwin') ? [shared] : [];
 });
 
 /** The items of one platform, and the groups that hold them; Windows when an item names none. */
