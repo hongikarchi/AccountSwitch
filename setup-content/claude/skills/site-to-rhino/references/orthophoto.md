@@ -13,7 +13,7 @@ source, open its page again. "Not verified" means no official text was found, no
   The one with coordinates is restricted. Tiles of map services may not be saved. So the usual path for an
   office is: its own drone orthomosaic, bought imagery, or the public picture placed by points, used inside
   the office.
-- Never take a screen capture of a map service, never fetch its tiles by script, and never use a key that is
+- Never keep a screen capture of a map service (looking at the street: `street-view.md`), never fetch its tiles by script, and never use a key that is
   not the user's own.
 
 ## Sources
