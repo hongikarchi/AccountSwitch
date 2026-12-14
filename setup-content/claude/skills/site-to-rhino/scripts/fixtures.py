@@ -157,6 +157,20 @@ def api_answer(crs="5186"):
                          "result": {"featureCollection": {"type": "FeatureCollection", "features": feats}}}}
 
 
+def register_rows():
+    """Title rows of the made-up block in the register's shape: {pnu: [row]}. Lots are 40 x 30 m (write_cadastral)."""
+    def row(pk, pnu, heit, floors, area, name=" "):
+        return dict(mgmBldrgstPk=pk, platGbCd="0", bun=pnu[11:15], ji=pnu[15:], bldNm=name, dongNm=" ",
+                    mainAtchGbCd="0", heit=heit, grndFlrCnt=floors, archArea=area, useAprDay="20100101",
+                    platPlc="made up")
+    site, shop, flat = PNU, DONG_CODE + "100460005", DONG_CODE + "100470007"
+    return {
+        site: [row(1, site, 47.3, 12, 318.0, BUILDING), row(2, site, 4.0, 1, 30.0)],    # the tower, and a shed
+        shop: [row(3, shop, 0, 4, 430.0)],                                              # no height stated
+        flat: [row(4, flat, 41.2, 15, 395.0)],
+    }
+
+
 def write_bessel(folder):
     """One layer in an old Bessel system: the importer must warn and must not shift it (TRAPS A2)."""
     layer(folder, "N3A_B0010000", 5, [[[(200000.0 + x, 450000.0 + y) for x, y in rect_cw(0, 0, 10, 10)]]],
