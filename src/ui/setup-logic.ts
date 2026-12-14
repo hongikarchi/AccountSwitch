@@ -116,7 +116,7 @@ export function actionFor(
     return step ? { kind: 'manual', message: step.message, url: step.url } : { kind: 'none' };
   }
   if (result?.status === 'version-mismatch') {
-    if (isCleanUp(item)) return { kind: 'clean-up' };
+    if (isCleanUp(item)) return { kind: result.projectsFirst ? 'none' : 'clean-up' };
     if (item.install.warnIfOtherVersion && mode === 'check')
       return { kind: 'install', warning: item.install.warnIfOtherVersion };
   }
@@ -549,7 +549,9 @@ export function stepFromCheck(
     result.status === 'installed'
       ? 'done'
       : result.status === 'version-mismatch'
-        ? 'mismatch'
+        ? result.projectsFirst
+          ? 'needs-user'
+          : 'mismatch'
         : isUnknown(result.status)
           ? 'unknown'
           : action.kind === 'manual'
@@ -598,7 +600,7 @@ export function stepFromCheck(
       // With a dependency still missing, the line above already says what it waits for.
       notes.push({ text: last.message, tone: 'muted' });
     }
-    if (result.status === 'version-mismatch' && action.kind === 'none')
+    if (result.status === 'version-mismatch' && action.kind === 'none' && !result.projectsFirst)
       hints.push('이미 있는 프로그램은 그대로 둬요.');
   }
   return {

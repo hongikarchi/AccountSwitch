@@ -336,6 +336,13 @@ export function fakePc({
         return undefined;
       }
     },
+    readFileLater: async (path) => {
+      try {
+        return files.read(path);
+      } catch {
+        return undefined;
+      }
+    },
     executable: (provider) => {
       const file = provider === 'claude-cli' ? `${BIN}\\claude.exe` : `${APPDATA}\\npm\\codex.cmd`;
       return paths.has(lower(file)) ? file : undefined;

@@ -372,6 +372,8 @@ export class SetupRunner {
 
   /** SPEC 3.3: what a user already has stays, unless they asked for this very item. */
   private keepExisting(run: Run, item: SetupItem, precheck: CheckResult): Outcome | undefined {
+    if (precheck.projectsFirst)
+      return { status: 'needs-user', reason: 'PROJECTS_FIRST', message: precheck.message };
     if (item.check.kind === 'shared-mcp')
       return run.replace.has(item.id)
         ? undefined
@@ -416,10 +418,12 @@ export class SetupRunner {
         const after = (await runChecks(this.deps.check, [item], { requireCommand: true }))
           .results[0];
         if (after.foundVersion) progress.foundVersion = after.foundVersion;
-        if (after.status === 'installed') {
+        // What a project leans on was left on purpose: the row says what to do there (SPEC 3.3).
+        const left = after.projectsFirst ? after.message : '';
+        if (after.status === 'installed' || left) {
           this.unconfirmed.delete(item.id);
           await this.fixPath(context, item);
-          const message = [outcome.note, await this.restartNote(context, item)]
+          const message = [outcome.note, await this.restartNote(context, item), left]
             .filter(Boolean)
             .join(' ');
           return { status: 'done', ...(message ? { message } : {}) };

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
@@ -36,7 +37,13 @@ import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
 import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
 import { keepRunningState } from './paseo-desktop.ts';
 import { hasRoleNote } from './role-note.ts';
-import { programNames, sharedClaudeServers, sharedCodexServers } from './shared-mcp.ts';
+import {
+  codexCleanUp,
+  leaningMessage,
+  programNames,
+  sharedClaudeServers,
+  type LeaningProject,
+} from './shared-mcp.ts';
 import { onTerminalPath, profileFile } from './shell-profile.ts';
 import type { CheckPart, CheckReport, CheckResult, CheckSpec, SetupItem } from './types.ts';
 
@@ -64,18 +71,21 @@ export interface CheckDeps {
   dataDirectory?: string;
   /** Undefined when the file cannot be read. */
   readFile: (path: string) => Buffer | undefined;
+  /** The same without holding up the engine: for a project folder, which can be on a slow drive. */
+  readFileLater: (path: string) => Promise<Buffer | undefined>;
   executable: (provider: 'claude-cli' | 'codex-cli') => string | undefined;
   /** `DefaultLogin.exclusive('claude-cli', task)`: one at a time with account switches. */
   exclusive: <T>(task: () => Promise<T>) => Promise<T>;
   /** How many commands may run at once. */
   concurrency: number;
-  timeouts: { commandMs: number; pipMs: number; mcpLockWaitMs: number };
+  timeouts: { commandMs: number; pipMs: number; mcpLockWaitMs: number; projectsMs: number };
 }
 
 export const DEFAULT_TIMEOUTS: CheckDeps['timeouts'] = {
   commandMs: 15000,
   pipMs: 30000,
   mcpLockWaitMs: 60000,
+  projectsMs: 5000,
 };
 
 /**
@@ -126,6 +136,7 @@ export function realCheckDeps(
         return undefined;
       }
     },
+    readFileLater: (path) => readFile(path).catch(() => undefined),
     executable,
     concurrency: 6,
     timeouts: DEFAULT_TIMEOUTS,
@@ -457,6 +468,7 @@ function insideLock<T>(deps: CheckDeps, task: () => Promise<T>) {
 async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
   const { join } = pathsOf(deps);
   const names: string[] = [];
+  let projects: LeaningProject[] = [];
   if (deps.executable('claude-cli')) {
     // Inside the lock so the read never meets an account switch rewriting the file (SPEC 3.7).
     const read = await insideLock(deps, async () => ({
@@ -468,13 +480,24 @@ async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
     names.push(...Object.keys(found));
   }
   if (deps.executable('codex-cli')) {
-    const config = deps.readFile(join(deps.home, '.codex', 'config.toml'));
-    if (config) names.push(...Object.keys(sharedCodexServers(config, path)));
+    const file = join(deps.home, '.codex', 'config.toml');
+    const config = deps.readFile(file);
+    if (config) {
+      const { readFileLater, timeouts } = deps;
+      const codex = await codexCleanUp(config, file, path, readFileLater, timeouts.projectsMs);
+      names.push(...Object.keys(codex.remove));
+      projects = codex.projects;
+    }
   }
-  if (!names.length) return { status: 'installed' };
+  if (!names.length && !projects.length) return { status: 'installed' };
+  const message = [
+    projects.length && leaningMessage(projects, !!deps.executable('claude-cli')),
+    names.length && `지우면 연결 파일이 없는 프로젝트에서 ${programNames(names)} 연결이 끊겨요.`,
+  ];
   return {
     status: 'version-mismatch',
-    message: `지우면 연결 파일이 없는 프로젝트에서 ${programNames(names)} 연결이 끊겨요.`,
+    message: message.filter(Boolean).join(' '),
+    ...(names.length ? {} : { projectsFirst: true }),
   };
 }
 

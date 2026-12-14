@@ -42,6 +42,14 @@ From https://code.claude.com/docs/en/mcp, https://code.claude.com/docs/en/permis
 - The package versions and addresses also stand in the skill's script, because the skill works without the app. `tests/mcp-in-project.test.mjs` fails when they differ from the manifest's. A project keeps the version its file was written with until the script is run again with `--replace`.
 - **Rhino is Windows only for now**: its launcher is written only there. On macOS the entry does not connect and harms nothing else.
 
+## Note, 2026-12-14 (#250): project files that name a server without its command
+
+After 정리 of 0.3.28, Codex CLI refused to start in a project whose `.codex/config.toml` held only `[mcp_servers.rhino.env]`. Codex CLI merges the project's file into the user's, entry by entry, so the project had been leaning on the user's command; Claude Code does not merge, and only skips such an entry with a warning. Measured in a scratch `CODEX_HOME` (Codex CLI 0.177.4): an `env` table, a tool approval, `enabled = false` and a bare header all give `invalid transport`, in the project's subfolders too, and all load while the user's file has the command. An untrusted project's file is not read.
+
+- The skill's script fills in the command and keeps the rest. It needs no `--replace`, because nothing of the user's is written over.
+- 정리 keeps a Codex entry while a project Codex CLI lists leans on it, and the row names the project. It also finds projects already left without it. It does not repair them itself: a project's files are changed in that project's conversation, where the user sees the change and commits it.
+- Rejected: leaving every Codex entry in place (each Codex session would go on starting the servers), and searching the disk for project files (slow, and it would read folders the user never gave Codex CLI).
+
 ## Rejected
 
 - **Keeping user scope and turning servers off per project.** Every new project would start them again.

@@ -1,3 +1,4 @@
+import { win32 } from 'node:path';
 import { PINS, RHINOMCP_LAUNCHER } from './manifest.ts';
 import { LAUNCHER_RUN } from './rhinomcp-launcher.ts';
 
@@ -20,6 +21,13 @@ const PROGRAMS: Record<string, string> = {
 };
 
 export const CORDYCEPS_URL = 'http://127.0.0.1:26929/mcp';
+
+/** The same as the user says them to Claude ("라이노 연결해줘"). */
+const SPOKEN: Record<string, string> = {
+  rhino: '라이노',
+  cordyceps: '그래스호퍼',
+  blender: '블렌더',
+};
 
 const RHINO_ENV = { RHINO_MCP_HOST: '127.0.0.1' };
 const BLENDER_ENV = { DISABLE_TELEMETRY: 'true' };
@@ -165,10 +173,160 @@ export function sharedCodexServers(
   return found;
 }
 
-/** "Rhino·Grasshopper·Blender", in that order, for the names found in either file. */
-export function programNames(names: string[]) {
-  return Object.keys(PROGRAMS)
+const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'[^']*'`;
+const KEY = String.raw`(?:${QUOTED}|[^"'=\[\]{}#])+`;
+const HEADER_LINE = new RegExp(String.raw`^\s*\[\[?(${KEY})\]`);
+const VALUE_LINE = new RegExp(`^(${KEY})=(.*)$`);
+const KEY_PART = new RegExp(String.raw`${QUOTED}|[^\s."']+`, 'g');
+
+/** Each header and `key = value` line of a TOML text, with its whole path of keys. */
+function tomlPaths(config: Buffer) {
+  const parts = (key: string) =>
+    (key.match(KEY_PART) ?? []).map((part) =>
+      /^["']/.test(part) ? (tomlText(part) ?? part) : part,
+    );
+  const found: { path: string[]; value: string }[] = [];
+  let table: string[] = [];
+  for (const line of config
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)) {
+    const header = HEADER_LINE.exec(line);
+    if (header) found.push({ path: (table = parts(header[1])), value: '' });
+    else {
+      const [, key, value] = VALUE_LINE.exec(line) ?? [];
+      if (key) found.push({ path: [...table, ...parts(key)], value });
+    }
+  }
+  return found;
+}
+
+/** Which of our names a Codex CLI file speaks of, and which of those have a command or address. */
+function codexNames(config: Buffer) {
+  const named = new Set<string>();
+  const whole = new Set<string>();
+  for (const { path, value } of tomlPaths(config)) {
+    const [top, name, key] = path;
+    if (top !== 'mcp_servers' || !Object.hasOwn(WRITTEN, name ?? '')) continue;
+    named.add(name);
+    if (key === 'command' || key === 'url' || (!key && /\b(command|url)\s*=/.test(value)))
+      whole.add(name);
+  }
+  return { named, whole };
+}
+
+/** The folders of the `[projects]` tables. Codex CLI does not read an untrusted one's file. */
+function codexProjects(config: Buffer) {
+  const folders = new Map<string, string>();
+  const untrusted = new Set<string>();
+  for (const { path, value } of tomlPaths(config)) {
+    const [top, folder] = path;
+    if (top !== 'projects' || !folder || !win32.isAbsolute(folder)) continue;
+    const key = normal(folder);
+    if (!folders.has(key)) folders.set(key, folder);
+    if (/["']untrusted["']/.test(value)) untrusted.add(key);
+  }
+  return [...folders].filter(([key]) => !untrusted.has(key)).map(([, folder]) => folder);
+}
+
+export type ReadLater = (path: string) => Promise<Buffer | undefined>;
+
+/** Drives whose last read never answered: not asked again until it does, so reads do not pile up. */
+const silent = new Set<string>();
+
+/**
+ * Reads the files one at a time per drive, all drives at once, so a network drive that does not
+ * answer holds up only itself; after `waitMs` what was read by then is the answer.
+ */
+async function readWithin(files: string[], read: ReadLater, waitMs: number) {
+  const drives = new Map<string, string[]>();
+  for (const file of files) {
+    const drive = normal(win32.parse(file).root);
+    if (!silent.has(drive)) drives.set(drive, [...(drives.get(drive) ?? []), file]);
+  }
+  const found = new Map<string, Buffer>();
+  const open = new Set(drives.keys());
+  let over = false;
+  const all = Promise.all(
+    [...drives].map(async ([drive, own]) => {
+      for (const file of own) {
+        if (over) break;
+        const config = await read(file).catch(() => undefined);
+        if (config && !over) found.set(file, config);
+      }
+      open.delete(drive);
+      silent.delete(drive);
+    }),
+  );
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([all, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+  clearTimeout(timer);
+  over = true;
+  for (const drive of open) silent.add(drive);
+  return found;
+}
+
+/** A project whose own file names these servers without a command or address. */
+export interface LeaningProject {
+  folder: string;
+  names: string[];
+}
+
+/**
+ * What 정리 may take out of `~/.codex/config.toml` (`file`), and the projects that lean on an entry
+ * there: without it Codex CLI refuses to start in them (SPEC 3.3), so that entry stays. They are
+ * listed too when the entry is already gone, but not when it is the user's own.
+ */
+export async function codexCleanUp(
+  config: Buffer,
+  file: string,
+  path: (template: string) => string,
+  read: ReadLater,
+  waitMs: number,
+) {
+  const ours = sharedCodexServers(config, path);
+  const { whole } = codexNames(config);
+  const fileOf = (folder: string) => win32.join(folder, '.codex', 'config.toml');
+  // The home folder can be a project too; its file is the user's configuration itself.
+  const folders = codexProjects(config).filter((one) => normal(fileOf(one)) !== normal(file));
+  const configs = await readWithin(folders.map(fileOf), read, waitMs);
+  const projects: LeaningProject[] = [];
+  for (const folder of folders) {
+    const own = configs.get(fileOf(folder));
+    if (!own) continue;
+    const project = codexNames(own);
+    const names = [...project.named].filter(
+      (name) => !project.whole.has(name) && (name in ours || !whole.has(name)),
+    );
+    if (names.length) projects.push({ folder, names });
+  }
+  const kept = projects.flatMap(({ names }) => names);
+  const remove = Object.fromEntries(Object.entries(ours).filter(([name]) => !kept.includes(name)));
+  return { remove, projects };
+}
+
+const inOrder = (words: Record<string, string>, names: string[]) =>
+  Object.keys(words)
     .filter((name) => names.includes(name))
-    .map((name) => PROGRAMS[name])
+    .map((name) => words[name])
     .join('·');
+
+/** "Rhino·Grasshopper·Blender", in that order, for the names found in either file. */
+export const programNames = (names: string[]) => inOrder(PROGRAMS, names);
+
+const SHOWN = 5;
+
+/** Codex CLI may not open in these, so the words go to Claude Code, or to another folder. */
+export function leaningMessage(projects: LeaningProject[], hasClaude: boolean) {
+  const folders = projects.map(({ folder }) => folder);
+  const rest = folders.length - SHOWN;
+  const list = folders.slice(0, SHOWN).join(', ') + (rest > 0 ? ` 외 ${rest}곳` : '');
+  const programs = inOrder(
+    SPOKEN,
+    projects.flatMap(({ names }) => names),
+  );
+  const what = hasClaude
+    ? `그 프로젝트의 Claude Code에서 "${programs} 연결해줘"라고 하세요.`
+    : `다른 폴더의 Codex에서 폴더 이름과 함께 "${programs} 연결해줘"라고 하세요.`;
+  return `공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있어요: ${list}. ${what}`;
 }
