@@ -28,6 +28,7 @@ import fixtures                                          # noqa: E402
 import gh_stubs                                          # noqa: E402
 import ortho                                             # noqa: E402
 import parcels                                           # noqa: E402
+import register                                          # noqa: E402
 
 gh_stubs.install(unit_system="Millimeters")
 run = gh_stubs.run
@@ -494,6 +495,111 @@ def parcel_checks(importer, A, B2, work):
                 os.environ[k] = v
 
 
+def register_checks(A, work):
+    print("\n[9b] heights from the building register, with made-up answers")
+    rows = fixtures.register_rows()
+    site, shop, flat = rows
+
+    def b(key, pnu, area, floors):
+        return dict(key=key, pnus=[pnu], area=area, floors=floors)
+
+    got = register.match([b("tower", site, 320.0, 12), b("shop", shop, 432.0, 4), b("flats", flat, 392.0, 15),
+                          b("none", "9" * 19, 100.0, 2)], rows)
+    check("the tower is told from the shed beside it", got["tower"][0]["heit"] == 47.3)
+    check("no height, or no register: estimated, with the reason", "비어" in got["shop"][1] and "없음" in got["none"][1])
+    check("flats matched", got["flats"][0]["heit"] == 41.2)
+    old = register.match([b("new", flat, 392.0, 5)], rows)
+    check("another building stands there now: not taken", old["new"][0] is None and "다름" in old["new"][1])
+    twin = {flat: [dict(rows[flat][0], mgmBldrgstPk=k, heit=h) for k, h in ((7, 41.2), (8, 44.8))]}
+    two = [b("a", flat, 392.0, 15), b("b", flat, 392.0, 15)]
+    check("two rows that fit alike with other heights: none is guessed",
+          all(r is None for r, _ in register.match(two, twin).values()))
+    twin[flat][1]["heit"] = 41.2
+    check("the same height: both taken, each row once",
+          len({r["mgmBldrgstPk"] for r, _ in register.match(two, twin).values()}) == 2)
+    odd = {flat: [dict(rows[flat][0], heit=412.0)]}
+    check("a height that cannot be (a slipped decimal point) is not taken",
+          register.match([b("x", flat, 392.0, 15)], odd)["x"][0] is None)
+
+    asked = []
+
+    def fake(pageNo, **q):
+        asked.append(q)
+        here = [r for p, rs in rows.items() for r in rs if p.startswith(q["sigunguCd"] + q["bjdongCd"])
+                and ("bun" not in q or p[11:] == q["bun"] + q["ji"])]
+        return here, (5000 if "bun" not in q and crowded else len(here))
+
+    real, register.ask = register.ask, fake
+    cache = os.path.join(work, "register.json")
+    try:
+        crowded = False
+        out, calls = register.ask_rows(list(rows), cache)
+        check("a small neighbourhood is asked for once, as a whole", calls == 1 and len(out[site]) == 2
+              and asked[0] == dict(sigunguCd="99990", bjdongCd="10100", platGbCd="0"), asked)
+        check("again: nothing is asked", register.ask_rows(list(rows), cache)[1] == 0)
+        later = __import__("datetime").date.today() + __import__("datetime").timedelta(days=register.KEEP_DAYS + 1)
+        check("after a month it is asked again", register.ask_rows([site], cache, today=later)[1] == 1)
+        crowded = True
+        out, calls = register.ask_rows(list(rows), None)
+        check("a large one lot by lot", calls == 4 and len(out[flat]) == 1, calls)
+        check("never more calls than allowed", raises(lambda: register.ask_rows(list(rows), None, max_calls=2), "max-calls"))
+        check("a forest lot asks with the register's own digit", register.ask_rows([site[:10] + "2" + site[11:]], None)
+              and asked[-1]["platGbCd"] == "1")
+    finally:
+        register.ask = real
+    M = run(MASS, bldg=A["geo"], attr=_with_height(A, fixtures.BUILDING, 47.3))
+    told = [json.loads(a) for p in M["mass_attr"].Paths for a in M["mass_attr"].Branch(p)]
+    tower = [d for d in told if d.get("명칭") == fixtures.BUILDING][0]
+    check("3_mass uses the stated height and says so", tower["_높이"] == 47.3 and tower["_높이출처"] == "건축물대장"
+          and sum(d["_높이출처"] == "건축물대장" for d in told) == 1 and "건축물대장 1동" in M["report"])
+
+    kept = os.environ.pop("DATA_GO_KR_KEY", None)
+    real_open = register.urllib.request.urlopen
+
+    class Answer:
+        def __init__(self, text):
+            self.text = text
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+        def read(self):
+            return self.text.encode("utf-8")
+
+    def says(text):
+        register.urllib.request.urlopen = lambda url, timeout=None: Answer(text)
+        try:
+            return register.ask(pageNo=1)
+        except register.Stop as e:
+            return str(e)
+
+    try:
+        check("no key: says where the user enters it", raises(lambda: register.ask(pageNo=1), "키 tab"))
+        os.environ["DATA_GO_KR_KEY"] = "made%2Bup%3D"
+        ok = '{"response":{"header":{"resultCode":"00"},"body":{"items":%s,"totalCount":"%d"}}}'
+        check("an empty answer in either shape, and one single row", says(ok % ('""', 0)) == ([], 0)
+              and says(ok % ('{"item":[]}', 0)) == ([], 0) and says(ok % ('{"item":{"bun":"0001"}}', 1))[1] == 1)
+        bad = says("<x><errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR made+up= made%2Bup%3D</errMsg></x>")
+        check("a refused key is explained and not shown", "NOT_REGISTERED" in bad and "made" not in bad, bad[:90])
+    finally:
+        register.urllib.request.urlopen = real_open
+        os.environ.pop("DATA_GO_KR_KEY", None)
+        if kept is not None:
+            os.environ["DATA_GO_KR_KEY"] = kept
+
+
+def _with_height(A, name, h):
+    t = gh_stubs._DataTree()
+    for p in A["attr"].Paths:
+        for a in A["attr"].Branch(p):
+            d = json.loads(a)
+            t.Add(json.dumps(dict(d, _대장높이=h), ensure_ascii=False) if d.get("명칭") == name else a, p)
+    return t
+
+
 def answer_in(crs, work):
     path = os.path.join(work, "answer_%s.json" % crs)
     with open(path, "w", encoding="utf-8") as f:
@@ -656,6 +762,7 @@ def main(argv=None):
         check("an old Bessel file is warned about and not shifted (traps A2)", "Bessel" in old["info"])
         ctx = terrain_checks(A, S, fixtures.FACTS, work)
         parcel_checks(importer, A, B2, work)
+        register_checks(A, work)
         picture_checks(ctx, work)
         check("the run left no __pycache__ in the skill folder", skill_caches() == caches)
         if a.topo:

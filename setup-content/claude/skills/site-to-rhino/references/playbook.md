@@ -67,6 +67,24 @@ laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's 
 > was written; the message says why (a term that matches several parcels stops here, instead of a guess).
 > Then show the user the model once: the checks cannot see whether the right place was asked for.
 
+**Heights from the building register**: add `--heights`, with `DATA_GO_KR_KEY` in the `secret.mjs run` in front (and
+`VWORLD_KEY VWORLD_DOMAIN` when the parcels come from the API too). The cadastral folder must hold the neighbours'
+lots; without `--cadastral` they are fetched. How a building is matched:
+
+| Step | Rule |
+|---|---|
+| Where to look | the lot under the building's centre; for a building of the site, every lot of the site |
+| Same building? | footprint within 1.5 times and storeys within one (a tenth, for a tall one) |
+| Two that fit alike, with other heights | none is taken |
+| Stated height | used when it is there and comes to 2 to 10 m a storey |
+| Everything else | stays storeys times a storey height, with the reason counted in `site.txt` |
+
+The answers are kept in `register.json` beside the model for 30 days, so that a second run asks nothing. A whole
+neighbourhood is asked for at once when that takes fewer calls than its lots; `--max-calls` (100) is the limit of a run.
+
+> **[check]** `[건물 높이]` in `site.txt`: how many came from the register, and why the others did not. Compare the
+> tallest building with what the user knows.
+
 The steps below do the same by hand on a Grasshopper canvas, for a person who wants to see and change them.
 
 ---

@@ -19,6 +19,11 @@ Into --out (outside the skill folder):
     <name>.txt       what each component reported, in Korean, for the person
     <name>.json      the same run as numbers: CRS, anchor, counts, every check
 
+--heights takes the buildings' heights from the building register (register.py), for the buildings that can be told
+apart there with certainty; the others stay storeys times a storey height. It needs DATA_GO_KR_KEY (the command is run
+through secret-store as above) and a cadastral map that holds the neighbours too: without --cadastral they are fetched
+with the site's parcels. Buildings with a height from the register are darker, and `_높이출처` says which is which.
+
 An existing <name>.3dm is not replaced without --force: somebody may have worked in it.
 Exit code 0: written and every check passed. 1: a check failed (the files are there to look at). 2: nothing written.
 """
@@ -35,6 +40,7 @@ sys.dont_write_bytecode = True                           # no __pycache__ in the
 sys.path.insert(0, HERE)
 import build                                             # noqa: E402
 import parcels                                           # noqa: E402
+import register                                          # noqa: E402
 import rhino_host                                        # noqa: E402
 
 COMP = os.path.join(ROOT, "components")
@@ -47,6 +53,50 @@ COLOUR = {"site": (230, 60, 40), "site on ground": (230, 60, 40), "site building
 
 class Stop(Exception):
     """Nothing was written; the message says why."""
+
+
+def box_of(points):
+    xs, ys = [p.X for p in points], [p.Y for p in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def register_heights(S, us, cache, max_calls):
+    """Look the site's and the surroundings' buildings up in the register.
+
+    -> ({id of the attribute text: height}, record). The text itself is the key: it holds the building's own UFID."""
+    from_tree = [(g, a) for p in S["ctx"].Paths for g, a in zip(S["ctx"].Branch(p), S["ctx_attr"].Branch(p))]
+    buildings, seen = [], set()
+    items = [(g, str(a), True) for g, a in zip(S["bldg"], S["bldg_attr"])] + [(g, str(a), False) for g, a in from_tree]
+    boxes = [(lot, box_of([p for _, ps, _ in lot.rings for p in ps])) for lot in S["lots"].values()
+             if lot.pnu and lot.rings]
+    site = [lot.pnu for lot, _ in S["hits"]]
+    for g, text, own in items:
+        d = json.loads(text)
+        name = S["layer_of"](d)
+        if "건물" not in name or "담장" in name or text in seen:
+            continue
+        seen.add(text)
+        ps = S["pts_of"](g)
+        x0, y0, x1, y1 = box_of(ps)
+        near = [lot for lot, b in boxes if b[0] <= x1 and b[2] >= x0 and b[1] <= y1 and b[3] >= y0]
+        cx, cy = S["centroid"](ps)
+        pnus = [lot.pnu for lot in near if lot.holds(cx, cy)]      # the lot its centre is on
+        if own:                                          # a site's building is registered under one of the site's lots
+            pnus += site
+        elif not pnus:                                   # its centre in a gap or a yard: the lots under its corners
+            pnus = [lot.pnu for lot in near if any(lot.holds(p.X, p.Y) for p in ps)]
+        floors = register.number(d.get("층수"))
+        buildings.append(dict(key=text, pnus=list(dict.fromkeys(pnus)), area=S["ring_area"](ps) / us / us,
+                              floors=int(floors)))
+    rows, calls = register.ask_rows([p for b in buildings for p in b["pnus"]], cache, max_calls)
+    result = register.match(buildings, rows)
+    why = {}
+    for row, reason in result.values():
+        if row is None:
+            why[reason] = why.get(reason, 0) + 1
+    heights = {k: register.number(row["heit"]) for k, (row, _) in result.items() if row}
+    return heights, dict(buildings=len(buildings), register=len(heights), estimated=len(buildings) - len(heights),
+                         why_estimated=why, calls=calls)
 
 
 class Ground:
@@ -94,7 +144,7 @@ class Ground:
 
 
 def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, step=5.0, units="mm", crs=None,
-         anchor=None, flat=False, ortho=None, rules=None, floor_h=None, force=False):
+         anchor=None, flat=False, ortho=None, rules=None, floor_h=None, force=False, heights=False, max_calls=100):
     """-> the record, which is also <out>/<name>.json."""
     out = os.path.abspath(out)
     if out == ROOT or out.startswith(ROOT + os.sep):
@@ -119,7 +169,7 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     importer = build.build(os.path.join(out, "built"))[0]
     A = host.run(importer, folder=topo, pick=PICK, crs=crs, anchor=anchor)
     if not cadastral:
-        got = parcels.fetch(queries, os.path.join(out, "parcels"), crs=A["epsg"])
+        got = parcels.fetch(queries, os.path.join(out, "parcels"), crs=A["epsg"], around=around if heights else 0.0)
         cadastral, queries = os.path.join(out, "parcels"), got["pnus"]
     B = host.run(importer, folder=cadastral, crs=A["epsg"], anchor=A["origin"])
     S = host.run(os.path.join(COMP, "2_site.py"), parcel=B["geo"], parcel_attr=B["attr"], topo=A["geo"],
@@ -132,10 +182,29 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     if S["missing"]:
         raise Stop("no parcel for: %s" % ", ".join(S["missing"]))
 
+    ctx_attr, own_attr = S["ctx_attr"], list(S["bldg_attr"])
+    if heights:
+        known, record["heights"] = register_heights(S, us, os.path.join(out, "register.json"), max_calls)
+
+        def told(a):
+            h = known.get(str(a))
+            return json.dumps(dict(json.loads(str(a)), _대장높이=h), ensure_ascii=False) if h else str(a)
+
+        own_attr = [told(a) for a in own_attr]
+        ctx_attr = host.DataTree[object]()
+        for p in S["ctx_attr"].Paths:
+            for a in S["ctx_attr"].Branch(p):
+                ctx_attr.Add(told(a), p)
+        r = record["heights"]
+        text += ["", "[건물 높이]", "건물 %d동 가운데 %d동은 건축물대장의 높이, %d동은 층수로 추정한 높이입니다."
+                 % (r["buildings"], r["register"], r["estimated"])]
+        text += ["  추정한 까닭: %s  %d동" % kv for kv in sorted(r["why_estimated"].items())]
+        print("heights   %d of %d from the register, %d calls" % (r["register"], r["buildings"], r["calls"]))
+
     opts = dict(rules=rules, floor_h=floor_h)
-    own = host.run(os.path.join(COMP, "3_mass.py"), bldg=host.tree(S["bldg"]), attr=host.tree(S["bldg_attr"]), **opts) \
+    own = host.run(os.path.join(COMP, "3_mass.py"), bldg=host.tree(S["bldg"]), attr=host.tree(own_attr), **opts) \
         if len(S["bldg"]) else None
-    ctx = host.run(os.path.join(COMP, "3_mass.py"), bldg=S["ctx"], attr=S["ctx_attr"], **opts)
+    ctx = host.run(os.path.join(COMP, "3_mass.py"), bldg=S["ctx"], attr=ctx_attr, **opts)
     T = host.run(os.path.join(COMP, "4_terrain.py"), topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=around,
                  step=step, ortho=ortho, anchor=A["origin"], crs=A["epsg"], bake=True)
     if own:
@@ -153,6 +222,9 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
             if v not in ("", None):
                 at.SetUserString(str(k), str(v))
         at.Name = str(d.get("명칭") or d.get("지번") or "")
+        if d.get("_높이출처") == "건축물대장":
+            at.ObjectColor = host.System.Drawing.Color.FromArgb(*(int(0.7 * c) for c in COLOUR[layer]))
+            at.ColorSource = host.Rhino.DocObjects.ObjectColorSource.ColorFromObject
         doc.Objects.Add(geometry, at)
         counts[layer] = counts.get(layer, 0) + 1
 
@@ -221,6 +293,10 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     if ground:
         check("지형에 앉히지 못한 건물이 없다", off == 0, off)
     check("매스로 올리지 못한 건물이 없다", not record["not_lifted"], record["not_lifted"][:3])
+    if heights:
+        marked = sum(1 for o in back.Objects if o.Attributes.GetUserString("_높이출처") == "건축물대장")
+        check("대장 높이를 쓴 건물이 모델에 표시되어 있다", marked == record["heights"]["register"],
+              "%d동, 나머지 %d동은 추정" % (marked, record["heights"]["estimated"]))
     if record["map_fit_m"] is not None:
         check("지형도와 지적도가 맞는다 (건물이 대지 밖으로 %.1f m 안)" % S["FIT_M"],
               record["map_fit_m"] <= S["FIT_M"], "%.2f m" % record["map_fit_m"])
@@ -251,6 +327,8 @@ def main(argv=None):
     ap.add_argument("--ortho", help="ortho.json of ortho.py, made for the same CRS and anchor")
     ap.add_argument("--rules", action="append", help="a storey height, such as BDS002=4.2; repeat it")
     ap.add_argument("--floor-h", type=float, help="storey height of uses without a code")
+    ap.add_argument("--heights", action="store_true", help="heights from the building register where they are certain")
+    ap.add_argument("--max-calls", type=int, default=100, help="most calls to the register in this run (default 100)")
     ap.add_argument("--force", action="store_true", help="replace <name>.3dm")
     ap.add_argument("--rhino-system", default=rhino_host.DEFAULT_RHINO, help="Rhino 8's System folder")
     a = vars(ap.parse_args(argv))
@@ -258,7 +336,7 @@ def main(argv=None):
     print("Rhino %s, no window" % host.version)
     try:
         r = make(host, a.pop("topo"), a.pop("query"), a.pop("out"), **a)
-    except (Stop, parcels.Stop, ValueError) as e:
+    except (Stop, parcels.Stop, register.Stop, ValueError) as e:
         print("site_model.py: nothing was written. %s" % e, file=sys.stderr)
         host.leave(2)
     print("\n" + ("FAILED %d: %s" % (len(r["failed"]), r["failed"]) if r["failed"] else "all passed"))

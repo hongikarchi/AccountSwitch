@@ -261,6 +261,20 @@ def main(argv=None):
     flat = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
                            name="flat", units="m", flat=True, force=True)
     check("flat, in metres: everything on Z = 0", not flat["failed"] and flat["seated"] == 0, flat["failed"])
+    import register
+    real, rows = register.ask_rows, fixtures.register_rows()
+    register.ask_rows = lambda pnus, cache, most: ({p: rows.get(p, []) for p in pnus}, 0)
+    try:
+        hr = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
+                             name="heights", heights=True, force=True)
+    finally:
+        register.ask_rows = real
+    tall = [o for o in Rhino.FileIO.File3dm.Read(os.path.join(one, "heights.3dm")).Objects
+            if o.Attributes.Name == facts["building"]][0]
+    box = tall.Geometry.GetBoundingBox(True)
+    check("heights from the register stand in the model, the rest is marked as estimated", not hr["failed"]
+          and abs((box.Max.Z - box.Min.Z) / us - 47.3) < 1e-6 and 1 <= hr["heights"]["register"] < hr["heights"]["buildings"],
+          hr["heights"])
     with open(os.path.join(out, "check.json"), "w", encoding="utf-8") as f:
         json.dump(RESULT, f, ensure_ascii=False, indent=1)
     print("\n" + "=" * 60)
