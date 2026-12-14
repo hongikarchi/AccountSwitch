@@ -1,14 +1,14 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errors } from './gateway.ts';
 import { failureMessage } from './setup-logic.ts';
 import {
   KIND_TITLES,
-  NOTES,
   canSave,
   emptyDraft,
   nameProblem,
   parseSecrets,
   rowLines,
+  rowTooltip,
   saveRequest,
   stateText,
   type Draft,
@@ -213,15 +213,11 @@ export function SecretsTab({ active }: { active: boolean }) {
   const row = (entry: SecretRow) => {
     const editing = open?.name === entry.name;
     const lines = rowLines(entry);
-    const detail = [
-      lines.code ? <span className="secret-mono">{lines.code}</span> : null,
-      lines.description || null,
-      entry.site ? <span className="secret-mono">{entry.site}</span> : null,
-    ].filter((part) => part !== null);
+    const tooltip = rowTooltip(entry);
     return (
       <li key={entry.name} className="secret-row">
         <div className="secret-line">
-          <div className="secret-text">
+          <div className="secret-text" title={tooltip || undefined}>
             <p className="secret-name">
               {lines.title}
               {entry.url ? (
@@ -236,16 +232,6 @@ export function SecretsTab({ active }: { active: boolean }) {
                 </a>
               ) : null}
             </p>
-            {detail.length ? (
-              <p className="secret-description">
-                {detail.map((part, index) => (
-                  <Fragment key={index}>
-                    {index ? ' ' : ''}
-                    {part}
-                  </Fragment>
-                ))}
-              </p>
-            ) : null}
           </div>
           <div className="secret-actions">
             {removing === entry.name ? (
@@ -338,17 +324,9 @@ export function SecretsTab({ active }: { active: boolean }) {
       <div className="setup-head">
         <div className="setup-head-text">
           <h1 className="setup-title">키와 로그인</h1>
-          <p className="setup-detail">
-            스킬이 쓰는 API 키와, 에이전트가 대신 로그인해도 되는 자료 사이트의 아이디·비밀번호를 이
-            PC에 넣어 둬요.
-          </p>
+          <p className="setup-detail">스킬이 쓰는 키와 사이트 로그인을 이 PC에 잠가 둬요.</p>
         </div>
       </div>
-      <ul className="secret-notes">
-        {NOTES.map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
       <ServiceConnections active={active} />
       {loadError ? (
         <EmptyState kind="error" title="불러오지 못했어요" detail={loadError}>

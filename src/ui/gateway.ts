@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RESERVED_NAME_MESSAGE } from './secrets-logic.ts';
 
 // The local server answers errors as {code}; the page shows them in Korean.
 export const errors: Record<string, string> = {
@@ -24,8 +25,7 @@ export const errors: Record<string, string> = {
   LOGIN_NOT_WAITING: '지금은 코드를 받을 수 없어요. 로그인을 다시 시작하세요.',
   INVALID_INPUT: '입력이 올바르지 않아요.',
   SECRET_NAME_INVALID: '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.',
-  SECRET_NAME_RESERVED:
-    'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub·Cloudflare·Vercel은 위의 연결에서 로그인해요.',
+  SECRET_NAME_RESERVED: RESERVED_NAME_MESSAGE,
   SECRET_SITE_INVALID: '사이트 주소는 https://로 시작하는 주소여야 해요.',
   SECRET_SITE_RESERVED:
     'Claude·ChatGPT·GitHub·Cloudflare·Vercel 계정은 여기에 넣지 않아요. 그 로그인은 직접 하고, GitHub·Cloudflare·Vercel은 위의 연결에서 해요.',

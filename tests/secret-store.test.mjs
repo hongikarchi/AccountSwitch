@@ -14,9 +14,11 @@ import {
   nameProblem,
   parseSecrets,
   rowLines,
+  rowTooltip,
   saveRequest,
   stateText,
 } from '../src/ui/secrets-logic.ts';
+import { errors } from '../src/ui/gateway.ts';
 
 // The 키 store (SPEC 8, ADR-026). Every value here is made up for the test.
 
@@ -480,6 +482,14 @@ test('the page: drafts, what 저장 needs, and the row state', () => {
   });
   assert.deepEqual(rowLines(list.entries[2]), { title: '메모', code: 'MY_NOTE', description: '' });
   assert.deepEqual(rowLines(list.entries[3]), { title: 'MY_BARE', code: '', description: '' });
+  // The row shows only its title; the rest is its tooltip (#206).
+  assert.equal(rowTooltip(list.entries[0]), 'VWORLD_KEY\n받는 곳');
+  assert.equal(rowTooltip(list.entries[2]), 'MY_NOTE');
+  assert.equal(rowTooltip(list.entries[3]), '');
+  assert.equal(
+    rowTooltip({ ...list.entries[3], kind: 'login', site: 'https://example.org' }),
+    'https://example.org',
+  );
   assert.equal(stateText(list.entries[0]), '저장됨 ····abcd');
   assert.equal(stateText(list.entries[1]), '비어 있음');
   assert.equal(stateText({ ...list.entries[0], hint: undefined }), '저장됨');
@@ -488,6 +498,8 @@ test('the page: drafts, what 저장 needs, and the row state', () => {
   assert.equal(nameProblem('', taken), '');
   assert.match(nameProblem('my_key', taken), /대문자/);
   assert.match(nameProblem('GITHUB_TOKEN', taken), /넣을 수 없어요/);
+  // The page and the engine refuse a reserved name with the same words.
+  assert.equal(nameProblem('VERCEL_TOKEN', taken), errors.SECRET_NAME_RESERVED);
   assert.match(nameProblem('VWORLD_KEY', taken), /이미/);
 
   const key = { ...emptyDraft(), value: KEY };
