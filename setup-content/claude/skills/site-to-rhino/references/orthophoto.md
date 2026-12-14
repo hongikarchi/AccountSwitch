@@ -8,7 +8,7 @@ source, open its page again. "Not verified" means no official text was found, no
 - This skill **fetches nothing from a map service**. `scripts/ortho.py` only reads a picture file the user
   already has the right to use, and writes a cut-out of it with six numbers that place it.
 - Two kinds of picture work: one **with coordinates** (a GeoTIFF, or a picture with a world file), and one
-  **without** (placed by points picked in the picture and in the model).
+  **without** (placed by its map sheet's number, or by points picked in the picture and in the model).
 - The picture a person can download freely today, the institute's 25 cm orthophoto, **has no coordinates**.
   The one with coordinates is restricted. Tiles of map services may not be saved. So the usual path for an
   office is: its own drone orthomosaic, bought imagery, or the public picture placed by points, used inside
@@ -66,11 +66,11 @@ Where each line comes from:
 1. **No tiles.** The one tile service with public terms for Korea forbids saving without consent, and the
    others forbid it outright. `ortho.py` has no command that calls a map service, and none is to be added
    without the operator's written consent for that use.
-2. **Placing the public 25 cm picture by points is the user's decision.** The picture is given out without
+2. **Placing the public 25 cm picture, by points or by its sheet number, is the user's decision.** The picture is given out without
    coordinates on purpose, and the security rule restricts fine pictures that carry coordinates. No official
    text was found that says whether a person may put coordinates back for their own model. Before the first
    use ask the user, and tell them the institute can answer it (its general number is on `ngii.go.kr`). Until
-   they have decided, do not run `fit` on that picture.
+   they have decided, do not run `fit` or `sheet` on that picture.
 3. **Whatever the source: `ortho.json` and the cut-out stay inside the project.** `ortho.json` holds the
    anchor in real coordinates and the six numbers, so the two files together are a picture with coordinates.
    They do not go into a public repository, a web page or a shared link. A rendered image of the model shows
@@ -124,6 +124,7 @@ It lies beside `ortho.jpg` and is all another program needs to lay the picture a
 | `pixel_size_m`, `max_residual_m` | metres a pixel; the largest error of the straight-line fit over the extent | The check of step 8 |
 | `source`, `source_crs`, `credit` | where the picture came from, and the line to print with it | The terms travel with the picture |
 | `fit` | only after `fit`: the pairs, their errors, the turn | |
+| `sheet` | only after `sheet`: the sheet's number, pixel size, margin, the errors at the `--check` points | |
 
 A reader should use `uv` (or `corners`), not `extent`: the made-up picture of the tests is turned by 0.3°, and
 its box alone would put it 1.3 m off at the corners of a 245 m cut-out, more than two pixels
@@ -150,6 +151,32 @@ seen straight down. Pick points on the ground (a road crossing, a kerb corner, t
 roofs: in an aerial picture a tall building's roof leans away from its footprint. Pick them far apart, around
 the site. The points' model coordinates come from the topographic map in Rhino: the point's coordinates divided
 by the unit factor of the importer's `info`.
+
+### Without coordinates, one whole map sheet: `sheet`
+
+For the institute's orthophoto, after the user's decision (above, point 2). Its metadata XML names the CRS, the
+metres per pixel and the 1:5,000 sheet, but no corner. The sheet's number says where its centre lies, by the
+annex to article 5(2) of the digital map rules (`https://www.law.go.kr/LSW/flDownload.do?flSeq=94366661`,
+read 2026-12-14), and `sheet` puts the picture's centre there, squared to the grid of that CRS.
+
+```
+uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" sheet "<picture>" ^
+    --model-crs <importer epsg> --anchor <E N> --extent <the four numbers> --out "W/site-to-rhino/ortho" ^
+    --credit "<source line>" --check <col>,<row>=<x>,<y> --check ...
+```
+
+- The XML beside the picture is read by its values, not by its tag names, because its schema was not at hand. What
+  is missing or doubtful is asked for: `--sheet`, `--crs`, `--gsd`.
+- **The margin.** The picture is larger than its sheet. `sheet` takes the margin as equal on opposite sides, and
+  refuses a picture that is smaller than its sheet or over a quarter larger: a wrong number, pixel size or CRS, or a
+  picture that was cut or shrunk. A site over the sheet's edge gets a note with the neighbour's number.
+- **How good it is.** Measured once, on one real sheet (a project, 2026-12-11), by the same arithmetic against four
+  points of a 1:1,000 drawing: 0.05 m at the site, at most 0.52 m at the edge of 420 m. One sheet is not a rule:
+  give two or three `--check` points each time. Their errors are kept in `ortho.json` (`sheet.check_errors_m`);
+  over `--tolerance` (2 m) the run stops, and `fit` with those points is the way.
+
+`ortho.py sheets` with the same `--model-crs`, `--anchor` and `--extent` prints the sheets an extent lies on: what to
+download.
 
 ## Limits and sizes
 

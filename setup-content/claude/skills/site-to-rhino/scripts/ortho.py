@@ -20,9 +20,19 @@ that keeps the model's coordinates (Blender included) can place the picture agai
         --pair <col>,<row>=<x>,<y> --pair ... \
         --model-crs 5179 --anchor <E> <N> --extent <xmin> <ymin> <xmax> <ymax> --out <dir>
 
+    uv run --no-project --with pillow python -X utf8 "S/ortho.py" sheet <image> [--sheet 36715098] [--crs 5186] \
+        [--gsd 0.25] [--meta <xml>] [--check <col>,<row>=<x>,<y>] \
+        --model-crs 5179 --anchor <E> <N> --extent <xmin> <ymin> <xmax> <ymax> --out <dir>
+    python -X utf8 "S/ortho.py" sheets --model-crs 5179 --anchor <E> <N> --extent <xmin> <ymin> <xmax> <ymax>
+
 crop  a georeferenced picture: a GeoTIFF, or a picture with a world file (.tfw, .jgw, .pgw) and its CRS.
 fit   a picture WITHOUT coordinates: two or more points picked in the picture (pixel column and row) and in the
       model (metres from the anchor) place it by one scale, one turn and one move.
+sheet a picture of ONE 1:5,000 map sheet without coordinates (the institute's 25 cm orthophoto): the sheet's number
+      says where its centre lies, the metadata gives the CRS and the metres per pixel. What is not found in the
+      metadata is given by hand. --check compares points picked in both and changes nothing.
+      references/orthophoto.md says what the user must decide before this is run on the institute's picture.
+sheets the numbers of the 1:5,000 sheets an extent lies on: what to download.
 
 --model-crs and --anchor are the importer's `epsg` and `origin` outputs; --extent is 4_terrain's `extent` output
 (metres from the anchor). Nothing is written into the skill folder. No map service is called: where a picture may
@@ -32,6 +42,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 
 # --- coordinate systems -----------------------------------------------------------------------------------------
@@ -201,6 +212,111 @@ def affine_invert(aff):
 def pixel_size(aff):
     a, b, _c, d, e, _f = aff
     return math.hypot(a, d), math.hypot(b, e)
+
+
+# --- 1:5,000 map sheets -------------------------------------------------------------------------------------------
+# The numbering is the annex to article 5(2) of the digital map rules (수치지도작성 작업규칙, 별표 "도엽코드 및 도곽의
+# 크기"): a cell of one degree is cut into 4 x 4 sheets of 15' (01 to 16, rows from the north-west), and each of those
+# into 10 x 10 sheets of 1'30" (001 to 100, the same way). 36715098 is latitude 36, longitude 127 (its last digit),
+# sheet 15, part 098.
+SHEET_DEG = 1.5 / 60.0
+
+
+def sheet_bounds(number):
+    """-> (west, south, east, north) of a 1:5,000 sheet, in degrees."""
+    n = str(number).strip()
+    if not (len(n) == 8 and n.isdigit()):
+        raise ValueError("a 1:5,000 sheet has a number of 8 digits: %r" % number)
+    lat, last, big, small = int(n[:2]), int(n[2]), int(n[3:5]), int(n[5:])
+    lon = (120 if last >= 4 else 130) + last             # Korea lies between 124 and 132 degrees east
+    if not (33 <= lat <= 38 and 1 <= big <= 16 and 1 <= small <= 100):
+        raise ValueError("no such 1:5,000 sheet: %s" % n)
+    west = lon + 0.25 * ((big - 1) % 4) + SHEET_DEG * ((small - 1) % 10)
+    north = lat + 1.0 - 0.25 * ((big - 1) // 4) - SHEET_DEG * ((small - 1) // 10)
+    return west, north - SHEET_DEG, west + SHEET_DEG, north
+
+
+def sheet_of(lon, lat):
+    """The number of the 1:5,000 sheet that holds a point."""
+    col, row = int((lon - math.floor(lon)) / SHEET_DEG + 1e-9), int((math.floor(lat) + 1 - lat) / SHEET_DEG - 1e-9)
+    return "%02d%d%02d%03d" % (math.floor(lat), int(math.floor(lon)) % 10, row // 10 * 4 + col // 10 + 1,
+                               row % 10 * 10 + col % 10 + 1)
+
+
+def sheets_of(extent, model_crs, anchor):
+    """Every sheet a model extent touches, sorted."""
+    xmin, ymin, xmax, ymax = extent
+    n = max(2, int(max(xmax - xmin, ymax - ymin) / 500.0) + 2)        # a sheet is over 2 km: 500 m misses none
+    return sorted({sheet_of(*to_lonlat(model_crs, xmin + (xmax - xmin) * i / n + anchor[0],
+                                       ymin + (ymax - ymin) * j / n + anchor[1]))
+                   for i in range(n + 1) for j in range(n + 1)})
+
+
+MARGIN_MAX = 0.25                                        # a picture may be this much larger than its sheet
+
+
+def sheet_affine(number, crs, gsd, size):
+    """The affine of a picture whose centre is its sheet's centre, squared to the grid of crs.
+
+    -> (affine, (margin columns, margin rows)): how many pixels the picture is larger than the sheet, both sides
+    together. A picture smaller than its sheet, or much larger, is another sheet, another pixel size or a cut-out.
+    """
+    crs = norm_crs(crs)
+    west, south, east, north = sheet_bounds(number)
+    cx, cy = from_lonlat(crs, (west + east) / 2.0, (south + north) / 2.0)
+    pts = [from_lonlat(crs, x, y) for x in (west, east) for y in (south, north)]
+    need = [(max(p[k] for p in pts) - min(p[k] for p in pts)) / gsd for k in (0, 1)]
+    margin = (size[0] - need[0], size[1] - need[1])
+    if any(m < -2.0 or m > MARGIN_MAX * want for m, want in zip(margin, need)):
+        raise ValueError("the picture is %d x %d pixels, but sheet %s at %g m a pixel needs %d x %d and a small margin. "
+                         "Check the sheet number, the CRS and the pixel size; a picture that was cut or shrunk cannot "
+                         "be placed this way." % (size[0], size[1], number, gsd, need[0], need[1]))
+    return (gsd, 0.0, cx - size[0] * gsd / 2.0, 0.0, -gsd, cy + size[1] * gsd / 2.0), margin
+
+
+BELT_WORDS = (("5185", "서부"), ("5186", "중부"), ("5187", "동부"), ("5188", "동해"), ("5188", "울릉"),
+              ("5185", "west belt"), ("5186", "central belt"), ("5187", "east belt"), ("5188", "east sea belt"),
+              ("5179", "utm-k"), ("5179", "utmk"), ("5179", "통합"), ("5179", "unified"))
+
+
+def read_metadata(text):
+    """What a metadata XML says: dict(sheet, crs, gsd), each a set of the values found.
+
+    The file's schema is not published where it could be checked, so this reads values, not tag names: a number of
+    8 digits that is a sheet, an EPSG code or a belt's name, and a number beside a word for the pixel size. The
+    caller uses a value only when exactly one was found.
+    """
+    import xml.etree.ElementTree as ET
+    found = dict(sheet=set(), crs=set(), gsd=set())
+    for el in ET.fromstring(text).iter():
+        tag = str(el.tag).rsplit("}", 1)[-1]
+        values = [el.text or ""] + list(el.attrib.values())
+        for v in (t.strip() for t in values):
+            for n in re.findall(r"(?<!\d)\d{8}(?!\d)", v):
+                try:
+                    sheet_bounds(n)
+                except ValueError:
+                    continue
+                if not re.search(r"date|일자|날짜|time|일시", tag, re.I):
+                    found["sheet"].add(n)
+            for n in re.findall(r"(?:EPSG\D{0,12})(\d{4})(?!\d)", v, re.I):
+                if n in TM:
+                    found["crs"].add(n)
+            low = v.lower()
+            if len(low) < 120 and re.search(r"원점|belt|utm|통합|unified|tm", low):
+                hit = {c for c, w in BELT_WORDS if w in low}
+                if hit == {"5187", "5188"} and "east sea" in low:
+                    hit = {"5188"}
+                found["crs"] |= hit
+            m = re.match(r"^([\d.]+)\s*(cm|m|미터|센티미터)?$", low)
+            if m and re.search(r"gsd|resolution|distance|지상표본거리|해상도|표본", tag, re.I):
+                g = float(m.group(1)) if m.group(1).count(".") <= 1 and m.group(1) != "." else 0.0
+                unit = (m.group(2) or "") + " " + " ".join(el.attrib.values()).lower()
+                if "cm" in unit or "센티" in unit or g >= 5.0:
+                    g /= 100.0
+                if 0.02 <= g <= 2.0:
+                    found["gsd"].add(round(g, 4))
+    return found
 
 
 # --- the site's window in the picture ---------------------------------------------------------------------------
@@ -487,16 +603,86 @@ def cmd_fit(a):
                                 errors_m=[round(e, 3) for e in errors])))
 
 
+def cmd_sheet(a):
+    meta = a.meta
+    if not meta:                                         # the file of the same name, else the only one in the folder
+        folder = os.path.dirname(os.path.abspath(a.image))
+        same = os.path.splitext(a.image)[0] + ".xml"
+        all_xml = [os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".xml")]
+        meta = same if os.path.exists(same) else (all_xml[0] if len(all_xml) == 1 else None)
+    said = dict(sheet=set(), crs=set(), gsd=set())
+    if meta:
+        with open(meta, "rb") as f:
+            said = read_metadata(f.read())
+    name = set(re.findall(r"(?<!\d)\d{8}(?!\d)", os.path.basename(a.image)))
+
+    def pick(key, given, flag, extra=()):
+        if given:
+            return given
+        values = said[key] or set(extra)
+        if len(values) != 1:
+            raise ValueError("%s %s: give %s" % ("the metadata names several values for" if values else
+                                                 "nothing says", key, flag))
+        return next(iter(values))
+
+    number = str(pick("sheet", a.sheet, "--sheet", name))
+    crs, gsd = norm_crs(pick("crs", a.crs, "--crs")), float(pick("gsd", a.gsd, "--gsd"))
+    image = _pil()
+    with image.open(a.image) as im:
+        size = im.size
+    aff, margin = sheet_affine(number, crs, gsd, size)
+    to_pixel = georef_mapper(a.model_crs, a.anchor, crs, aff)
+    other = [n for n in sheets_of(a.extent, a.model_crs, a.anchor) if n != number]
+    if other:
+        print("note: part of the extent lies on sheet %s. Beyond the sheet's edge the picture has only its margin, "
+              "which may be blank." % ", ".join(other), file=sys.stderr)
+    placed = dict(number=number, pixel_size_m=gsd, margin_px=[round(m, 1) for m in margin],
+                  metadata=os.path.basename(meta) if meta else "")
+    inv = affine_invert(georef_to_model(to_pixel, a.extent))
+    errors = []
+    for (c, rw), (x, y) in (parse_pair(t) for t in a.check or []):
+        mx, my = affine_apply(inv, c, rw)
+        errors.append(round(math.hypot(mx - x, my - y), 3))
+    if errors:
+        placed["check_errors_m"] = errors
+        if max(errors) > a.tolerance:
+            raise ValueError("placed by its sheet number the picture is off by up to %.2f m at the --check points "
+                             "(%s), more than --tolerance %.2f m. Place it by those points: fit"
+                             % (max(errors), ", ".join("%.2f" % e for e in errors), a.tolerance))
+    cut_and_write(a, to_pixel, os.path.basename(a.image), "EPSG:" + crs + ", by sheet number", dict(sheet=placed))
+    if not errors:
+        print("note: not checked against the map. Pick two or three points in the picture and the model and run "
+              "again with --check.", file=sys.stderr)
+
+
+def georef_to_model(to_pixel, extent):
+    """The affine model metres -> pixels over the extent (its straight-line error is far below a pixel)."""
+    xmin, ymin, xmax, ymax = extent
+    mx, my, dx, dy = (xmin + xmax) / 2.0, (ymin + ymax) / 2.0, (xmax - xmin) / 2.0, (ymax - ymin) / 2.0
+    e, w, n, s = to_pixel(mx + dx, my), to_pixel(mx - dx, my), to_pixel(mx, my + dy), to_pixel(mx, my - dy)
+    c0, r0 = to_pixel(mx, my)
+    a, b = (e[0] - w[0]) / (2 * dx), (n[0] - s[0]) / (2 * dy)
+    d, f = (e[1] - w[1]) / (2 * dx), (n[1] - s[1]) / (2 * dy)
+    return a, b, c0 - a * mx - b * my, d, f, r0 - d * mx - f * my
+
+
+def cmd_sheets(a):
+    print("\n".join(sheets_of(a.extent, a.model_crs, a.anchor)))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def site_args(p):
+    def place_args(p):
         p.add_argument("--model-crs", required=True, help="the importer's epsg output, such as 5179")
         p.add_argument("--anchor", nargs=2, type=float, required=True, metavar=("E", "N"),
                        help="the importer's origin output")
         p.add_argument("--extent", nargs=4, type=float, required=True,
                        metavar=("XMIN", "YMIN", "XMAX", "YMAX"), help="metres from the anchor (4_terrain's extent)")
+
+    def site_args(p):
+        place_args(p)
         p.add_argument("--out", required=True, help="folder for ortho.jpg and ortho.json, outside the skill folder")
         p.add_argument("--max-px", type=int, default=8192, help="longest side of the written picture (0: no limit)")
         p.add_argument("--credit", default="", help="the source line to keep with the picture")
@@ -515,10 +701,21 @@ def main(argv=None):
                         "give the option two or more times")
     p.add_argument("--tolerance", type=float, default=2.0, help="largest disagreement of a pair, in metres")
     site_args(p)
+    p = sub.add_parser("sheet", help="place a picture of one 1:5,000 sheet by its sheet number")
+    p.add_argument("image")
+    p.add_argument("--sheet", help="the sheet's number, 8 digits, when the metadata and the file's name do not say it")
+    p.add_argument("--crs", help="the CRS the metadata names, when it is not found there")
+    p.add_argument("--gsd", type=float, help="metres a pixel, such as 0.25")
+    p.add_argument("--meta", help="the metadata XML; without it the one beside the picture")
+    p.add_argument("--check", action="append", metavar="COL,ROW=X,Y", help="a picked point to compare; repeat it")
+    p.add_argument("--tolerance", type=float, default=2.0, help="largest error at a --check point, in metres")
+    site_args(p)
+    p = sub.add_parser("sheets", help="the 1:5,000 sheets an extent lies on")
+    place_args(p)
 
     a = ap.parse_args(argv)
     try:
-        {"info": cmd_info, "crop": cmd_crop, "fit": cmd_fit}[a.cmd](a)
+        {"info": cmd_info, "crop": cmd_crop, "fit": cmd_fit, "sheet": cmd_sheet, "sheets": cmd_sheets}[a.cmd](a)
     except ValueError as e:
         sys.exit(str(e))
 
