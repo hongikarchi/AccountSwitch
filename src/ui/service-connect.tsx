@@ -219,7 +219,7 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
       ) : null}
       {status.git === 'incomplete' && !waiting && !confirming ? (
         <p className="secret-description">
-          이 PC의 git 이름·이메일이 비어 있어요.{' '}
+          이 PC의 git 설정 일부가 비어 있어요.{' '}
           <button
             type="button"
             className="text-button"
