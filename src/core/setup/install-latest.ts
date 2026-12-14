@@ -55,7 +55,11 @@ async function nodeLts(read: ReadText, source: NodeSource): Promise<LatestInstal
 type GithubSource = Exclude<LatestSource, NodeSource>;
 
 const RELEASES: Record<GithubSource, { repo: string; asset: RegExp }> = {
-  'git-for-windows': { repo: 'git-for-windows/git', asset: /^Git-(\d+\.\d+\.\d+)-64-bit\.exe$/ },
+  // A build after the first of one Git version has a fourth number: v2.56.1.windows.2 is 2.56.1.2.
+  'git-for-windows': {
+    repo: 'git-for-windows/git',
+    asset: /^Git-(\d+\.\d+\.\d+(?:\.[1-9]\d*)?)-64-bit\.exe$/,
+  },
   gh: { repo: 'cli/cli', asset: /^gh_(\d+\.\d+\.\d+)_windows_amd64\.msi$/ },
   // Not `Paseo-Setup-<version>.exe`, which holds every architecture.
   paseo: { repo: 'getpaseo/paseo', asset: /^Paseo-Setup-(\d+\.\d+\.\d+)-x64\.exe$/ },

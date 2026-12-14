@@ -51,6 +51,37 @@ test('Git and GitHub CLI: the asset by name, with the digest GitHub publishes', 
   assert.match(gh.sha256, /^[0-9a-f]{64}$/);
 });
 
+test('Git: the names its releases really have, a second build included, and no other file', async () => {
+  const release = 'https://api.github.com/repos/git-for-windows/git/releases/latest';
+  const answer = (name) => {
+    const url = `https://github.com/git-for-windows/git/releases/download/v0/${name}`;
+    const digest = `sha256:${'a'.repeat(64)}`;
+    return { [release]: JSON.stringify({ assets: [{ name, browser_download_url: url, digest }] }) };
+  };
+  // Read from GitHub on 2026-12-14 (#276).
+  for (const version of ['2.56.1.2', '2.56.1', '2.56.0.4', '2.55.0.5', '2.54.0', '2.47.1.2']) {
+    const found = await findLatest('git-for-windows', reader(answer(`Git-${version}-64-bit.exe`)));
+    assert.equal(found.version, version);
+  }
+  for (const name of [
+    'Git-2.56.1.2-32-bit.exe',
+    'Git-2.56.1.2-arm64.exe',
+    'Git-2.56.1.2-64-bit.tar.bz2',
+    'MinGit-2.56.1.2-64-bit.zip',
+    'PortableGit-2.56.1.2-64-bit.7z.exe',
+    'Git-2.56.1.2.3-64-bit.exe',
+    'Git-2.56.1.0-64-bit.exe',
+    'Git-2.56-64-bit.exe',
+    'Git-2.57.0-rc1-64-bit.exe',
+    'Git-2.56.1.windows.2-64-bit.exe',
+  ])
+    assert.equal(
+      await reason(findLatest('git-for-windows', reader(answer(name)))),
+      'LATEST_UNKNOWN',
+      name,
+    );
+});
+
 test('Paseo: the x64 installer by name, not the one for every architecture', async () => {
   const paseo = await findLatest('paseo', reader());
   assert.deepEqual([paseo.version, paseo.url], [LATEST.paseo, LATEST_URLS.paseo]);
