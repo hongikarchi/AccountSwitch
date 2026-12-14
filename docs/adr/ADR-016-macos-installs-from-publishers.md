@@ -41,4 +41,4 @@ Status: accepted, 2026-12-10 (#31, SPEC 3.12). Follows ADR-002.
 - A Codex CLI installed here lives under `~/.local`, not under the prefix of the Node that runs it. A later `npm install -g @openai/codex` by hand goes to that Node's prefix and makes a second copy.
 - `pyproj` and `rhino3dm` have Apple silicon wheels for macOS 14 or newer only, so two package items can fail on macOS 13.
 - The Rhino and Blender groups are not part of this decision. They stay Windows-only until they are measured on a Mac that has both; the manifest leaves room for their `mac` entries.
-- Not yet run for real: every step has run against fakes only, and the read-only checks on one development Mac. The first real install run is the user's (PLAN §2).
+- Not yet run for real: every step has run against fakes only, and the read-only checks on one development Mac. The first real install run is the user's (PLAN §1).

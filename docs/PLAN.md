@@ -1,38 +1,21 @@
-# Plan for 0.3.0 (Windows)
+# Plan: order, checks and releases
 
-Order is chosen so the riskiest unknowns are measured early and every milestone leaves a working app. Each milestone ends with the checks in §3 and a note on its GitHub issue.
+What is open, and in which order it comes, is in the GitHub issues (`gh issue list`), not here. This file holds what every task needs: how to try a change without harming the PC, what to check, and how a release is made. The plan of 0.3.0 and its milestones is done; git has it.
 
-## 1. Milestones
-
-| # | Milestone | Done when |
-|---|---|---|
-| M0 | Docs: SPEC, DESIGN, PLAN, ADR, CLAUDE.md | Committed on a branch when the user asks |
-| M1 | Design system and redesign of the 계정 tab, theme toggle, header with tabs | Light and dark screenshots at 480 px and 1100 px match DESIGN; `src/core` and `src/server` unchanged |
-| M2 | Setup engine, read only: manifest, checks, PATH re-read, `GET /setup`, `POST /setup/check`; 설치 tab shows the stepper with real status | Correct status on the development PC (most items present) and in Windows Sandbox (nothing present) |
-| M3 | Installs, in this order: base (`git`, `node`, `uv`, `python`, `env`, `py-packages`), then `claude`, `codex`, Blender group, Rhino group | Each item installs in Windows Sandbox from nothing (winget missing there, so the fallback path is exercised), re-check reports it installed, a new cmd window finds it on PATH |
-| M4 | Launcher: shell bridge, folder dialog, `cmd /K` running Claude Code or Codex CLI | Opens both in a folder with a Korean name and spaces |
-| M4b | Paseo 열기 and 터미널 열기 (SPEC 4, 4.1, #45): `launcher.pick`, `launcher.show-paseo`, engine route, program popover | With Paseo, Paseo 열기 on a scratch git folder with a Korean name, spaces and `&` registers one workspace, creates no agent, and brings the Paseo window forward; a second press adds no second workspace; with an agent in that workspace the window shows it. 터미널 열기 asks Claude Code or Codex CLI (no popover with one installed) and opens the terminal as in M4; without Paseo both buttons show, and Paseo 열기 shows the install line whose 설치 탭으로 goes to the 설치 tab. Test workspaces and projects are deleted afterwards |
-| M5 | Logo and icons | Approved concept, hand-drawn SVG, ICO and tray icons legible at 16 px on light and dark taskbars |
-| M6 | Release 0.3.0 | §4 checklist passed, user confirms, tag pushed |
-| CAD | ZWCAD card and project connection (#8, ADR-004) | On a PC with ZWCAD Professional the card says 설치됨 and the row its release, with ZWCAD closed before and after the check. With `ISAVEBAK` 0 saved, the row says so. In a project with the `zwcad` entry, a new conversation reads the open drawing and changes it, saves only when told, and asks before closing |
-| Later | Terminal per account | – |
-| macOS | Programs on the 설치 tab (#31, SPEC 3.12, ADR-016): base group, Claude Code, Codex CLI, Paseo; then the Rhino and Blender groups once measured on a Mac | The first real install run on macOS (§2) passes on the user's Mac |
-
-M1 goes first because the wizard screens are built from the same components. M2 before M3 because checks are read-only and safe to run anywhere.
-
-## 2. How to test without harming this PC
+## 1. How to test without harming this PC
 
 - Run dev builds with `ACCOUNTSWITCH_DATA` pointing to a scratch folder. Do not press 사용 in a dev build unless the test is about switching: it changes the real `~/.claude` and `~/.codex` logins.
-- Do not run `npm run build:installer` output on this PC: it would replace the installed 0.2.1. Use the portable build in `release\app`.
-- The shell's single-instance mutex is per Windows session, not per data folder. While the installed copy runs, `release\app\AccountSwitch.exe` only brings the installed window forward, so the old version is on screen. Quit the installed copy from its tray menu first, and start it again afterwards.
+- Do not run `npm run build:installer` output on this PC: it would replace the installed copy. Use the portable build in `release\app`.
+- The shell's single-instance mutex is per Windows session, not per data folder. While the installed copy runs, `release\app\AccountSwitch.exe` only brings the installed window forward, so the old version is on screen. Ask the user to quit the installed copy from its tray menu first, and start it again afterwards; or, when that copy must stay open, build the shell from a copy of `src/desktop/shell` in `.build/` with other names for the mutex and the two events (`Program.cs`), the Run value (`DesktopSettings.cs`) and the program, and give it the built engine with `ACCOUNTSWITCH_ENGINE`.
 - At start the shell writes or deletes the Windows Run entry `AccountSwitch` from `desktop.json` in its data folder. A scratch data folder defaults to autostart off, so a dev window deletes a real entry; a copy of real data with autostart on points the entry at the dev build. Before a dev window on a PC with autostart on, note the entry and restore it afterwards.
+- The checks of a dev window read this PC's programs and sign-ins. For pictures, give it a scratch `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` too, so that no account shows.
 - Installs are tested in **Windows Sandbox** (Windows 11 Pro feature "Windows Sandbox"; enabling it needs an administrator and a restart, ask the user first). A `.wsb` file maps the portable build read-only. The sandbox resets on close.
 - Rhino cannot be licensed in the sandbox: there, test the "Rhino 8을 먼저 설치하세요" path; test plugin detection on this PC, where both plugins are installed.
 - Never kill Rhino or Blender by name (CLAUDE.md).
 
 ### First real install run (#1), in order
 
-Everything in M3 has so far run against fakes only. Windows Sandbox proves:
+The installs of the 설치 tab have so far run against fakes only. Windows Sandbox proves:
 
 1. The portable build with a scratch `ACCOUNTSWITCH_DATA`: a check reports everything missing and PATH comes from the registry.
 2. Base group in auto mode. winget is absent, so ENOENT leads to each fallback: Git, Node MSI, Python. One fallback passes its hash check on the real file.
@@ -73,17 +56,22 @@ Every macOS step (SPEC 3.12) has run against fakes only; the read-only checks ra
 10. Quit during a slow install (메뉴 막대의 종료 and ⌘Q): the question shows with 아니요 as the default; 아니요 keeps the run going; 끝내기 stops it gently. Closing the window asks nothing.
 11. The log has no tokens and no environment values.
 
+## 2. Checks before a pull request
 
-## 3. Checks at the end of every milestone
+1. The commands of CLAUDE.md, "Before reporting work done".
+2. For a change of a screen or the shell: `npm run build:desktop`, open the window (§1) and look at it in light and dark, at 480 px and 1100 px, compared with DESIGN.
+3. For a change of the launcher: Paseo 열기 and 터미널 열기 on a scratch git folder whose name has Korean letters, spaces and `&` (SPEC 4). Delete the test workspaces and projects afterwards.
+4. For ZWCAD (#8, ADR-004), on a PC with ZWCAD Professional: the card says 설치됨 and the row its release, with ZWCAD closed before and after the check; with `ISAVEBAK` 0 saved, the row says so; in a project with the `zwcad` entry a new conversation reads the open drawing and changes it, saves only when told, and asks before closing.
+5. No personal paths or names in the diff (public repository), and the documents match the code (SPEC tables and the manifest).
 
-1. `npm test`, `npm run typecheck`, `npm run format:check`.
-2. `npm run build:desktop`, run `release\app\AccountSwitch.exe`, look at the window in light and dark.
-3. Screenshots of changed screens (Playwright against `npm start`, or the window), compared with DESIGN.
-4. File and structure check: no personal paths or names in the diff (public repo), docs match code (SPEC tables vs manifest).
+## 3. Making a release
 
-## 4. Release checklist (M6)
+Who releases, when, and what is asked first: CLAUDE.md, "Merging and releasing". The steps:
 
-- Version `0.3.0` in `package.json`; README describes the 설치 tab, the launcher, and the new look.
-- On an updated copy (portable build over a copy of the real data folder): accounts list, 사용 switches, 다시 로그인 on an expired account, remove a signed-out added account, auto switch toggle, usage bars.
-- Fresh PC path in Windows Sandbox: auto mode end to end, then the launcher.
-- Ask the user, then tag `v0.3.0`. GitHub Actions builds and publishes; installed copies update within six hours.
+1. Everything the release holds is merged to `main`, and the checks of CLAUDE.md passed on it.
+2. For a change of account switching, on a portable build over a copy of the data folder: the accounts are listed, 사용 switches, an expired account signs in again, a signed-out added account is removed, the auto switch turns on and off, the usage bars show.
+3. Raise `version` in `package.json` and `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`) through a pull request, and merge it. README changes only when what a newcomer needs to know changed.
+4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, tests and builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`).
+5. Wait for both jobs. The macOS job opens the app once and keeps a picture of its window (artifact `macos-window`): look at it. A change of the macOS build can be tried before the tag by running the workflow by hand, which builds the same files and releases nothing.
+6. Installed copies update by themselves within about six hours (SPEC 2.4), so a faulty release reaches everyone: a fix is a new version, never a moved tag.
+7. Tell the user what changed and what to do.
