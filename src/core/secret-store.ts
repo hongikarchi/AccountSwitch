@@ -67,6 +67,23 @@ export const KNOWN_SECRETS: readonly Known[] = [
     description: '오픈API를 활용 신청한 아이디예요. 이메일이면 @ 앞부분만 넣어요.',
     url: 'https://open.law.go.kr',
   },
+  // A scoped deploy token and the account it deploys to, for a GitHub Actions deploy (#202,
+  // ADR-026 note of 2026-12-14). The account's own login stays refused.
+  {
+    name: 'CLOUDFLARE_API_TOKEN',
+    kind: 'key',
+    title: 'Cloudflare 배포용 토큰',
+    description:
+      'API 토큰 만들기에서 권한을 Workers 스크립트 편집과 R2 저장소 편집만 주고 만들어요. 계정 비밀번호는 넣지 않아요.',
+    url: 'https://dash.cloudflare.com/profile/api-tokens',
+  },
+  {
+    name: 'CLOUDFLARE_ACCOUNT_ID',
+    kind: 'key',
+    title: 'Cloudflare 계정 ID',
+    description: '대시보드 주소의 dash.cloudflare.com/ 다음 32글자예요. 계정 홈 오른쪽에도 있어요.',
+    url: 'https://dash.cloudflare.com',
+  },
 ];
 
 const NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
@@ -82,6 +99,11 @@ const RESERVED_NAMES = [
   'CF_',
   'VERCEL_',
   'ACCOUNTSWITCH_',
+];
+/** Exact names allowed despite a reserved prefix (#202): never the account's login or key. */
+export const ALLOWED_RESERVED_NAMES: readonly string[] = [
+  'CLOUDFLARE_API_TOKEN',
+  'CLOUDFLARE_ACCOUNT_ID',
 ];
 const RESERVED_HOSTS = [
   'claude.ai',
@@ -265,7 +287,10 @@ function checkSite(site: unknown) {
 /** Whether a name may be an entry; the same check the page makes before sending. */
 export function checkName(name: unknown) {
   if (typeof name !== 'string' || !NAME.test(name)) throw new DomainError('SECRET_NAME_INVALID');
-  if (RESERVED_NAMES.some((prefix) => name.startsWith(prefix)))
+  if (
+    !ALLOWED_RESERVED_NAMES.includes(name) &&
+    RESERVED_NAMES.some((prefix) => name.startsWith(prefix))
+  )
     throw new DomainError('SECRET_NAME_RESERVED');
   return name;
 }

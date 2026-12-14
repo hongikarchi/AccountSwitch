@@ -216,7 +216,7 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
     [{ name: 'ANTHROPIC_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'GH_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'OPENAI_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
-    [{ name: 'CLOUDFLARE_API_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
+    [{ name: 'CLOUDFLARE_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'CF_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'VERCEL_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'lower_case', kind: 'key', value: KEY }, 'SECRET_NAME_INVALID'],

@@ -1,6 +1,6 @@
 # ADR-026 Keys and site logins for agents, kept by AccountSwitch
 
-Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the global rules' Secrets and Browser sections (`setup-content/claude/CLAUDE.md`). *Amended 2026-12-14 by ADR-031: a stored site login is typed in the default browser, ego lite, without the agent seeing it, and in Paseo's browser only as the fallback.*
+Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the global rules' Secrets and Browser sections (`setup-content/claude/CLAUDE.md`). *Amended 2026-12-14 by ADR-031: a stored site login is typed in the default browser, ego lite, without the agent seeing it, and in Paseo's browser only as the fallback.* *Amended 2026-12-14 (user, #202): see "Cloudflare deploy token" below.*
 
 ## Context
 
@@ -23,6 +23,15 @@ Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the globa
 ## The trade-off, plainly
 
 A value Claude reads or types becomes part of the conversation: it is written into the session's record on this PC and is sent to the model provider with the conversation. Encryption at rest protects the file, not what an agent has read. That is why the store holds only what the user marked as fine for an agent, why a stored password must not be used anywhere else, and why accounts whose loss would cost much (Claude, GPT, GitHub, mail, banking, AccountSwitch) stay a person's own sign-in. Keys are handed to programs as environment variables, so they normally never enter the conversation; a site login has to, because Claude types it.
+
+## Cloudflare deploy token (2026-12-14, #202)
+
+The user decided that a Cloudflare API token scoped to deploying (Workers Scripts edit and R2 Storage edit on one account) and the account ID may be kept in the store, so that a shared page's first publication and its GitHub Actions deploy need no hand-copied token. Exactly `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are allowed despite the reserved `CLOUDFLARE_` prefix; everything else under `CLOUDFLARE_` and `CF_` (the Global API Key, the e-mail) and `cloudflare.com` as a login site stay refused, because those are the account. A scoped token can be rolled or deleted on its own page and reaches only what it names, which is why it is not treated as the account.
+
+Two ways in and out of the store come with it, and both keep the rule that values are not printed:
+
+- `secret.mjs gh-secret` puts named keys into a repository's GitHub Actions secrets through `gh secret set`, the value only on gh's standard input. It runs only when the user asks, for the repository they name.
+- `secret.mjs set` and `ego-save.mjs` put a value in. They do not write `secrets.json` themselves: they go through the running engine with the launch link it leaves in the data folder for a second start, so the engine stays the one writer (no second sealing code, no race between two writers). `ego-save.mjs` takes a value a page shows once from ego lite to the store without the agent seeing it. Rejected: writing the file from the skill (a second writer, and the key sealing duplicated); a new authenticated route for skills (a new door into the engine, when the launch link, which only this user can read like the store, already is one).
 
 ## Consequences
 
