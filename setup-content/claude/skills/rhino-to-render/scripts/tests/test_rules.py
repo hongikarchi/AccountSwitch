@@ -99,3 +99,15 @@ def test_only_rules_that_take_colour_from_the_object_or_user_text_split_the_mesh
     assert rr.mesh_stamp(plain) == [] and rr.mesh_stamp(plain + [("banner", "wall", "layer")]) == []   # the layer colour needs no split
     split = plain + [("boxes", "mass", "object")]
     assert rr.mesh_stamp(split) == [list(r) for r in split]
+
+
+def test_plastic_and_screen_come_by_a_rule_only(tmp_path):
+    """Two kinds came later: a layer that happens to be called so in an older project is what it was before."""
+    for name in rr.BY_RULE:
+        assert name not in rr.KINDS
+        assert rr.kind_for(f"building::{name}") == rr.MASS
+        assert rr.kind_for(f"site@{name}") == rr.MASS
+    rules = tmp_path / "render_materials.yaml"
+    rules.write_text('- ["thing::plastic", plastic, "user:colour"]\n- ["thing::screen", screen]\n', encoding="utf-8")
+    read = rr.read_rules(rules)
+    assert rr.kind_for("thing::plastic::stool", read)[0] == "plastic" and rr.kind_for("thing::screen", read)[0] == "screen"

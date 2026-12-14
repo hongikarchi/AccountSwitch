@@ -18,7 +18,7 @@ Photographs and a model with plain masses go in. A new `.3dm` comes out in which
 | `scripts/make_example.py` | A made-up street, to prove the skill on a PC |
 | `scripts/shapes.py`, `scripts/readings.py` | The arithmetic, and the check of the readings; used by the others |
 
-Not in it yet: pavements, kerbs and road markings, a view from the photograph's own camera, furniture and equipment. Rooms behind the glass are a dark plate, signs carry no letters, people are not made.
+Not in it yet: pavements, kerbs and road markings, a view from the photograph's own camera. Furniture and equipment are the `photo-to-object` skill's. Rooms behind the glass are a dark plate, signs carry no letters, people are not made.
 
 ## Requirements
 

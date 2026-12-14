@@ -48,6 +48,14 @@ KINDS = {  # kind (a rule's second value, or a layer's own last name) -> (materi
     "skip": ("skip", (1.0, 0.0, 1.0), 0.5, 0.0, 0.0),            # not rendered at all
 }
 
+# Kinds that only a project's rule gives. They are kept out of KINDS because a layer whose last name is a kind takes it without any
+# rule: a layer called `screen` or `plastic` in an older project is rendered as it always was.
+BY_RULE = {
+    "plastic": ("plastic", (0.3, 0.3, 0.3), 0.32, 0.0, 0.0),     # moulded parts: smooth, not a mirror
+    "screen": ("screen", (0.35, 0.47, 0.6), 0.25, 0.0, 0.0),     # a display that is on: it shines in its own colour, much less than a lamp
+}
+RULE_KINDS = {**KINDS, **BY_RULE}
+
 BY_MATERIAL = {"concrete": "concrete", "timber": "beam", "glass": "glass", "roof": "roof", "planting": "planting", "paving": "paving"}
 
 # Words in a layer's path, in order: the first word found in a part names its kind (a KINDS key). Parts are read from the last
@@ -102,8 +110,8 @@ def read_rules(path):
     for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
         m = re.match(r"""\s*-\s*\[\s*["']?(.+?)["']?\s*,\s*["']?([\w-]+)["']?\s*(?:,\s*["']?(.+?)["']?\s*)?\]""", line)
         if m:
-            if m.group(2) not in KINDS:
-                sys.exit(f"{path}: unknown kind {m.group(2)}; kinds: {', '.join(sorted(KINDS))}")
+            if m.group(2) not in RULE_KINDS:
+                sys.exit(f"{path}: unknown kind {m.group(2)}; kinds: {', '.join(sorted(RULE_KINDS))}")
             source = m.group(3)
             if source is not None and source not in ("object", "layer") and not (source.startswith("user:") and source[5:].strip()):
                 sys.exit(f"{path}: unknown colour source {source}; sources: {', '.join(COLOUR_SOURCES)}")
@@ -150,7 +158,7 @@ def kind_for(layer, rules=(), terrain=TERRAIN, defaulted=None):
         return KINDS[BY_MATERIAL[own.split()[-1]]]
     for text, kind, *_ in rules:
         if text in path:
-            return KINDS[kind]
+            return RULE_KINDS[kind]
     parts = path.split("::")
     if parts[-1] in KINDS:
         return KINDS[parts[-1]]
