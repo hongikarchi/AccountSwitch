@@ -59,7 +59,8 @@ a script that imports another sets `sys.dont_write_bytecode` before it, so the c
 5. `references/download.md` when the map has to be fetched from 국토정보플랫폼 first. The agent does the steps; the
    application form (birth date, purpose, consent) stays the user's.
 6. `references/street-view.md` when the model should show how the street looks (fronts, shops, trees, poles). It says
-   which services an agent may look at; two of the four forbid it.
+   which services an agent may look at; two of the four forbid it. Detailed fronts, signs and roofs from photographs are the
+   `photo-to-rhino` skill's, which starts from this skill's model.
 
 ## Six rules
 
