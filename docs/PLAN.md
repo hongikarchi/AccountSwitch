@@ -2,7 +2,15 @@
 
 What is open, and in which order it comes, is in the GitHub issues (`gh issue list`), not here. This file holds what every task needs: how to try a change without harming the PC, what to check, and how a release is made. The plan of 0.3.0 and its milestones is done; git has it.
 
-## 1. How to test without harming this PC
+## 1. Checks before a pull request
+
+1. The commands of CLAUDE.md, "Before reporting work done".
+2. For a change of a screen or the shell: `npm run build:desktop`, open the window (§2) and look at it in light and dark, at 480 px and 1100 px, compared with DESIGN.
+3. For a change of the launcher: Paseo 열기 and 터미널 열기 on a scratch git folder whose name has Korean letters, spaces and `&` (SPEC 4). Delete the test workspaces and projects afterwards.
+4. For ZWCAD (#8, ADR-004), on a PC with ZWCAD Professional: the card says 설치됨 and the row its release, with ZWCAD closed before and after the check; with `ISAVEBAK` 0 saved, the row says so; in a project with the `zwcad` entry a new conversation reads the open drawing and changes it, saves only when told, and asks before closing.
+5. No personal paths or names in the diff (public repository), and the documents match the code (SPEC tables and the manifest).
+
+## 2. How to test without harming this PC
 
 - Run dev builds with `ACCOUNTSWITCH_DATA` pointing to a scratch folder. Do not press 사용 in a dev build unless the test is about switching: it changes the real `~/.claude` and `~/.codex` logins.
 - Do not run `npm run build:installer` output on this PC: it would replace the installed copy. Use the portable build in `release\app`.
@@ -15,7 +23,7 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
 
 ### First real install run (#1), in order
 
-The installs of the 설치 tab have so far run against fakes only. Windows Sandbox proves:
+Windows Sandbox proves (what has run and what has not is in the issue):
 
 1. The portable build with a scratch `ACCOUNTSWITCH_DATA`: a check reports everything missing and PATH comes from the registry.
 2. Base group in auto mode. winget is absent, so ENOENT leads to each fallback: Git, Node MSI, Python. One fallback passes its hash check on the real file.
@@ -42,7 +50,7 @@ The Sandbox cannot prove these; they need the user on a real PC:
 
 ### First real install run on macOS (#31), in order
 
-Every macOS step (SPEC 3.12) has run against fakes only; the read-only checks ran on one development Mac. No install is ever started on a development Mac by an agent: the user runs this, on a Mac (or a fresh user account on it) where the programs are missing.
+The steps of SPEC 3.12; what has run and what has not is in the issue. No install is ever started on a development Mac by an agent: the user runs this, on a Mac (or a fresh user account on it) where the programs are missing.
 
 1. `npm run build:mac`, then open `release/mac/AccountSwitch.app` with a scratch `ACCOUNTSWITCH_DATA`. The 설치 tab shows the first screen ("이 Mac을 준비할게요"), then the cards Claude Code, Codex CLI and Paseo; Rhino and Blender are not there.
 2. 점검만: what is already on the Mac reads 설치됨 with its version, wherever it came from (Homebrew, nvm). No window from Apple opens during a check.
@@ -55,14 +63,6 @@ Every macOS step (SPEC 3.12) has run against fakes only; the read-only checks ra
 9. `env` and the PATH block: `~/.zshrc` has the block once, with a `.accountswitch-bak` of the file as it was; a second run changes nothing; a new Terminal window finds gh, node, uv, python3.13, claude and codex.
 10. Quit during a slow install (메뉴 막대의 종료 and ⌘Q): the question shows with 아니요 as the default; 아니요 keeps the run going; 끝내기 stops it gently. Closing the window asks nothing.
 11. The log has no tokens and no environment values.
-
-## 2. Checks before a pull request
-
-1. The commands of CLAUDE.md, "Before reporting work done".
-2. For a change of a screen or the shell: `npm run build:desktop`, open the window (§1) and look at it in light and dark, at 480 px and 1100 px, compared with DESIGN.
-3. For a change of the launcher: Paseo 열기 and 터미널 열기 on a scratch git folder whose name has Korean letters, spaces and `&` (SPEC 4). Delete the test workspaces and projects afterwards.
-4. For ZWCAD (#8, ADR-004), on a PC with ZWCAD Professional: the card says 설치됨 and the row its release, with ZWCAD closed before and after the check; with `ISAVEBAK` 0 saved, the row says so; in a project with the `zwcad` entry a new conversation reads the open drawing and changes it, saves only when told, and asks before closing.
-5. No personal paths or names in the diff (public repository), and the documents match the code (SPEC tables and the manifest).
 
 ## 3. Making a release
 

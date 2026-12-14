@@ -97,6 +97,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | 설치가 실패함 | **다시 시도**를 누릅니다. 이유는 **로그 보기**에 있습니다. 권한을 묻는 창이 뜨면 "예"를 누릅니다 |
 | Claude Code나 Codex CLI를 못 찾음 | 환경 변수 `ACCOUNTSWITCH_CLAUDE_PATH`, `ACCOUNTSWITCH_CODEX_PATH`에 실행 파일의 위치를 적습니다 |
 | Rhino, Grasshopper, Blender, ZWCAD가 AI와 연결되지 않음 | 쓰는 프로젝트에서 "라이노 연결해줘"처럼 말한 뒤 **새 대화**를 엽니다. Grasshopper는 캔버스에 Cordyceps 컴포넌트를 놓아야 합니다 |
+| 남이 만든 저장소를 Paseo로 열 때 | 그 안에 `.mcp.json` 파일이 있으면 먼저 내용을 확인하세요. Paseo는 거기 적힌 프로그램을 묻지 않고 켭니다 |
 | Rhino 파일이 읽기 전용으로 열림 | Rhino를 껐다가 다시 켭니다. `mcpstart`나 `mcpwindow`를 직접 입력하지 마세요 |
 | Mac에서 "서버를 시작하지 못했습니다"가 나옴 | 터미널에서 `xattr -cr /Applications/AccountSwitch.app`를 실행하고 다시 엽니다 |
 | 사용량이 안 보임 | 사용량은 공식으로 공개된 주소에서 오는 것이 아니라서, 서비스가 바뀌면 막힐 수 있습니다 |
