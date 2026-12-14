@@ -15,6 +15,7 @@ import measure                                           # noqa: E402
 import plates                                            # noqa: E402
 import readings                                          # noqa: E402
 import shapes as s                                       # noqa: E402
+import street                                            # noqa: E402
 
 PHOTOS = readings.check_photos(ex.PHOTOS)
 SQUARE = [(0.0, 0.0), (9.0, 0.0), (9.0, 7.0), (0.0, 7.0)]
@@ -315,3 +316,82 @@ def test_the_sidecar_places_the_picture_on_the_wall(tmp_path):
     end = [o + w for o, w in zip(r["origin"], r["width"])]
     assert r["origin"][:2] == pytest.approx(edge.p) and end[:2] == pytest.approx(edge.q) and r["normal"][:2] == pytest.approx(edge.n)
     assert r["height"] == pytest.approx([0, 0, 18.4])
+
+
+def flat_ground(p):
+    return 0.0
+
+
+def street_parts(*things, **more):
+    return street.parts_of([dict(dict(source="p1", stands=[0, 0], faces_deg=0), **t) for t in things], more.get("buildings", {}), PHOTOS,
+                           more.get("ground", flat_ground), more.get("taken", lambda p: False))
+
+
+def points(part):
+    return [p for loop in (part["rings"] if "rings" in part else [loop for side in part["solid"] for loop in side]) for p in loop]
+
+
+@pytest.mark.parametrize("kind", [k for k in street.KINDS if k != "rail"])
+def test_every_kind_stands_on_the_ground_and_keeps_its_height(kind):
+    want = {"tree": 4.0, "shrub": 1.2, "planter": 1.0, "lamp": 6.0, "pole": 4.0, "bollard": 1.0, "bench": 0.5, "box": 1.5, "shelter": 2.6}[kind]
+    given = dict(kind=kind, height_m=want, **(dict(crown_from_m=1.5) if kind == "tree" else {}), **(dict(plant_m=0.0) if kind == "planter" else {}))
+    parts, notes, _ = street_parts(given, ground=lambda p: 7.0)
+    zs = [p[2] for part in parts for p in points(part)]
+    assert 6.85 <= min(zs) <= 7.0 and max(zs) == pytest.approx(7.0 + want, abs=0.06) and not notes
+    for p in parts:
+        assert p["kind"] == kind and "height_m" in p["read"] and "stands" in p["read"] and "colour" in p["guessed"]
+        assert "solid" not in p or volume(p["solid"]) > 1e-6
+
+
+def test_a_thing_turns_to_where_it_faces():
+    for faces, way in ((0, (0, 1)), (90, (1, 0)), (180, (0, -1))):
+        head = [p for p in street_parts(dict(kind="lamp", arm_m=2.0, faces_deg=faces))[0] if p["name"] == "head"][0]
+        mid = [sum(c) / len(points(head)) for c in zip(*points(head))]
+        assert mid[0] * way[0] + mid[1] * way[1] > 1.9 and abs(mid[0] * way[1] - mid[1] * way[0]) < 1e-6
+
+
+def test_a_place_before_a_wall_and_a_row():
+    b = blocks((SQUARE, 10.0))
+    stands = dict(building="b", edge="1.1", x_m=2.0, out_m=3.0)
+    parts, notes, _ = street_parts(dict(kind="bollard", stands=stands, to=[8, -3], n=4, faces_deg=None), buildings={"b": b})
+    feet = sorted({tuple(round(sum(c) / len(points(p)), 6) for c in list(zip(*points(p)))[:2]) for p in parts if p["name"] == "post"})
+    assert feet == [(2, -3), (4, -3), (6, -3), (8, -3)] and len({p["group"] for p in parts}) == 4
+
+
+def test_a_rail_follows_the_ground():
+    parts, *_ = street_parts(dict(kind="rail", to=[0, 8], post_every_m=2.0, height_m=1.0), ground=lambda p: p[1] * 0.1)
+    tops = sorted(max(q[2] for q in points(p)) for p in parts if p["name"] == "post")
+    assert tops == pytest.approx([1.0, 1.2, 1.4, 1.6, 1.8]) and all(volume(p["solid"]) > 0 for p in parts)
+
+
+def test_leaves_stay_within_the_width_that_was_read():
+    crown = [p for p in street_parts(dict(kind="tree", crown_m=4.0, stands=[3, 5]))[0] if p["layer"] == "street::leaves"][0]
+    r = [math.dist(p[:2], (3, 5)) for p in points(crown)]
+    assert 1.8 < max(r) <= 2.0
+
+
+@pytest.mark.parametrize("change, says", [
+    (dict(kind="car"), "kind is one of"), (dict(n=3), "both to and n"), (dict(to=[3, 3]), "both to and n"), (dict(stands=[1]), "a place is"),
+    (dict(stands=dict(building="x", edge="1.1", x_m=1, out_m=1)), "no wall 1.1"), (dict(height_m=-1), "length in metres"),
+    (dict(kind="rail"), "from stands to to"), (dict(kind="tree", crown_from_m=9), "crown_from_m"), (dict(source="p7"), "list of photographs")])
+def test_a_wrong_thing_stops_and_says_where(change, says):
+    with pytest.raises(readings.Wrong, match=says):
+        street_parts(dict(dict(kind="bollard"), **change))
+
+
+def test_nothing_stands_inside_a_building_or_without_ground():
+    with pytest.raises(readings.Wrong, match="inside a building"):
+        street_parts(dict(kind="tree"), taken=lambda p: True)
+    with pytest.raises(readings.Wrong, match="no ground"):
+        street_parts(dict(kind="tree"), ground=lambda p: None)
+    assert "faces north" in street_parts(dict(kind="bench", faces_deg=None))[1][0]
+
+
+def test_the_place_of_a_foot_from_four_points_on_the_ground():
+    """A made-up camera over an even street: what it sees of four corners gives back where a fifth point stands."""
+    def seen(x, y):
+        deep = 12.0 + 0.6 * x + 0.8 * y
+        return 640 + 900 * (0.8 * x - 0.6 * y) / deep, 480 + 900 * 4.5 / deep
+    known = [(0, 0), (14, 1), (15, 9), (-1, 8)]
+    back = measure.homography([seen(*p) for p in known], known)
+    assert measure.through(back, seen(6.3, 4.4)) == pytest.approx((6.3, 4.4))
