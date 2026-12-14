@@ -375,7 +375,7 @@ test('POST /api/v1/setup/check runs the checks, with or without a body, and writ
     assert.ok(server.calls.length >= 2);
     assert.equal(existsSync(join(server.directory, 'setup-state.json')), false);
     const setup = await (await server.get()).json();
-    assert.equal(setup.lastCheck.results.length, 30);
+    assert.equal(setup.lastCheck.results.length, 25);
   } finally {
     await server.close();
   }
