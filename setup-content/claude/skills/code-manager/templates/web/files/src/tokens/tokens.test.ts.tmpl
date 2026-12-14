@@ -10,14 +10,47 @@ function leaves(node: unknown, path: string[] = []): [string, string][] {
   );
 }
 
-test('tokens.ts and tokens.css hold the same values', () => {
-  const declared = new Map<string, string>();
-  for (const match of css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g))
-    declared.set(match[1] ?? '', (match[2] ?? '').trim());
+// The base values: what `:root` itself declares. A theme's (`[data-theme='dark']`, `@media`) are not in tokens.ts.
+function baseValues(text: string): Map<string, string> {
+  const base = new Map<string, string>();
+  const around: string[] = [];
+  const bare = text.replace(/("[^"]*"|'[^']*')|\/\*[\s\S]*?\*\//g, '$1');
+  for (const match of bare.matchAll(/((?:"[^"]*"|'[^']*'|[^"'{};])*)([{};])/g)) {
+    const [, piece = '', end] = match;
+    if (end === '{') {
+      around.push(piece.trim());
+      continue;
+    }
+    const blocks = around.filter((block) => !block.startsWith('@layer'));
+    const atRoot = blocks.length === 1 && /(^|,)\s*:root\s*(,|$)/.test(blocks[0] ?? '');
+    const [, name, value] = /^\s*(--[\w-]+)\s*:\s*([\s\S]*?)\s*$/.exec(piece) ?? [];
+    if (atRoot && name && value) base.set(name, value.replace(/\s*\n\s*/g, ' '));
+    if (end === '}') around.pop();
+  }
+  return base;
+}
 
+// Follows `var(--other)` to its end. One that names nothing, or comes back to itself, stays as written.
+const REFERENCE = /var\(\s*(--[\w-]+)\s*(?:,\s*((?:[^()]|\((?:[^()]|\([^()]*\))*\))*))?\)/g;
+function resolve(value: string, base: Map<string, string>, through: string[]): string {
+  return value.replace(REFERENCE, (written: string, name: string, fallback?: string) => {
+    const next = through.includes(name) ? undefined : base.get(name);
+    if (next !== undefined) return resolve(next, base, [...through, name]);
+    return fallback === undefined ? written : resolve(fallback.trim(), base, through);
+  });
+}
+
+// A length in px is a number in TypeScript, and one quoted text has no quotes of its own.
+function plain(value: string): string {
+  const number = value.replace(/px$/, '');
+  return String(Number(number)) === number ? number : value.replace(/^"([^"]*)"$/, '$1');
+}
+
+test('tokens.ts and tokens.css hold the same values', () => {
+  const base = baseValues(css);
   for (const [name, value] of leaves(tokens)) {
-    const inCss = declared.get(name);
+    const inCss = base.get(name);
     expect(inCss, name).toBeDefined();
-    expect(inCss?.replace(/^"(.*)"$/, '$1').replace(/px$/, ''), name).toBe(value);
+    expect(plain(resolve(inCss ?? '', base, [name])), name).toBe(value);
   }
 });
