@@ -41,6 +41,7 @@ namespace AccountSwitch.Desktop
             SynchronizationContext.SetSynchronizationContext(ui);
             Settings = DesktopSettings.Load();
             try { Settings.ApplyAutostart(Paths.Launcher); } catch { /* Policy may block the Run key. */ }
+            RefreshIcons();
             string source = Environment.GetEnvironmentVariable("ACCOUNTSWITCH_UPDATE_SOURCE");
             Updater = new Updater(string.IsNullOrWhiteSpace(source) ? Settings.UpdateSource : source);
             Updater.Changed += () => ui.Post(_ => OnUpdateChanged(), null);
@@ -93,6 +94,15 @@ namespace AccountSwitch.Desktop
                 _ = Updater.Check();
             };
             updateTimer.Start();
+        }
+
+        /// <summary>The first start of a version: the shortcuts show its icon from now on.</summary>
+        private void RefreshIcons()
+        {
+            if (Settings.IconVersion == Paths.Version) return;
+            ShortcutIcons.Refresh();
+            Settings.IconVersion = Paths.Version;
+            try { Settings.Save(); } catch { /* Then the next start does it again. */ }
         }
 
         private async Task StartEngine()

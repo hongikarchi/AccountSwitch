@@ -19,7 +19,10 @@ namespace AccountSwitch.Desktop
         private static int Main(string[] args)
         {
             // Install/uninstall/update hooks run here and exit before the app starts.
-            VelopackApp.Build().OnBeforeUninstallFastCallback(_ => RestoreDefaultLogin()).Run();
+            VelopackApp.Build()
+                .OnAfterUpdateFastCallback(_ => ShortcutIcons.Refresh())
+                .OnBeforeUninstallFastCallback(_ => RestoreDefaultLogin())
+                .Run();
             bool background = Array.IndexOf(args, "--background") >= 0;
             using (var mutex = new Mutex(true, MutexName, out bool first))
             {
