@@ -70,7 +70,7 @@ const none = new Set();
 test('the AI group is no program card, and its group is known by its item', () => {
   assert.deepEqual(
     cardGroups(windows).map((group) => group.label),
-    ['Claude Code', 'Codex CLI', 'Paseo', 'Rhino', 'Blender', 'Slack'],
+    ['Claude Code', 'Codex CLI', 'Paseo', 'ego lite', 'Rhino', 'Blender', 'Slack'],
   );
   assert.equal(isOwnRowGroup(windows, panelItem.group), true);
   assert.equal(isOwnRowGroup(windows, 'rhino'), false);

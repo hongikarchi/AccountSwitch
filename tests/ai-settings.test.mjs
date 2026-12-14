@@ -160,25 +160,38 @@ test('the bundled content has the rules, settings, twenty-four skills and Paseo,
   assert.match(slack, /Whose yes counts is a rule of its own \(Whose go-ahead counts, below\)/);
   assert.match(slack, /Slack then asks for more permissions than the app's own list/);
   assert.match(slack, /script -q -F "<log file>" claude mcp login <connection name>/);
-  // Browser work goes through Paseo's own browser first (#90).
+  // Browser work goes through ego lite, Paseo's browser as the fallback (#200, ADR-031; #90 before).
   const rules = real.get('claude/CLAUDE.md');
-  assert.match(rules, /## Browser\n[^#]*`mcp__paseo__browser_\*`[^#]*with Paseo's browser/);
+  const browser = /## Browser\n[^#]*/.exec(rules)[0];
   assert.match(
-    rules,
-    /only when Paseo's browser cannot do the job at all, and say why before switching/,
+    browser,
+    /^## Browser\nDo browser work with ego lite, through its `ego-browser` skill/,
   );
-  assert.match(rules, /already signed in is not a reason to switch/);
-  assert.match(rules, /Outside Paseo this rule does not apply/);
+  assert.match(browser, /This holds inside Paseo and outside it/);
+  assert.doesNotMatch(browser, /Outside Paseo this rule does not apply/);
   // It wins over other browser tools' own skills, which tell Claude to prefer them.
+  assert.match(browser, /Use ego lite even when another installed skill or tool \(Aside's/);
+  assert.match(browser, /A project's own CLAUDE\.md may name another browser tool/);
+  // No site list; autofilled sign-ins may be pressed, never read; stored logins through ego-fill.
+  assert.match(browser, /Every site may be opened; there is no list of sites/);
   assert.match(
-    rules,
-    /use Paseo's browser even when another installed skill or tool says to prefer itself/,
+    browser,
+    /you may press its sign-in button on any site; never read the filled values/,
   );
-  assert.match(rules, /A project's own CLAUDE\.md may name another browser tool/);
+  assert.match(browser, /`secret-store` skill's `ego-fill\.mjs`/);
+  assert.match(browser, /Never type any other password, or a code, for them/);
+  // Paseo's browser is the fallback, with the limits #200 measured.
+  assert.match(
+    browser,
+    /Use Paseo's browser \(`mcp__paseo__browser_\*`\) only when ego lite is missing[^.]*, and say why before switching/,
+  );
+  assert.match(browser, /`window\.open` \(a sign-in popup\) does not show/);
+  assert.match(rules, /## Secrets\n[^#]*in the default browser \(Browser\)[^#]*`ego-fill\.mjs`/);
   assert.match(
     real.get('claude/skills/ui-review/SKILL.md'),
-    /inside Paseo, Paseo's own browser first/,
+    /ego lite first, Paseo's browser as the fallback/,
   );
+  assert.ok(real.has('claude/skills/secret-store/scripts/ego-fill.mjs'));
   assert.match(slack, /Enable Slack MCP Server/);
   assert.doesNotMatch(slack, /\d{10,}\.\d{10,}/); // no real Slack client id
   assert.match(slack, /Show before posting what Claude proposes/);

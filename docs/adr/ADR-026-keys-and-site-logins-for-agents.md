@@ -1,6 +1,6 @@
 # ADR-026 Keys and site logins for agents, kept by AccountSwitch
 
-Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the global rules' Secrets and Browser sections (`setup-content/claude/CLAUDE.md`).
+Status: accepted, 2026-12-11 (#151, #152, SPEC 8, DESIGN 5.8). Changes the global rules' Secrets and Browser sections (`setup-content/claude/CLAUDE.md`). *Amended 2026-12-14 by ADR-031: a stored site login is typed in the default browser, ego lite, without the agent seeing it, and in Paseo's browser only as the fallback.*
 
 ## Context
 

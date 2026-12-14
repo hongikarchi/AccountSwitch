@@ -72,7 +72,7 @@ Never ask for, print, read or store a Slack token, cookie, password or Client Se
 
 ### Set up a repository's own sign-in connection
 
-For a new connection the bot comes first (`references/bot.md`); this way is here for the repositories that use it and for a project that wants the sign-in. Claude does all of it but one thing: the user signs in to Slack, once, in Paseo's browser. Say that up front, and why: a password is the user's, and Claude never types one. Everything below went this way in real repositories (2026-12-10, macOS, a workspace inside a paid trial, Paseo's browser); what is not checked is listed at the end.
+For a new connection the bot comes first (`references/bot.md`); this way is here for the repositories that use it and for a project that wants the sign-in. Claude does all of it but one thing: the user signs in to Slack, once, in the browser the global rules name (with ego lite it is often already signed in). Say that up front, and why: a password is the user's, and Claude never types one. Everything below went this way in real repositories (2026-12-10, macOS, a workspace inside a paid trial, Paseo's browser); what is not checked is listed at the end.
 
 **The go-ahead comes first, from the user, in the tab that does the work.** Before anything is changed, show the whole list and wait for a yes:
 - a Slack app will be made in the project's workspace, named `<app name>`;
@@ -95,7 +95,7 @@ A way without a secret (a public client with PKCE) exists for Slack apps, but Sl
 - a connection name of this repository alone, `slack-<repository name>` in lowercase letters, digits and hyphens. Two repositories must never share a name: the name is what keeps their sign-ins apart;
 - a callback port of this repository alone. A repository already connected keeps the port it has and writes it in its Slack file. For a new one, first find every port already taken on this PC, in whatever range: 3118 is taken by Slack's official plugin where that is installed, and each registered connection has its own. Read them first from the `mcpServers` entries under `projects` in `~/.claude.json`, for their names and `oauth.callbackPort` (they hold no secret; read nothing else of that file). `claude mcp list` is the slower second look: it shows the connections of one folder only and often hangs for over a minute. Then propose a free port not in that list.
 
-**1. The user signs in to Slack, in Paseo's browser** (global rules, Browser). Open `https://api.slack.com/apps` in Paseo's own browser, in the tab that will do the work: a sign-in made earlier in another Paseo workspace's tab was not visible there, while a second tab of the same workspace was signed in like the first (each observed once). If it is not signed in to the project's workspace, the user signs in; wait for them. Claude does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
+**1. The user signs in to Slack, in the browser the global rules name** (global rules, Browser). Open `https://api.slack.com/apps` in that browser, in the tab that will do the work: a sign-in made earlier in another Paseo workspace's tab was not visible there, while a second tab of the same workspace was signed in like the first (each observed once). If it is not signed in to the project's workspace, the user signs in; wait for them. Claude does not switch to another browser tool because that one is already signed in. Outside Paseo, use the browser tool there is.
 
 **2. Create the app.** "Create an App", then "From scratch" with "Paste a manifest" under it. Put the manifest of step 3 in the editor, choose the project's workspace (the list of workspaces stays open over "Next": click the option again, or press "Next" by script), and "Create". Slack says "Your app can't do anything yet": "Create Anyway". The app comes out as "Demo App": this dialog ignored the pasted manifest, twice out of twice, except `is_mcp_enabled`, which it kept. That is expected; step 3 puts the real one in.
 
@@ -170,7 +170,7 @@ On Windows there is no `script`, and no way of this kind has been tried: the use
 |---|---|---|
 | the go-ahead | shows the whole list | says yes, in this tab |
 | 0 name and port | chooses from what is free | |
-| 1 Slack sign-in in Paseo's browser | opens the page | signs in |
+| 1 Slack sign-in in the browser | opens the page | signs in |
 | 2 create the app | all of it | |
 | 3 save the manifest, check | all of it | |
 | 4 MCP switch | checks it | |
@@ -202,7 +202,7 @@ The user signs in to Slack once and gives one go-ahead. Nothing else is theirs, 
 
 ### Tidy the channels
 
-The last step of setting up a sign-in connection, covered by the go-ahead given at its start, and also a task of its own later ("슬랙 채널 정리해줘"): then it starts at once, and asks only for what the skill always asks first (What Claude does without asking). It never runs by itself in the background. It makes the workspace look the way the project decided, and removes what the setup left behind. Use the bot's commands or the connection's tools where they can do it, and Slack's web app in the browser where they cannot (What Slack allows; inside Paseo, Paseo's browser). The bot creates, describes, fills and archives channels by itself, and deletes its own test posts; renaming the workspace's first channel is the web app's, because the bot did not create it. The clicks for the web app, each with its check before confirming, are in `references/web-app.md`: read it when a tidy-up or a deletion starts, not before.
+The last step of setting up a sign-in connection, covered by the go-ahead given at its start, and also a task of its own later ("슬랙 채널 정리해줘"): then it starts at once, and asks only for what the skill always asks first (What Claude does without asking). It never runs by itself in the background. It makes the workspace look the way the project decided, and removes what the setup left behind. Use the bot's commands or the connection's tools where they can do it, and Slack's web app in the browser where they cannot (What Slack allows; the browser the global rules name). The bot creates, describes, fills and archives channels by itself, and deletes its own test posts; renaming the workspace's first channel is the web app's, because the bot did not create it. The clicks for the web app, each with its check before confirming, are in `references/web-app.md`: read it when a tidy-up or a deletion starts, not before.
 
 1. **The project's channels.** Read the project's Slack file for its channels: their names and what each is for. If it names none yet, ask once which channels the project wants, offering what the workspace already shows, write the answer there, and go on. Never invent a channel scheme.
 2. **What is there.** List the workspace's channels and the members of each.
@@ -271,7 +271,7 @@ Read from Slack's documentation and its plugin's repository on 2026-12-10, and t
 **What the connection's tools cannot do:** editing or deleting a message, removing a reaction, pinning, setting a channel's topic or description, renaming or archiving a channel, joining a channel, adding people to a channel, setting the workspace icon. So:
 - A posted message is final for the tools. Get it right before posting; a correction of content is a reply in the thread.
 - A status shown by reactions can only grow through the tools. A project that marks status this way says which mark wins.
-- **Claude can do most of these in Slack's web app, in the browser** (inside Paseo, Paseo's browser: global rules, Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, edit a post in place, delete a post, and delete a leftover app. Editing and deleting cover only the user's own posts, which is what Claude's posts are. These were done in real workspaces (2026-12-10); how, step by step, is in `references/web-app.md`.
+- **Claude can do most of these in Slack's web app, in the browser** (the one the global rules name: Browser), after the user's go-ahead for that change: rename a channel, archive it, set its description, add a person who is already in the workspace to a channel, edit a post in place, delete a post, and delete a leftover app. Editing and deleting cover only the user's own posts, which is what Claude's posts are. These were done in real workspaces (2026-12-10); how, step by step, is in `references/web-app.md`.
 - **Inviting someone new into the workspace stays the user's.**
 - A workspace's first channel cannot be deleted. Both real projects simply used it as their general channel, renamed where wanted.
 

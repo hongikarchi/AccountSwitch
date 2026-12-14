@@ -79,6 +79,18 @@ const SLACK_APP_PLACES = [
 ];
 const SLACK_RUNNING =
   'Slack이 켜져 있어서 설치하지 않았어요. Slack을 완전히 끈 뒤 다시 시도하세요.';
+/**
+ * Where ego lite's `ego.exe` is (SPEC 3.3): its installer's system-level folder (measured), then the
+ * per-user folder a Chromium-based installer uses (verify).
+ */
+const EGO_APP_PLACES = [
+  `${PROGRAM_FILES}\\Citro Labs\\ego lite\\Application\\ego.exe`,
+  '%LOCALAPPDATA%\\Citro Labs\\ego lite\\Application\\ego.exe',
+];
+/** The publisher's README, whose buttons are its official downloads; it states no hash (ADR-031). */
+const EGO_DOWNLOADS = 'https://github.com/citrolabs/ego-lite';
+const EGO_RUNNING =
+  'ego lite가 켜져 있어서 설치하지 않았어요. ego lite를 완전히 끈 뒤 다시 시도하세요.';
 const RHINO_PACKAGES = '%APPDATA%\\McNeel\\Rhinoceros\\packages\\8.0';
 const RHINOMCP_ROOT = `${RHINO_PACKAGES}\\rhinomcp`;
 /**
@@ -220,6 +232,14 @@ const groups: SetupGroup[] = [
     id: 'paseo',
     label: 'Paseo',
     description: 'Claude Code와 Codex CLI를 한 화면에서 여러 개 띄워 쓰는 프로그램이에요.',
+    optional: true,
+    defaultPicked: true,
+  },
+  {
+    id: 'ego',
+    label: 'ego lite',
+    description:
+      'AI가 웹사이트를 열고 다루는 브라우저예요. Windows에서는 설치할 때 관리자 확인 창이 떠요.',
     optional: true,
     defaultPicked: true,
   },
@@ -561,6 +581,37 @@ const items: SetupItem[] = [
     },
     pinnedVersion: null,
     mayElevate: false,
+  },
+  {
+    // SPEC 3.3, ADR-031: the default browser of the global rules. ego updates itself afterwards.
+    id: 'ego-lite',
+    label: 'ego lite',
+    description:
+      'AI가 웹사이트를 열고 다루는 브라우저예요. 설치한 뒤 ego가 여는 첫 설정 창을 끝까지 진행해 주세요.',
+    group: 'ego',
+    dependsOn: [],
+    check: { kind: 'file', path: EGO_APP_PLACES[0], orPaths: EGO_APP_PLACES.slice(1) },
+    install: {
+      summary: 'winget으로 설치해요. 관리자 확인 창이 떠요.',
+      automatic: true,
+      // Its first run puts ego-browser on the user PATH, which a running Paseo does not see.
+      noteIfRunning: PASEO_RESTART,
+      steps: [
+        { kind: 'stop-if-running', image: 'ego.exe', message: EGO_RUNNING },
+        winget('CitroLabs.EgoLite'),
+        // Citro Labs states no hash for its installer, so none of ours runs behind winget (ADR-031).
+        {
+          kind: 'manual',
+          message:
+            'winget으로 설치하지 못했어요. ego lite 공식 페이지의 내려받기 버튼으로 직접 설치해 주세요.',
+          url: EGO_DOWNLOADS,
+        },
+      ],
+    },
+    pinnedVersion: 'latest',
+    // Its installer installs for every user under Program Files and asks for elevation (measured).
+    mayElevate: true,
+    platforms: ['win32', 'darwin'],
   },
   {
     id: 'rhino',
@@ -1132,6 +1183,28 @@ const mac: Record<string, MacVariant> = {
         },
       ],
     },
+  },
+  // No hash, no lookup of the newest image, and a Developer ID team not yet read: a link only
+  // (SPEC 3.12, ADR-031). The app's name is the publisher's install-macos.md; verify on a Mac.
+  'ego-lite': {
+    description: 'AI가 웹사이트를 열고 다루는 브라우저예요. 공식 페이지에서 직접 설치해 주세요.',
+    check: {
+      kind: 'file',
+      path: `${MAC_APP_FOLDERS[0]}/ego lite.app`,
+      orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/ego lite.app`),
+    },
+    install: {
+      summary: '자동으로 설치하지 않아요. 공식 페이지에서 직접 설치해 주세요.',
+      automatic: false,
+      steps: [
+        {
+          kind: 'manual',
+          message: 'ego lite 공식 페이지의 내려받기 버튼으로 직접 설치해 주세요.',
+          url: EGO_DOWNLOADS,
+        },
+      ],
+    },
+    mayElevate: false,
   },
   'paseo-settings': {
     check: {
