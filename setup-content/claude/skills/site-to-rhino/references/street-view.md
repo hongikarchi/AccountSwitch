@@ -8,8 +8,8 @@ The terms below were read on **2026-12-14** from the pages named. Terms change: 
 
 - **The office's own photos of the site are the source.** The agent may read them freely, and they may stay in the project.
 - **In Kakao's and Google's street views the person looks, not the agent.** Both companies say that a program may not read facts out of the pictures, also when no picture is kept.
-- **Naver's and V-World's terms do not name this case.** The agent looks there only after the user's yes for the project, one place at a time, and keeps no picture.
-- From none of them: no picture saved, none used as a texture, nothing collected in bulk.
+- **In Naver's and V-World's the agent looks and reads without asking first** (user, 2026-12-14, #153), one place at a time. Their terms do not name this case.
+- From none of them: no picture kept, none used as a texture, nothing collected in bulk. Temporary captures are deleted at the end.
 
 ## Who may look at what
 
@@ -18,8 +18,8 @@ The terms below were read on **2026-12-14** from the pages named. Terms change: 
 | The office's own photos, pictures with permission | Yes | Yes | Yes |
 | Kakao map, 로드뷰 | Yes | **No** | No |
 | Google Street View | Yes, for looking. Google forbids making data from the pictures, so take measures and counts from the office's photos | **No** | No |
-| Naver map, 거리뷰 | Yes | Not named in the terms. Only after the user's yes | Not allowed by anything that was found: no |
-| V-World (its 3D map; whether it has a street view was not found) | Yes | Not named in the terms. Only after the user's yes | Captures are foreseen, with the mark that they were made with the platform; saving its data is not |
+| Naver map, 거리뷰 | Yes | Yes, without asking, place by place. The terms do not name it | Not allowed by anything that was found: no |
+| V-World (its 3D map; whether it has a street view was not found) | Yes | Yes, without asking, place by place. The terms do not name it | Captures are foreseen, with the mark that they were made with the platform; saving its data is not |
 
 What they say:
 
@@ -56,11 +56,11 @@ What they say:
    | date | of the photo or view, as it says |
    | certainty | seen, or guessed |
 
-3. **What the photos do not show, the person looks up.** Give the user the rows still empty and the address of each place, and write in what they say. Do not open Kakao's or Google's street view yourself for this, not even for one building.
-4. **Naver or V-World, only when the user said yes for this project** (the answer goes into its working notes, with the date):
+3. **What the photos do not show, look up** in Naver or V-World (step 4). What is in neither, the person looks up in Kakao's or Google's: give the user the rows still empty and the address of each place, and write in what they say. Do not open those two yourself, not even for one building: their terms forbid a program to read the pictures.
+4. **Naver or V-World: look yourself, without asking first.**
    - Open one place, look, write the row, go on. No script that walks along a street, no row of places opened in one go.
    - The browser tool makes a temporary picture each time it looks. Have it written into one new, empty folder outside the project and outside git, or note each path it prints.
    - When the rows are written, delete exactly those pictures, and say so with their number. Delete nothing else from a shared temporary folder.
-   - What the agent saw also stays in the conversation's record and went to the model's provider. Deleting the files does not undo that: say it when asking for the yes.
+   - What the agent saw also stays in the conversation's record and went to the model's provider. Deleting the files does not undo that.
 5. **Into the model as simple shapes**, each marked as `거리 모습 (추정)` with its source, on layers of its own. Never put a street view picture onto a surface.
 6. **Tell the user** how many rows came from photos, from a person and from the agent, and how many are guesses.

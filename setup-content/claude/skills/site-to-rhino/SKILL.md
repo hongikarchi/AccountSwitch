@@ -243,7 +243,8 @@ file that `SKILLS.md` names. The download itself stays out of git.
 - Never write the set again from nothing, and never "fix" a rule of Six rules away because no error shows.
 - Never write into the skill folder, and never paste the unbuilt importer.
 - Never fetch tiles or pictures from a map service, keep a capture of its screen, use one as a texture, collect from it in
-  bulk, or use a key that is not the user's. Never read Kakao's or Google's street view yourself: the person looks there
+  bulk, or use a key that is not the user's. Never read Kakao's or Google's street view yourself, since their terms forbid
+  a program to: the person looks there. Naver's and V-World's you read without asking, place by place
   (`references/street-view.md`).
   (The parcels of V-World's data API are no picture: Data and licences.)
 - Never send map files, aerial pictures or models made from them to a server abroad without the user's decision for that
