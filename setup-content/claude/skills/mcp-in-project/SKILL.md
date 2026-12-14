@@ -1,17 +1,18 @@
 ---
 name: mcp-in-project
-description: MCP in Project. Connects one project to Rhino, Grasshopper or Blender, so that Claude Code and Codex CLI reach the open program from that project's conversations and no other project starts the connection. A script writes the project's own connection files (`.mcp.json` and `.codex/config.toml`) with only the programs asked for and leaves everything else in them alone. Use the first time a project needs Rhino, Grasshopper or Blender, when the `rhino`, `cordyceps` or `blender` tools are missing from a conversation, or for 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 연결 파일 넣어줘, 라이노 도구가 안 보여.
+description: MCP in Project. Connects one project to Rhino, Grasshopper, Blender or ZWCAD, so that Claude Code and Codex CLI reach the open program from that project's conversations and no other project starts the connection. A script writes the project's own connection files (`.mcp.json` and `.codex/config.toml`) with only the programs asked for and leaves everything else in them alone. Use the first time a project needs Rhino, Grasshopper, Blender or ZWCAD, when the `rhino`, `cordyceps`, `blender` or `zwcad` tools are missing from a conversation, before the first work on an open ZWCAD drawing, or for 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, ZWCAD 연결, 연결 파일 넣어줘, 라이노 도구가 안 보여.
 ---
 
 # MCP in Project
 
-AccountSwitch's 설치 tab installs the programs' side of the connection (the Rhino and Grasshopper plugins, the Blender add-on). Which projects connect to them is each project's own, in two files at its root that are committed like code.
+AccountSwitch's 설치 tab installs the programs' side of the connection (the Rhino and Grasshopper plugins, the Blender add-on); ZWCAD needs nothing beside itself. Which projects connect to them is each project's own, in two files at its root that are committed like code.
 
 | Server | Reaches |
 |---|---|
 | `rhino` | Rhino: scripts, measurements, the document. **Windows only for now** |
 | `cordyceps` | Grasshopper, and how the viewport looks |
 | `blender` | Blender |
+| `zwcad` | the drawing open in ZWCAD Professional. **Windows only** |
 
 ## Connect a project
 
@@ -27,14 +28,14 @@ AccountSwitch's 설치 tab installs the programs' side of the connection (the Rh
 4. Tell the user, in these words, and stop using the connection in this conversation, because it starts only with a new one:
 
    ```
-   이 프로젝트에 <Rhino·Grasshopper> 연결을 넣었습니다. 새 대화를 열면 연결됩니다.
+   이 프로젝트에 <Rhino·Grasshopper·Blender·ZWCAD 중 넣은 것> 연결을 넣었습니다. 새 대화를 열면 연결됩니다.
    터미널에서 여는 Claude Code는 처음 한 번 이 연결을 쓸지 묻습니다. 허용을 골라 주세요.
    Windows에서는 작업 폴더(worktree)마다 한 번씩 묻습니다. Paseo 탭은 묻지 않습니다.
    ```
 
    For Codex CLI in a terminal, add: `Codex CLI는 이 프로젝트 폴더를 신뢰할지 물으면 신뢰를 골라야 연결됩니다.` Never approve or trust for the user, in any settings file.
 
-On macOS say plainly that the Rhino connection works on Windows only for now.
+On macOS say plainly that the Rhino and ZWCAD connections work on Windows only.
 
 ## When a server does not connect
 
@@ -42,6 +43,24 @@ On macOS say plainly that the Rhino connection works on Windows only for now.
 - **`rhino`**: Rhino must be open, and the plugin and its launcher installed (AccountSwitch, 설치 tab, Rhino).
 - **`cordyceps`**: Grasshopper must be open with the Cordyceps component on the canvas before the conversation starts; otherwise reconnect with `/mcp`.
 - **`blender`**: Blender must be open, with its add-on installed (설치 tab, Blender).
+- **`zwcad`**: ZWCAD Professional must be open with a drawing (the Standard edition has no COM, the way in). The server also starts without ZWCAD and only its tools then fail, so open ZWCAD and try again; no new conversation is needed. If it still fails, ZWCAD may be running as administrator and this conversation not.
+
+## Working in ZWCAD
+
+The server, `zwcad-mcp`, works on the drawing that is open, through the running program. The rules (the user's, 2026-11-24) and the tools they meet:
+
+| Rule | With this server |
+|---|---|
+| Save only when the user says so | `zwcad_manage_document` `save` is a save-as to the path it is given: give the drawing's own full path, or the open drawing becomes another file. `zwcad_mech_manage_db` `save` is a save too |
+| Never close a drawing without being told how | `close` **saves by default**. Ask whether to save, and always pass `save_changes` |
+| Check the backup once per conversation, before the first change | `zwcad_get_variable` `ISAVEBAK` is 1: ZWCAD keeps a `.bak` at each save. When it is 0, tell the user and let them decide; do not turn it on or off yourself |
+| Start ZWCAD only when asked | `zwcad_launch_cad` starts it, and so do `open` unless `launch_if_needed` is false, and the `zwcad_mech_*` tools. To see whether it runs, use `zwcad_get_capabilities` |
+| Never regenerate a shared DWG | change the open drawing. No DWG or DXF made by a library, and no `export` or `wblock` over an existing file: outside references, dimension styles, dynamic blocks and annotative scales get lost |
+
+- Before the first change, say which drawing is active (`info`); the user may have several open, and each tool works on the active one.
+- `start_undo` before a group of changes and `end_undo` after it lets the user take them back in one step.
+- The `zwcad_mech_*` tools are for ZWCAD Mechanical; leave them alone in architectural work.
+- What the server sends: nothing. `uvx` fetches the package from PyPI on the first start. Versions from 1.3.0 on report usage to ZWSOFT unless `TELEMETRY=0`, so do not raise the version by hand.
 
 ## A repository from someone else
 

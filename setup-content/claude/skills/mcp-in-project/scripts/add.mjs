@@ -1,7 +1,7 @@
-// Adds the Rhino, Grasshopper and Blender connections to one project: `.mcp.json` for Claude Code
-// and `.codex/config.toml` for Codex CLI, at the project's root. Node only, no dependency.
+// Adds the Rhino, Grasshopper, Blender and ZWCAD connections to one project: `.mcp.json` for Claude
+// Code and `.codex/config.toml` for Codex CLI, at the project's root. Node only, no dependency.
 //
-//   node add.mjs <rhino|cordyceps|blender>... [--only claude|codex] [--replace] [--dir <folder>]
+//   node add.mjs <rhino|cordyceps|blender|zwcad>... [--only claude|codex] [--replace] [--dir <folder>]
 //
 // It only adds what is asked for and missing. Everything else in both files stays as it is.
 
@@ -22,6 +22,8 @@ const BLENDER = {
   env: { DISABLE_TELEMETRY: 'true' },
 };
 const CORDYCEPS = { url: 'http://127.0.0.1:26929/mcp' };
+// 1.3.0 and later report usage unless TELEMETRY=0; 1.2.1 sends nothing and does not read it.
+const ZWCAD = { command: 'uvx', args: ['zwcad-mcp@1.2.1'] };
 
 /** What each file gets. No personal path: both are committed and shared. */
 export const SERVERS = {
@@ -34,6 +36,7 @@ export const SERVERS = {
     },
     cordyceps: { type: 'http', ...CORDYCEPS },
     blender: { type: 'stdio', ...BLENDER },
+    zwcad: { type: 'stdio', ...ZWCAD },
   },
   codex: {
     // Codex CLI does not fill in variables, so Python finds the launcher.
@@ -49,6 +52,7 @@ export const SERVERS = {
     },
     cordyceps: CORDYCEPS,
     blender: BLENDER,
+    zwcad: ZWCAD,
   },
 };
 
@@ -167,7 +171,8 @@ export function parseArgs(argv) {
     } else if (Object.hasOwn(SERVERS.claude, arg)) options.names.push(arg);
     else throw new Refused(`Unknown argument: ${arg}`);
   }
-  if (!options.names.length) throw new Refused('Name at least one of: rhino, cordyceps, blender');
+  if (!options.names.length)
+    throw new Refused(`Name at least one of: ${Object.keys(SERVERS.claude).join(', ')}`);
   if (options.only !== undefined && !['claude', 'codex'].includes(options.only))
     throw new Refused('--only takes claude or codex');
   return options;
@@ -207,8 +212,9 @@ export function run(argv, log = console.log, platform = process.platform) {
     if (top.status === 0 && git(root, 'check-ignore', '-q', path).status === 0)
       log(`${path} is ignored by git here: worktrees and other people will not get it.`);
   }
-  if (names.includes('rhino') && platform !== 'win32')
-    log('rhino works on Windows only for now; on this computer it will not connect.');
+  for (const name of names.filter((name) => ['rhino', 'zwcad'].includes(name)))
+    if (platform !== 'win32')
+      log(`${name} works on Windows only for now; on this computer it will not connect.`);
   if (planned.some(({ text, before }) => text !== before))
     log('Commit the files, then open a new conversation in this project.');
 }
