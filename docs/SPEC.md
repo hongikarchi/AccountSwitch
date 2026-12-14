@@ -1,13 +1,13 @@
-# AccountSwitch 0.3 specification
+# AccountSwitch specification
 
-Status: draft for 0.3.0 (Windows). Values marked **verify** are believed correct but must be confirmed during implementation; replace the mark with the measured fact.
+What the app does. Values marked **verify** are believed correct but must be confirmed during implementation; replace the mark with the measured fact.
 
 This file is the index: the text is in `docs/spec/`, one file per chapter, and one per section for chapter 3 (the setup wizard). Section numbers never change, since code, decisions and issues cite them ("SPEC 3.3"): find the number here and read that file only. A change of behavior goes into the file of its section; a new section takes the next free number, a file or a place in its chapter's file, and a row here.
 
 | SPEC | What | File |
 |---|---|---|
 | 1 | Scope | [01-scope.md](spec/01-scope.md) |
-| 2 | Behavior that must not change | [02-unchanged-behavior.md](spec/02-unchanged-behavior.md) |
+| 2, 2.1 to 2.5 | Behavior that must not change: Accounts and the switch; Auto switch; Usage; Install, update, removal; Programs, server and settings | [02-unchanged-behavior.md](spec/02-unchanged-behavior.md) |
 | 3.1 | Entry and navigation | [03-01-entry-and-navigation.md](spec/03-01-entry-and-navigation.md) |
 | 3.2 | Modes | [03-02-modes.md](spec/03-02-modes.md) |
 | 3.3 | Item catalog (setup manifest) | [03-03-item-catalog.md](spec/03-03-item-catalog.md) |
