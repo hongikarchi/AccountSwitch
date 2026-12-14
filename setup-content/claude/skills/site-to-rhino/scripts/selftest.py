@@ -20,6 +20,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
 
 import build                                             # noqa: E402
@@ -564,6 +565,10 @@ def picture_checks(ctx, work):
           raises(lambda: ortho.main(["crop", bare, "--crs", "5186", "--out", out4] + site), "no georeference"))
 
 
+def skill_caches():
+    return sorted(d for d, _, _ in os.walk(ROOT) if os.path.basename(d) == "__pycache__")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--topo", help="a folder of the user's continuous digital topographic map (.shp files)")
@@ -574,6 +579,7 @@ def main(argv=None):
 
     work = tempfile.mkdtemp(prefix="site-to-rhino-")
     try:
+        caches = skill_caches()
         print("[0] build")
         importer = build.build(os.path.join(work, "built"))[0]
         check("the importer is built with its dictionary", os.path.getsize(importer) > 30000)
@@ -588,6 +594,7 @@ def main(argv=None):
         ctx = terrain_checks(A, S, fixtures.FACTS, work)
         parcel_checks(importer, A, B2, work)
         picture_checks(ctx, work)
+        check("the run left no __pycache__ in the skill folder", skill_caches() == caches)
         if a.topo:
             print("\n" + "=" * 60 + "\nthe user's own data")
             component_checks(importer, a.topo, a.cadastral, a.query)
