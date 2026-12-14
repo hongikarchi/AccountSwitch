@@ -6,6 +6,7 @@ import type {
   SetupCatalog,
   SetupGroup,
   SetupItem,
+  UpdateSpec,
 } from './types.ts';
 import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
 
@@ -64,7 +65,8 @@ const PY_FOLDERS = [
   '%LOCALAPPDATA%\\Programs\\Python\\Launcher',
   '%LOCALAPPDATA%\\Programs\\Python\\Python313',
 ];
-const GIT_FOLDERS = [`${PROGRAM_FILES}\\Git\\cmd`, '%LOCALAPPDATA%\\Programs\\Git\\cmd'];
+const GIT_ROOTS = [`${PROGRAM_FILES}\\Git`, '%LOCALAPPDATA%\\Programs\\Git'];
+const GIT_FOLDERS = GIT_ROOTS.map((folder) => `${folder}\\cmd`);
 const GH_FOLDERS = [`${PROGRAM_FILES}\\GitHub CLI`, '%LOCALAPPDATA%\\Programs\\GitHub CLI'];
 /**
  * Where Paseo installs: for the current user (what the wizard installs), or for every user. Paseo's
@@ -182,6 +184,30 @@ function latestMsi(source: LatestSource): InstallStep {
   };
 }
 
+const GIT_INSTALLER: InstallStep = {
+  kind: 'download-latest',
+  source: 'git-for-windows',
+  program: FILE,
+  args: ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],
+  declinedExitCodes: INNO_DECLINED,
+};
+/**
+ * The MSI over the version that is there. By default Windows Installer closes programs that hold its
+ * files and says nothing; with 2 it leaves them running (measured, ADR-034).
+ */
+function updateMsi(source: LatestSource, sameMajor = false): InstallStep {
+  return {
+    kind: 'download-latest',
+    source,
+    ...(sameMajor ? { sameMajor } : {}),
+    program: 'msiexec',
+    args: ['/i', FILE, '/passive', '/norestart', 'MSIRMSHUTDOWN=2'],
+    declinedExitCodes: MSI_DECLINED,
+  };
+}
+/** What is in a folder, and not in another whose name starts the same. */
+const under = (folder: string) => `${folder}\\`;
+
 /** One bundle of Python packages: what the check looks for is what the install installs. */
 function pipItem(
   id: string,
@@ -287,6 +313,14 @@ const groups: SetupGroup[] = [
 /** Where `npm i -g` puts programs on Windows, for the Node the wizard installs (SPEC 3.3). */
 const NPM_BIN = '%APPDATA%\\npm';
 
+/** `folder`: what of npm's global packages must not run meanwhile (SPEC 3.13). */
+const npmUpdate = (name: string, folder: string, names: string[]): UpdateSpec => ({
+  newest: { npm: name },
+  folders: [NPM_BIN],
+  inUse: { paths: [`${NPM_BIN}\\node_modules\\${folder.replaceAll('/', '\\')}\\`], names },
+  steps: [{ kind: 'npm-global', package: `${name}@latest` }],
+});
+
 /**
  * A CLI that npm installs, whose package and program share a name (`wrangler`, `vercel`). The
  * check runs `<name> --version` (npm's `.cmd` shim on Windows) and takes the first `X.Y.Z`.
@@ -311,7 +345,7 @@ function npmCliItem(name: string, label: string, description: string): SetupItem
     },
     pinnedVersion: 'latest',
     mayElevate: false,
-    update: { newest: { npm: name }, folders: [NPM_BIN] },
+    update: npmUpdate(name, name, []),
   };
 }
 
@@ -332,23 +366,17 @@ const items: SetupItem[] = [
       summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받아요.',
       automatic: true,
       pathFolders: onPath('git', GIT_FOLDERS),
-      steps: [
-        winget('Git.Git'),
-        {
-          kind: 'download-latest',
-          source: 'git-for-windows',
-          program: FILE,
-          args: ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'],
-          declinedExitCodes: INNO_DECLINED,
-        },
-      ],
+      steps: [winget('Git.Git'), GIT_INSTALLER],
     },
     pinnedVersion: 'latest',
     // An account in Administrators gets the prompt; a standard account installs per user without.
     mayElevate: true,
     update: {
       newest: { installer: 'git-for-windows' },
-      folders: [`${PROGRAM_FILES}\\Git`, '%LOCALAPPDATA%\\Programs\\Git'],
+      folders: GIT_ROOTS,
+      // Its bash and tools too: Claude Code runs them.
+      inUse: { paths: GIT_ROOTS.map(under), names: ['git.exe', 'bash.exe', 'sh.exe'] },
+      steps: [GIT_INSTALLER],
     },
   },
   {
@@ -372,7 +400,12 @@ const items: SetupItem[] = [
     pinnedVersion: 'latest',
     // The MSI installs for all users.
     mayElevate: true,
-    update: { newest: { installer: 'gh' }, folders: GH_FOLDERS },
+    update: {
+      newest: { installer: 'gh' },
+      folders: GH_FOLDERS,
+      inUse: { paths: GH_FOLDERS.map(under), names: ['gh.exe'] },
+      steps: [updateMsi('gh')],
+    },
   },
   {
     id: 'node',
@@ -399,6 +432,8 @@ const items: SetupItem[] = [
       newest: { installer: 'node-lts', sameMajor: true },
       folders: [`${PROGRAM_FILES}\\nodejs`],
       unlessVariable: 'NVM_SYMLINK',
+      inUse: { paths: [under(`${PROGRAM_FILES}\\nodejs`)], names: ['node.exe'] },
+      steps: [updateMsi('node-lts', true)],
     },
   },
   // The deploy CLIs (SPEC 3.3, #169, #170): installed only; the 키 tab's 연결 rows sign them in.
@@ -434,7 +469,16 @@ const items: SetupItem[] = [
     },
     pinnedVersion: 'latest',
     mayElevate: false,
-    update: { newest: { github: 'astral-sh/uv' }, folders: [LOCAL_BIN] },
+    update: {
+      newest: { github: 'astral-sh/uv' },
+      folders: [LOCAL_BIN],
+      // A running uv.exe is no obstacle to `uv self update`; these are (measured, ADR-034).
+      inUse: {
+        paths: [`${LOCAL_BIN}\\uvx.exe`, `${LOCAL_BIN}\\uvw.exe`],
+        names: ['uvx.exe', 'uvw.exe'],
+      },
+      steps: [{ kind: 'uv-self-update', folders: [LOCAL_BIN] }],
+    },
   },
   {
     id: 'python',
@@ -585,7 +629,7 @@ const items: SetupItem[] = [
     },
     pinnedVersion: 'latest',
     mayElevate: false,
-    update: { newest: { npm: '@openai/codex' }, folders: [NPM_BIN] },
+    update: npmUpdate('@openai/codex', '@openai', ['codex.exe']),
   },
   {
     id: 'paseo',

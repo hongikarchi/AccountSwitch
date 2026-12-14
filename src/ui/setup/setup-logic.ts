@@ -479,9 +479,10 @@ export function runRequest(
   items: string[],
   mode: SetupMode,
   confirmations: Confirmation[],
+  update = false,
 ): RunRequest {
   const replace = confirmations.filter((entry) => entry.replace).map((entry) => entry.id);
-  return { items, mode, ...(replace.length ? { replace } : {}) };
+  return { items, mode, ...(replace.length ? { replace } : {}), ...(update ? { update } : {}) };
 }
 
 /** "오후 05:59", the form the 계정 tab uses for times. */
@@ -543,6 +544,10 @@ export function newsById(report: CheckReport | null | undefined, updates: Update
   );
 }
 
+/** What 모두 업데이트 runs, in catalog order: the rows with the button (SPEC 3.13). */
+export const updatable = (catalog: SetupCatalog, news: ReadonlyMap<string, UpdateNews>) =>
+  catalog.items.filter((item) => news.get(item.id)?.ours).map((item) => item.id);
+
 /** A row from the check results, with what the last run said about it while it is not installed. */
 export function stepFromCheck(
   catalog: SetupCatalog,
@@ -555,6 +560,8 @@ export function stepFromCheck(
     lastRun?: RunItemProgress;
     /** Its newer version (`newsById`). */
     news?: UpdateNews;
+    /** The last run updated (SPEC 3.13): how it ended is said of an installed item too. */
+    updated?: boolean;
   } = {},
 ): StepView {
   const base = { id: item.id, label: item.label, description: item.description, elevating: false };
@@ -589,7 +596,10 @@ export function stepFromCheck(
       tone: 'muted',
       ...(result.detail && !finished ? { more: result.detail } : {}),
     });
-  const { news } = options;
+  const { news, updated, lastRun } = options;
+  if (updated && result.status === 'installed' && lastRun?.message)
+    if (lastRun.status !== 'done')
+      notes.push({ text: lastRun.message, tone: lastRun.status === 'failed' ? 'danger' : 'muted' });
   if (news && !news.ours) notes.push({ text: OTHER_INSTALL, tone: 'muted' });
   if (result.notOnPath) hints.push('설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있어요.');
   if (result.status !== 'installed') {
@@ -654,7 +664,12 @@ function runFailure(progress: RunItemProgress) {
 }
 
 /** A row of the run screen. An id the catalog does not know still gets a row. */
-export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgress): StepView {
+export function stepFromRun(
+  item: SetupItem | undefined,
+  progress: RunItemProgress,
+  update = false,
+): StepView {
+  const doing = update ? '업데이트하는 중' : STATE_WORDS.running;
   const base = {
     id: progress.id,
     label: item?.label ?? progress.id,
@@ -678,9 +693,10 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
       return {
         ...base,
         node: 'running',
-        state: STATE_WORDS.running,
-        meta: line('설치하는 중', clock(progress.startedAt) && `${clock(progress.startedAt)} 시작`),
-        notes: note('muted', progress.message),
+        state: doing,
+        meta: line(doing, clock(progress.startedAt) && `${clock(progress.startedAt)} 시작`),
+        // The permission sentence has its own place.
+        notes: note('muted', progress.message === ELEVATION_NOTE ? undefined : progress.message),
         elevating: !!item?.mayElevate,
       };
     case 'failed':
@@ -825,7 +841,7 @@ export function runOutcome(run: RunProgress) {
     [count('pending') + count('running'), '시작하지 않음'],
   ];
   return {
-    title: run.phase === 'cancelled' ? '설치를 취소했어요' : '설치를 마쳤어요',
+    title: `${run.update ? '업데이트를' : '설치를'} ${run.phase === 'cancelled' ? '취소했어요' : '마쳤어요'}`,
     detail: line(...parts.filter(([n]) => n > 0).map(([n, name]) => `${name} ${n}개`)),
   };
 }
@@ -834,13 +850,14 @@ export function runOutcome(run: RunProgress) {
 export function runAnnouncement(catalog: SetupCatalog, run: RunProgress) {
   const name = (entry: RunItemProgress) =>
     catalog.items.find((item) => item.id === entry.id)?.label ?? entry.id;
+  const what = run.update ? '업데이트' : '설치';
   if (run.cancelling) return '취소하는 중이에요.';
   const failed = run.items.find((entry) => entry.status === 'failed');
-  if (failed) return `${name(failed)} 설치에 실패했어요. ${runFailure(failed)}`;
+  if (failed) return `${name(failed)} ${what}에 실패했어요. ${runFailure(failed)}`;
   const running = run.items.find((entry) => entry.status === 'running');
   if (!running) return runSummary(run);
   const item = catalog.items.find((entry) => entry.id === running.id);
-  return `${name(running)} 설치하는 중. ${item?.mayElevate ? ELEVATION_NOTE : ''}`.trim();
+  return `${name(running)} ${what}하는 중. ${item?.mayElevate ? ELEVATION_NOTE : ''}`.trim();
 }
 
 /** A failure's sentence: the page's own Korean for a known code, never a bare code. */

@@ -33,6 +33,7 @@ import {
   foldView,
   isSettled,
   newsById,
+  updatable,
   type Confirmation,
 } from './setup-logic.ts';
 import { ConfirmPanel, GroupLabel, StepRow, SummaryBar } from './setup-stepper.tsx';
@@ -64,7 +65,12 @@ interface ChecklistProps {
   choose: (mode: SetupMode) => void;
   backToFirst: () => void;
   requestRun: (items: string[], mode: SetupMode) => void;
-  startRun: (items: string[], mode: SetupMode, confirmed?: Confirmation[]) => Promise<void>;
+  startRun: (
+    items: string[],
+    mode: SetupMode,
+    confirmed?: Confirmation[],
+    update?: boolean,
+  ) => Promise<void>;
   setConfirming: (next: null) => void;
 }
 
@@ -104,6 +110,8 @@ export function checklist({
   const { catalog } = overview;
   const results = resultsById(report);
   const news = newsById(report, updates);
+  const toUpdate = updatable(catalog, news);
+  const what = run?.update ? '업데이트' : '설치';
   const lastItems = new Map((lastRun?.items ?? []).map((entry) => [entry.id, entry]));
   // A catalog with nothing to pick: 점검만, no 처음으로, and the panel is the screen (SPEC 3.11).
   const picks = hasPrograms(catalog);
@@ -148,7 +156,7 @@ export function checklist({
       return (
         <StepRow
           key={item.id}
-          view={stepFromRun(item, progress)}
+          view={stepFromRun(item, progress, run?.update)}
           describe={nested}
           actions={runActions(item.id)}
         />
@@ -162,7 +170,7 @@ export function checklist({
     const view = stepFromCheck(catalog, item, result, {
       mode: listMode,
       ...(plan ? { plan } : {}),
-      ...(last ? { lastRun: last } : {}),
+      ...(last ? { lastRun: last, updated: lastRun?.update } : {}),
       ...(fresh ? { news: fresh } : {}),
     });
     const verb = action.kind === 'clean-up' ? '정리' : '설치';
@@ -174,6 +182,15 @@ export function checklist({
         onClick={() => requestRun(plan.items, listMode)}
       >
         {verb}
+      </button>
+    ) : fresh?.ours ? (
+      <button
+        type="button"
+        aria-label={`${item.label} 업데이트`}
+        disabled={busy || checking || !!run}
+        onClick={() => void startRun([item.id], listMode, [], true)}
+      >
+        업데이트
       </button>
     ) : undefined;
     return <StepRow key={item.id} view={view} describe={nested} control={control} />;
@@ -323,6 +340,16 @@ export function checklist({
         disabled={checking}
         onClick={() => void runCheck(false, true)}
       />
+      {/* Two or more: with one, its row's own button is enough (SPEC 3.13). */}
+      {toUpdate.length > 1 ? (
+        <button
+          type="button"
+          disabled={busy || checking || !!confirming}
+          onClick={() => void startRun(toUpdate, listMode, [], true)}
+        >
+          모두 업데이트
+        </button>
+      ) : null}
       {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
       {picks ? (
         <button
@@ -347,11 +374,11 @@ export function checklist({
         title={
           run
             ? waiting
-              ? '설치가 멈췄어요'
-              : '설치하고 있어요'
+              ? `${what}가 멈췄어요`
+              : `${what}하고 있어요`
             : (outcome?.title ?? (auto ? '필요한 것을 설치해요' : '점검 결과'))
         }
-        detail={run ? (waiting ? undefined : '다른 탭을 봐도 계속 설치해요.') : outcome?.detail}
+        detail={run ? (waiting ? undefined : `다른 탭을 봐도 계속 ${what}해요.`) : outcome?.detail}
         {...(run || !picks ? {} : { back: backToFirst })}
       />
       {run ? (

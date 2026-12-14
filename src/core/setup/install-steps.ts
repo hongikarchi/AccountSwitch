@@ -28,6 +28,7 @@ import { findLatest } from './install-latest.ts';
 import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
 import { removeSharedMcp } from './install-shared-mcp.ts';
 import type { CheckResult, InstallStep, SetupItem } from './types.ts';
+import { plainVersion } from './updates.ts';
 
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
 // its full path whenever it can be known.
@@ -87,6 +88,8 @@ export interface StepContext {
     request: Omit<CommandRequest, 'timeoutMs' | 'signal'>,
     options?: ExecOptions,
   ) => Promise<CommandResult>;
+  /** An update: looks again, right before an installer starts, that nothing is in use (SPEC 3.13). */
+  beforeInstaller?: () => Promise<void>;
   /** Inside DefaultLogin.exclusive, giving up when the item's time or the run ends (SPEC 3.7). */
   claudeLock: <T>(task: () => Promise<T>) => Promise<T>;
 }
@@ -379,11 +382,14 @@ async function runLatestInstaller(
   step: Extract<InstallStep, { kind: 'download-latest' }>,
 ) {
   const { fetch: fetcher } = context.deps;
-  const latest = await findLatest(step.source, (url) =>
-    fetchBytes(url, { fetcher, cancel: context.cancelSignal, timeoutMs: context.remainingMs() }),
+  const latest = await findLatest(
+    step.source,
+    (url) =>
+      fetchBytes(url, { fetcher, cancel: context.cancelSignal, timeoutMs: context.remainingMs() }),
+    step.sameMajor ? plainVersion(context.precheck.foundVersion)?.split('.')[0] : undefined,
   );
   context.log.line(`${context.item.id}: 최신 ${latest.version} (${latest.url})`);
-  const { source: _source, ...rest } = step;
+  const { source: _source, sameMajor: _sameMajor, ...rest } = step;
   return runInstaller(context, { ...rest, url: latest.url, sha256: latest.sha256 });
 }
 
@@ -400,6 +406,7 @@ async function runInstaller(context: StepContext, step: Installer) {
       ? context.path('%SystemRoot%\\System32\\msiexec.exe')
       : fill(step.program);
   try {
+    await context.beforeInstaller?.();
     await verifyInstaller(context, file, step.sha256);
     return judge(
       await context.exec({ program, args: step.args.map(fill) }),
@@ -474,6 +481,17 @@ async function runPip(context: StepContext, step: Extract<InstallStep, { kind: '
   );
 }
 
+/** uv replaces itself, which works while it runs; its install script does not (SPEC 3.13). */
+async function runUvSelfUpdate(
+  context: StepContext,
+  step: Extract<InstallStep, { kind: 'uv-self-update' }>,
+) {
+  const { check } = context.deps;
+  const program = findProgram('uv', step.folders.map(context.path), check.env, check.exists);
+  if (!program) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했어요.');
+  return judge(await context.exec({ program, args: ['self', 'update'] }));
+}
+
 async function runYak(context: StepContext, step: Extract<InstallStep, { kind: 'yak' }>) {
   const program = context.path(step.program);
   if (!context.deps.check.exists(program))
@@ -522,6 +540,8 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return { ran: false };
     case 'uv-python':
       return runUvPython(context, step);
+    case 'uv-self-update':
+      return runUvSelfUpdate(context, step);
     case 'uv-pip':
       return runUvPip(context, step);
     case 'shell-path':
