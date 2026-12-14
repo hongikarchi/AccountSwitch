@@ -251,7 +251,25 @@ export function cardDone(
   return groupItems(catalog, group, using).every((item) => isThere(results.get(item.id)?.status));
 }
 
-/** Rhino and Blender as one row of the checklist: what it shows and what its button runs. */
+/** ZWCAD that is there but cannot be connected is another edition, not another version (SPEC 3.3). */
+const needsEdition = (item: SetupItem) => item.check.kind === 'zwcad';
+const OTHER_EDITION = '전문가판 필요';
+
+/** What a finished card says beside its check: only ZWCAD's says what was found (DESIGN 5.6). */
+export function cardFound(
+  catalog: SetupCatalog,
+  report: CheckReport | null | undefined,
+  group: string,
+) {
+  const item = catalog.items.find((entry) => entry.group === group && needsEdition(entry));
+  const result = item && resultsById(report).get(item.id);
+  if (!result) return undefined;
+  return result.status === 'version-mismatch'
+    ? { text: OTHER_EDITION, usable: false }
+    : { text: result.foundVersion ?? '', usable: true };
+}
+
+/** A program of the cards as one row of the checklist: what it shows and what its button runs. */
 export function stepFromGroup(
   catalog: SetupCatalog,
   group: SetupGroup,
@@ -269,6 +287,10 @@ export function stepFromGroup(
   );
   const other = items.some((item) => status(item) === 'version-mismatch');
   const unknown = items.some((item) => isUnknown(status(item)));
+  // Installed, with something to say all the same: what was found of ZWCAD (SPEC 3.3).
+  const said = items.some(
+    (item) => status(item) === 'installed' && !!results.get(item.id)?.message,
+  );
   const manual = items
     .map((item) => actionFor(item, results.get(item.id), mode))
     .find((action) => action.kind === 'manual');
@@ -312,7 +334,7 @@ export function stepFromGroup(
           missing.map((item) => item.id),
         ).items
       : [],
-    attention: failed || other || unknown,
+    attention: failed || other || unknown || said,
   };
 }
 
@@ -490,6 +512,7 @@ function checkMeta(item: SetupItem, result: CheckResult) {
       return isPartial(item, result) ? '일부 없음' : '';
     case 'version-mismatch': {
       if (isCleanUp(item)) return '';
+      if (needsEdition(item)) return line(OTHER_EDITION, found);
       const pin = result.pinnedVersion;
       return line(
         '버전 다름',
@@ -582,7 +605,12 @@ export function stepFromCheck(
     ...base,
     node,
     meta: checkMeta(item, result),
-    state: node === 'mismatch' && isCleanUp(item) ? '정리할 수 있음' : STATE_WORDS[node],
+    state:
+      node === 'mismatch' && isCleanUp(item)
+        ? '정리할 수 있음'
+        : node === 'mismatch' && needsEdition(item)
+          ? OTHER_EDITION
+          : STATE_WORDS[node],
     notes,
     hints,
     parts:

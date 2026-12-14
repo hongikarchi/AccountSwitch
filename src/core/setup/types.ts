@@ -10,6 +10,7 @@ export type SetupGroupId =
   | 'rhino'
   | 'blender'
   | 'slack'
+  | 'zwcad'
   | 'ai';
 
 /** Where an item applies; without `platforms`, Windows only (SPEC 1, 3.11). */
@@ -108,6 +109,11 @@ export type CheckSpec =
       versionPattern: string;
       uninstallNamePattern: string;
     }
+  /**
+   * ZWCAD from the registry only: an install whose `program` is there, COM registered, and the saved
+   * backup setting. ZWCAD is never started and no drawing is touched (SPEC 3.3).
+   */
+  | { kind: 'zwcad'; program: string }
   /** A module file in the add-ons folder that is also listed in userpref.blend. */
   | { kind: 'blender-addon'; addonsFolder: string; userPrefs: string; module: string }
   /** `file` holds exactly `blenderStartupScript(module)` (src/core/setup/blender-startup.ts). */

@@ -548,6 +548,48 @@ async function checkBlender(
   };
 }
 
+/**
+ * ZWCAD from the registry snapshot alone (SPEC 3.3): it is never started. The release that COM starts
+ * is the one the connection reaches, so it counts before a newer one without COM.
+ */
+function checkZwcad(
+  { deps, snapshot }: Context,
+  spec: Extract<CheckSpec, { kind: 'zwcad' }>,
+): Outcome {
+  if (!snapshot?.zwcadInstalls)
+    return { status: 'error', message: 'ZWCAD가 있는지 확인하지 못했어요. 다시 확인해 보세요.' };
+  const com = (snapshot.zwcadCom ?? '').toLowerCase();
+  const installs = snapshot.zwcadInstalls
+    .map((entry) => ({ ...entry, file: win32.join(entry.location.trim(), spec.program) }))
+    .filter(({ file }) => deps.exists(file))
+    .sort((a, b) => newestFirst(a.version, b.version));
+  if (!installs.length) return { status: 'missing' };
+  const reached = installs.find(({ file }) => com.includes(file.toLowerCase()));
+  if (!reached)
+    return {
+      status: 'version-mismatch',
+      foundVersion: installs[0].version,
+      message:
+        '이 ZWCAD에는 AI가 연결할 길(COM)이 없어요. 전문가판(Professional)인지 확인해 주세요.',
+    };
+  const found = { status: 'installed' as const, foundVersion: reached.version };
+  const saved = reached.backup.split(',').filter(Boolean);
+  if (!saved.length)
+    return {
+      ...found,
+      message:
+        '저장할 때 백업(.bak)을 만드는지 읽지 못했어요. ZWCAD를 한 번 켰다 끈 뒤 다시 확인해 주세요.',
+    };
+  if (saved.includes('0'))
+    return {
+      ...found,
+      message:
+        '저장할 때 백업(.bak)을 만들지 않게 되어 있어요. ZWCAD 명령창에 ISAVEBAK을 입력하고 1로 바꿔 주세요.',
+    };
+  // Said although nothing is wrong, so the row stays open with how to connect a project (SPEC 3.2).
+  return { ...found, message: '저장할 때 백업(.bak)을 만들어요.' };
+}
+
 function checkBlenderAddon(
   context: Context,
   spec: Extract<CheckSpec, { kind: 'blender-addon' }>,
@@ -680,6 +722,8 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkSharedMcp(context);
     case 'blender':
       return checkBlender(context, check, item.pinnedVersion);
+    case 'zwcad':
+      return checkZwcad(context, check);
     case 'blender-addon':
       return checkBlenderAddon(context, check);
     case 'blender-startup': {

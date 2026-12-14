@@ -14,7 +14,8 @@ Order is chosen so the riskiest unknowns are measured early and every milestone 
 | M4b | Paseo 열기 and 터미널 열기 (SPEC 4, 4.1, #45): `launcher.pick`, `launcher.show-paseo`, engine route, program popover | With Paseo, Paseo 열기 on a scratch git folder with a Korean name, spaces and `&` registers one workspace, creates no agent, and brings the Paseo window forward; a second press adds no second workspace; with an agent in that workspace the window shows it. 터미널 열기 asks Claude Code or Codex CLI (no popover with one installed) and opens the terminal as in M4; without Paseo both buttons show, and Paseo 열기 shows the install line whose 설치 탭으로 goes to the 설치 tab. Test workspaces and projects are deleted afterwards |
 | M5 | Logo and icons | Approved concept, hand-drawn SVG, ICO and tray icons legible at 16 px on light and dark taskbars |
 | M6 | Release 0.3.0 | §4 checklist passed, user confirms, tag pushed |
-| Later | CAD (ZWCAD) after a hands-on test (ADR-004); terminal per account | – |
+| CAD | ZWCAD card and project connection (#8, ADR-004) | On a PC with ZWCAD Professional the card says 설치됨 and the row its release, with ZWCAD closed before and after the check. With `ISAVEBAK` 0 saved, the row says so. In a project with the `zwcad` entry, a new conversation reads the open drawing and changes it, saves only when told, and asks before closing |
+| Later | Terminal per account | – |
 | macOS | Programs on the 설치 tab (#31, SPEC 3.12, ADR-016): base group, Claude Code, Codex CLI, Paseo; then the Rhino and Blender groups once measured on a Mac | The first real install run on macOS (§2) passes on the user's Mac |
 
 M1 goes first because the wizard screens are built from the same components. M2 before M3 because checks are read-only and safe to run anywhere.
