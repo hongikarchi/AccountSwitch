@@ -2,13 +2,13 @@
 
 AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/desktop/shell/`) and macOS (Swift, `src/desktop/mac/`). Both run the same local Node server (`src/server/`, built into `AccountSwitch-engine.exe`) and the same React page (`src/ui/`). Today it manages several Claude Code and Codex CLI subscription accounts. Version 0.3 adds a setup wizard that prepares a fresh Windows PC for modeling with Claude Code, a launcher that opens Claude Code or Codex CLI in a folder, and a black-and-white redesign.
 
-`README.md` describes shipped behavior. For the current work read only the document you need:
+`README.md` introduces the app to someone who meets it for the first time; a fact of behavior lives in SPEC, and README links to it. For the current work read only the document you need:
 
 | Need | Read |
 |---|---|
-| How it behaves | `docs/SPEC.md` |
+| How it behaves | `docs/SPEC.md`, the index: find the section's number there and read only its file in `docs/spec/` |
 | How it looks | `docs/DESIGN.md` |
-| Order, milestones, how to verify | `docs/PLAN.md` |
+| How to test safely, what to check, how a release is made | `docs/PLAN.md` |
 | What to do next | GitHub issues: `gh issue list` |
 | Why a decision was made | `docs/adr/` |
 
@@ -22,7 +22,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 ## Rules
 
 - The user's current request comes first.
-- **Docs first.** A behavior change updates SPEC before code. Look and feel goes to DESIGN, order and verification to PLAN, reasons to `docs/adr/`.
+- **Docs first.** A behavior change updates SPEC before code. Look and feel goes to DESIGN, how to verify and release to PLAN, reasons to `docs/adr/`.
 - **Work is tracked in GitHub issues**, not in a file. Open an issue for new work, tick its checklist and comment as it goes, and close it from the commit or PR that finishes it (`Closes #N`). Issues are public like the code.
 - **Never break account switching.** In `src/core/accounts/`, `default-login.ts`, `account-profiles.ts`, `token-refresh.ts`, `keychain.ts` and `restore.ts` change only with tests that cover the change. The setup wizard never reads or writes credentials. The 키 store (`src/core/secret-store.ts`, SPEC 8, ADR-026) is separate from both and never holds Claude, Codex, GitHub or AccountSwitch logins.
 - Every write to `~/.claude.json` made by the setup wizard (for example `claude mcp remove`) runs inside `DefaultLogin.exclusive('claude-cli', …)` so it cannot interleave with an account switch (SPEC 3.7).
