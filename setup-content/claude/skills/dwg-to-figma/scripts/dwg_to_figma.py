@@ -47,6 +47,7 @@ import sys
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill folder
 sys.path.insert(0, str(HERE))
 MM_PER_PT = 25.4 / 72
 SKIP_TYPES = {"TEXT", "MTEXT", "ATTRIB", "ATTDEF", "DIMENSION", "ARC_DIMENSION", "LARGE_RADIAL_DIMENSION", "LEADER",

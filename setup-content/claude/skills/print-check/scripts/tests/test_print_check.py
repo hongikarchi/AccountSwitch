@@ -1,7 +1,7 @@
 """Tests for print_check.py: planted faults must be caught, a clean page must pass, config values must take effect.
 
 Runs as a plain script or under pytest:
-  uv run --no-project --with pyyaml --with pillow --with pymupdf --with pytest python -X utf8 -m pytest -p no:cacheprovider \
+  uv run --no-project --with pyyaml --with pillow --with pymupdf --with pytest python -X utf8 -B -m pytest -p no:cacheprovider \
       "<skill dir>/scripts/tests/test_print_check.py"
 The Figma half uses fixtures/figma-planted.json, a read of a scratch Figma page holding one A3 frame with a 400 x 300 px
 picture in a 500 x 375 pt box, text overflowing a fixed box, text past the frame edge, 4 pt text, an empty `slot`, a
@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 TESTS = pathlib.Path(__file__).resolve().parent
+sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill folder
 sys.path.insert(0, str(TESTS.parent))
 import print_check as pc  # noqa: E402
 

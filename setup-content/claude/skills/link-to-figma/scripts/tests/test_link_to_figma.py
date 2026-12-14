@@ -16,6 +16,7 @@ import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill folder
 sys.path.insert(0, str(HERE))
 
 import link_to_figma as L  # noqa: E402
