@@ -276,6 +276,9 @@ test('the run screen shows the elevation sentence only while such an item runs',
     "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.",
   );
   assert.equal(stepFromRun(item('node'), { id: 'node', status: 'running' }).elevating, true);
+  // The runner says the same sentence, which has its own place on the row.
+  const said = { id: 'node', status: 'running', message: ELEVATION_NOTE };
+  assert.deepEqual(stepFromRun(item('node'), said).notes, []);
   assert.equal(stepFromRun(item('uv'), { id: 'uv', status: 'running' }).elevating, false);
   assert.equal(stepFromRun(item('node'), { id: 'node', status: 'pending' }).elevating, false);
   assert.equal(stepFromRun(item('node'), { id: 'node', status: 'done' }).elevating, false);

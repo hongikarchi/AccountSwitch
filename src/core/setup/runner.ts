@@ -1,4 +1,6 @@
 import { DomainError } from '../errors.ts';
+import { fetchBytes } from './install-download.ts';
+import { stopIfInUse } from './install-in-use.ts';
 import { runChecks } from './checks.ts';
 import { StepStop, type InstallDeps } from './install-deps.ts';
 import { SetupLog } from './install-log.ts';
@@ -23,13 +25,26 @@ import type {
   RunRequest,
   SetupItem,
   SetupStateItem,
+  UpdateSpec,
 } from './types.ts';
+import { isNewer, isOurs, newestVersion, plainVersion } from './updates.ts';
 
 // One install run at a time, in catalog order (SPEC 3.4). Installs start only from `start`, which
 // only POST /setup/run calls, and only for the items in the request.
 
 const OTHER_VERSION_KEPT = 'OTHER_VERSION_KEPT';
 const CHECK_FAILED = '지금 상태를 확인하지 못했어요. 다시 시도해 보세요.';
+/** Per lookup of a newest version (SPEC 3.13). */
+const LOOKUP_MS = 30_000;
+const NOT_UPDATED: StepFailure = {
+  reason: 'NOT_UPDATED',
+  message: '업데이트하지 못했어요. 로그를 확인해 보세요.',
+};
+const UPDATE_BROKE: StepFailure = {
+  reason: 'UPDATE_BROKE',
+  message:
+    '업데이트가 끝나지 않아서 프로그램이 실행되지 않아요. 다시 시도하거나, 건너뛴 뒤 설치를 눌러 주세요.',
+};
 
 interface Outcome {
   status: Extract<RunItemStatus, 'done' | 'failed' | 'skipped' | 'needs-user'>;
@@ -61,6 +76,9 @@ function validated(request: RunRequest, own = catalog) {
     throw new DomainError('INVALID_INPUT');
   const replace = request.replace ?? [];
   if (replace.some((id) => byId.get(id)?.check.kind !== 'shared-mcp'))
+    throw new DomainError('INVALID_INPUT');
+  // An update is for what has one, and replaces no connections (SPEC 3.13).
+  if (request.update && (replace.length || request.items.some((id) => !byId.get(id)?.update)))
     throw new DomainError('INVALID_INPUT');
   const wanted = new Set(request.items);
   return {
@@ -110,6 +128,7 @@ export class SetupRunner {
       progress: {
         phase: 'running',
         mode: request.mode,
+        ...(request.update ? { update: true } : {}),
         cancelling: false,
         items: items.map((item) => ({ id: item.id, status: 'pending' })),
         startedAt: this.deps.now().toISOString(),
@@ -123,7 +142,9 @@ export class SetupRunner {
       log: new SetupLog(this.deps.files, this.deps.directory, this.deps.now),
     };
     this.run = run;
-    run.log.line(`--- 설치 시작 (${request.mode}): ${items.map((item) => item.id).join(', ')}`);
+    run.log.line(
+      `--- ${request.update ? '업데이트' : '설치'} 시작 (${request.mode}): ${items.map((item) => item.id).join(', ')}`,
+    );
     this.mark(run, true);
     run.ended = this.drive(run);
     return this.progress() as RunProgress;
@@ -242,14 +263,16 @@ export class SetupRunner {
         if (item.status === 'pending') {
           item.status = 'skipped';
           item.reason = 'CANCELLED';
-          item.message = '취소해서 설치하지 않았어요.';
+          item.message = run.progress.update
+            ? '취소해서 업데이트하지 않았어요.'
+            : '취소해서 설치하지 않았어요.';
         }
     run.progress.phase = run.cancelRequested ? 'cancelled' : 'finished';
     run.progress.cancelling = false;
     run.progress.finishedAt = at;
-    run.log.line(`--- 설치 끝 (${run.progress.phase})`);
+    run.log.line(`--- ${run.progress.update ? '업데이트' : '설치'} 끝 (${run.progress.phase})`);
     try {
-      finishSetupState(this.deps.directory, run.progress.mode, at);
+      if (!run.progress.update) finishSetupState(this.deps.directory, run.progress.mode, at);
     } catch (error) {
       run.log.line(`setup-state.json 쓰기 실패: ${(error as Error).message}`);
     }
@@ -265,6 +288,8 @@ export class SetupRunner {
   }
 
   private write(run: Run, id: string, entry: SetupStateItem) {
+    // The file is about what is installed (SPEC 3.9, 3.13).
+    if (run.progress.update) return;
     try {
       recordSetupItem(this.deps.directory, run.progress.mode, id, entry);
     } catch (error) {
@@ -280,7 +305,9 @@ export class SetupRunner {
     run.log.line(`${item.id}: 시작`);
     let outcome: Outcome;
     try {
-      outcome = await this.installItem(run, item, progress);
+      outcome = await (run.progress.update
+        ? this.updateItem(run, item, progress)
+        : this.installItem(run, item, progress));
     } catch (error) {
       if (error instanceof StepStop)
         outcome = { status: error.status, reason: error.reason, message: error.userMessage };
@@ -331,6 +358,71 @@ export class SetupRunner {
       .map((id) => this.itemOf(id).label);
   }
 
+  private contextFor(run: Run, item: SetupItem, precheck: CheckResult) {
+    return createStepContext(this.deps, item, precheck, {
+      replace: run.replace.has(item.id),
+      log: run.log,
+      cancelSignal: run.cancel.signal,
+      killSignal: run.kill.signal,
+      deadline: Date.now() + this.deps.itemTimeoutMs,
+    });
+  }
+
+  /** SPEC 3.13: the newest version over the one that is there, only while nothing uses it. */
+  private async updateItem(run: Run, item: SetupItem, progress: RunItemProgress): Promise<Outcome> {
+    const spec = item.update as UpdateSpec;
+    const [precheck] = (await runChecks(this.deps.check, [item], { requireCommand: true })).results;
+    const before = plainVersion(precheck.foundVersion);
+    if (precheck.status !== 'installed' || !before)
+      return { status: 'failed', reason: 'CHECK_FAILED', message: CHECK_FAILED };
+    progress.foundVersion = before;
+    if (!isOurs(item, this.deps.check))
+      return {
+        status: 'needs-user',
+        reason: 'OTHER_INSTALL',
+        message: '다른 방법으로 설치되어 있어요. 설치한 방법으로 업데이트해 주세요.',
+      };
+    const context = this.contextFor(run, item, precheck);
+    let latest: string;
+    try {
+      latest = await newestVersion(spec, before, (url) =>
+        fetchBytes(url, {
+          fetcher: this.deps.fetch,
+          cancel: context.cancelSignal,
+          timeoutMs: Math.min(context.remainingMs(), LOOKUP_MS),
+        }),
+      );
+    } catch (error) {
+      if (error instanceof StepStop) throw error;
+      return {
+        status: 'failed',
+        reason: 'LATEST_UNKNOWN',
+        message: '새 버전을 알아보지 못했어요. 인터넷 연결을 확인하고 다시 시도해 보세요.',
+      };
+    }
+    if (!isNewer(latest, before)) return { status: 'done', message: '이미 최신 버전이에요.' };
+    run.log.line(`${item.id}: ${before} → ${latest}`);
+    await stopIfInUse(context, spec);
+    context.beforeInstaller = () => stopIfInUse(context, spec);
+
+    let last = NOT_UPDATED;
+    for (const step of spec.steps) {
+      if (run.cancelRequested)
+        return { status: 'failed', reason: 'CANCELLED', message: CANCELLED_MESSAGE };
+      const outcome = await executeStep(context, step);
+      const [after] = (await runChecks(this.deps.check, [item], { requireCommand: true })).results;
+      const now = plainVersion(after.foundVersion);
+      if (after.status === 'installed' && now && isNewer(now, before)) {
+        progress.foundVersion = now;
+        const done = `업데이트했어요. 전 버전: ${before}`;
+        return { status: 'done', message: [done, outcome.note].filter(Boolean).join(' ') };
+      }
+      if (outcome.stop) return outcome.stop;
+      last = after.status === 'missing' ? UPDATE_BROKE : NOT_UPDATED;
+    }
+    return { status: 'failed', ...last };
+  }
+
   private async installItem(
     run: Run,
     item: SetupItem,
@@ -338,13 +430,7 @@ export class SetupRunner {
   ): Promise<Outcome> {
     const { result: precheck, outside } = await this.checkFor(run, item);
     if (precheck.foundVersion) progress.foundVersion = precheck.foundVersion;
-    const context = createStepContext(this.deps, item, precheck, {
-      replace: run.replace.has(item.id),
-      log: run.log,
-      cancelSignal: run.cancel.signal,
-      killSignal: run.kill.signal,
-      deadline: Date.now() + this.deps.itemTimeoutMs,
-    });
+    const context = this.contextFor(run, item, precheck);
     if (precheck.status === 'installed') {
       this.unconfirmed.delete(item.id);
       await this.fixPath(context, item);

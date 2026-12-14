@@ -1,11 +1,14 @@
 // SPEC 3.13: newer versions of installed programs, found after a check and shown on their rows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
+import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
 import { SetupService } from '../src/core/setup/service.ts';
 import { isInside, isNewer, plainVersion } from '../src/core/setup/updates.ts';
 import {
@@ -13,9 +16,25 @@ import {
   isSettled,
   newsById,
   parseUpdates,
+  runOutcome,
+  runRequest,
   stepFromCheck,
+  stepFromRun,
+  updatable,
 } from '../src/ui/setup/setup-logic.ts';
-import { APPDATA, BIN, fakePc, LATEST, latestAnswer, PROGRAMS } from './setup-install-helpers.mjs';
+import {
+  APPDATA,
+  BIN,
+  exit,
+  fakePc,
+  itemOf,
+  LATEST,
+  latestAnswer,
+  ok,
+  PRETEND_INSTALLER,
+  PROGRAMS,
+  until,
+} from './setup-install-helpers.mjs';
 
 const WITH_NEWS = ['git', 'gh', 'node', 'wrangler', 'vercel', 'uv', 'codex'];
 
@@ -104,17 +123,36 @@ const ANSWERS = {
 };
 
 /** A pretend PC with every program, and publishers that answer `answers` first. */
-async function withUpdates({ answers = {}, present = PRESENT, env = {}, versions = {} }, body) {
+async function withUpdates(
+  {
+    answers = {},
+    present = PRESENT,
+    env = {},
+    versions = {},
+    inUse = () => [],
+    on = () => undefined,
+  },
+  body,
+) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-updates-'));
   const asked = [];
   let clock = new Date('2026-12-14T00:00:00Z').getTime();
   const pc = fakePc({
     present,
     now: () => new Date(clock),
+    on: (request, name, machine) => {
+      // The look for programs in use answers lines of programs, or an exit code.
+      if (name === 'powershell' && request.env?.ACCOUNTSWITCH_PATHS) {
+        const lines = inUse(request, machine);
+        return typeof lines === 'number' ? exit(lines) : ok(JSON.stringify(lines));
+      }
+      return on(request, name, machine);
+    },
     fetch: async (url) => {
       asked.push(url);
       const answer = answers[url] ?? ANSWERS[url] ?? latestAnswer(url);
       if (answer instanceof Error) throw answer;
+      if (/\.(msi|exe)$/.test(url)) return new Response(PRETEND_INSTALLER);
       return answer === undefined ? new Response('', { status: 404 }) : new Response(answer);
     },
   });
@@ -123,7 +161,7 @@ async function withUpdates({ answers = {}, present = PRESENT, env = {}, versions
   const service = new SetupService(directory, (task) => task(), pc.check, pc.overrides);
   const wait = (minutes) => (clock += minutes * 60_000);
   try {
-    await body({ service, pc, asked, wait, answers });
+    await body({ service, pc, asked, wait, answers, directory });
   } finally {
     await service.close();
     await rm(directory, { recursive: true, force: true });
@@ -268,4 +306,262 @@ test('news is only for a program still installed, and an odd answer is no news',
   assert.deepEqual(parseUpdates({ updates: [news] }), [news]);
   for (const answer of [null, 'x', {}, { updates: {} }, { updates: [null, { id: 'git' }] }])
     assert.deepEqual(parseUpdates(answer), []);
+});
+
+// --- Updating (a run with `update`)
+
+const hashed = (file) => `${createHash('sha256').update(PRETEND_INSTALLER).digest('hex')}  ${file}`;
+const NODE_24_REAL = { [SUMS_24]: hashed('node-v24.22.3-x64.msi') };
+
+/** Runs one update to its end, or to where it waits on a failed item. */
+async function update(service, ...items) {
+  service.startRun({ items, mode: 'check', update: true });
+  await until(() => service.runProgress().phase !== 'running');
+  return service.runProgress();
+}
+const looks = (pc) => pc.calls.filter((call) => call.env?.ACCOUNTSWITCH_PATHS);
+/** The programs an update starts, without the looks and the version checks. */
+const started = (pc) =>
+  pc.calls.filter(
+    (call) =>
+      /msiexec|Git-|npm-cli/.test([call.program, ...call.args].join(' ')) ||
+      call.args.join(' ') === 'self update',
+  );
+
+test('Node: the newest of its major version, told to close nothing, after two looks', () =>
+  withUpdates(
+    {
+      answers: NODE_24_REAL,
+      on: (request, name, pc) => {
+        if (name === 'msiexec') pc.versions.node = 'v24.22.3';
+      },
+    },
+    async ({ service, pc, directory }) => {
+      const run = await update(service, 'node');
+      const item = itemOf(run, 'node');
+      assert.equal(run.update, true);
+      assert.deepEqual([item.status, item.foundVersion], ['done', '24.22.3']);
+      assert.equal(item.message, '업데이트했어요. 전 버전: 24.22.1');
+      const [msi] = started(pc);
+      assert.match(msi.args[1], /node-v24\.22\.3-x64\.msi$/);
+      assert.deepEqual(msi.args.slice(2), ['/passive', '/norestart', 'MSIRMSHUTDOWN=2']);
+      assert.equal(looks(pc).length, 2);
+      assert.equal(looks(pc)[0].env.ACCOUNTSWITCH_PATHS, `${PROGRAMS}\\nodejs\\`);
+      assert.ok(pc.calls.indexOf(looks(pc)[1]) < pc.calls.indexOf(msi));
+      // winget would take it to another major version, and is not asked.
+      assert.equal(pc.named('winget').length, 0);
+      // setup-state.json is about what is installed.
+      assert.equal(existsSync(join(directory, 'setup-state.json')), false);
+    },
+  ));
+
+test('each program by its own way, and nothing but the newest installer with its hash', () =>
+  withUpdates(
+    {
+      present: [...PRESENT, `${PROGRAMS}\\nodejs\\node_modules\\npm\\bin\\npm-cli.js`],
+      on: (request, name, pc) => {
+        const line = [request.program, ...request.args].join(' ');
+        if (line.includes('Git-')) pc.versions.git = `git version ${LATEST.git}.windows.1`;
+        if (line.includes('gh_')) pc.versions.gh = `gh version ${LATEST.gh} (x)`;
+        if (line.includes('@openai/codex@latest')) pc.versions.codex = 'codex-cli 0.60.0';
+        if (line.includes('vercel@latest')) pc.versions.vercel = 'Vercel CLI 69.2.0';
+        if (line.endsWith('self update')) pc.versions.uv = 'uv 0.13.15';
+        if (line.endsWith('self update') || line.includes('npm-cli')) return ok();
+        return undefined;
+      },
+    },
+    async ({ service, pc }) => {
+      const run = await update(service, 'git', 'gh', 'vercel', 'uv', 'codex', 'wrangler');
+      assert.equal(run.phase, 'finished', JSON.stringify(run.items));
+      assert.ok(run.items.every((item) => item.status === 'done'));
+      assert.equal(itemOf(run, 'wrangler').message, '이미 최신 버전이에요.');
+      const [git, gh, vercel, uv, codex, ...rest] = started(pc);
+      assert.deepEqual(rest, []);
+      assert.match(git.program, /Git-.*-64-bit\.exe$/);
+      assert.deepEqual(git.args, ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART']);
+      assert.ok(gh.args.includes('MSIRMSHUTDOWN=2'));
+      assert.deepEqual(vercel.args.slice(1, 4), ['install', '-g', 'vercel@latest']);
+      assert.equal(uv.program, `${BIN}\\uv.exe`);
+      assert.ok(codex.args.includes('@openai/codex@latest'));
+      // No sign-in is touched, so no account lock is taken.
+      assert.equal(pc.insideLock.length, 0);
+      assert.equal(pc.named('taskkill').length, 0);
+    },
+  ));
+
+test('a program in use: nothing is downloaded or run, the row says what to close, the rest goes on', () =>
+  withUpdates(
+    {
+      answers: NODE_24_REAL,
+      inUse: (request) =>
+        request.env.ACCOUNTSWITCH_PATHS.includes('nodejs')
+          ? [
+              ['node.exe', 'cmd.exe', 'codex.exe', 'Paseo.exe', 'Paseo.exe'],
+              ['node.exe', 'powershell.exe', 'WindowsTerminal.exe'],
+              ['node.exe'],
+            ]
+          : [],
+      on: (request, name, pc) => {
+        if (request.args.join(' ') !== 'self update') return undefined;
+        pc.versions.uv = 'uv 0.13.15';
+        return ok();
+      },
+    },
+    async ({ service, pc, asked }) => {
+      const run = await update(service, 'node', 'uv');
+      const node = itemOf(run, 'node');
+      assert.deepEqual([node.status, node.reason], ['needs-user', 'IN_USE']);
+      assert.match(node.message, /다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널\./);
+      // The helper is left out of the sentence, and is in the log.
+      assert.doesNotMatch(node.message, /node/);
+      assert.match(pc.log(), /쓰는 프로그램 Paseo, 터미널, node/);
+      assert.match(node.message, /Paseo는 창만 닫지 말고/);
+      assert.equal(itemOf(run, 'uv').status, 'done');
+      assert.equal(pc.named('msiexec').length, 0);
+      assert.ok(!asked.some((url) => url.endsWith('.msi')));
+    },
+  ));
+
+test('a program that starts during the download stops the installer too', () => {
+  let look = 0;
+  return withUpdates(
+    { answers: NODE_24_REAL, inUse: () => (look++ ? [['node.exe', 'claude.exe']] : []) },
+    async ({ service, pc }) => {
+      const node = itemOf(await update(service, 'node'), 'node');
+      assert.equal(node.reason, 'IN_USE');
+      assert.equal(pc.named('msiexec').length, 0);
+      assert.ok(![...pc.files.store.keys()].some((path) => path.endsWith('.msi')));
+    },
+  );
+});
+
+test('when Windows does not say what runs, nothing is updated', () =>
+  withUpdates({ inUse: () => 1 }, async ({ service, pc }) => {
+    const uv = itemOf(await update(service, 'uv'), 'uv');
+    assert.deepEqual([uv.status, uv.reason], ['needs-user', 'IN_USE_UNKNOWN']);
+    assert.deepEqual(started(pc), []);
+  }));
+
+test('a program installed another way is left alone, also when the engine is asked', () =>
+  withUpdates({ present: ['C:\\Windows\\System32\\gh.exe'] }, async ({ service, pc }) => {
+    const gh = itemOf(await update(service, 'gh'), 'gh');
+    assert.deepEqual([gh.status, gh.reason], ['needs-user', 'OTHER_INSTALL']);
+    assert.deepEqual(started(pc), []);
+  }));
+
+test('an update that changed nothing, or broke the program, says so and waits', async () => {
+  await withUpdates(
+    { on: (_r, name) => (name === 'msiexec' ? exit(1603) : undefined) },
+    async (t) => {
+      const run = await update(t.service, 'gh');
+      assert.equal(run.phase, 'waiting');
+      assert.equal(itemOf(run, 'gh').reason, 'NOT_UPDATED');
+      assert.equal(itemOf(run, 'gh').foundVersion, '2.50.0');
+    },
+  );
+  await withUpdates(
+    {
+      on: (_request, name, pc) => {
+        if (name === 'msiexec') pc.drop(`${PROGRAMS}\\GitHub CLI\\gh.exe`);
+      },
+    },
+    async ({ service }) =>
+      assert.equal(itemOf(await update(service, 'gh'), 'gh').reason, 'UPDATE_BROKE'),
+  );
+});
+
+test('a hash that differs, 아니요 in the permission window and a cancel end an update', async () => {
+  await withUpdates({ answers: NODE_24 }, async ({ service, pc }) => {
+    assert.equal(itemOf(await update(service, 'node'), 'node').reason, 'HASH_MISMATCH');
+    assert.equal(pc.named('msiexec').length, 0);
+  });
+  await withUpdates(
+    { on: (_r, name) => (name === 'msiexec' ? exit(1602) : undefined) },
+    async (t) =>
+      assert.equal(itemOf(await update(t.service, 'gh'), 'gh').reason, 'ELEVATION_DECLINED'),
+  );
+  await withUpdates({}, async ({ service }) => {
+    service.startRun({ items: ['gh', 'uv'], mode: 'check', update: true });
+    service.cancelRun();
+    await until(() => service.runProgress().phase === 'cancelled');
+    assert.match(itemOf(service.runProgress(), 'uv').message, /업데이트하지 않았어요/);
+  });
+});
+
+test('only programs with an update are taken, and never with a replace', () =>
+  withUpdates({}, ({ service }) => {
+    for (const request of [
+      { items: ['claude'], update: true },
+      { items: ['git', 'env'], update: true },
+      { items: ['git'], update: true, replace: ['shared-mcp'] },
+    ])
+      assert.throws(() => service.startRun({ mode: 'check', ...request }), {
+        code: 'INVALID_INPUT',
+      });
+  }));
+
+test('AccountSwitch’s own engine is in no folder an update replaces', () => {
+  const engine =
+    'C:\\Users\\tester\\AppData\\Local\\AccountSwitch.App\\current\\engine\\AccountSwitch-engine.exe';
+  for (const item of catalog.items.filter((entry) => entry.update)) {
+    assert.ok(!item.update.inUse.names.includes('AccountSwitch-engine.exe'));
+    assert.ok(item.update.inUse.paths.length, item.id);
+    for (const path of [...item.update.inUse.paths, ...item.update.folders])
+      assert.ok(!engine.toLowerCase().includes(path.split('%').at(-1).toLowerCase()), path);
+  }
+});
+
+test('what to close: programs a person knows, the terminal last, helpers apart', () => {
+  const helpers = [['tail.exe'], ['bash.exe', 'bash.exe'], ['timeout.exe'], ['grep.exe']];
+  const known = [
+    ['gh.exe', 'cmd.exe'],
+    ['codex.exe', 'node.exe', 'cmd.exe', 'Paseo.exe'],
+    ['codex.exe', 'node.exe', 'cmd.exe', 'WindowsTerminal.exe'],
+    ['bash.exe', 'claude.exe', 'Code.exe'],
+  ];
+  const names = ['Paseo', 'Codex CLI', 'VS Code', '터미널'];
+  assert.deepEqual(whatToClose(known), { names, helpers: [] });
+  assert.deepEqual(whatToClose([...helpers, ...known]), {
+    names,
+    helpers: ['tail', 'bash', 'timeout', 'grep'],
+  });
+  assert.equal(inUseMessage(whatToClose([...helpers, ...known]).names), inUseMessage(names));
+  assert.deepEqual(whatToClose(helpers).names, []);
+});
+
+test('only helpers in use: the update still stops, and the row asks for no program by name', () =>
+  withUpdates({ inUse: () => [['uvx.exe'], ['bash.exe']] }, async ({ service, pc }) => {
+    const uv = itemOf(await update(service, 'uv'), 'uv');
+    assert.deepEqual([uv.status, uv.reason], ['needs-user', 'IN_USE']);
+    assert.match(uv.message, /뒤에서 일하는 프로그램이 아직 쓰고 있어서/);
+    assert.doesNotMatch(uv.message, /uvx|bash/);
+    assert.match(pc.log(), /쓰는 프로그램 uvx, bash/);
+    assert.deepEqual(started(pc), []);
+  }));
+
+test('the page: 모두 업데이트 takes only our own rows, and an update’s end stays on its row', () => {
+  const map = new Map([
+    ['git', news],
+    ['gh', { ...news, id: 'gh', ours: false }],
+    ['codex', { ...news, id: 'codex' }],
+  ]);
+  assert.deepEqual(updatable(catalog, map), ['git', 'codex']);
+  assert.deepEqual(runRequest(['git'], 'check', [], true), {
+    items: ['git'],
+    mode: 'check',
+    update: true,
+  });
+  assert.equal('update' in runRequest(['git'], 'check', []), false);
+  const last = { id: 'git', status: 'needs-user', reason: 'IN_USE', message: '다음을 끈 뒤' };
+  const view = stepFromCheck(catalog, git, installed, { news, lastRun: last, updated: true });
+  assert.deepEqual(view.notes, [{ text: '다음을 끈 뒤', tone: 'muted' }]);
+  assert.equal(view.node, 'done');
+  // An install's old end is still not said of what is installed now.
+  assert.deepEqual(stepFromCheck(catalog, git, installed, { lastRun: last }).notes, []);
+  const progress = { id: 'git', status: 'running' };
+  assert.match(stepFromRun(git, progress, true).meta, /^업데이트하는 중/);
+  assert.match(stepFromRun(git, progress).meta, /^설치하는 중/);
+  const run = { phase: 'finished', items: [] };
+  assert.equal(runOutcome({ ...run, update: true }).title, '업데이트를 마쳤어요');
+  assert.equal(runOutcome({ ...run, phase: 'cancelled' }).title, '설치를 취소했어요');
 });

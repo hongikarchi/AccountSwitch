@@ -196,6 +196,8 @@ export type InstallStep =
   | {
       kind: 'download-latest';
       source: LatestSource;
+      /** Of the major version that is installed (SPEC 3.13). */
+      sameMajor?: boolean;
       program: string;
       args: string[];
       declinedExitCodes: number[];
@@ -247,6 +249,8 @@ export type InstallStep =
   | { kind: 'stop-if-running'; image: string; message: string }
   /** `uv python install <version>`, with the uv found on PATH or in `folders`. */
   | { kind: 'uv-python'; version: string; folders: string[] }
+  /** `uv self update`, with the uv found on PATH or in `folders` (SPEC 3.13). */
+  | { kind: 'uv-self-update'; folders: string[] }
   /** `uv pip install --python <program> --break-system-packages <missing>` (SPEC 3.12). */
   | { kind: 'uv-pip'; program: string; folders: string[]; packages: string[] }
   /** macOS: add the folders the terminal PATH lacks to the shell profile (SPEC 3.12). */
@@ -343,6 +347,13 @@ export interface UpdateSpec {
   folders: string[];
   /** Set: another program manages this one, wherever it is (nvm's link to Node's folder). */
   unlessVariable?: string;
+  /**
+   * What must not run while it is replaced: programs whose file starts with one of `paths`, and those
+   * of `names` whose file Windows does not tell.
+   */
+  inUse: { paths: string[]; names: string[] };
+  /** Tried in order, like an install's. */
+  steps: InstallStep[];
 }
 
 /** GET /api/v1/setup/updates: one installed program with a newer version. */
@@ -500,6 +511,8 @@ type RunPhase = 'running' | 'waiting' | 'finished' | 'cancelled';
 export interface RunProgress {
   phase: RunPhase;
   mode: SetupMode;
+  /** The run updates installed programs (SPEC 3.13). */
+  update?: boolean;
   /** The current command is being stopped (SPEC 3.4). */
   cancelling: boolean;
   /** In catalog order. */
@@ -512,6 +525,8 @@ export interface RunProgress {
 export interface RunRequest {
   items: string[];
   mode: SetupMode;
+  /** Update these installed programs instead of installing what is missing (SPEC 3.13). */
+  update?: boolean;
   /** The clean-up items whose question the user said yes to (SPEC 3.3, shared connections). */
   replace?: string[];
 }

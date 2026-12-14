@@ -248,12 +248,17 @@ export function SetupTab({ active }: { active: boolean }) {
   /**
    * The one way into a run: after a press, with the items that button names.
    */
-  const startRun = async (items: string[], runMode: SetupMode, confirmed: Confirmation[] = []) => {
+  const startRun = async (
+    items: string[],
+    runMode: SetupMode,
+    confirmed: Confirmation[] = [],
+    update = false,
+  ) => {
     setBusy(true);
     setActionError('');
     setConfirming(null);
     try {
-      await api('/setup/run', 'POST', runRequest(items, runMode, confirmed));
+      await api('/setup/run', 'POST', runRequest(items, runMode, confirmed, update));
       focusTitle.current = true;
       setPicking(false);
       setLastRun(null);

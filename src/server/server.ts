@@ -530,6 +530,7 @@ export async function startServer({
             items: z.array(z.string().min(1).max(100)).min(1).max(100),
             mode: z.enum(['check', 'auto']),
             replace: z.array(z.string().min(1).max(100)).max(100).optional(),
+            update: z.boolean().optional(),
           })
           .strict()
           .parse(await body(request));
