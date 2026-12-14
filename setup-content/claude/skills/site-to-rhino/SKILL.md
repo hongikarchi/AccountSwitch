@@ -20,7 +20,7 @@ Both run the same component sources.
 | `components/4_terrain.py` | Terrain mesh from contours and spot heights, with a picture on it |
 | `components/io.json` | The exact inputs and outputs of the four, and the wires between them |
 | `data/ngii_spec.json` | The dictionary: 107 layers, 66 attribute fields, 503 code values, 423 unified codes |
-| `scripts/site_model.py` | **The site as a `.3dm` in one command**: terrain, parcels, buildings seated on the terrain, roads, and a record of the checks |
+| `scripts/site_model.py` | **The site as a `.3dm` in one command**: terrain, parcels, buildings seated on the terrain, roads, the orthophoto when asked (`--picture`), and a record of the checks |
 | `scripts/register.py` | Building heights from the building register (건축물대장 API), matched to the map's buildings; used by `site_model.py --heights` |
 | `scripts/rhino_host.py` | Rhino 8 without a window, in which `site_model.py` and `rhino_check.py` run the components |
 | `scripts/build.py` | Packs the dictionary into the importer |
@@ -116,8 +116,9 @@ Tell the user; do not hide them.
 - **Old Bessel systems (EPSG:5174 and its kin) are detected and warned about, not shifted.** Get the data
   again in a Korea 2000 system.
 - **`rdnm` is a road-name address code, not a name.** A separate table is needed for names.
-- **The picture** is at best 25 cm a pixel from public sources and lies flat on the terrain; the numbers are
-  in `references/orthophoto.md`.
+- **The picture** is at best 25 cm a pixel from public sources and lies flat on the terrain. Placed by its sheet number
+  alone it was about 1 m off on a real sheet; with two or more check points, one pixel. The numbers are in
+  `references/orthophoto.md`.
 
 ## Data and licences
 
@@ -204,6 +205,7 @@ second way.
 | `parcels.py fetch` | Real answers of V-World: two lots of a public place by address, in EPSG:5186 and 5179, with neighbours (103 parcels), then read by the importer and `2_site` on stand-ins | Passed 2026-12-14. Placing against a surveyed drawing was measured in a real project: traps A5 |
 | `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
 | `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
+| `ortho.py sheet` | The institute's 25 cm orthophoto of one sheet, by its own metadata, against four points of a 1:1,000 drawing (2026-12-14) | 0.86 to 1.23 m off by the sheet's number alone; 0.14 to 0.26 m after `--shift`. One sheet only |
 | `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. **Not yet run on a real download** |
 | `register.py` | The matching on made-up buildings, and through `site_model.py` on Rhino 8; then a real map of a dense city block (2026-12-14, 258 buildings, 85 of them wall-less) | Passed. On the real map 62 of 173 buildings with walls took the register's height, every one of 10 storeys and more among them; all 53 that an earlier model of the place could be compared with agree with it within 0.5 m. 30 have no height in the register, 21 no row, 57 a row that does not fit. 6 were listed to look at |
 | A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |

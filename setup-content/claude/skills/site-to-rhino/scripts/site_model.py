@@ -26,6 +26,11 @@ with the site's parcels. Buildings with a height from the register are darker, a
 Where the register states a height far from the estimate but nothing proves that it means this building (a map older
 than the building, a wrong storey count), the estimate stays, the building is orange, and `<name>.txt` lists it first.
 
+--picture takes the institute's orthophoto of the site's 1:5,000 sheet, without coordinates, and lays it on the terrain in
+the same run (ortho.py sheet, whose result goes to <out>/ortho; references/orthophoto.md first). Add --with pillow to the
+command. --picture-check and --picture-shift are that command's --check and --shift: without them the picture can lie a
+metre off, and the run says so. A picture placed before, or of another kind, goes in with --ortho.
+
 An existing <name>.3dm is not replaced without --force: somebody may have worked in it.
 Exit code 0: written and every check passed; the last line then says whether buildings are left to look at. 1: a check
 failed (the files are there to look at). 2: nothing written.
@@ -43,6 +48,7 @@ ROOT = os.path.dirname(HERE)
 sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
 import build                                             # noqa: E402
+import ortho as ortho_tool                               # noqa: E402
 import parcels                                           # noqa: E402
 import register                                          # noqa: E402
 import rhino_host                                        # noqa: E402
@@ -162,6 +168,31 @@ def look_text(look, year):
     return out + [""]
 
 
+def place_picture(picture, epsg, anchor, extent, out, points, shift, credit):
+    """ortho.py sheet with this run's CRS, anchor and extent. -> (path of ortho.json, what it says of the placing)"""
+    argv = ["sheet", picture, "--model-crs", epsg, "--out", out, "--credit", credit, "--anchor"] + [repr(v) for v in anchor]
+    argv += ["--extent"] + [repr(float(v)) for v in extent] + ["--check=" + c for c in points or []]
+    meta = ortho_tool.cmd_sheet(ortho_tool.parser().parse_args(argv + (["--shift"] if shift else [])))
+    return os.path.join(out, "ortho.json"), meta["sheet"]
+
+
+def picture_text(p):
+    """-> (lines of the report, whether somebody has to look)."""
+    if "check_errors_m" not in p:
+        return ["[정사영상]", "!! 도엽 번호만으로 놓았고 지도와 맞는지 확인하지 않았습니다. 1 m쯤 어긋날 수 있습니다.",
+                "   사진과 모델에서 같은 바닥의 점을 두 개 이상 골라 --picture-check 로 넣고 다시 돌리세요."], True
+    left = max(p["errors_after_shift_m" if p["shifted"] else "check_errors_m"])
+    far = left > ortho_tool.SHIFT_WARN_M
+    out = ["[정사영상]", "%s확인점 %d개에서 최대 %.2f m 어긋납니다." % ("!! " if far else "", len(p["check_errors_m"]), left)]
+    east, north = p["common_shift_m"]
+    if p["shifted"]:
+        out.append("   도엽 번호로 놓은 뒤 확인점에 맞춰 동쪽 %+.2f m, 북쪽 %+.2f m 옮겼습니다." % (east, north))
+    elif far:
+        out.append("   공통 어긋남은 동쪽 %+.2f m, 북쪽 %+.2f m 입니다. 점이 두 개 이상이면 --picture-shift 로 옮깁니다."
+                   % (east, north))
+    return out, far
+
+
 class Ground:
     """Heights of the terrain mesh, in document units."""
 
@@ -207,7 +238,8 @@ class Ground:
 
 
 def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, step=5.0, units="mm", crs=None,
-         anchor=None, flat=False, ortho=None, rules=None, floor_h=None, force=False, heights=False, max_calls=100):
+         anchor=None, flat=False, ortho=None, rules=None, floor_h=None, force=False, heights=False, max_calls=100,
+         picture=None, picture_check=None, picture_shift=False, picture_credit=""):
     """-> the record, which is also <out>/<name>.json."""
     out = os.path.abspath(out)
     if out == ROOT or out.startswith(ROOT + os.sep):
@@ -215,6 +247,10 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     model = os.path.join(out, name + ".3dm")
     if os.path.exists(model) and not force:
         raise Stop("%s is there already; --force replaces it, --name writes another" % model)
+    if picture and ortho:
+        raise Stop("--picture places a picture, --ortho takes one that is placed: give one of them")
+    if picture and not os.path.exists(picture):
+        raise Stop("no such picture: %s" % picture)
     os.makedirs(out, exist_ok=True)
     us = rhino_host.UNITS[units][1]
     doc = host.new_document(units)
@@ -270,8 +306,19 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     own = host.run(os.path.join(COMP, "3_mass.py"), bldg=host.tree(S["bldg"]), attr=host.tree(own_attr), **opts) \
         if len(S["bldg"]) else None
     ctx = host.run(os.path.join(COMP, "3_mass.py"), bldg=S["ctx"], attr=ctx_attr, **opts)
-    T = host.run(os.path.join(COMP, "4_terrain.py"), topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=around,
-                 step=step, ortho=ortho, anchor=A["origin"], crs=A["epsg"], bake=True)
+    ground_of = dict(topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=around, step=step, anchor=A["origin"],
+                     crs=A["epsg"])
+    unsure = False
+    if picture:                                          # the picture needs the terrain's extent, the terrain the picture
+        extent = host.run(os.path.join(COMP, "4_terrain.py"), **ground_of)["extent"]
+        if not len(extent):
+            raise Stop("no terrain to lay the picture on: the map data has no contours and no spot heights")
+        ortho, record["picture"] = place_picture(picture, A["epsg"], [float(t) for t in A["origin"]], extent,
+                                                 os.path.join(out, "ortho"), picture_check, picture_shift, picture_credit)
+        lines, unsure = picture_text(record["picture"])
+        text += [""] + lines
+    record["picture_to_check"] = unsure
+    T = host.run(os.path.join(COMP, "4_terrain.py"), ortho=ortho, bake=True, **ground_of)
     if own:
         text += ["", "[대지 위 건물]", own["report"]]
     text += ["", "[주변 건물]", ctx["report"], "", "[지형]", T["report"]]
@@ -413,6 +460,11 @@ def main(argv=None):
     ap.add_argument("--anchor", type=float, nargs=2, metavar=("E", "N"), help="to match a model made before")
     ap.add_argument("--flat", action="store_true", help="leave buildings and roads on Z = 0")
     ap.add_argument("--ortho", help="ortho.json of ortho.py, made for the same CRS and anchor")
+    ap.add_argument("--picture", help="an orthophoto of one 1:5,000 sheet without coordinates, placed in this run")
+    ap.add_argument("--picture-check", action="append", metavar="COL,ROW=X,Y",
+                    help="a point picked in the picture and in the model (metres from the anchor); repeat it")
+    ap.add_argument("--picture-shift", action="store_true", help="move the picture by what those points have in common")
+    ap.add_argument("--picture-credit", default="", help="the source line to keep with the picture")
     ap.add_argument("--rules", action="append", help="a storey height, such as BDS002=4.2; repeat it")
     ap.add_argument("--floor-h", type=float, help="storey height of uses without a code")
     ap.add_argument("--heights", action="store_true", help="heights from the building register where they are certain")
@@ -420,6 +472,8 @@ def main(argv=None):
     ap.add_argument("--force", action="store_true", help="replace <name>.3dm")
     ap.add_argument("--rhino-system", default=rhino_host.DEFAULT_RHINO, help="Rhino 8's System folder")
     a = vars(ap.parse_args(argv))
+    if a["picture"]:
+        ortho_tool._pil()                                # says how to run with Pillow, before Rhino is loaded
     host = rhino_host.Host(a.pop("rhino_system"))
     print("Rhino %s, no window" % host.version)
     try:
@@ -432,6 +486,9 @@ def main(argv=None):
         print("LOOK AT %d buildings before the model is used: the register states another height, up to %.1f m against "
               "%.1f m in the model. They are listed first in the .txt and orange in the model."
               % (len(r["look_at"]), r["look_at"][0]["register_m"], r["look_at"][0]["model_m"]))
+    if r["picture_to_check"]:
+        print("LOOK AT the picture before the model is used: it is not known to lie within %.1f m of the map ([정사영상] in "
+              "the .txt)." % ortho_tool.SHIFT_WARN_M)
     host.leave(1 if r["failed"] else 0)
 
 
