@@ -69,7 +69,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
-test('the bundled content has the rules, settings, twenty-five skills and Paseo, and no personal name', () => {
+test('the bundled content has the rules, settings, twenty-six skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -82,6 +82,7 @@ test('the bundled content has the rules, settings, twenty-five skills and Paseo,
     'code-manager',
     'code-to-kakao',
     'compress-pdf',
+    'design-system',
     'dwg-to-figma',
     'figma-to-html',
     'figma-to-pdf',
@@ -194,6 +195,10 @@ test('the bundled content has the rules, settings, twenty-five skills and Paseo,
     real.get('claude/skills/ui-review/SKILL.md'),
     /ego lite first, Paseo's browser as the fallback/,
   );
+  // The screen review evaluates this file's text in the page, so it has to be one function (#212).
+  const measure = real.get('claude/skills/ui-review/scripts/measure.js');
+  assert.equal(typeof new Function(`return (${measure})`)(), 'function');
+  assert.doesNotMatch(measure, /fetch\(|XMLHttpRequest|import\(|https?:/);
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-fill.mjs'));
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-save.mjs'));
   assert.ok(real.has('claude/skills/secret-store/references/cloudflare.md'));

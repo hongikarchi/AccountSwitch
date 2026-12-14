@@ -1,6 +1,6 @@
 # Third-party notices
 
-`checklist.md` in this folder is compiled from the public sources below. The rules here are shortened and rewritten in our own words; no source file is included. This file credits the original authors and keeps their license terms.
+`checklist.md` in this folder and parts of `../SKILL.md` are compiled from the public sources below. The rules here are shortened and rewritten in our own words; no source file is included. This file credits the original authors and keeps their license terms.
 
 ## MIT License
 
@@ -44,8 +44,18 @@ These sources are licensed under the Apache License, Version 2.0. A copy of the 
 - Impeccable, https://github.com/pbakaus/impeccable. Copyright (c) 2025 Paul Bakaus.
 - Anthropic frontend-design skill, https://github.com/anthropics/skills/tree/main/skills/frontend-design. Copyright (c) Anthropic. Its license is in `LICENSE.txt` in that folder.
 
+What `../scripts/measure.js` looks for (faint text, covered text, boxes that move others) was chosen after a trial of Impeccable's detector. The script is our own: it was written without reading that detector's source, and works out contrast by the formula of WCAG 2 (https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio).
+
 Changes: the rules taken from these works were shortened and rewritten in our own words; no file from them is included.
 
 Impeccable's `NOTICE.md` credits third-party parts of that project (its iOS and Android reference files, and the fonts and consent rules in its browser extension). None of those parts were used here, so their notices are not repeated.
 
 These works are provided under the Apache License on an "AS IS" basis, without warranties or conditions of any kind.
+
+## Creative Commons Attribution 4.0
+
+- Unslop, https://github.com/heydamir/unslop. Created by Damir Sokolovsky (@heydamir, https://heydamir.design). Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+
+Changes: `../SKILL.md`, steps 4 and 5, takes two ideas from it, rewritten in our own words: a good screen is not changed to make it different, and fixes are made layer by layer in a fixed order. Its style directions, values and scripts are not used. Its author does not endorse this skill.
+
+Licences looked up on 2026-12-14.

@@ -86,14 +86,43 @@ async function server(options) {
   };
 }
 
-async function until(check, ms = 5000) {
-  const end = Date.now() + ms;
+/** How often gh and git were started so far: each start adds a line to a log. */
+const started = () =>
+  ['calls.log', 'git-calls.log']
+    .map((name) => join(process.env.FAKE_GH_DIR, name))
+    .filter((file) => existsSync(file))
+    .reduce((sum, file) => sum + readFileSync(file, 'utf8').split('\n').length - 1, 0);
+
+/**
+ * Waits for `check`. After an approval the engine starts nine programs one after another (gh three
+ * times, git six), and on a busy PC each start can take a second, so one limit for all of them
+ * failed at random (#230). The limit is for one step, like the engine's own: it begins again
+ * whenever the next program has started.
+ */
+async function until(check, stepMs = 15_000) {
+  let steps = started();
+  let end = Date.now() + stepMs;
   for (;;) {
     const value = await check();
     if (value) return value;
-    if (Date.now() > end) throw new Error('timed out');
+    const now = started();
+    if (now !== steps) {
+      steps = now;
+      end = Date.now() + stepMs;
+    }
+    if (Date.now() > end) throw new Error(`nothing happened for ${stepMs} ms after ${steps} steps`);
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
+}
+
+/** Waits for the sign-in to end; a sign-in that ends another way fails at once, saying how. */
+async function ended(app, state) {
+  const body = await until(async () => {
+    const { body } = await app.call('/github');
+    return body.job && body.job.state !== 'running' ? body : undefined;
+  });
+  assert.equal(body.job.state, state, JSON.stringify(body));
+  return body;
 }
 
 test('sign in: code shown, then connected by itself, and no token ever leaves the engine', async () => {
@@ -113,10 +142,7 @@ test('sign in: code shown, then connected by itself, and no token ever leaves th
     assert.equal(waiting.job.copied, true);
     assert.equal((await app.call('/github/login', {})).body.code, 'GITHUB_BUSY');
     gh.approve();
-    const done = await until(async () => {
-      const { body } = await app.call('/github');
-      return body.job?.state === 'succeeded' ? body : undefined;
-    });
+    const done = await ended(app, 'succeeded');
     assert.deepEqual(done, { state: 'connected', login: 'octo-cat', job: { state: 'succeeded' } });
 
     const calls = gh.calls();
@@ -180,10 +206,7 @@ test('gh missing points to the 설치 tab; cancel stops a sign-in; a failed one 
     await app.call('/github/login', {});
     await until(async () => (await app.call('/github')).body.job?.code);
     gh.approve();
-    const failed = await until(async () => {
-      const { body } = await app.call('/github');
-      return body.job?.state === 'failed' ? body : undefined;
-    });
+    const failed = await ended(app, 'failed');
     assert.equal(failed.job.reason, 'GITHUB_LOGIN_FAILED');
     assert.equal(failed.state, 'disconnected');
   } finally {
@@ -284,10 +307,7 @@ test('after a sign-in, git gets the account name and the noreply e-mail, only wh
     await app.call('/github/login', {});
     await until(async () => (await app.call('/github')).body.job?.code);
     gh.approve();
-    const done = await until(async () => {
-      const { body } = await app.call('/github');
-      return body.job?.state === 'succeeded' ? body : undefined;
-    });
+    const done = await ended(app, 'succeeded');
     assert.equal(done.git, undefined);
     assert.deepEqual(gh.gitConfig(), {
       'user.name': 'Octo Cat',
@@ -308,7 +328,7 @@ test('after a sign-in, git gets the account name and the noreply e-mail, only wh
     await second.call('/github/login', {});
     await until(async () => (await second.call('/github')).body.job?.code);
     kept.approve();
-    await until(async () => (await second.call('/github')).body.job?.state === 'succeeded');
+    await ended(second, 'succeeded');
     assert.deepEqual(kept.gitConfig(), {
       'user.name': 'Someone Else',
       'user.email': '1234567+octo-cat@users.noreply.github.com',
@@ -372,11 +392,7 @@ test('a failed account answer leaves the sign-in done and git untouched', async 
     await app.call('/github/login', {});
     await until(async () => (await app.call('/github')).body.job?.code);
     gh.approve();
-    const done = await until(async () => {
-      const { body } = await app.call('/github');
-      return body.job && body.job.state !== 'running' ? body : undefined;
-    });
-    assert.equal(done.job.state, 'succeeded');
+    await ended(app, 'succeeded');
     assert.equal(gh.gitConfig()['user.name'], undefined);
     assert.equal(gh.gitConfig()['user.email'], undefined);
   } finally {

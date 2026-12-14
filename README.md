@@ -65,7 +65,7 @@ macOS 13 이상, Apple 칩 Mac에서 됩니다. Intel Mac용은 아직 없습니
 |---|---|
 | 기본 | Git, GitHub CLI, Node.js, Cloudflare와 Vercel 배포 프로그램, uv, Python 3.13과 패키지, 터미널 기본 설정 |
 | AI 프로그램 | Claude Code, Codex CLI, Paseo(대화를 탭으로 나눠 쓰는 프로그램) |
-| 브라우저 | ego lite(AI가 웹사이트를 다룰 때 쓰는 브라우저). Mac은 링크만 안내합니다 |
+| 브라우저 | ego lite(AI가 웹사이트를 다룰 때 쓰는 브라우저). Mac에서는 설치한 뒤 한 번 열어 첫 설정을 마쳐야 합니다 |
 | 업무 프로그램 | Slack. Windows에서는 Rhino와 Blender에 필요한 연결 프로그램, ZWCAD 확인도 됩니다 |
 | AI 작업 설정 | AI가 일하는 규칙, Claude 설정, Paseo 설정, [공용 스킬](#공용-스킬) |
 
@@ -132,9 +132,10 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | | `ui-review` | 화면 디자인 점검하기 |
 | 연결 | `slack-in-project` | 프로젝트의 슬랙 봇 만들기, 슬랙 읽고 쓰기 ("슬랙 봇 만들어줘") |
 | | `calendar-in-project` | 구글 캘린더에 일정 넣기 |
-| | `mcp-in-project` | Rhino, Grasshopper, Blender, ZWCAD를 프로젝트에 연결하기 |
+| | `mcp-in-project` | Rhino, Grasshopper, Blender, ZWCAD, Design System을 프로젝트에 연결하기 |
 | | `secret-store` | 키 탭에 넣은 키를 안전하게 쓰기 |
 | 코드 | `code-manager` | 코드 프로젝트의 폴더와 문서를 잡고 검사하기 |
+| | `design-system` | 웹 프로젝트의 색, 글자, 간격, 부품을 Design System 프로그램으로 보고 바꾸기 |
 | | `app-icons` | 로고 하나로 프로그램 아이콘 만들기 |
 | | `code-to-kakao` | 바뀐 내용을 카톡 메모로 쓰기 |
 | Figma와 PDF | `figma-to-pdf` | Figma 페이지를 PDF 하나로 뽑기 |

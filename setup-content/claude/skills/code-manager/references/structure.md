@@ -189,7 +189,9 @@ A web app: Vite, React and TypeScript in strict mode. Rules file: `templates/web
   design-system.json            only when a design system was brought in
   src/
     main.tsx                    the entry; App.tsx (with App.css, App.test.tsx) when there is one
-    tokens/                     colour, type and spacing values, the one place: tokens.css, tokens.ts
+    tokens/                     colour, type and spacing values, the one place: tokens.css, and tokens.ts,
+                                which repeats its `:root` values for code (tokens.test.ts compares them):
+                                px as a number, `var(--…)` as what it comes to, no theme's value
     components/<component-name>/  one folder per component: <ComponentName>.tsx, its styles, its test
     pages/                      one file per page, with its styles beside it
     lib/                        code without a screen of its own: helpers, data, calls to a server
