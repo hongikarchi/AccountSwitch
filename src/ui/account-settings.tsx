@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { api } from './gateway.ts';
 import { AccountUsageLines, EmptyState, type AccountUsage } from './usage.tsx';
 import { AccountConfirm } from './account-confirm.tsx';
+import { CopyButton } from './copy-button.tsx';
+import { Icon } from './icon.tsx';
 import { Hint } from './hint.tsx';
 import { providers } from '../core/providers.ts';
 import type { Provider } from '../core/providers.ts';
@@ -47,12 +49,6 @@ function remaining(expiresAt?: string) {
   const seconds = Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
-function copy(text: string, done: (message: string) => void) {
-  void navigator.clipboard
-    .writeText(text)
-    .then(() => done('복사했어요.'))
-    .catch(() => done('직접 선택해 복사하세요.'));
-}
 
 /** The steps to finish a login in a browser of the user's choice (address mode). */
 function LoginPanel({
@@ -82,9 +78,7 @@ function LoginPanel({
     );
   const address = prompt?.url ? (
     <span className="login-actions">
-      <button type="button" onClick={() => copy(prompt.url!, notify)}>
-        주소 복사
-      </button>
+      <CopyButton text={prompt.url} label="주소 복사" />
       <a href={prompt.url} target="_blank" rel="noreferrer">
         기본 브라우저로 열기
       </a>
@@ -123,9 +117,7 @@ function LoginPanel({
               {prompt?.code ? (
                 <span className="login-actions">
                   <code className="login-code">{prompt.code}</code>
-                  <button type="button" onClick={() => copy(prompt.code!, notify)}>
-                    코드 복사
-                  </button>
+                  <CopyButton text={prompt.code} label="코드 복사" />
                 </span>
               ) : (
                 <small>코드를 받는 중…</small>
@@ -177,13 +169,12 @@ function endingSoon(value?: string) {
   return `${two(date.getMonth() + 1)}.${two(date.getDate())} 로그인 만료`;
 }
 
-/** A service's section head: mark, name and, once known, how many accounts it has. */
-export function ServiceHead({ provider, count }: { provider: Provider; count?: number }) {
+/** A service's section head: mark and name. */
+export function ServiceHead({ provider }: { provider: Provider }) {
   return (
     <h2 className="service-head" id={`${provider}-title`}>
       <span className="service-dot" />
       {service[provider]}
-      {count === undefined ? null : <small className="service-count">계정 {count}개</small>}
     </h2>
   );
 }
@@ -236,7 +227,7 @@ export function AccountSettings({
         signedIn: row.signedIn,
         text: row.signedIn
           ? [row.email, row.plan, endingSoon(row.loginEndsAt)].filter(Boolean).join(' · ')
-          : '로그인 필요',
+          : '',
       },
     ]),
   );
@@ -379,13 +370,15 @@ export function AccountSettings({
     );
   return (
     <div className="account-settings">
-      <ServiceHead provider={provider} count={data ? rows.length : undefined} />
+      <ServiceHead provider={provider} />
       {notice}
       <div className="account-list">
         {rows.map((row) => {
           const active = data?.active[provider] === row.id;
           const signedIn = who[row.id]?.signedIn;
           const current = usage?.find((account) => account.id === row.id);
+          // Its login ended: only signing in again helps, so that button shows (DESIGN 5.3).
+          const expired = current?.error === 'LOGIN_EXPIRED';
           const mine = login?.profileId === row.id;
           const menu = (task: () => void) => (event: React.MouseEvent<HTMLButtonElement>) => {
             event.currentTarget.closest('details')?.removeAttribute('open');
@@ -468,14 +461,14 @@ export function AccountSettings({
                         </span>
                       ) : null}
                     </span>
-                    {who[row.id] ? (
+                    {who[row.id]?.text ? (
                       <small className="account-meta">{who[row.id].text}</small>
                     ) : null}
                   </span>
                 )}
                 {renaming !== row.id && (
                   <span className="account-actions">
-                    {signedIn === false && !(mine && loggingIn) ? (
+                    {(signedIn === false || expired) && !(mine && loggingIn) ? (
                       <button
                         disabled={busy || loggingIn}
                         onClick={() => startLogin(row.id, 'login')}
@@ -525,6 +518,7 @@ export function AccountSettings({
                             );
                           })}
                         >
+                          <Icon name="edit" />
                           이름 변경
                         </button>
                         {(() => {
@@ -536,7 +530,7 @@ export function AccountSettings({
                           const inUse = off || active;
                           const kept = inUse || signedIn === true;
                           const why = active
-                            ? '사용 중인 계정이에요. 로그아웃·제거하려면 다른 계정을 먼저 사용하세요.'
+                            ? '다른 계정을 먼저 사용하세요.'
                             : signedIn === true
                               ? '제거하려면 먼저 로그아웃하세요.'
                               : undefined;
@@ -562,6 +556,7 @@ export function AccountSettings({
                                   setRemoving(row.id);
                                 })}
                               >
+                                <Icon name="remove" />
                                 제거
                               </button>
                               {why ? <small className="account-menu-note">{why}</small> : null}

@@ -182,9 +182,13 @@ test('an MCP item with another version goes in replace only after being asked', 
 test('a row says what the check found', () => {
   const row = (id, result) =>
     stepFromCheck(catalog, item(id), { id, pinnedVersion: item(id).pinnedVersion, ...result });
-  assert.equal(row('git', { status: 'installed', foundVersion: '2.56.0' }).meta, '설치됨 · 2.56.0');
+  assert.equal(row('git', { status: 'installed', foundVersion: '2.56.0' }).meta, '2.56.0');
+  // The circle says the rest; its word is the tooltip and the accessible label (#217).
+  assert.equal(row('git', { status: 'installed' }).meta, '');
+  assert.equal(row('git', { status: 'installed' }).state, '설치됨');
   assert.equal(row('git', { status: 'installed', foundVersion: '2.56.0' }).node, 'done');
-  assert.equal(row('git', { status: 'missing' }).meta, '없음');
+  assert.equal(row('git', { status: 'missing' }).meta, '');
+  assert.equal(row('git', { status: 'missing' }).state, '없음');
   assert.equal(row('git', { status: 'missing' }).node, 'pending');
   const other = row('node', { status: 'version-mismatch', foundVersion: '20.18.0' });
   assert.equal(other.node, 'mismatch');
@@ -203,7 +207,9 @@ test('a row says in Korean which packages, parts and programs are missing', () =
     missingPackages: ['pyproj', 'rtree'],
   });
   assert.equal(packages.meta, '일부 없음');
-  assert.deepEqual(packages.notes, [{ text: '없는 패키지: pyproj, rtree', tone: 'muted' }]);
+  assert.deepEqual(packages.notes, [
+    { text: '패키지 2개 없음', tone: 'muted', more: 'pyproj, rtree' },
+  ]);
 
   const parts = stepFromCheck(catalog, item('env'), {
     id: 'env',
@@ -246,7 +252,9 @@ test('버전 다름 with nothing to offer says the program is left alone', () =>
     status: 'version-mismatch',
     foundVersion: '22.1.0',
   });
-  assert.deepEqual(view.notes, [{ text: '이미 있는 프로그램은 그대로 둬요.', tone: 'muted' }]);
+  assert.deepEqual(view.notes, []);
+  assert.deepEqual(view.hints, ['이미 있는 프로그램은 그대로 둬요.']);
+  assert.equal(view.state, '버전 다름');
   const offered = stepFromCheck(catalog, item('blender'), {
     id: 'blender',
     pinnedVersion: '5.2.3',

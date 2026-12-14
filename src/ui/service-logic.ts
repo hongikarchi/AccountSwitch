@@ -37,7 +37,7 @@ export function stateText(value: ServiceStatus, missing: string) {
     case 'disconnected':
       return '연결 안 됨';
     case 'connected':
-      return named ? '연결됨: ' : '연결됨';
+      return '연결됨';
     case 'expired':
       return named ? '다시 연결해야 해요: ' : '다시 연결해야 해요';
     default:
@@ -67,6 +67,8 @@ export interface ServiceView {
   id: 'github' | 'cloudflare' | 'vercel';
   title: string;
   missingState: string;
+  /** Its CLI's row of the 설치 tab, offered while the CLI is missing. */
+  setupItem: string;
   /** A fixed page opened in the 연결 click itself, before the engine starts the sign-in. */
   openFirst?: string;
   /** The service's sign-up page, linked while the row offers 연결 (GitHub, SPEC 8.6). */
@@ -75,7 +77,7 @@ export interface ServiceView {
   waitTitle: string;
   /** Under the panel before the code or the address arrives. */
   waitNote: string;
-  /** Under the 연결 끊기 confirmation. */
+  /** Behind the "?" of the 연결 끊기 confirmation. */
   confirmNote: string;
 }
 
@@ -87,8 +89,9 @@ export const SIGNUP_URL = 'https://github.com/signup';
 export const SERVICES: ServiceView[] = [
   {
     id: 'github',
-    title: 'GitHub 연결',
+    title: 'GitHub',
     missingState: 'gh 없음',
+    setupItem: 'gh',
     openFirst: DEVICE_URL,
     signup: SIGNUP_URL,
     waitTitle: '브라우저에 이 코드를 붙여 넣고 승인하세요',
@@ -98,16 +101,18 @@ export const SERVICES: ServiceView[] = [
   },
   {
     id: 'cloudflare',
-    title: 'Cloudflare 연결',
+    title: 'Cloudflare',
     missingState: 'wrangler 없음',
+    setupItem: 'wrangler',
     waitTitle: '열린 브라우저에서 Cloudflare에 로그인하고 허용을 누르세요',
     waitNote: '브라우저를 여는 중…',
     confirmNote: '이 PC의 Cloudflare 로그인을 지워요. 다시 쓰려면 연결을 한 번 더 누르면 돼요.',
   },
   {
     id: 'vercel',
-    title: 'Vercel 연결',
+    title: 'Vercel',
     missingState: 'vercel 없음',
+    setupItem: 'vercel',
     waitTitle: '열린 브라우저에 이 코드가 보이면 승인하세요',
     waitNote: '브라우저를 여는 중…',
     confirmNote: '이 PC의 Vercel 로그인을 지워요. 다시 쓰려면 연결을 한 번 더 누르면 돼요.',

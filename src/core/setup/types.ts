@@ -362,6 +362,8 @@ export interface CheckResult {
   pinnedVersion: string | null;
   /** A plain Korean sentence for the user, when the status alone does not explain it. */
   message?: string;
+  /** What only some want to know about the message: its tooltip on the page. */
+  detail?: string;
   /** Items of `dependsOn` that are missing, so this one has to wait. */
   waitingFor?: string[];
   /** `pip` items: packages not found. */

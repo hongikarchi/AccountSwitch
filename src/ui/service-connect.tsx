@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, errors } from './gateway.ts';
+import { CopyButton } from './copy-button.tsx';
+import { Hint } from './hint.tsx';
+import { IconLink, Mark } from './icon.tsx';
 import { failureMessage } from './setup-logic.ts';
 import {
   SERVICES,
@@ -19,15 +22,20 @@ const message = (error: unknown) => failureMessage(error, errors);
 // Quick until the code or the address is there (the CLI prints it within a second), then calmer.
 const POLL_MS = 1500;
 const FIRST_POLL_MS = 300;
-// The one line under a row whose CLI is missing (its state says "gh 없음" and the like).
-const MISSING_LINE = '설치 탭의 기본 항목에서 먼저 설치하세요.';
 
-function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
+function ServiceRow({
+  view,
+  active,
+  openSetup,
+}: {
+  view: ServiceView;
+  active: boolean;
+  openSetup: (item: string) => void;
+}) {
   const [status, setStatus] = useState<ServiceStatus>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [copyNote, setCopyNote] = useState('');
   const [, tick] = useState(0);
   const path = `/${view.id}`;
 
@@ -77,15 +85,8 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
     // A fixed page is opened in the click itself, so both shells send it to the default browser.
     // The other CLIs open the browser themselves, on an address made for this sign-in.
     if (view.openFirst) window.open(view.openFirst, '_blank', 'noreferrer');
-    setCopyNote('');
     void post(`${path}/login`);
   };
-
-  const copy = (code: string) =>
-    void navigator.clipboard
-      .writeText(code)
-      .then(() => setCopyNote('복사했어요.'))
-      .catch(() => setCopyNote('코드를 직접 선택해 복사하세요.'));
 
   if (!status)
     return error ? (
@@ -106,23 +107,17 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
           <p className="secret-name">
             <span className="secret-title">{view.title}</span>
             {view.signup && offer === 'connect' ? (
-              <a
-                className="secret-open"
-                href={view.signup}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="GitHub 계정 가입하기"
-              >
-                가입
-              </a>
+              <IconLink href={view.signup} label="가입" of={view.title} />
             ) : null}
           </p>
-          {status.state === 'missing' ? <p className="secret-description">{MISSING_LINE}</p> : null}
         </div>
         <div className="secret-actions">
           {confirming ? (
             <>
-              <span className="secret-state">연결을 끊을까요?</span>
+              <span className="secret-state">
+                연결을 끊을까요?
+                <Hint label="연결을 끊으면">{view.confirmNote}</Hint>
+              </span>
               <button
                 type="button"
                 className="text-button secret-danger"
@@ -145,17 +140,30 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
             </>
           ) : (
             <>
-              <span
-                className="secret-state"
-                data-empty={
-                  status.state === 'disconnected' || status.state === 'missing' ? 'true' : undefined
-                }
-              >
-                {waiting ? '연결하는 중…' : stateText(status, view.missingState)}
-                {!waiting && status.login && status.state !== 'unknown' ? (
-                  <span className="secret-mono">{status.login}</span>
-                ) : null}
-              </span>
+              {status.state === 'missing' ? (
+                <button
+                  type="button"
+                  className="text-button secret-install"
+                  title={view.missingState}
+                  onClick={() => openSetup(view.setupItem)}
+                >
+                  설치 탭에서 설치
+                </button>
+              ) : waiting ? (
+                <span className="secret-state">연결하는 중…</span>
+              ) : status.state === 'connected' ? (
+                <span className="secret-state secret-connected">
+                  <Mark name="check" label={stateText(status, view.missingState)} />
+                  {status.login ? <span className="secret-mono">{status.login}</span> : null}
+                </span>
+              ) : (
+                <span className={status.state === 'disconnected' ? 'sr-only' : 'secret-state'}>
+                  {stateText(status, view.missingState)}
+                  {status.login && status.state !== 'unknown' ? (
+                    <span className="secret-mono">{status.login}</span>
+                  ) : null}
+                </span>
+              )}
               {offer === 'connect' ? (
                 <button type="button" disabled={busy} onClick={connect}>
                   연결
@@ -178,7 +186,6 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
           )}
         </div>
       </div>
-      {confirming ? <p className="secret-description">{view.confirmNote}</p> : null}
       {waiting && job ? (
         <div className="login-panel github-panel" aria-label={`${view.title} 로그인`}>
           <div className="login-head">
@@ -198,9 +205,7 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
               <div className="login-actions">
                 {job.code ? <code className="github-code">{job.code}</code> : null}
                 {job.code && view.openFirst ? (
-                  <button type="button" onClick={() => copy(job.code!)}>
-                    코드 복사
-                  </button>
+                  <CopyButton text={job.code} label="코드 복사" />
                 ) : null}
                 {again ? (
                   <a href={again} target="_blank" rel="noreferrer">
@@ -208,9 +213,7 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
                   </a>
                 ) : null}
               </div>
-              <small role="status">
-                {copyNote || (job.copied ? '클립보드에 복사해 두었어요.' : '')}
-              </small>
+              <small role="status">{job.copied ? '클립보드에 복사해 두었어요.' : ''}</small>
             </>
           ) : (
             <small role="status">{view.waitNote}</small>
@@ -219,7 +222,6 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
       ) : null}
       {status.git === 'incomplete' && !waiting && !confirming ? (
         <p className="secret-description">
-          이 PC의 git 설정 일부가 비어 있어요.{' '}
           <button
             type="button"
             className="text-button"
@@ -228,6 +230,7 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
           >
             {busy ? '채우는 중…' : 'git 설정 채우기'}
           </button>
+          <Hint label="git 설정">이 PC의 git 설정 일부가 비어 있어요.</Hint>
         </p>
       ) : null}
       {status.state === 'unknown' && reason ? <p className="secret-error">{reason}</p> : null}
@@ -236,7 +239,13 @@ function ServiceRow({ view, active }: { view: ServiceView; active: boolean }) {
   );
 }
 
-export function ServiceConnections({ active }: { active: boolean }) {
+export function ServiceConnections({
+  active,
+  openSetup,
+}: {
+  active: boolean;
+  openSetup: (item: string) => void;
+}) {
   return (
     <section className="secret-part" aria-labelledby="secret-part-connect">
       <h2 id="secret-part-connect" className="secret-part-title">
@@ -244,7 +253,7 @@ export function ServiceConnections({ active }: { active: boolean }) {
       </h2>
       <ul className="secret-list">
         {SERVICES.map((view) => (
-          <ServiceRow key={view.id} view={view} active={active} />
+          <ServiceRow key={view.id} view={view} active={active} openSetup={openSetup} />
         ))}
       </ul>
     </section>

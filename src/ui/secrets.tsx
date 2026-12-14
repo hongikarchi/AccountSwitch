@@ -21,6 +21,7 @@ import {
   type SecretRow,
 } from './secrets-logic.ts';
 import { EmptyState } from './usage.tsx';
+import { IconButton, IconLink, Mark } from './icon.tsx';
 import { ServiceConnections } from './service-connect.tsx';
 import './secrets.css';
 
@@ -121,24 +122,14 @@ function Fields({
   );
 }
 
-/** A stored value, as a check; the words and the last four letters are its tooltip (DESIGN 5.8). */
-function StoredMark({ label }: { label: string }) {
-  return (
-    <span className="secret-stored" role="img" aria-label={label} title={label}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <path
-          d="M3.5 8.5l3 3 6-7"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </span>
-  );
-}
-
-export function SecretsTab({ active }: { active: boolean }) {
+export function SecretsTab({
+  active,
+  openSetup,
+}: {
+  active: boolean;
+  /** The 설치 tab, at this item. */
+  openSetup: (item: string) => void;
+}) {
   const [data, setData] = useState<SecretList>();
   const [loadError, setLoadError] = useState('');
   const [open, setOpen] = useState<Open>(null);
@@ -248,17 +239,7 @@ export function SecretsTab({ active }: { active: boolean }) {
           <div className="secret-text" title={rowTooltip(entry)}>
             <p className="secret-name">
               <span className="secret-title">{lines.title}</span>
-              {entry.url ? (
-                <a
-                  className="secret-open"
-                  href={entry.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${lines.title} 사이트 열기`}
-                >
-                  열기
-                </a>
-              ) : null}
+              {entry.url ? <IconLink href={entry.url} label="열기" of={lines.title} /> : null}
             </p>
           </div>
           <div className="secret-actions">
@@ -285,32 +266,40 @@ export function SecretsTab({ active }: { active: boolean }) {
             ) : (
               <>
                 {entry.stored ? (
-                  <StoredMark label={stateText(entry)} />
+                  <Mark name="check" label={stateText(entry)} />
                 ) : (
                   <span className="sr-only">{stateText(entry)}</span>
                 )}
-                {editing ? null : (
+                {editing ? null : entry.stored ? (
+                  <IconButton
+                    name="edit"
+                    label={`${lines.title} 바꾸기`}
+                    tooltip="바꾸기"
+                    disabled={busy || !data?.supported}
+                    onClick={() => begin(entry.kind, entry)}
+                  />
+                ) : (
                   <button
                     type="button"
+                    aria-label={`${lines.title} 입력`}
                     disabled={busy || !data?.supported}
                     onClick={() => begin(entry.kind, entry)}
                   >
-                    {entry.stored ? '바꾸기' : '입력'}
+                    입력
                   </button>
                 )}
                 {entry.stored && !editing ? (
-                  <button
-                    type="button"
-                    className="text-button"
+                  <IconButton
+                    name="remove"
+                    label={`${lines.title} 지우기`}
+                    tooltip="지우기"
                     disabled={busy}
                     onClick={() => {
                       close();
                       setRowError(null);
                       setRemoving(entry.name);
                     }}
-                  >
-                    지우기
-                  </button>
+                  />
                 ) : null}
               </>
             )}
@@ -428,10 +417,9 @@ export function SecretsTab({ active }: { active: boolean }) {
       <div className="setup-head">
         <div className="setup-head-text">
           <h1 className="setup-title">키와 로그인</h1>
-          <p className="setup-detail">스킬이 쓰는 키와 사이트 로그인을 이 PC에 잠가 둬요.</p>
         </div>
       </div>
-      <ServiceConnections active={active} />
+      <ServiceConnections active={active} openSetup={openSetup} />
       {loadError ? (
         <EmptyState kind="error" title="불러오지 못했어요" detail={loadError}>
           <button type="button" onClick={() => void load()}>

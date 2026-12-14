@@ -67,7 +67,8 @@ export async function openDeveloperTools(
     ran: true,
     needsUser: {
       reason: 'DEVELOPER_TOOLS_WINDOW',
-      message: "화면에 뜬 창에서 '설치'를 누르세요. 설치가 끝나면 '다시 확인'을 눌러 주세요.",
+      message:
+        "화면에 뜬 창에서 '설치'를 누르세요. 설치가 끝나면 아래 줄의 도는 화살표(다시 확인)를 눌러 주세요.",
     },
   };
 }

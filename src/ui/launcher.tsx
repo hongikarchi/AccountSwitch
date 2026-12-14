@@ -49,8 +49,8 @@ const problemOf = (error: unknown, provider?: Provider) => {
   return failureMessage(code, provider);
 };
 
-/** `openSetup` shows the 설치 tab, for Paseo 열기 pressed without Paseo (SPEC 4.1). */
-export function useLauncher(openSetup: () => void) {
+/** `openSetup` shows the 설치 tab at an item, for Paseo 열기 pressed without Paseo (SPEC 4.1). */
+export function useLauncher(openSetup: (item: string) => void) {
   const [status, setStatus] = useState<z.infer<typeof statusSchema>>();
   const [failure, setFailure] = useState<string>();
   const [opening, setOpening] = useState(false);
@@ -154,15 +154,10 @@ export function useLauncher(openSetup: () => void) {
     setNeedsPaseo(true);
   }, []);
 
-  /** To the 설치 tab, at Paseo's step when the checklist shows it. */
+  /** To the 설치 tab, at Paseo's step. */
   const goInstall = useCallback(() => {
     setNeedsPaseo(false);
-    openSetup();
-    requestAnimationFrame(() =>
-      document
-        .querySelector('[data-item="paseo"]')
-        ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-    );
+    openSetup('paseo');
   }, [openSetup]);
 
   return {
@@ -420,7 +415,7 @@ export function LauncherNotice({ launcher }: { launcher: Launcher }) {
   if (launcher.needsPaseo)
     return (
       <div className="launcher-notice" role="status">
-        <p>Paseo를 먼저 설치해야 해요. 설치 탭에서 Paseo를 골라 설치하세요</p>
+        <p>Paseo가 없어요</p>
         <button type="button" className="text-button" onClick={launcher.goInstall}>
           설치 탭으로
         </button>

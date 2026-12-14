@@ -667,7 +667,7 @@ const items: SetupItem[] = [
   {
     id: 'rhinomcp-mcp',
     label: 'rhinomcp 연결 (Claude Code)',
-    description: 'Claude Code에 rhinomcp를 등록해요.',
+    description: '',
     group: 'rhino',
     dependsOn: ['claude', 'uv', 'rhinomcp-plugin', 'rhinomcp-launcher'],
     check: { kind: 'mcp', name: 'rhino', launcher: RHINOMCP_LAUNCHER },
@@ -684,7 +684,7 @@ const items: SetupItem[] = [
   {
     id: 'rhinomcp-codex',
     label: 'rhinomcp 연결 (Codex CLI)',
-    description: 'Codex CLI에 rhinomcp를 등록해요.',
+    description: '',
     group: 'rhino',
     dependsOn: ['codex', 'uv', 'rhinomcp-plugin', 'rhinomcp-launcher'],
     check: { kind: 'mcp', client: 'codex', name: 'rhino', launcher: RHINOMCP_LAUNCHER },
@@ -720,7 +720,7 @@ const items: SetupItem[] = [
   {
     id: 'cordyceps-mcp',
     label: 'Cordyceps 연결 (Claude Code)',
-    description: 'Claude Code에 Cordyceps를 등록해요.',
+    description: '',
     group: 'rhino',
     dependsOn: ['claude'],
     check: { kind: 'mcp', name: 'cordyceps', url: 'http://127.0.0.1:26929/mcp' },
@@ -736,7 +736,7 @@ const items: SetupItem[] = [
   {
     id: 'cordyceps-codex',
     label: 'Cordyceps 연결 (Codex CLI)',
-    description: 'Codex CLI에 Cordyceps를 등록해요.',
+    description: '',
     group: 'rhino',
     dependsOn: ['codex'],
     check: { kind: 'mcp', client: 'codex', name: 'cordyceps', url: 'http://127.0.0.1:26929/mcp' },
@@ -869,7 +869,7 @@ const items: SetupItem[] = [
   {
     id: 'blender-mcp',
     label: 'blender-mcp 연결 (Claude Code)',
-    description: 'Claude Code에 blender-mcp를 등록해요.',
+    description: '',
     group: 'blender',
     dependsOn: ['claude', 'uv'],
     check: {
@@ -896,7 +896,7 @@ const items: SetupItem[] = [
   {
     id: 'blender-mcp-codex',
     label: 'blender-mcp 연결 (Codex CLI)',
-    description: 'Codex CLI에 blender-mcp를 등록해요.',
+    description: '',
     group: 'blender',
     dependsOn: ['codex', 'uv'],
     check: {
