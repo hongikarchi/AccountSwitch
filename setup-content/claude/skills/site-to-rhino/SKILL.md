@@ -37,7 +37,8 @@ test them. Start from this set and change only what the task needs.
   `VWORLD_DOMAIN` when the key is bound to an address) and read only through the `secret-store` skill.
 
 S is this skill's folder. **Nothing is written into S**: every tool takes `--out` and refuses a folder inside
-S. The pasteable importer, pictures and models go into the project's work folder.
+S. The pasteable importer, pictures and models go into the project's work folder. Python's own `__pycache__` too:
+a script that imports another sets `sys.dont_write_bytecode` before it, so the commands need no flag.
 
 ## Read in this order
 

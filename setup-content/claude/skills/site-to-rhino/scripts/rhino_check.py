@@ -23,6 +23,7 @@ import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
 DEFAULT_RHINO = r"C:\Program Files\Rhino 8\System"
 
