@@ -27,6 +27,8 @@ It needs only Node. It reads `ACCOUNTSWITCH_DATA` when set, as AccountSwitch doe
 | `node secret.mjs set <NAME>` | saves a key read from **standard input** into the 키 tab, through the running AccountSwitch (which must be open). Prints `saved <NAME>` |
 | `node secret.mjs gh-secret <NAME>[=<SECRET>]... --repo <owner/repo>` | puts each key into that repository's GitHub Actions secrets, under its own name or `<SECRET>`, with `gh secret set`, the value on gh's standard input. Prints `set <SECRET> in <repo>`, and gh's lines with any value masked |
 
+`set` is only for a value Claude never sees (handed over by `ego-save.mjs`) or one that is not secret (the Cloudflare account ID). Never ask the user for a value to feed it: the user types secrets into the 키 tab.
+
 Exit codes: 0 done; 1 not stored, or refused; 2 a usage mistake; 3 the store cannot be read or unlocked. The message on standard error says what to do and never holds a value.
 
 ## Using a key
