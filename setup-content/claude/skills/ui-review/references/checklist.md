@@ -22,6 +22,8 @@ Source keys:
 - TOSS = claudianus/toss-ux-writing-skill, `SKILL.md` and `references/*.md`
 - OWN = our own addition (judgment, not from a source)
 
+On a page of samples (a parts list, a style guide) read SLOP-02, SLOP-03, SLOP-04, SLOP-06, LAY-01 and LAY-02 inside one sample, not across the page: `SKILL.md`, "A page of samples".
+
 ---
 
 ## 1. Anti-slop visual patterns (SLOP)
@@ -84,7 +86,7 @@ Source keys:
 
 | ID | Rule | Check | Sev | Source |
 |---|---|---|---|---|
-| COLOR-01 | Contrast floor: body and placeholder 4.5:1, large text and UI/icons 3:1, measured on the rendered pair (also for disabled, placeholder, on tinted surfaces). Where sources prefer APCA, still pass WCAG AA (see C9). | Run axe or Lighthouse; DevTools contrast picker on secondary text over secondary surfaces and cards; dark-mode pairs. | H | JAK better-colors, ADDY, SF section 4, IMP craft-floor, IMP-scan `low-contrast` |
+| COLOR-01 | Contrast floor: body and placeholder 4.5:1, large text and UI/icons 3:1, measured on the rendered pair (also for disabled, placeholder, on tinted surfaces). Where sources prefer APCA, still pass WCAG AA (see C9). | Run `scripts/measure.js` (`contrast`, then `by_eye` by hand); or axe or Lighthouse; DevTools contrast picker on secondary text over secondary surfaces and cards; dark-mode pairs. | H | JAK better-colors, ADDY, SF section 4, IMP craft-floor, IMP-scan `low-contrast` |
 | COLOR-02 | One accent, used for primary actions, selection and state only; 3-5 accent placements per viewport. | Look: count accent-coloured elements above the fold. Grep `text-accent`/`bg-accent` outside buttons, links, selected states. | H | UC Craft Test, IMP operate.md `product-color-accent-only` |
 | COLOR-03 | Colour never carries meaning alone: pair status colour with text, icon or shape. | Look in greyscale (DevTools "emulate vision deficiencies"). | H | SF section 4, ADDY, UC state-design |
 | COLOR-04 | Status as a small dot (6-8px) plus text label, not a loud coloured pill. Allowed: quiet tinted pill if it holds text. See C5. | Look at status columns. Grep `Badge`, `rounded-full px-2` with colour fills. | M | UC dashboard.md, UC "Colored pills on trend percentages" |
@@ -139,7 +141,7 @@ Source keys:
 | STATE-05 | Filtered-empty is different from first-run empty: "조건에 맞는 결과가 없어요" + "필터 지우기". | Apply a filter with no matches. | M | UC state-design |
 | STATE-06 | Partial failure: one broken tile shows an inline error with retry; the rest of the page still renders. | Fail one dashboard API call. | M | UC state-design |
 | STATE-07 | Success feedback is brief and quiet; toast stays long enough to read (4-6s) and is not the only record. Destructive success offers undo. | Trigger saves, deletes; time the toast. | M | UC state-design, JAK better-writing ("Undo beats confirmation") |
-| STATE-08 | Design each control for every situation it can be in, not only at rest: pointer over it, keyboard focus on it, being pressed, waiting on a result, showing a failure, and switched off. A button that is waiting keeps its label and its width. | Grep component stories; hover/focus/disabled each button. | H | IMP operate.md `components-all-states`, SF section 6, UC state-design |
+| STATE-08 | Design each control for every situation it can be in, not only at rest: pointer over it, keyboard focus on it, being pressed, waiting on a result, showing a failure, and switched off. A button that is waiting keeps its label and its width, and no state moves what stands beside it. | Run `scripts/measure.js` (`shifts`). Grep component stories; hover/focus/disabled each button. | H | IMP operate.md `components-all-states`, SF section 6, UC state-design |
 | STATE-09 | Disabled controls say why (helper text or tooltip). Prefer an enabled action that validates on press. | Look at disabled primary buttons in forms. | M | UC forms.md, UC copy.md. See C10. |
 | STATE-10 | Data-fetching components handle loading, empty and error in code. | Grep components calling `useQuery`/`fetch` and check three branches. | M | UC-scan `state/missing-empty-or-error` |
 | STATE-11 | Offline/poor-signal state for on-the-go phone use: show a banner and queue writes. | Toggle airplane mode in the app. | M | UC state-design (OWN: use on the move) |
@@ -209,7 +211,7 @@ Source keys:
 
 | ID | Rule | Check | Sev | Source |
 |---|---|---|---|---|
-| RESP-01 | No horizontal page scroll at 320-1440px; nothing clipped or overlapped. Use `minmax(0,1fr)` and `min-width:0` for long content in grids/flex. | Resize; grep `w-screen`, `100vw`, fixed `width: \d+px`. | H | SF section 8, JAK better-layout |
+| RESP-01 | No horizontal page scroll at 320-1440px; nothing clipped or overlapped. Use `minmax(0,1fr)` and `min-width:0` for long content in grids/flex. | Run `scripts/measure.js` (`covered`) at each width. Resize; grep `w-screen`, `100vw`, fixed `width: \d+px`. | H | SF section 8, JAK better-layout |
 | RESP-02 | Responsive change is structural (sidebar to drawer/bottom nav, table to list/cards), not only fluid font scaling. Product UI uses a fixed rem scale; only marketing display type is fluid. See C7. | Look at each breakpoint. Grep `clamp(` in app (not landing). | M | IMP operate.md, UC responsive.md |
 | RESP-03 | Content-driven breakpoints plus container queries for reusable components. | Grep `@media (max-width` inside components; `@container`. | L | UC responsive.md, JAK better-layout |
 | RESP-04 | Test mobile, tablet, laptop, ultra-wide; portrait and landscape. | Device matrix. | M | UC responsive.md |
@@ -294,6 +296,7 @@ Source keys:
 | beautiful-shadows (MengTo) | https://github.com/MengTo/Skills/tree/main/agent-skills/web-design/beautiful-shadows | 7,333 (repo) | MIT | Three layered neutral shadow recipes; "avoid" list (no coloured glow, no stacking) | No tooling. Use only if the design wants shadows at all (most B2B screens should use a border instead). |
 | interaction-design (wshobson) | https://github.com/wshobson/agents/tree/main/plugins/ui-design/skills/interaction-design | 42,350 (repo) | MIT | Read, not used: no item cites it. Generic microinteraction, loading, gesture, feedback patterns; weaker and more generic than EMIL | No tooling. Low priority. |
 | Toss UX writing skill (Korean) | https://github.com/claudianus/toss-ux-writing-skill (also NariP/toss-ux-writing-skills, 1 star, MIT) | 2 | MIT | Only Korean-specific source: 해요체, active voice, positive framing, button and dialog patterns, error/empty/consent copy, review rubric. Unofficial, derived from the Toss developer UX writing guide. | Includes `scripts/toss_style_lint.py` (heuristic Python linter, local). Read it before running; run as `python3 -I scripts/toss_style_lint.py <file>` on exported UI strings. |
+| Unslop (Damir Sokolovsky) | https://github.com/heydamir/unslop | about 30,000 | CC-BY-4.0 | The order in which picked items are fixed, and leaving a good screen alone (`SKILL.md`, steps 4 and 5). No checklist item cites it | Not used: its scripts save pages and render video. |
 | Threads series "AI 디자인 느낌 빼는 법" | Relayed by the user | n/a | n/a | Text reduction rules, weights, size count, empty/loading rules | n/a |
 | Uxwoodytips Instagram | Relayed by the user | n/a | n/a | "Name the UI pattern" prompting (see use note below) | n/a |
 
@@ -317,8 +320,9 @@ The rules here are shortened and rewritten in our own words; no source file is i
 | shadcn skill | (c) 2023 shadcn | MIT | https://github.com/shadcn-ui/ui/tree/main/skills/shadcn |
 | beautiful-shadows | Meng To | MIT | https://github.com/MengTo/Skills/tree/main/agent-skills/web-design/beautiful-shadows |
 | toss-ux-writing-skill | claudianus | MIT | https://github.com/claudianus/toss-ux-writing-skill |
+| Unslop | Damir Sokolovsky | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | https://github.com/heydamir/unslop |
 
-- The MIT permission notice and the Apache-2.0 attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- The MIT permission notice and the Apache-2.0 and CC-BY-4.0 attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - toss-ux-writing-skill is an unofficial summary of Toss's UX writing guide. It is not published by Toss, and this checklist is not affiliated with Toss.
 - WSH (wshobson/agents) was read, but no item uses it, so it is not credited above. No item uses the other skills under "Not read in depth" (apart from the UI Craft files) either.
 - THR and the uxwoodytips note are tips passed on by the user, not published rule files; no text from them is copied.

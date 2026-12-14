@@ -15,7 +15,8 @@ The skills (#70; the eleven after the first three were published for anyone, use
 
 | Skill | What it does |
 |---|---|
-| `paseo-workflow`, `progress-report`, `ui-review` | the Paseo way of working, the progress report, the screen review |
+| `paseo-workflow`, `progress-report` | the Paseo way of working, the progress report |
+| `ui-review` | the screen review: the code against a checklist of 154 items, then the screens that need eyes, and a report of at most 10 findings. `scripts/measure.js`, run inside the page, measures faint text, covered text and boxes that push their neighbours under the pointer or focus, without a download; on a page of samples the frames and what is shown on purpose do not count; a good screen is left alone, and picked items are fixed in a fixed order (#212). The measurement ran on a made-up page of samples in Chrome without a window: it found the planted faults and nothing else |
 | `figma-to-pdf`, `compress-pdf`, `print-check` | export Figma frames to one PDF, make a PDF light, check a Figma document and its PDF before printing |
 | `talk-to-figma`, `prompt-in-figma` | turn a spoken review into notes on the Figma canvas; work from those notes and answer them in place |
 | `dwg-to-figma`, `link-to-figma`, `link-figma-and-html` | plot CAD drawings into Figma boxes; relink uploaded pictures and drawings; keep a Figma document and its HTML page in step |
