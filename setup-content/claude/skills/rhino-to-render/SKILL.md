@@ -130,6 +130,8 @@ A rule in `render_materials.yaml` may take a third value, so the kind's base col
 - Use it only where the model's colours are meant as material colours (colours read from photographs, a sign's colour). Working files often colour layers by trade, and a generator paints what it sees (Lessons).
 - A rule with `object` or `user:` changes how the layer is meshed, so a change to such rules meshes the copy again; rules without them never do.
 
+Two kinds are given by a rule only: `plastic` (smooth moulded parts) and `screen` (a display that is on, shining in its colour). A layer that merely has such a name is rendered as it was before they came.
+
 ## The orthophoto on the terrain
 
 The site-to-rhino skill writes `ortho.json` beside its picture: which layer the picture belongs on, and six numbers that place it by a point's model X and Y in metres. Its format (`site-to-rhino/ortho`, version 1) is stated in that skill's `references/orthophoto.md`, section The sidecar; `ortho_sidecar.py` reads it and refuses another format, another version or lengths not in metres.
@@ -226,6 +228,7 @@ On 2026-12-10, on one Windows 11 PC (Rhino 8, Blender 5.2.3 LTS, uv 0.11.7), wit
 | Enlargement and grade of one render | yes, at a small size |
 | The orthophoto on a made-up 240 m terrain, a picture of coloured blocks turned 3 degrees, review and final of a straight-down and an oblique view (`scripts/tests/blender_ortho_check.py`) | yes, 2026-12-10: at every sampled point (1 m and 3 m inside a block's edge, 1,631 in four pictures, 232 of them 1 m inside at two pixels or more in the straight-down final) the render showed the block the six numbers give, none wrong; the extent alone would have put 407 in the wrong block. The final's picture for the generator showed the terrain plain, the mask one region |
 | Photographs on a made-up wall turned against the axes (`scripts/tests/blender_walls_check.py`), and on the made-up street of photo-to-rhino | yes, 2026-12-14: every block of the picture where the sidecar puts it, the see-through one in the wall's colour, none on the back; the final for the generator without them and without a mark |
+| The kinds `plastic` and `screen`, on the made-up objects of photo-to-object | yes, 2026-12-14, review size |
 | Every generator step as a dry run, and against a stand-in program that writes a picture where the Codex CLI would | yes (the tests) |
 | A real call to the generator: the material board, the takes of a view, a second pass, a scene from a site photo | no. Not run from this skill; it waits for the user's word |
 | A real hand-made model: blocks, SubDs, a plug-in loaded with the file, a large terrain, Korean layer names | no, not from this skill |

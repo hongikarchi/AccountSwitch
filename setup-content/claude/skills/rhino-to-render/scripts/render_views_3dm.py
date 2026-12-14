@@ -97,6 +97,9 @@ def new_material(name, key, color, rough, metal, trans):
     b.inputs["Transmission Weight"].default_value = trans
     if key == "garden_top":
         two_tone(m, b.inputs["Base Color"], color, KINDS["stone"][1])
+    if key == "screen":
+        b.inputs["Emission Color"].default_value = (*color, 1)
+        b.inputs["Emission Strength"].default_value = 1.2
     if key == "lamp":
         b.inputs["Emission Color"].default_value = (*color, 1)
         b.inputs["Emission Strength"].default_value = 12.0

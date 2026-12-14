@@ -153,6 +153,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | 건축 | `rhino-to-render` | Rhino 모델로 사진 같은 그림 만들기 |
 | | `site-to-rhino` | 국가 지도 자료로 대지와 주변을 Rhino에 만들기 |
 | | `photo-to-rhino` | 사진을 보고 주변 건물의 정면, 간판, 지붕과 거리 시설물을 Rhino에 자세히 만들기 |
+| | `photo-to-object` | 사진이나 도면을 보고 가구, 선반, 장비를 Rhino 블록으로 만들기 |
 | | `law-db` | 법령과 조례를 받아 조문 찾기 |
 | 파일 | `output-to-server` | 결과물을 날짜 이름으로 서버에 올리기 |
 
