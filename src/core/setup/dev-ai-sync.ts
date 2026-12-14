@@ -29,6 +29,9 @@ interface DevSyncOptions {
   read: (path: string) => Buffer | undefined;
   /** Makes the folders, and replaces the file in one step. */
   write: (path: string, data: Buffer | string) => void;
+  remove: (path: string) => void;
+  /** Removes a folder only when nothing is in it. */
+  removeEmptyFolder: (path: string) => void;
   listFiles: (folder: string) => string[];
   listFolders: (folder: string) => string[];
   now: Date;
@@ -106,7 +109,12 @@ export async function devAiSync(options: DevSyncOptions): Promise<DevSyncResult>
   const places = placesOf(options.platform, options.home);
   const backupFolder = backupFolderOf(places, options.home, options.now);
   const writer = aiWriter({
-    files: { read: options.read, write: options.write },
+    files: {
+      read: options.read,
+      write: options.write,
+      remove: options.remove,
+      removeEmptyFolder: options.removeEmptyFolder,
+    },
     listFiles: options.listFiles,
     listFolders: options.listFolders,
     places,

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import type { AiContent } from './ai-content.ts';
+import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC, and applying it. The plan only
 // reads; applying backs up what it replaces before writing it. There is one way to apply
@@ -79,10 +80,18 @@ export interface AiReader {
   paseo: PaseoState;
 }
 
+/** A file of a skill folder that AccountSwitch wrote and the content no longer has. */
+interface StaleFile {
+  /** Relative to the skill folder, with `/`. */
+  relative: string;
+  /** The hashes AccountSwitch wrote it with: only a file that still has one is removed. */
+  hashes: string[];
+}
+
 /** What applying a row writes. */
 type AiApply =
   | { kind: 'file'; path: string; text: string; hash?: string }
-  | { kind: 'skill'; folder: string; files: [string, string][] }
+  | { kind: 'skill'; folder: string; files: [string, string][]; stale: StaleFile[] }
   | { kind: 'paseo'; sets: { path: string; value: unknown }[] };
 
 export type PlannedRow = AiSettingsRow & { apply?: AiApply };
@@ -244,21 +253,54 @@ function settingsRow(reader: AiReader, places: Places, content: string) {
   } satisfies PlannedRow;
 }
 
+/** A path of a manifest is only followed when it stays inside the skill folder. */
+const insideFolder = (relative: string) =>
+  !/[\\:]/.test(relative) &&
+  relative.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+
+/**
+ * Files AccountSwitch wrote into this skill folder that the content no longer has, unchanged since:
+ * named by the folder's manifest, or released up to 0.3.30, whose manifests forgot them. A path is
+ * compared without case, so a rename that only changes case never removes the new file.
+ */
+function staleFiles(
+  name: string,
+  files: [string, string][],
+  manifest: Record<string, unknown> | undefined,
+  read: (relative: string) => Buffer | undefined,
+): StaleFile[] {
+  const shipped = new Set(files.map(([relative]) => relative.toLowerCase()));
+  const known = new Map<string, string[]>();
+  const add = (relative: string, hashes: string[]) => {
+    if (shipped.has(relative.toLowerCase()) || !insideFolder(relative)) return;
+    known.set(relative, [...(known.get(relative) ?? []), ...hashes]);
+  };
+  for (const [relative, hash] of Object.entries(manifest ?? {}))
+    if (typeof hash === 'string') add(relative, [hash]);
+  for (const [relative, hashes] of Object.entries(RETIRED_SKILL_FILES[name] ?? {}))
+    add(relative, hashes);
+  return [...known]
+    .map(([relative, hashes]) => ({ relative, hashes }))
+    .filter(({ relative, hashes }) => {
+      const bytes = read(relative);
+      return !!bytes && hashes.includes(sha256(bytes));
+    });
+}
+
 function skillRow(
   id: string,
+  name: string,
   folder: string,
   files: [string, string][],
   reader: AiReader,
   places: Places,
 ): PlannedRow {
   const base = { id, part: 'skill' as const, target: places.show(folder) };
-  const apply: AiApply = { kind: 'skill', folder, files };
   const at = (relative: string) => places.join(folder, ...relative.split('/'));
   // A skill is there when its manifest or one of its files is; every skill has a SKILL.md.
   const there = [SKILL_MANIFEST, ...files.map(([relative]) => relative)].some(
     (relative) => reader.read(at(relative)) !== undefined,
   );
-  if (!there) return { ...base, action: 'add', apply };
   let manifest: Record<string, unknown> | undefined;
   try {
     const parsed = JSON.parse(reader.read(at(SKILL_MANIFEST))?.toString('utf8') ?? '');
@@ -266,6 +308,9 @@ function skillRow(
   } catch {
     manifest = undefined;
   }
+  const stale = staleFiles(name, files, manifest, (relative) => reader.read(at(relative)));
+  const apply: AiApply = { kind: 'skill', folder, files, stale };
+  if (!there) return { ...base, action: 'add', apply };
   const ours =
     !!manifest &&
     Object.entries(manifest).every(([relative, hash]) => {
@@ -276,7 +321,9 @@ function skillRow(
     const same = files.every(
       ([relative, text]) => reader.read(at(relative))?.toString('utf8') === text,
     );
-    return same ? { ...base, action: 'same' } : { ...base, action: 'update', apply };
+    return same && !stale.length
+      ? { ...base, action: 'same' }
+      : { ...base, action: 'update', apply };
   }
   // A folder with a shipped skill's name that AccountSwitch did not write, or one changed since:
   // replaced, the folder found backed up first. A folder of any other name is never planned.
@@ -375,12 +422,15 @@ export function planAiSettings(
   rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}'));
   const skills = skillsOf(content);
   for (const [name, files] of skills)
-    rows.push(skillRow(`skill:${name}`, places.join(places.skills, name), files, reader, places));
+    rows.push(
+      skillRow(`skill:${name}`, name, places.join(places.skills, name), files, reader, places),
+    );
   if (reader.codex)
     for (const [name, files] of skills)
       rows.push(
         skillRow(
           `agents-skill:${name}`,
+          name,
           places.join(places.agentsSkills, name),
           files,
           reader,
@@ -484,6 +534,9 @@ export interface AiWriter {
   read: (path: string) => Buffer | undefined;
   write: (path: string, data: string) => void;
   copy: (from: string, to: string) => void;
+  remove: (path: string) => void;
+  /** Removes a folder only when nothing is in it. */
+  removeEmptyFolder: (path: string) => void;
   /** Every file under a folder, by its path relative to it with `/`. */
   filesUnder: (folder: string) => string[];
   /** Runs Paseo's CLI with these arguments; the exit code tells. */
@@ -497,6 +550,21 @@ interface AiOutcome {
   done: string[];
   failed: { id: string; message: string }[];
   backedUp: boolean;
+}
+
+/** Removes what `staleFiles` found, then the folders that left empty, never the skill folder. */
+function removeStale(folder: string, stale: StaleFile[], writer: AiWriter, places: Places) {
+  for (const { relative, hashes } of stale) {
+    const parts = relative.split('/');
+    const path = places.join(folder, ...parts);
+    // Read again: the plan may be older than a change someone made meanwhile.
+    const bytes = writer.read(path);
+    if (!bytes || !hashes.includes(sha256(bytes))) continue;
+    writer.remove(path);
+    writer.log(`지움: ${places.show(path)}`);
+    for (let depth = parts.length - 1; depth > 0; depth--)
+      writer.removeEmptyFolder(places.join(folder, ...parts.slice(0, depth)));
+  }
 }
 
 /** Back up, then write, every row still to do. A row whose backup fails writes nothing. */
@@ -533,6 +601,8 @@ export async function applyAiSettings(
           writer.write(places.join(apply.folder, ...relative.split('/')), text);
           hashes[relative] = sha256(text);
         }
+        // Before the manifest, so one that fails is still named there and tried again.
+        removeStale(apply.folder, apply.stale, writer, places);
         writer.write(
           places.join(apply.folder, SKILL_MANIFEST),
           JSON.stringify({ version: 1, files: hashes }, null, 2) + '\n',

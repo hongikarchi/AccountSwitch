@@ -132,6 +132,7 @@ export function fakeMac({
     },
     makeFolder: (path) => paths.add(path),
     rename: move,
+    removeEmptyFolder: () => {},
     remove: (path) => {
       for (const entry of [...paths]) if (under(entry, path)) paths.delete(entry);
       for (const entry of [...store.keys()]) if (under(entry, path)) store.delete(entry);

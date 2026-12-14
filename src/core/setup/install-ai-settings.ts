@@ -38,6 +38,8 @@ export function aiWriter(options: {
   files: {
     read: (path: string) => Buffer | undefined;
     write: (path: string, data: Buffer | string) => void;
+    remove: (path: string) => void;
+    removeEmptyFolder: (path: string) => void;
   };
   listFiles: (folder: string) => string[];
   listFolders: (folder: string) => string[];
@@ -60,6 +62,8 @@ export function aiWriter(options: {
       const bytes = files.read(from);
       if (bytes) files.write(to, bytes);
     },
+    remove: (path) => files.remove(path),
+    removeEmptyFolder: (path) => files.removeEmptyFolder(path),
     filesUnder,
     paseo: options.paseo,
     log: options.log,

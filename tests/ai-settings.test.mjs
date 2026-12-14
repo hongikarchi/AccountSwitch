@@ -23,6 +23,7 @@ import {
 import { paseoCli } from '../src/core/setup/ai-settings-pc.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { roleNote } from '../src/core/setup/role-note.ts';
+import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
 import { itemOf, withRunner } from './setup-install-helpers.mjs';
 
 const HOME = 'C:\\Users\\tester';
@@ -763,6 +764,106 @@ test('a skill folder whose name is not a shipped skill is never planned, read or
   assert.deepEqual(touched, [mine, theirs], 'not even a backup copy');
 });
 
+// --- Old files of ours (#261)
+
+const SKILL_NOW = { 'SKILL.md': 'base <prefix>_develop\n', 'references/notes.md': 'notes\n' };
+const DEMO = `${SKILLS}\\demo`;
+
+async function applied(machine) {
+  const out = writer(machine);
+  const rows = plan(machine);
+  const outcome = await applyAiSettings(rows, out, placesOf('win32', HOME), HOME, {});
+  assert.deepEqual(outcome.failed, []);
+  return { out, rows };
+}
+
+test('a file of ours that the content dropped is backed up and removed, also when nothing else changed', async () => {
+  const machine = pc({ files: skillOnDisk({ ...SKILL_NOW, 'scripts/old_name.js': 'old\n' }) });
+  machine.store.set(`${DEMO}\\scripts\\mine.js`, Buffer.from('my own\n'));
+  assert.equal(rowOf(plan(machine), 'skill:demo').action, 'update');
+  const { out } = await applied(machine);
+  assert.ok(!machine.store.has(`${DEMO}\\scripts\\old_name.js`));
+  assert.equal(
+    machine.store.get(`${out.backupFolder}\\claude\\skills\\demo\\scripts\\old_name.js`).toString(),
+    'old\n',
+  );
+  assert.equal(machine.store.get(`${DEMO}\\scripts\\mine.js`).toString(), 'my own\n');
+  assert.ok(out.lines.includes('지움: ~/.claude/skills/demo/scripts/old_name.js'));
+  assert.equal(rowOf(plan(machine), 'skill:demo').action, 'same');
+});
+
+test('an old file of ours that was changed stays, and so does one changed after the plan', async () => {
+  const old = `${DEMO}\\old.md`;
+  const changed = pc({ files: skillOnDisk({ ...SKILL_NOW, 'old.md': 'old\n' }) });
+  changed.store.set(old, Buffer.from('old, and mine\n'));
+  await applied(changed);
+  assert.equal(changed.store.get(old).toString(), 'old, and mine\n');
+  assert.equal(rowOf(plan(changed), 'skill:demo').action, 'same');
+
+  const late = pc({ files: skillOnDisk({ ...SKILL_NOW, 'old.md': 'old\n' }) });
+  const rows = plan(late);
+  late.store.set(old, Buffer.from('changed meanwhile\n'));
+  await applyAiSettings(rows, writer(late), placesOf('win32', HOME), HOME, {});
+  assert.equal(late.store.get(old).toString(), 'changed meanwhile\n');
+});
+
+test('nothing is removed when the backup fails', async () => {
+  const machine = pc({ files: skillOnDisk({ ...SKILL_NOW, 'old.md': 'old\n' }) });
+  const out = writer(machine, [], { failCopy: (from) => from.endsWith('old.md') });
+  const outcome = await applyAiSettings(plan(machine), out, placesOf('win32', HOME), HOME, {});
+  assert.deepEqual(
+    outcome.failed.map((failed) => failed.id),
+    ['skill:demo'],
+  );
+  assert.ok(machine.store.has(`${DEMO}\\old.md`));
+});
+
+test('a rename that only changes case, and a manifest path outside the folder, remove nothing', () => {
+  const files = skillOnDisk(SKILL_NOW);
+  files[`${DEMO}\\skill.md`] = SKILL_NOW['SKILL.md'];
+  files[`${SKILLS}\\other.md`] = 'x\n';
+  const manifest = JSON.parse(files[`${DEMO}\\${SKILL_MANIFEST}`]);
+  manifest.files['skill.md'] = sha256(SKILL_NOW['SKILL.md']);
+  manifest.files['../other.md'] = sha256('x\n');
+  files[`${DEMO}\\${SKILL_MANIFEST}`] = JSON.stringify(manifest);
+  const { reader } = pc({ files });
+  // As Windows would read it: the path outside the folder is found.
+  const read = (path) => reader.read(win32.normalize(path));
+  const row = rowOf(planAiSettings(content, { ...reader, read }, prefs()), 'skill:demo');
+  assert.deepEqual(row.apply?.stale ?? [], []);
+});
+
+test('a file 0.3.30 left behind is known by its released hash, in both skill folders', async (t) => {
+  RETIRED_SKILL_FILES.demo = { 'left_behind.js': [sha256('v1\n'), sha256('v2\n')] };
+  t.after(() => delete RETIRED_SKILL_FILES.demo);
+  const files = {};
+  for (const [path, text] of Object.entries(skillOnDisk(SKILL_NOW))) {
+    files[path] = text;
+    files[path.replace('\\.claude\\', '\\.agents\\')] = text;
+  }
+  const codexCopy = `${HOME}\\.agents\\skills\\demo\\left_behind.js`;
+  files[`${DEMO}\\left_behind.js`] = 'v1\n';
+  files[codexCopy] = 'v2\n';
+  const machine = pc({ files, codex: true });
+  await applied(machine);
+  assert.ok(!machine.store.has(`${DEMO}\\left_behind.js`));
+  assert.ok(!machine.store.has(codexCopy));
+  // The same name with other content is the user's.
+  machine.store.set(codexCopy, Buffer.from('mine\n'));
+  assert.equal(rowOf(plan(machine), 'agents-skill:demo').action, 'same');
+});
+
+test('the list of retired skill files names only shipped skills and no file they still have', () => {
+  const real = loadAiContent();
+  for (const [name, files] of Object.entries(RETIRED_SKILL_FILES)) {
+    assert.ok(real.has(`claude/skills/${name}/SKILL.md`), name);
+    for (const [relative, hashes] of Object.entries(files)) {
+      assert.ok(!real.has(`claude/skills/${name}/${relative}`), relative);
+      for (const hash of hashes) assert.match(hash, /^[0-9a-f]{64}$/);
+    }
+  }
+});
+
 // --- Paseo
 
 test('Paseo: only what is not set, and its providers map merged and set whole', () => {
@@ -823,6 +924,8 @@ function writer(machine, calls = [], { failCopy } = {}) {
       if (failCopy?.(from)) throw new Error('disk full');
       machine.store.set(to, machine.store.get(from));
     },
+    remove: (path) => machine.store.delete(path),
+    removeEmptyFolder: () => {},
     exists: machine.reader.exists,
     filesUnder: (folder) =>
       [...machine.store.keys()]

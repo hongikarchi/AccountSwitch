@@ -26,6 +26,8 @@ const result = await devAiSync({
     }
   },
   write: realInstallFiles.write,
+  remove: realInstallFiles.remove,
+  removeEmptyFolder: realInstallFiles.removeEmptyFolder,
   listFiles,
   listFolders,
   now: new Date(),
