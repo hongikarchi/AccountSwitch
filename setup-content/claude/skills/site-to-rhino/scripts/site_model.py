@@ -23,15 +23,19 @@ Into --out (outside the skill folder):
 apart there with certainty; the others stay storeys times a storey height. It needs DATA_GO_KR_KEY (the command is run
 through secret-store as above) and a cadastral map that holds the neighbours too: without --cadastral they are fetched
 with the site's parcels. Buildings with a height from the register are darker, and `_높이출처` says which is which.
+Where the register states a height far from the estimate but nothing proves that it means this building (a map older
+than the building, a wrong storey count), the estimate stays, the building is orange, and `<name>.txt` lists it first.
 
 An existing <name>.3dm is not replaced without --force: somebody may have worked in it.
-Exit code 0: written and every check passed. 1: a check failed (the files are there to look at). 2: nothing written.
+Exit code 0: written and every check passed; the last line then says whether buildings are left to look at. 1: a check
+failed (the files are there to look at). 2: nothing written.
 """
 import argparse
 import datetime
 import json
 import math
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +53,7 @@ PICK = ["B0010000", "A0010000", "A0020000", "F0010000", "F0020000"]
 TOP = "site-to-rhino::"
 COLOUR = {"site": (230, 60, 40), "site on ground": (230, 60, 40), "site building": (240, 180, 160),
           "building": (225, 225, 225), "canopy": (160, 200, 230), "road": (120, 120, 120)}
+LOOK = (245, 150, 40)                                    # a building whose height is in doubt
 
 
 class Stop(Exception):
@@ -60,22 +65,36 @@ def box_of(points):
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def item_of(text):
+    """What names one item of the map in its attributes, before and after a component added to them."""
+    d = json.loads(str(text))
+    return d.get("_파일"), d.get("_fid")
+
+
+def map_year(d):
+    """The year of the map's data, read from 제작정보 (a letter, two digits of the year, a number). The specification
+    does not explain the field; on the one real map seen it was the map's year. None: written another way."""
+    m = re.fullmatch(r"[A-Z](\d\d)\d{6}", str(d.get("제작정보") or ""))
+    return 2000 + int(m.group(1)) if m and 10 <= int(m.group(1)) <= datetime.date.today().year % 100 else None
+
+
 def register_heights(S, us, cache, max_calls):
     """Look the site's and the surroundings' buildings up in the register.
 
-    -> ({id of the attribute text: height}, record). The text itself is the key: it holds the building's own UFID."""
+    -> (buildings, what register.look_up found, the map's year). A building's key is item_of its attributes."""
     from_tree = [(g, a) for p in S["ctx"].Paths for g, a in zip(S["ctx"].Branch(p), S["ctx_attr"].Branch(p))]
-    buildings, seen = [], set()
+    buildings, seen, years = [], set(), set()
     items = [(g, str(a), True) for g, a in zip(S["bldg"], S["bldg_attr"])] + [(g, str(a), False) for g, a in from_tree]
     boxes = [(lot, box_of([p for _, ps, _ in lot.rings for p in ps])) for lot in S["lots"].values()
              if lot.pnu and lot.rings]
     site = [lot.pnu for lot, _ in S["hits"]]
     for g, text, own in items:
         d = json.loads(text)
-        name = S["layer_of"](d)
-        if "건물" not in name or "담장" in name or text in seen:
+        name, key = S["layer_of"](d), item_of(text)
+        if "건물" not in name or "담장" in name or key in seen:
             continue
-        seen.add(text)
+        seen.add(key)
+        years.add(map_year(d))
         ps = S["pts_of"](g)
         x0, y0, x1, y1 = box_of(ps)
         near = [lot for lot, b in boxes if b[0] <= x1 and b[2] >= x0 and b[1] <= y1 and b[3] >= y0]
@@ -85,18 +104,62 @@ def register_heights(S, us, cache, max_calls):
             pnus += site
         elif not pnus:                                   # its centre in a gap or a yard: the lots under its corners
             pnus = [lot.pnu for lot in near if any(lot.holds(p.X, p.Y) for p in ps)]
-        floors = register.number(d.get("층수"))
-        buildings.append(dict(key=text, pnus=list(dict.fromkeys(pnus)), area=S["ring_area"](ps) / us / us,
-                              floors=int(floors)))
-    rows, calls = register.ask_rows([p for b in buildings for p in b["pnus"]], cache, max_calls)
-    result = register.match(buildings, rows)
-    why = {}
-    for row, reason in result.values():
-        if row is None:
-            why[reason] = why.get(reason, 0) + 1
-    heights = {k: register.number(row["heit"]) for k, (row, _) in result.items() if row}
-    return heights, dict(buildings=len(buildings), register=len(heights), estimated=len(buildings) - len(heights),
-                         why_estimated=why, calls=calls)
+        road, main = str(d.get("도로명") or "").strip(), int(register.number(d.get("건물번호본번")))
+        if len(road) == 7 and pnus:                      # the map leaves out the district's five digits
+            road = pnus[0][:5] + road
+        buildings.append(dict(
+            key=key, pnus=list(dict.fromkeys(pnus)), area=S["ring_area"](ps) / us / us, at=[round(cx, 3), round(cy, 3)],
+            floors=int(register.number(d.get("층수"))), names=[d.get("명칭"), d.get("주기")],
+            road=(road, main, int(register.number(d.get("건물번호부번")))) if len(road) == 12 and main > 0 else None,
+            wall_less=str(d.get("종류") or "").startswith("BDK005")))
+    found = register.look_up(buildings, [lot.pnu for lot, _ in boxes], cache, max_calls)
+    return buildings, found, max(years - {None}, default=None)
+
+
+def tally(buildings, found):
+    """The counts of the record. Wall-less buildings are apart: hardly any of them is in the register."""
+    def count(some):
+        why = {}
+        for b in some:
+            if b["key"] in found.why:
+                why[found.why[b["key"]]] = why.get(found.why[b["key"]], 0) + 1
+        n = sum(b["key"] in found.rows for b in some)
+        return dict(buildings=len(some), register=n, estimated=len(some) - n, why_estimated=why)
+
+    how = {}
+    for way in found.how.values():
+        how[way] = how.get(way, 0) + 1
+    return dict(count(buildings), calls=found.calls, lots_not_asked=found.missed, found_by=how,
+                walls=count([b for b in buildings if not b["wall_less"]]),
+                wall_less=count([b for b in buildings if b["wall_less"]]))
+
+
+def tally_text(r):
+    out = ["", "[건물 높이]"]
+    for label, c in (("벽 있는 건물", r["walls"]), ("무벽건물(주차 지붕, 필로티 등)", r["wall_less"])):
+        out.append("%s %d동 가운데 %d동은 건축물대장의 높이, %d동은 층수로 추정한 높이입니다."
+                   % (label, c["buildings"], c["register"], c["estimated"]))
+        out += ["  추정한 까닭: %s  %d동" % kv for kv in sorted(c["why_estimated"].items())]
+    out.append("대장을 찾은 방법: " + (", ".join("%s %d동" % kv for kv in sorted(r["found_by"].items())) or "없음"))
+    if r["lots_not_asked"]:
+        out.append("호출 한도(--max-calls) 때문에 부속지번을 묻지 못한 대표 지번이 %d곳 있습니다." % r["lots_not_asked"])
+    return out
+
+
+def look_text(look, year):
+    """The part of <name>.txt that comes first: buildings whose height is in doubt."""
+    if not look:
+        return []
+    out = ["[먼저 볼 것]  높이가 크게 틀렸을 수 있는 건물 %d동 (모델에서 주황색)" % len(look),
+           "  대장에 다른 높이가 있지만, 그 대장이 이 건물의 것인지 확실하지 않아 쓰지 않고 추정값으로 두었습니다."]
+    for d in look:
+        day = d["approved"]
+        out.append("  모델 %.1f m (지도 %d층)  /  대장 %.1f m (%d층, 사용승인 %s)%s   모델 좌표 %s" % (
+            d["model_m"], d["map_storeys"], d["register_m"], d["register_storeys"],
+            "%s-%s-%s" % (day[:4], day[4:6], day[6:]) if len(day) == 8 else "모름",
+            "  지도(%d년 자료로 보임)보다 새 건물" % year if d["newer_than_map"] else "",
+            ", ".join("%g" % v for v in d["at"])))
+    return out + [""]
 
 
 class Ground:
@@ -183,11 +246,13 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         raise Stop("no parcel for: %s" % ", ".join(S["missing"]))
 
     ctx_attr, own_attr = S["ctx_attr"], list(S["bldg_attr"])
+    look, year = [], None
     if heights:
-        known, record["heights"] = register_heights(S, us, os.path.join(out, "register.json"), max_calls)
+        buildings, found, year = register_heights(S, us, os.path.join(out, "register.json"), max_calls)
+        known = {k: register.stated(row) for k, row in found.rows.items()}
 
         def told(a):
-            h = known.get(str(a))
+            h = known.get(item_of(a))
             return json.dumps(dict(json.loads(str(a)), _대장높이=h), ensure_ascii=False) if h else str(a)
 
         own_attr = [told(a) for a in own_attr]
@@ -195,11 +260,11 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         for p in S["ctx_attr"].Paths:
             for a in S["ctx_attr"].Branch(p):
                 ctx_attr.Add(told(a), p)
-        r = record["heights"]
-        text += ["", "[건물 높이]", "건물 %d동 가운데 %d동은 건축물대장의 높이, %d동은 층수로 추정한 높이입니다."
-                 % (r["buildings"], r["register"], r["estimated"])]
-        text += ["  추정한 까닭: %s  %d동" % kv for kv in sorted(r["why_estimated"].items())]
-        print("heights   %d of %d from the register, %d calls" % (r["register"], r["buildings"], r["calls"]))
+        r = record["heights"] = tally(buildings, found)
+        text += tally_text(r)
+        print("heights   %d of %d buildings with walls from the register (and %d of %d wall-less), %d calls"
+              % (r["walls"]["register"], r["walls"]["buildings"], r["wall_less"]["register"],
+                 r["wall_less"]["buildings"], r["calls"]))
 
     opts = dict(rules=rules, floor_h=floor_h)
     own = host.run(os.path.join(COMP, "3_mass.py"), bldg=host.tree(S["bldg"]), attr=host.tree(own_attr), **opts) \
@@ -210,6 +275,14 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     if own:
         text += ["", "[대지 위 건물]", own["report"]]
     text += ["", "[주변 건물]", ctx["report"], "", "[지형]", T["report"]]
+
+    if heights:
+        stands = {item_of(a): json.loads(str(a))["_높이"] for m in (own, ctx) if m
+                  for t in ("mass_attr", "canopy_attr") for a in host.items(m[t])}
+        at = {b["key"]: b["at"] for b in buildings}
+        look = register.to_look_at([b for b in buildings if b["key"] in stands], found.unused, stands, year)
+        look = [dict(d, at=at[d["key"]]) for d in look]
+    doubt = {d["key"]: d for d in look}
 
     ground = Ground(host, T["mesh"]) if T["mesh"] is not None and not flat else None
     counts, off, lifts = {}, 0, []
@@ -222,6 +295,12 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
             if v not in ("", None):
                 at.SetUserString(str(k), str(v))
         at.Name = str(d.get("명칭") or d.get("지번") or "")
+        seen = doubt.get((d.get("_파일"), d.get("_fid")))
+        if seen:
+            at.SetUserString("_대장에_있는_다른높이", "%.1f m, %d층, 사용승인 %s"
+                             % (seen["register_m"], seen["register_storeys"], seen["approved"] or "모름"))
+            at.ObjectColor = host.System.Drawing.Color.FromArgb(*LOOK)
+            at.ColorSource = host.Rhino.DocObjects.ObjectColorSource.ColorFromObject
         if d.get("_높이출처") == "건축물대장":
             at.ObjectColor = host.System.Drawing.Color.FromArgb(*(int(0.7 * c) for c in COLOUR[layer]))
             at.ColorSource = host.Rhino.DocObjects.ObjectColorSource.ColorFromObject
@@ -259,6 +338,7 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
                   map_fit_m=round(S["over"], 3) if S["b_rows"] else None, map_fit_limit_m=S["FIT_M"],
                   not_lifted=list(own["bad"] if own else []) + list(ctx["bad"]),
                   seated=len(lifts), on_zero=off, terrain_extent_m=[float(v) for v in T["extent"]],
+                  look_at=[{k: v for k, v in d.items() if k != "key"} for d in look], map_year=year,
                   warnings=list(host.warnings))
 
     print("\n[checks]")
@@ -294,14 +374,22 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         check("지형에 앉히지 못한 건물이 없다", off == 0, off)
     check("매스로 올리지 못한 건물이 없다", not record["not_lifted"], record["not_lifted"][:3])
     if heights:
-        marked = sum(1 for o in back.Objects if o.Attributes.GetUserString("_높이출처") == "건축물대장")
+        def told_by(field, value=None):
+            """The map's items that carry this note. One item can be several solids."""
+            return len({(at.GetUserString("_파일"), at.GetUserString("_fid")) for at in (o.Attributes for o in back.Objects)
+                        if at.GetUserString(field) and value in (None, at.GetUserString(field))})
+
+        marked = told_by("_높이출처", "건축물대장")
         check("대장 높이를 쓴 건물이 모델에 표시되어 있다", marked == record["heights"]["register"],
               "%d동, 나머지 %d동은 추정" % (marked, record["heights"]["estimated"]))
+        orange = told_by("_대장에_있는_다른높이")
+        check("높이가 의심스러운 건물이 모델에 표시되어 있다", orange == len(doubt), "%d동" % orange)
     if record["map_fit_m"] is not None:
         check("지형도와 지적도가 맞는다 (건물이 대지 밖으로 %.1f m 안)" % S["FIT_M"],
               record["map_fit_m"] <= S["FIT_M"], "%.2f m" % record["map_fit_m"])
 
-    text = ["만든 때  %s    Rhino %s" % (record["made"], host.version), "모델     %s" % os.path.basename(model), ""] + text
+    text = ["만든 때  %s    Rhino %s" % (record["made"], host.version), "모델     %s" % os.path.basename(model), ""] \
+        + look_text(look, year) + text
     text += ["", "[확인]"] + ["  %s  %s  %s" % ("통과" if c["ok"] else "!! 실패", c["label"], c["detail"])
                             for c in record["checks"]]
     with open(os.path.join(out, name + ".txt"), "w", encoding="utf-8") as f:
@@ -339,7 +427,11 @@ def main(argv=None):
     except (Stop, parcels.Stop, register.Stop, ValueError) as e:
         print("site_model.py: nothing was written. %s" % e, file=sys.stderr)
         host.leave(2)
-    print("\n" + ("FAILED %d: %s" % (len(r["failed"]), r["failed"]) if r["failed"] else "all passed"))
+    print("\n" + ("FAILED %d: %s" % (len(r["failed"]), r["failed"]) if r["failed"] else "all checks passed"))
+    if r["look_at"]:
+        print("LOOK AT %d buildings before the model is used: the register states another height, up to %.1f m against "
+              "%.1f m in the model. They are listed first in the .txt and orange in the model."
+              % (len(r["look_at"]), r["look_at"][0]["register_m"], r["look_at"][0]["model_m"]))
     host.leave(1 if r["failed"] else 0)
 
 

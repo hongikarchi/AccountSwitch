@@ -498,7 +498,7 @@ def parcel_checks(importer, A, B2, work):
 def register_checks(A, work):
     print("\n[9b] heights from the building register, with made-up answers")
     rows = fixtures.register_rows()
-    site, shop, flat = rows
+    site, shop, flat = lots = list(rows)[:3]
 
     def b(key, pnu, area, floors):
         return dict(key=key, pnus=[pnu], area=area, floors=floors)
@@ -523,7 +523,7 @@ def register_checks(A, work):
 
     asked = []
 
-    def fake(pageNo, **q):
+    def fake(what, pageNo, **q):
         asked.append(q)
         here = [r for p, rs in rows.items() for r in rs if p.startswith(q["sigunguCd"] + q["bjdongCd"])
                 and ("bun" not in q or p[11:] == q["bun"] + q["ji"])]
@@ -533,20 +533,35 @@ def register_checks(A, work):
     cache = os.path.join(work, "register.json")
     try:
         crowded = False
-        out, calls = register.ask_rows(list(rows), cache)
+
+        def ask_rows(pnus, cache, max_calls=100, today=None):
+            book = register.Book(cache, max_calls, today)
+            got = book.rows(pnus)
+            book.save()
+            return got, book.calls
+
+        out, calls = ask_rows(lots, cache)
         check("a small neighbourhood is asked for once, as a whole", calls == 1 and len(out[site]) == 2
               and asked[0] == dict(sigunguCd="99990", bjdongCd="10100", platGbCd="0"), asked)
-        check("again: nothing is asked", register.ask_rows(list(rows), cache)[1] == 0)
+        check("again: nothing is asked", ask_rows(lots, cache)[1] == 0)
+        with open(cache, encoding="utf-8") as f:
+            kept = json.load(f)
+        for entry in kept.values():
+            entry["rows"] = [{k: v for k, v in r.items() if k != "naRoadCd"} for r in entry["rows"]]
+        with open(cache + ".old", "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+        check("answers kept by a version that kept fewer fields are asked again", ask_rows(lots, cache + ".old")[1] == 1)
         later = __import__("datetime").date.today() + __import__("datetime").timedelta(days=register.KEEP_DAYS + 1)
-        check("after a month it is asked again", register.ask_rows([site], cache, today=later)[1] == 1)
+        check("after a month it is asked again", ask_rows([site], cache, today=later)[1] == 1)
         crowded = True
-        out, calls = register.ask_rows(list(rows), None)
+        out, calls = ask_rows(lots, None)
         check("a large one lot by lot", calls == 4 and len(out[flat]) == 1, calls)
-        check("never more calls than allowed", raises(lambda: register.ask_rows(list(rows), None, max_calls=2), "max-calls"))
-        check("a forest lot asks with the register's own digit", register.ask_rows([site[:10] + "2" + site[11:]], None)
+        check("never more calls than allowed", raises(lambda: ask_rows(lots, None, max_calls=2), "max-calls"))
+        check("a forest lot asks with the register's own digit", ask_rows([site[:10] + "2" + site[11:]], None)
               and asked[-1]["platGbCd"] == "1")
     finally:
         register.ask = real
+    register_look_up(rows)
     M = run(MASS, bldg=A["geo"], attr=_with_height(A, fixtures.BUILDING, 47.3))
     told = [json.loads(a) for p in M["mass_attr"].Paths for a in M["mass_attr"].Branch(p)]
     tower = [d for d in told if d.get("명칭") == fixtures.BUILDING][0]
@@ -572,23 +587,103 @@ def register_checks(A, work):
     def says(text):
         register.urllib.request.urlopen = lambda url, timeout=None: Answer(text)
         try:
-            return register.ask(pageNo=1)
+            return register.ask(register.TITLE, pageNo=1)
         except register.Stop as e:
             return str(e)
 
     try:
-        check("no key: says where the user enters it", raises(lambda: register.ask(pageNo=1), "키 tab"))
+        check("no key: says where the user enters it", raises(lambda: register.ask(register.TITLE, pageNo=1), "키 tab"))
         os.environ["DATA_GO_KR_KEY"] = "made%2Bup%3D"
         ok = '{"response":{"header":{"resultCode":"00"},"body":{"items":%s,"totalCount":"%d"}}}'
         check("an empty answer in either shape, and one single row", says(ok % ('""', 0)) == ([], 0)
               and says(ok % ('{"item":[]}', 0)) == ([], 0) and says(ok % ('{"item":{"bun":"0001"}}', 1))[1] == 1)
         bad = says("<x><errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR made+up= made%2Bup%3D</errMsg></x>")
         check("a refused key is explained and not shown", "NOT_REGISTERED" in bad and "made" not in bad, bad[:90])
+        tries, register.PAUSE_S = [], 0.0
+
+        def busy(url, timeout=None):
+            tries.append(1)
+            if len(tries) in (2, 5):
+                return Answer(ok % ('""', 0))
+            raise register.urllib.error.HTTPError("http://x/?serviceKey=made", 503, "busy", {}, None)
+
+        register.urllib.request.urlopen = busy
+        check("a busy service is asked again", register.ask(register.TITLE, pageNo=1) == ([], 0) and len(tries) == 2)
+        tries[:] = [1] * 5
+        check("and when it stays busy, the key is not blamed", raises(lambda: register.ask(register.TITLE, pageNo=1), "busy or down"))
     finally:
         register.urllib.request.urlopen = real_open
         os.environ.pop("DATA_GO_KR_KEY", None)
         if kept is not None:
             os.environ["DATA_GO_KR_KEY"] = kept
+
+
+def register_look_up(rows):
+    """The ways to find a building whose own lot has no row, and what is refused. Every case is made up."""
+    dong, road = fixtures.DONG_CODE + "1", ("99990" + fixtures.ROAD_CODE, 12, 0)
+    own, main, third = dong + "00100001", dong + "00100002", dong + "00100003"
+
+    def b(key="b", pnu=own, area=1100.0, floors=32, **more):
+        return dict(dict(key=key, pnus=[pnu], area=area, floors=floors, road=None, names=["", ""], wall_less=False), **more)
+
+    def look(buildings, title, attached=(), **kw):
+        def fake(what, pageNo, **q):
+            if what == register.ATTACHED:
+                here = [dict(mgmBldrgstPk=pk, atchSigunguCd=p[:5], atchBjdongCd=p[5:10], atchPlatGbCd="0",
+                             atchBun=p[11:15], atchJi=p[15:]) for pk, p in attached]
+            else:
+                here = [r for r in title if "bun" not in q or (r["bun"], r["ji"]) == (q["bun"], q["ji"])]
+            return here, len(here)
+
+        real, register.ask = register.ask, fake
+        try:
+            # a second building far off, so that the neighbourhood is asked for as a whole, as in a real run
+            return register.look_up(list(buildings) + [b("far", dong + "09990001", 50.0, 1)], [own, main, third], **kw)
+        finally:
+            register.ask = real
+
+    def row(pk=1, pnu=main, heit=124.6, floors=32, area=1097.0, name=" ", addr=None, **more):
+        code = dict(naRoadCd=addr[0], naMainBun=addr[1], naSubBun=addr[2]) if addr else {}
+        return fixtures.register_row(pk, pnu, heit, floors, area, name, **dict(code, **more))
+
+    f = look([b()], [row(bylotCnt=1)], [(1, own)])
+    check("registered under another lot: found by the register's attached lots", f.how == {"b": "부속지번"}
+          and f.rows["b"]["heit"] == 124.6 and f.calls == 2)
+    f = look([b()], [row(bylotCnt=1)], [(1, third)])
+    check("attached to other lots than the building's: not taken, however well it fits", not f.rows and f.why["b"] == register.NONE)
+    f = look([b()], [row(bylotCnt=1)], [(1, own)], max_calls=1)
+    check("over the limit of calls: left out and counted, the run goes on", not f.rows and f.missed == 1)
+    f = look([b(road=road)], [row(addr=road)])
+    check("found by the road-name address", f.how == {"b": "도로명주소"})
+    check("another number on the road, or underground: not taken", not look([b(road=road)], [row(addr=(road[0], 13, 0))]).rows
+          and not look([b(road=road)], [row(addr=road, naUgrndCd="1")]).rows)
+    check("the address alone is not enough: storeys and footprint must fit",
+          not look([b(road=road)], [row(addr=road, floors=20)]).rows
+          and not look([b(road=road)], [row(addr=road, area=3000.0)]).rows
+          and not look([b(road=road, floors=2, area=90.0)], [row(addr=road, heit=4.0, floors=1, area=88.0)]).rows)
+    two = [row(1, addr=road), row(2, third, 110.0, addr=road)]
+    check("two rows at the address with other heights, or two buildings for one row: none is guessed",
+          look([b(road=road)], two).why["b"] == register.TWO
+          and not look([b(road=road), b("c", third, road=road)], [row(addr=road)]).rows)
+    check("a canopy never takes the height of the building at its address",
+          not look([b(road=road, wall_less=True)], [row(addr=road)]).rows)
+    named = dict(names=["", "(주)한빛 호텔"])
+    check("by name only with the same storeys and a near footprint", look([b(**named)], [row(name="한빛호텔")]).how == {"b": "이름"}
+          and not look([b(**named)], [row(name="한빛호텔", area=800.0)]).rows
+          and not look([b(**named)], [row(name="한빛호텔", floors=31)]).rows
+          and not look([b(**named)], [row(name="한빛호텔"), row(2, third, 99.0, name="한빛호텔")]).rows)
+    f = look([b(road=road)], [row(addr=road, heit=0)])
+    check("found, but no height stated: an estimate, with that reason", f.why["b"] == register.EMPTY)
+
+    site, flat = b(floors=1, area=1187.0), b("shed", floors=1, area=40.0)
+    f = look([site, flat], [row(pnu=own, heit=142.9, floors=41, area=1800.0, useAprDay="20251106")])
+    est = dict(b=3.3, shed=3.3, far=3.3)
+    shown = register.to_look_at([site, flat], f.unused, est, 2024)
+    check("a tower newer than the map: not used, shown once with the largest building on its lot", not f.rows
+          and [(d["key"], d["register_m"], d["model_m"], d["newer_than_map"]) for d in shown] == [("b", 142.9, 3.3, True)], shown)
+    check("near the estimate, or a height that cannot be: not shown",
+          not register.to_look_at([site], f.unused, dict(b=141.0), 2024)
+          and not look([site], [row(pnu=own, heit=142.9, floors=4, area=9000.0)]).unused["b"])
 
 
 def _with_height(A, name, h):

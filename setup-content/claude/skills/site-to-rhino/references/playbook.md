@@ -68,16 +68,25 @@ lots; without `--cadastral` they are fetched. How a building is matched:
 
 | Step | Rule |
 |---|---|
-| Where to look | the lot under the building's centre; for a building of the site, every lot of the site |
-| Same building? | footprint within 1.5 times and storeys within one (a tenth, for a tall one) |
-| Two that fit alike, with other heights | none is taken |
+| 1. Its own lot (필지) | the lot under the building's centre; for a building of the site, every lot of the site. Footprint within 1.5 times and storeys within one (a tenth, for a tall one); two that fit alike with other heights: none is taken |
+| 2. Attached lots (부속지번) | a building on several lots is registered under one of them, the representative lot. The register is asked which lots are attached to the representative lots around; one call a lot, only for those that could fit a building still without a row |
+| 3. Road-name address (도로명주소) | the same road code and number in the map and the register |
+| 4. Name (이름) | the same name, the same storeys and a footprint within 1.25 times |
+| For 2 to 4 | the storeys must be the same (a tenth for a tall one), the footprint must fit, and exactly one row and one building must fit each other. A wall-less building is left out: a canopy shares its address with the building beside it |
 | Stated height | used when it is there and comes to 2 to 10 m a storey |
 | Everything else | stays storeys times a storey height, with the reason counted in `site.txt` |
+
+**A height that is there but not used.** When the register states a height more than 3 m from the estimate on the
+building's lots or address, and the rules above do not tie it to the building, the estimate stays. The building is then
+orange in the model, carries `_대장에_있는_다른높이`, and is listed under `[먼저 볼 것]` at the top of `site.txt`; the run
+ends with `LOOK AT n buildings`. The exit code is still 0: nothing failed, but the model is not finished. Most of them
+are buildings newer than the map (a tower where the map has a site office) or a wrong storey count in the map.
 
 The answers are kept in `register.json` beside the model for 30 days, so that a second run asks nothing. A whole
 neighbourhood is asked for at once when that takes fewer calls than its lots; `--max-calls` (100) is the limit of a run.
 
-> **[check]** `[건물 높이]` in `site.txt`: how many came from the register, and why the others did not. Compare the
+> **[check]** `[먼저 볼 것]` in `site.txt`: show the user that list and ask what stands there; never settle it alone. Then
+> `[건물 높이]`: how many came from the register, and why the others did not, wall-less buildings apart. Compare the
 > tallest building with what the user knows.
 
 The steps below do the same by hand on a Grasshopper canvas, for a person who wants to see and change them.

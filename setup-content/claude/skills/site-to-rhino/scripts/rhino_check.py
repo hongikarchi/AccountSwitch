@@ -262,19 +262,27 @@ def main(argv=None):
                            name="flat", units="m", flat=True, force=True)
     check("flat, in metres: everything on Z = 0", not flat["failed"] and flat["seated"] == 0, flat["failed"])
     import register
-    real, rows = register.ask_rows, fixtures.register_rows()
-    register.ask_rows = lambda pnus, cache, most: ({p: rows.get(p, []) for p in pnus}, 0)
+    real, register.ask = register.ask, fixtures.register_ask
     try:
         hr = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
                              name="heights", heights=True, force=True)
     finally:
-        register.ask_rows = real
-    tall = [o for o in Rhino.FileIO.File3dm.Read(os.path.join(one, "heights.3dm")).Objects
-            if o.Attributes.Name == facts["building"]][0]
+        register.ask = real
+    objects = list(Rhino.FileIO.File3dm.Read(os.path.join(one, "heights.3dm")).Objects)
+    tall = [o for o in objects if o.Attributes.Name == facts["building"]][0]
     box = tall.Geometry.GetBoundingBox(True)
     check("heights from the register stand in the model, the rest is marked as estimated", not hr["failed"]
-          and abs((box.Max.Z - box.Min.Z) / us - 47.3) < 1e-6 and 1 <= hr["heights"]["register"] < hr["heights"]["buildings"],
-          hr["heights"])
+          and abs((box.Max.Z - box.Min.Z) / us - 47.3) < 1e-6
+          and hr["heights"]["found_by"] == {"필지": 2, "부속지번": 1} and hr["heights"]["walls"]["register"] == 3
+          and hr["heights"]["wall_less"]["buildings"] == 1, hr["heights"])
+    church = [o for o in objects if o.Attributes.Name == "새말교회"][0]
+    box = church.Geometry.GetBoundingBox(True)
+    with open(os.path.join(one, "heights.txt"), encoding="utf-8") as f:
+        told = f.read()
+    check("a register height that may not be this building's is shown first, not used", len(hr["look_at"]) == 1
+          and hr["look_at"][0]["newer_than_map"] and abs((box.Max.Z - box.Min.Z) / us - 4.5) < 1e-6
+          and "66.0 m, 20층" in str(church.Attributes.GetUserString("_대장에_있는_다른높이"))
+          and told.index("[먼저 볼 것]") < told.index("[지도]") and "2024년 자료로 보임" in told, hr["look_at"])
     with open(os.path.join(out, "check.json"), "w", encoding="utf-8") as f:
         json.dump(RESULT, f, ensure_ascii=False, indent=1)
     print("\n" + "=" * 60)
