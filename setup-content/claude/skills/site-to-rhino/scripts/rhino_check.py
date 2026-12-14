@@ -5,7 +5,7 @@ into Python (Rhino.Inside) with a headless document, on the made-up map data of 
 stand-ins cannot: real extrusions (do the masses stand on Z = 0 and go up?), real closed solids, Rhino's own
 triangulation, and a real document with the terrain mesh, its texture coordinates and its material.
 
-    uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with pillow python -X utf8 \
+    uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with numpy --with pillow python -X utf8 \
         rhino_check.py --out <folder outside the skill> [--rhino-system "C:\\Program Files\\Rhino 8\\System"]
 
 It writes into --out: model.3dm (masses, site, terrain with the made-up picture), terrain.obj with terrain.mtl
@@ -17,6 +17,7 @@ references/traps.md C1 to C4), and the Value List that make_list builds. Only a 
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -33,6 +34,10 @@ def check(label, cond, detail=""):
     RESULT["checks"].append({"label": label, "ok": bool(cond), "detail": str(detail)})
     if not cond:
         RESULT["failed"].append(label)
+
+
+def site_model_extent(record):
+    return record["terrain_extent_m"]
 
 
 def main(argv=None):
@@ -104,14 +109,19 @@ def main(argv=None):
         x, y = mesh.Vertices[i].X / us, mesh.Vertices[i].Y / us
         return extent[0] + 1e-3 < x < extent[2] - 1e-3 and extent[1] + 1e-3 < y < extent[3] - 1e-3
 
-    worst = max(abs(z - fixtures.hill_z(mesh.Vertices[i].X / us - facts["offset"][0],
-                                        mesh.Vertices[i].Y / us - facts["offset"][1]))
-                for i, z in enumerate(zs) if inner(i))
+    def on_grid(i):                                      # read from the surface between the contours
+        return all(abs(v / us - round(v / us / 10.0) * 10.0) < 1e-3 for v in (mesh.Vertices[i].X, mesh.Vertices[i].Y))
+
+    off = [(on_grid(i), abs(z - fixtures.hill_z(mesh.Vertices[i].X / us - facts["offset"][0],
+                                                mesh.Vertices[i].Y / us - facts["offset"][1])))
+           for i, z in enumerate(zs) if inner(i)]
+    worst, between = (max(d for g, d in off if g == k) for k in (False, True))
     box = mesh.GetBoundingBox(True)
     check("the mesh fills the whole extent", abs(box.Min.X / us - extent[0]) < 1e-3
           and abs(box.Max.X / us - extent[2]) < 1e-3 and abs(box.Min.Y / us - extent[1]) < 1e-3
           and abs(box.Max.Y / us - extent[3]) < 1e-3)
-    check("every vertex has the hill's own height", worst < 0.1 and "되돌리지 못했습니다" not in T["report"],
+    check("the grid between the contours stays within half their spacing of the hill", between < 2.5, "worst %.2f m" % between)
+    check("every vertex of the map's own points has the hill's height", worst < 0.1 and "되돌리지 못했습니다" not in T["report"],
           "worst %.4f m (points added between a contour's vertices lie on its chords)" % worst)
 
     print("\n[5] the picture")
@@ -244,7 +254,8 @@ def main(argv=None):
           "%.2f m, the hill %.2f m" % (z0, low))
     check("map attributes travel as user text", tall.Attributes.GetUserString("층수") == "12"
           and tall.Attributes.GetUserString("_높이출처") == "추정: 층수 x 층고", tall.Attributes.GetUserString("_높이"))
-    check("CRS and anchor are in the file", back.Strings.GetValue("site-to-rhino\\crs") == "EPSG:5179",
+    check("the CRS is the belt the map lies in, and is in the file with the anchor",
+          back.Strings.GetValue("site-to-rhino\\crs") == "EPSG:5186",
           back.Strings.GetValue("site-to-rhino\\anchor"))
 
     def stopped(word, **kw):
@@ -255,26 +266,101 @@ def main(argv=None):
         return False
 
     check("a model that is there is not replaced without force", stopped("--force"))
+    import shutil
+    import subprocess
+    if shutil.which("git"):
+        repo = os.path.join(out, "저장소 repo")
+        os.makedirs(os.path.join(repo, "대지 out"), exist_ok=True)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        files = [os.path.join(repo, "대지 out", f) for f in ("site.3dm", "register.json")]
+        open_ = site_model.not_ignored(files)
+        with open(os.path.join(repo, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("/대지 out/\n")
+        check("an output folder that git would take in is named, an ignored one is not",
+              open_ == files and site_model.not_ignored(files) == [], open_)
+        os.remove(os.path.join(repo, ".gitignore"))
+    check("an anchor without its CRS is refused", stopped("needs --crs", name="none", anchor=facts["anchor"]))
+    surface, (x0, y0) = site_model.Ground(host, T["mesh"]), (math.ceil(T["extent"][k] / 10.0) * 10.0 for k in (0, 1))
+    lost = [(i, j) for i in range(10, 200, 10) for j in range(10, 200, 10) if surface.z((x0 + i) * us, (y0 + j) * us) is None]
+    check("the ground is found exactly at the mesh's own vertices too", not lost, lost[:5])
     check("an unknown lot writes nothing", stopped("no parcel", q=["99999-1"], name="none")
           and stopped("no parcel for: 99999-1", q=[facts["lot"], "99999-1"], name="none")
           and not os.path.exists(os.path.join(one, "none.3dm")))
     flat = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
                            name="flat", units="m", flat=True, force=True)
     check("flat, in metres: everything on Z = 0", not flat["failed"] and flat["seated"] == 0, flat["failed"])
+    # a picture of one whole sheet without coordinates, placed in the same run: a red mark 1 m beside where the number puts it
+    sheet = ortho.sheet_of(*ortho.to_lonlat("5179", fixtures.BASE_E + 160.0, fixtures.BASE_N + 145.0))
+    b, g = ortho.sheet_bounds(sheet), 2.0
+    corner = [ortho.from_lonlat("5186", px_, py_) for px_ in (b[0], b[2]) for py_ in (b[1], b[3])]
+    wide, high = (int((max(c[k] for c in corner) - min(c[k] for c in corner)) / g) + 60 for k in (0, 1))
+    centre = ortho.from_lonlat("5186", (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+    points = []
+    im = Image.new("RGB", (wide, high), (120, 140, 110))
+    for px_, py_ in ((160.0, 145.0), (200.0, 110.0)):
+        e, n = ortho.transform("5179", "5186", fixtures.BASE_E + px_, fixtures.BASE_N + py_)
+        c, rw = (e - 1.0 - centre[0]) / g + wide / 2.0, (centre[1] - n) / g + high / 2.0
+        ImageDraw.Draw(im).rectangle([c - 4, rw - 4, c + 4, rw + 4], fill=(255, 0, 0))
+        points.append("%r,%r=%r,%r" % (c, rw, facts["offset"][0] + px_, facts["offset"][1] + py_))
+    photo = os.path.join(out, "photo")
+    os.makedirs(photo, exist_ok=True)
+    im.save(os.path.join(photo, "photo.tif"))
+    with open(os.path.join(photo, "photo.xml"), "w", encoding="utf-8") as f:
+        f.write(fixtures.ORTHO_XML.replace(">0.25<", ">2.0<").replace(fixtures.ORTHO_SHEET, sheet))
+    asked = dict(cadastral=paths["cadastral"], around=100.0, crs="5179", force=True, picture=os.path.join(photo, "photo.tif"))
+    bare = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", **asked)
+    laid = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", picture_check=points, picture_shift=True,
+                           views=True, **asked)
+    seen = Image.open(os.path.join(one, "picture-top.png")).convert("RGB")
+    ex = laid["terrain_extent_m"]
+    pad = 0.03 * max(ex[2] - ex[0], ex[3] - ex[1])
+    metre = seen.width / (ex[2] - ex[0] + 2 * pad)
+    red, grass = (seen.getpixel((int((facts["offset"][0] + px_ - ex[0] + pad) * metre),
+                                 int((ex[3] + pad - facts["offset"][1] - 110.0) * metre))) for px_ in (200.0, 215.0))
+    check("from above the model shows the picture, each mark in its place", red[0] > 200 and red[1] < 60
+          and abs(grass[1] - 140) < 8 and grass[0] < 140, "%s %s" % (red, grass))
+    check("picture and model in one run, the picture moved onto the points", not laid["failed"] and laid["picture"]["shifted"]
+          and abs(laid["picture"]["common_shift_m"][0] - 1.0) < 0.02 and not laid["picture_to_check"], laid["picture"])
+    check("placed by its number alone: the run says that nobody checked it", not bare["failed"] and bare["picture_to_check"])
+    textured = Rhino.FileIO.File3dm.Read(os.path.join(one, "picture.3dm"))
+    mesh = [o.Geometry for o in textured.Objects if isinstance(o.Geometry, rg.Mesh)][0]
+    check("the terrain in the file carries the picture", mesh.TextureCoordinates.Count == mesh.Vertices.Count
+          and textured.AllMaterials.Count >= 1)
     import register
-    real, rows = register.ask_rows, fixtures.register_rows()
-    register.ask_rows = lambda pnus, cache, most: ({p: rows.get(p, []) for p in pnus}, 0)
+    real, register.ask = register.ask, fixtures.register_ask
     try:
         hr = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
-                             name="heights", heights=True, force=True)
+                             name="heights", heights=True, force=True, views=True)
     finally:
-        register.ask_rows = real
-    tall = [o for o in Rhino.FileIO.File3dm.Read(os.path.join(one, "heights.3dm")).Objects
-            if o.Attributes.Name == facts["building"]][0]
+        register.ask = real
+    objects = list(Rhino.FileIO.File3dm.Read(os.path.join(one, "heights.3dm")).Objects)
+    tall = [o for o in objects if o.Attributes.Name == facts["building"]][0]
     box = tall.Geometry.GetBoundingBox(True)
     check("heights from the register stand in the model, the rest is marked as estimated", not hr["failed"]
-          and abs((box.Max.Z - box.Min.Z) / us - 47.3) < 1e-6 and 1 <= hr["heights"]["register"] < hr["heights"]["buildings"],
-          hr["heights"])
+          and abs((box.Max.Z - box.Min.Z) / us - 47.3) < 1e-6
+          and hr["heights"]["found_by"] == {"필지": 2, "부속지번": 1} and hr["heights"]["walls"]["register"] == 3
+          and hr["heights"]["wall_less"]["buildings"] == 1, hr["heights"])
+    church = [o for o in objects if o.Attributes.Name == "새말교회"][0]
+    box = church.Geometry.GetBoundingBox(True)
+    import views
+    top, axo = (Image.open(os.path.join(one, "heights-%s.png" % k)).convert("RGB") for k in ("top", "axo"))
+
+    def count(im, colour, within=12):                    # pixels near a colour, the strip with the legend left out
+        return sum(n for n, c in im.crop((0, 0, im.width, im.height - 84)).getcolors(1 << 24)
+                   if all(abs(a - b_) <= within for a, b_ in zip(c, colour)))
+    check("two pictures of the model without a window", hr["views"] == ["heights-top.png", "heights-axo.png"]
+          and max(top.width, top.height - 84) >= views.WIDE - 2 and all(count(im, views.SITE) > 200 for im in (top, axo)),
+          "%s %s" % (top.size, axo.size))
+    lit = 0.62 + 0.38 * views.LIGHT[2] / math.sqrt(sum(v * v for v in views.LIGHT))
+    roof = [int(v * lit) for v in site_model.LOOK]
+    area = count(top, roof) * ((site_model_extent(hr)[2] - site_model_extent(hr)[0]) * 1.06 / top.width) ** 2
+    check("the building in doubt is orange from above, as large as it is", abs(area - 18.0 * 14.0) < 0.12 * 18 * 14, "%.0f m2" % area)
+    with open(os.path.join(one, "heights.txt"), encoding="utf-8") as f:
+        told = f.read()
+    check("a register height that may not be this building's is shown first, not used", len(hr["look_at"]) == 1
+          and hr["look_at"][0]["newer_than_map"] and abs((box.Max.Z - box.Min.Z) / us - 4.5) < 1e-6
+          and "66.0 m, 20층" in str(church.Attributes.GetUserString("_대장에_있는_다른높이"))
+          and told.index("[먼저 볼 것]") < told.index("[지도]") and "2024년 자료로 보임" in told, hr["look_at"])
     with open(os.path.join(out, "check.json"), "w", encoding="utf-8") as f:
         json.dump(RESULT, f, ensure_ascii=False, indent=1)
     print("\n" + "=" * 60)

@@ -94,24 +94,20 @@ For any login the user stored in the 키 tab (storing it is the consent), and on
 ### In ego lite (the default): `scripts/ego-fill.mjs`, without seeing the values
 
 1. Open the site in ego and follow its own sign-in button to the page with the id and password fields. Note that page's host.
-2. Write an `ego-browser` script for that page in which `__ID__` and `__PASSWORD__` stand for the values and which calls `await egoFillCheck(page)` on the form's page before filling it:
+2. Write an `ego-browser` script for that page that signs in with `egoFill`, which `ego-fill.mjs` puts in front of it:
 
    ```js
    const task = await useTaskSpace("<the task's space>");
    const page = task.page("p2"); // the page with the form
-   await egoFillCheck(page); // stops unless the page is on --host
-   await page.waitForLoadState("networkidle"); // a form sent too early is refused (below)
-   await page.fill('input[name="<id field>"]', __ID__);
-   await page.fill('input[name="<password field>"]', __PASSWORD__);
-   // Prints true or false, never a value.
-   console.log(await page.evaluate(
-     ({ id, pw }) => document.querySelector('input[name="<id field>"]').value === id &&
-       document.querySelector('input[name="<password field>"]').value === pw,
-     { id: __ID__, pw: __PASSWORD__ },
-   ));
-   const receipt = await page.click("<the sign-in button>");
+   const receipt = await egoFill(page, {
+     id: 'input[name="<id field>"]',
+     password: 'input[name="<password field>"]',
+     press: "<the sign-in button>",
+   });
    if (receipt?.dialog) console.log("dialog:", receipt.dialog); // read it, then acceptDialog()
    ```
+
+   `egoFill` stops unless the page is on `--host`, waits for the page to settle, fills, waits a moment and compares the fields inside the page with what was stored. A field that changed is filled once more; when it changes again it stops with the reason and **presses nothing**. It prints whether the fields hold the values, never a value. The field selectors are CSS (not ego's `loc=`); the button may be either. A form that asks for the id first and the password on the next page: two calls, each with its one field and the button. Never press the button yourself around it.
 
 3. Run it, with the stored name and the form's host:
 
@@ -119,9 +115,9 @@ For any login the user stored in the 키 tab (storing it is the consent), and on
    node ~/.claude/skills/secret-store/scripts/ego-fill.mjs NGII_LOGIN --host www.ngii.go.kr <script file>
    ```
 
-   Codex CLI: `~/.agents/skills/secret-store/scripts/ego-fill.mjs`. It reads the login, refuses a host that is neither the stored site's host nor under its registrable domain (never a bare `go.kr` or `co.uk`), puts the values in as string literals, runs `ego-browser nodejs` with the script on standard input, and prints ego's output with the id shown as `<id>` and the password as `***`. Nothing goes into a file or onto a command line. It finds `ego-browser` on the PATH or where ego lite installs it; `--ego <program>` names another.
+   Codex CLI: `~/.agents/skills/secret-store/scripts/ego-fill.mjs`. It reads the login, refuses a host that is neither the stored site's host nor under its registrable domain (never a bare `go.kr` or `co.uk`), puts `egoFill` with the values in front of the script, runs `ego-browser nodejs` with the script on standard input, and prints ego's output with the id shown as `<id>` and the password as `***`. Nothing goes into a file or onto a command line. It finds `ego-browser` on the PATH or where ego lite installs it; `--ego <program>` names another.
 4. Check the result with a fresh snapshot after the page has left the form. Never snapshot or screenshot a form while it holds the values: ego's snapshot shows a filled id in plain text.
-5. A refusal is not a wrong password until proven. On 국토정보플랫폼 (2026-12-14) a form sent right after the sign-in popup opened was answered "회원정보를 찾을 수 없습니다" although both fields held the stored values; the same form pressed after the page had settled signed in. Wait for the page, check the fields as above, and press once more; after two refusals stop and tell the user, because sites lock an account after a few.
+5. A refusal is not a wrong password until proven. On 국토정보플랫폼 (2026-12-14) a form sent right after the sign-in popup opened was answered "회원정보를 찾을 수 없습니다" although both fields held the stored values; the same form pressed after the page had settled signed in. In a later sign-in the id field held another value right after it was filled (#234); `egoFill` waits and checks for both. After a refusal press once more; after two refusals stop and tell the user, because sites lock an account after a few.
 
 When ego's own autofill has already filled the form, press its sign-in button without reading the values (global rules, Browser).
 

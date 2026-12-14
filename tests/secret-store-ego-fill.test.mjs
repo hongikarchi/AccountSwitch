@@ -10,7 +10,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SecretStore } from '../src/core/secret-store.ts';
-import { hostAllowed } from '../setup-content/claude/skills/secret-store/scripts/ego-fill.mjs';
+import {
+  fillCode,
+  hostAllowed,
+} from '../setup-content/claude/skills/secret-store/scripts/ego-fill.mjs';
 
 const FILL = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/ego-fill.mjs', import.meta.url),
@@ -43,9 +46,7 @@ function writeScript(directory, text) {
 const GOOD = [
   'const task = await useTaskSpace("t");',
   'const page = task.page("p2");',
-  'await egoFillCheck(page);',
-  'await page.fill("input[name=mem_id]", __ID__);',
-  'await page.fill("input[name=mem_pw]", __PASSWORD__);',
+  'await egoFill(page, { id: "input[name=mem_id]", password: "input[name=mem_pw]", press: "#go" });',
 ].join('\n');
 
 function fill(directory, args) {
@@ -96,7 +97,6 @@ test('the values reach ego on standard input, and every printed line is masked',
   assert.match(run.out, /args:nodejs\n/);
   assert.match(run.out, /has-id:true/);
   assert.match(run.out, /has-password:true/);
-  assert.match(run.out, /placeholders-left:false/);
   assert.match(run.out, /check-host:www\.ngii\.go\.kr/);
   assert.match(run.out, /\*\*\*/);
   assert.match(run.out, /<id>/);
@@ -118,12 +118,12 @@ test('a host of another site is refused before anything is read or run', async (
   assertNoValue(run.out + run.err, 'output');
 });
 
-test('a script without the placeholders or the page check is a usage mistake', async () => {
+test('a script that fills the form around egoFill is a usage mistake', async () => {
   const directory = await storeWithLogin();
   for (const text of [
-    GOOD.replace('__ID__', '"x"'),
-    GOOD.replace('__PASSWORD__', '"x"'),
-    GOOD.replace('await egoFillCheck(page);', ''),
+    GOOD.replace('egoFill(', 'other('),
+    `${GOOD}\nawait page.fill("input[name=mem_id]", __ID__);`,
+    `await egoFillCheck(page);\n${GOOD}`,
   ]) {
     const run = fill(directory, [
       'NGII_LOGIN',
@@ -149,4 +149,94 @@ test('a login that is not stored ends with the reader’s message and no value',
   assert.equal(run.code, 1);
   assert.doesNotMatch(run.out, /has-id/);
   assertNoValue(run.out + run.err, 'output');
+});
+
+// A page with two fields and a button. `meddle(field, round)` is what the site does to a field after
+// it was filled: the value it holds from then on.
+async function signIn({
+  meddle = (_f, _r, v) => v,
+  form,
+  url = 'https://www.ngii.go.kr/login',
+} = {}) {
+  const fields = { '#id': '', '#pw': '' };
+  const said = [];
+  const did = { fills: 0, presses: 0 };
+  const page = {
+    url: async () => url,
+    waitForLoadState: async () => {
+      throw new Error('never at rest');
+    },
+    fill: async (selector, value) => {
+      did.fills += 1;
+      if (selector in fields) fields[selector] = value;
+    },
+    waitForTimeout: async () => {
+      const round = Math.ceil(did.fills / 2);
+      for (const f of Object.keys(fields)) fields[f] = meddle(f, round, fields[f]);
+    },
+    evaluate: async (fn, arg) => {
+      const document = {
+        querySelector: (s) => (s in fields ? { value: fields[s] } : null),
+      };
+      return new Function('document', 'arg', `return (${fn})(arg)`)(document, arg);
+    },
+    click: async () => {
+      did.presses += 1;
+      return { dialog: null };
+    },
+  };
+  const code = fillCode('www.ngii.go.kr', USER, PASSWORD, 0);
+  const make = new Function('console', `${code}\nreturn egoFill;`);
+  let error = '';
+  try {
+    await make({ log: (line) => said.push(line) })(
+      page,
+      form ?? { id: '#id', password: '#pw', press: '#go' },
+    );
+  } catch (e) {
+    error = e.message;
+  }
+  assertNoValue(said.join('\n') + error, 'what egoFill says');
+  return { ...did, fields, error, said: said.join('\n') };
+}
+
+test('egoFill presses once when both fields keep the stored values', async () => {
+  const run = await signIn();
+  assert.equal(run.error, '');
+  assert.deepEqual([run.fills, run.presses], [2, 1]);
+  assert.deepEqual(run.fields, { '#id': USER, '#pw': PASSWORD });
+});
+
+test('a field the site changes once is filled again, then pressed', async () => {
+  const run = await signIn({ meddle: (f, round, v) => (f === '#id' && round === 1 ? 'other' : v) });
+  assert.equal(run.error, '');
+  assert.deepEqual([run.fills, run.presses], [4, 1]);
+  assert.match(run.said, /the id field changed/);
+});
+
+test('a field that keeps changing is never sent, and the reason names it', async () => {
+  for (const [field, name] of [
+    ['#id', /the id field did not keep/],
+    ['#pw', /the password field did not keep/],
+  ]) {
+    const run = await signIn({ meddle: (f, _r, v) => (f === field ? 'other' : v) });
+    assert.deepEqual([run.fills, run.presses], [4, 0]);
+    assert.match(run.error, name);
+    assert.match(run.error, /nothing was pressed/);
+  }
+});
+
+test('egoFill refuses another host, a field that is not there, and a form without fields', async () => {
+  const elsewhere = await signIn({ url: 'https://example.com/login' });
+  assert.match(elsewhere.error, /the page is on example\.com/);
+  assert.deepEqual([elsewhere.fills, elsewhere.presses], [0, 0]);
+  const missing = await signIn({ form: { id: '#nothing', password: '#pw', press: '#go' } });
+  assert.equal(missing.presses, 0);
+  assert.match(missing.error, /the id field was not found/);
+  assert.match((await signIn({ form: { press: '#go' } })).error, /give the CSS selector/);
+});
+
+test('one field at a time, without a button, only fills', async () => {
+  const run = await signIn({ form: { id: '#id' } });
+  assert.deepEqual([run.fills, run.presses, run.error], [1, 0, '']);
 });

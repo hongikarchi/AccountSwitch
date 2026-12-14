@@ -53,6 +53,14 @@ One `--query` for each parcel of the site. Without `--cadastral` the parcels com
 rest (`--around`, `--units`, `--anchor` to match an earlier model, `--flat`, `--ortho`, `--rules`) is in the script's
 docstring.
 
+**Keep the output folder out of git.** It receives the model, the parcels, the register's rows of a whole neighbourhood and
+the picture with its coordinates. Add the folder to the project's `.gitignore` before the first run; the run checks this
+and says so when the folder is open (`GIT does not ignore ...`, and `[git]` at the top of `site.txt`).
+
+**The CRS** is the belt the map lies in (5185 to 5188) when `--crs` is left out: the system that drawings and the cadastral
+map of the place are in. The topographic map's own, EPSG:5179, makes areas up to 0.08 % too small. Models made before
+2026-12-14 without `--crs` are in 5179: match one with its `--crs` and `--anchor` together.
+
 It writes `site.3dm`, `site.txt` (the reports and checks in Korean, for the person) and `site.json` (the same as
 numbers). Each building stands on the lowest ground under its footprint; roads and a second copy of the parcels are
 laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's user text holds its map attributes,
@@ -60,7 +68,11 @@ laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's 
 
 > **[check]** Exit code 0 and no `!! 실패` in `site.txt`. 1: the files are there, a check failed: read it. 2: nothing
 > was written; the message says why (a term that matches several parcels stops here, instead of a guess).
-> Then show the user the model once: the checks cannot see whether the right place was asked for.
+> Then show the user the model once: the checks cannot see whether the right place was asked for. `--views` (with
+> `--with numpy --with pillow`) writes two pictures for this, without a Rhino window: `site-top.png`, from above with north
+> up, over the orthophoto when there is one, and `site-axo.png`, from the south-east. The colours are the model's own:
+> darker is a height from the register, orange a height in doubt, red the site. Give the user the files. An agent that
+> opens them sends them to its model's provider: first `references/download.md`, its last section.
 
 **Heights from the building register**: add `--heights`, with `DATA_GO_KR_KEY` in the `secret.mjs run` in front (and
 `VWORLD_KEY VWORLD_DOMAIN` when the parcels come from the API too). The cadastral folder must hold the neighbours'
@@ -68,17 +80,43 @@ lots; without `--cadastral` they are fetched. How a building is matched:
 
 | Step | Rule |
 |---|---|
-| Where to look | the lot under the building's centre; for a building of the site, every lot of the site |
-| Same building? | footprint within 1.5 times and storeys within one (a tenth, for a tall one) |
-| Two that fit alike, with other heights | none is taken |
+| 1. Its own lot (필지) | the lot under the building's centre; for a building of the site, every lot of the site. Footprint within 1.5 times and storeys within one (a tenth, for a tall one); two that fit alike with other heights: none is taken |
+| 2. Attached lots (부속지번) | a building on several lots is registered under one of them, the representative lot. The register is asked which lots are attached to the representative lots around; one call a lot, only for those that could fit a building still without a row |
+| 3. Road-name address (도로명주소) | the same road code and number in the map and the register |
+| 4. Name (이름) | the same name, the same storeys and a footprint within 1.25 times |
+| For 2 to 4 | the storeys must be the same (a tenth for a tall one), the footprint must fit, and exactly one row and one building must fit each other. A wall-less building is left out: a canopy shares its address with the building beside it |
 | Stated height | used when it is there and comes to 2 to 10 m a storey |
 | Everything else | stays storeys times a storey height, with the reason counted in `site.txt` |
+
+**A height that is there but not used.** When the register states a height more than 3 m from the estimate on the
+building's lots or address, and the rules above do not tie it to the building, the estimate stays. The building is then
+orange in the model, carries `_대장에_있는_다른높이`, and is listed under `[먼저 볼 것]` at the top of `site.txt`; the run
+ends with `LOOK AT n buildings`. The exit code is still 0: nothing failed, but the model is not finished. Most of them
+are buildings newer than the map (a tower where the map has a site office) or a wrong storey count in the map.
 
 The answers are kept in `register.json` beside the model for 30 days, so that a second run asks nothing. A whole
 neighbourhood is asked for at once when that takes fewer calls than its lots; `--max-calls` (100) is the limit of a run.
 
-> **[check]** `[건물 높이]` in `site.txt`: how many came from the register, and why the others did not. Compare the
+> **[check]** `[먼저 볼 것]` in `site.txt`: show the user that list and ask what stands there; never settle it alone. Then
+> `[건물 높이]`: how many came from the register, and why the others did not, wall-less buildings apart. Compare the
 > tallest building with what the user knows.
+
+**With the institute's orthophoto, in one run** (first what `references/orthophoto.md`, What follows for this skill, point
+2 says to tell the user): add `--picture "<the sheet's TIFF>" --picture-credit "<source line>"`, and `--with pillow` to
+the `uv run`. `ortho.py sheets` names the sheet to download; its XML stays beside the picture. The order when no points
+are known yet:
+
+1. Run with `--picture`. The picture is placed by its sheet number and can lie about a metre off; the run ends with
+   `LOOK AT the picture`.
+2. Pick two or more points on the ground, far apart, that can be found in the picture (its pixel column and row in the
+   TIFF, not in the cut-out) and on the map or a drawing of the place (metres from the anchor).
+3. Run again with `--force`, a `--picture-check <col>,<row>=<x>,<y>` for each, and `--picture-shift`. The register's and
+   the API's answers are not asked for again when `--cadastral` names the parcels of the first run (`W/site/parcels`).
+
+A picture with coordinates, or one placed by hand: step 8, then `--ortho "<ortho.json>"`. That needs the terrain's extent
+(`terrain_extent_m` in `site.json`), so the model is made once before and once after.
+
+> **[check]** `[정사영상]` in `site.txt`: the largest error at the points, without `!!`.
 
 The steps below do the same by hand on a Grasshopper canvas, for a person who wants to see and change them.
 
@@ -272,7 +310,8 @@ uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" crop "<pic
 `--crs` is needed when the picture does not name its CRS (a world file never does).
 
 **A picture of one whole 1:5,000 sheet without coordinates** (the institute's orthophoto; first tell the user what `references/orthophoto.md`, What follows for this skill, point 2 says):
-`ortho.py sheet` places it by its sheet number; `references/orthophoto.md` has the command.
+`ortho.py sheet` places it by its sheet number; `references/orthophoto.md` has the command. Give `--check` points:
+by the number alone it was 1 m off on a real sheet.
 
 **Any other picture without coordinates**: pick two or more points, far apart, that can be found in the picture and in
 the model (building corners, a road crossing), three or four to catch a wrong pick. For each: its pixel column
@@ -292,6 +331,7 @@ picture; switch the viewport to Rendered to see it. Baking again replaces the me
 > **[check]**
 > - `ortho.py` prints `max_residual_m`: below half of `pixel_size_m`. Larger: a smaller extent.
 > - `fit` prints each pair's error in metres: all small, and no pair far off.
+> - `sheet` prints the move its points have in common, and no `WARNING` (over 0.5 m) after `--shift`.
 > - `4_terrain`'s `report` has no `사진 밖` line.
 > - In the viewport, Top view: building footprints of the map lie on the buildings of the picture, at two far
 >   corners of the site. A constant shift means a wrong anchor (traps F1); a fit at one corner only means the

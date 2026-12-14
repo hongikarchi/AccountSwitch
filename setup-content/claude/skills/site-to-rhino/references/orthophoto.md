@@ -78,6 +78,8 @@ Where each line comes from:
    They do not go into a public repository, a web page or a shared link. A rendered image of the model shows
    no coordinates and is another matter: for that, the source's line on published images applies, with its
    credit.
+   **Abroad is a question of its own**, a private place included: `references/download.md`, the section on taking maps
+   out of the country, has what to ask the user, once for a project.
 4. **The credit travels with the picture.** Give `--credit "<source line>"`; it is kept in `ortho.json`. For
    the institute's picture the line names 국토지리정보원 and the year.
 5. **Heights are restricted too.** The 1:5,000 contours and spot heights the terrain is built from are public
@@ -126,7 +128,7 @@ It lies beside `ortho.jpg` and is all another program needs to lay the picture a
 | `pixel_size_m`, `max_residual_m` | metres a pixel; the largest error of the straight-line fit over the extent | The check of step 8 |
 | `source`, `source_crs`, `credit` | where the picture came from, and the line to print with it | The terms travel with the picture |
 | `fit` | only after `fit`: the pairs, their errors, the turn | |
-| `sheet` | only after `sheet`: the sheet's number, pixel size, margin, the errors at the `--check` points | |
+| `sheet` | only after `sheet`: the sheet's number, pixel size, margin; with `--check` points their errors, the move they have in common (`common_shift_m`, east and north), what is left after it, and whether it was made (`shifted`: then `uv` holds it already) | |
 
 A reader should use `uv` (or `corners`), not `extent`: the made-up picture of the tests is turned by 0.3°, and
 its box alone would put it 1.3 m off at the corners of a 245 m cut-out, more than two pixels
@@ -164,18 +166,23 @@ read 2026-12-14), and `sheet` puts the picture's centre there, squared to the gr
 ```
 uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" sheet "<picture>" ^
     --model-crs <importer epsg> --anchor <E N> --extent <the four numbers> --out "W/site-to-rhino/ortho" ^
-    --credit "<source line>" --check <col>,<row>=<x>,<y> --check ...
+    --credit "<source line>" --check <col>,<row>=<x>,<y> --check ... [--shift]
 ```
 
-- The XML beside the picture is read by its values, not by its tag names, because its schema was not at hand. What
-  is missing or doubtful is asked for: `--sheet`, `--crs`, `--gsd`.
+- The XML beside the picture is read by its values more than by its tag names, because its schema is not published where
+  it could be checked. A real one (2026-12-14) has the belt alone in `투영원점` (`동부`), and `Easting` and `Northing`
+  with the projection's false origin, not a corner. An XML that names Bessel or a false northing of 500000 is refused.
+  What is missing or doubtful is asked for: `--sheet`, `--crs`, `--gsd`.
 - **The margin.** The picture is larger than its sheet. `sheet` takes the margin as equal on opposite sides, and
   refuses a picture that is smaller than its sheet or over a quarter larger: a wrong number, pixel size or CRS, or a
   picture that was cut or shrunk. A site over the sheet's edge gets a note with the neighbour's number.
-- **How good it is.** Measured once, on one real sheet (a project, 2026-12-11), by the same arithmetic against four
-  points of a 1:1,000 drawing: 0.05 m at the site, at most 0.52 m at the edge of 420 m. One sheet is not a rule:
-  give two or three `--check` points each time. Their errors are kept in `ortho.json` (`sheet.check_errors_m`);
-  over `--tolerance` (2 m) the run stops, and `fit` with those points is the way.
+- **How good it is: about a metre by the number alone.** Measured on one sheet, nearly all of it was one
+  common move. The picture's centre is
+  not quite its sheet's centre, and nothing in the files says by how much. So it is never as exact as a picture that
+  carries coordinates.
+- **`--check` and `--shift`.** Give two or more points each time. The move they have in common is printed. `--shift`
+  makes it: about one pixel is left. The errors before and after are kept in `ortho.json`
+  (`sheet`). Over 0.5 m there is a warning; over `--tolerance` (2 m) the run stops, and `fit` with those points is the way.
 
 `ortho.py sheets` with the same `--model-crs`, `--anchor` and `--extent` prints the sheets an extent lies on: what to
 download.

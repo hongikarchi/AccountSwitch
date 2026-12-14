@@ -88,7 +88,7 @@ does. Measured 2026-12-14:
 
 | How | Difference |
 |---|---|
-| Asked in 5186 and 5187, against a cadastral CAD drawing (a real project) | at most 1.8 mm |
+| Asked in 5186 and 5187, against a cadastral CAD drawing | at most 1.8 mm |
 | The same parcel asked in 5179, 5186 and 5187, brought together with this skill's formulas | below 0.1 mm |
 | Asked in 4326, then the full projection | 4 mm |
 
@@ -340,9 +340,15 @@ again. (Measured offline and on the real RhinoCommon; **not yet seen on a live c
 ### F4. The terrain is only as fine as the map
 
 The mesh joins the map's contours (5 m apart on the 1:5,000 map) and spot heights with flat triangles. Between
-two contours it is a straight slope; a flat lot, a retaining wall or a cut is not in it. The points along the
-extent's edge are filled in from the nearest known heights. It is a setting for the buildings, not a survey.
-Say so when the terrain matters for the design.
+two contours it is a straight slope; a flat lot, a retaining wall or a cut is not in it. It is a setting for the
+buildings, not a survey. Say so when the terrain matters for the design.
+
+On flat land with few contours the triangles are long, and the same place used to change its height with the radius, by
+most of a metre, because the points along the edge were guessed from the nearest heights. Since 2026-12-14 the surface
+is made once from everything within 500 m of the extent, and the edge and a 10 m grid read their heights from it: a few
+centimetres are left. What is left: where the
+map's data ends inside the extent (a coast, the edge of the download) the edge is still filled from the nearest heights,
+and the report counts those points. A download cut close around the site has nothing to read beyond it.
 
 ---
 

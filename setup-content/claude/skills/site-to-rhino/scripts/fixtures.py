@@ -71,6 +71,8 @@ BUILDINGS = [
     ("", "BDK001", "BDS001", 0, (108.0, 166.0, 10.0, 8.0)),                  # storeys unknown
     ("새말교회", "BDK004", "BDS004", 1, (190.0, 164.0, 18.0, 14.0)),
 ]
+MAP_YEAR = 2024                                          # in the buildings' 제작정보, as a real map had it
+ROAD_CODE = "7654321"                                    # a made-up road; building i has the number 10 + i on it
 ROAD_AREA = (90.0, 80.0, 190.0, 16.0)                    # a road surface, a closed polygon that is no building
 ROAD_LINE = [(60.0, 88.0), (300.0, 88.0)]                # its centre line, 42 m south of the site's lot
 CONTOURS = [45.0, 50.0, 55.0, 60.0, 65.0]
@@ -91,8 +93,8 @@ def write_topo(folder):
     f_common = [("UFID", "C", 34, 0), ("SCLS", "C", 8, 0), ("FMTA", "C", 9, 0)]
     layer(folder, "N3A_B0010000", 5, [[_abs(rect_cw(*b[4]))] for b in BUILDINGS],
           f_common + [("NAME", "C", 60, 0), ("KIND", "C", 6, 0), ("SERV", "C", 6, 0), ("NMLY", "N", 4, 0),
-                      ("ANNO", "C", 60, 0)],
-          [["1000%030d" % i, "B0014111", "FTM000001", b[0], b[1], b[2], b[3], ""]
+                      ("ANNO", "C", 60, 0), ("RDNM", "C", 7, 0), ("BONU", "N", 5, 0), ("BUNU", "N", 5, 0)],
+          [["1000%030d" % i, "B0014111", "R%02d000001" % (MAP_YEAR % 100), b[0], b[1], b[2], b[3], "", ROAD_CODE, 10 + i, 0]
            for i, b in enumerate(BUILDINGS)], "5179", "UTF-8")
     layer(folder, "N3A_A0010000", 5, [[_abs(rect_cw(*ROAD_AREA))]],
           f_common + [("NAME", "C", 60, 0)], [["2000%030d" % 0, "A0013110", "FTM000001", "새말로"]],
@@ -159,24 +161,43 @@ def api_answer(crs="5186"):
 
 def register_rows():
     """Title rows of the made-up block in the register's shape: {pnu: [row]}. Lots are 40 x 30 m (write_cadastral)."""
-    def row(pk, pnu, heit, floors, area, name=" "):
-        return dict(mgmBldrgstPk=pk, platGbCd="0", bun=pnu[11:15], ji=pnu[15:], bldNm=name, dongNm=" ",
-                    mainAtchGbCd="0", heit=heit, grndFlrCnt=floors, archArea=area, useAprDay="20100101",
-                    platPlc="made up")
+    row = register_row
     site, shop, flat = PNU, DONG_CODE + "100460005", DONG_CODE + "100470007"
+    house, church = DONG_CODE + "100440006", DONG_CODE + "100460007"
     return {
         site: [row(1, site, 47.3, 12, 318.0, BUILDING), row(2, site, 4.0, 1, 30.0)],    # the tower, and a shed
         shop: [row(3, shop, 0, 4, 430.0)],                                              # no height stated
         flat: [row(4, flat, 41.2, 15, 395.0)],
+        house: [row(5, house, 7.1, 2, 118.0, bylotCnt=1)],                              # it stands on 44-5, attached
+        church: [row(6, church, 66.0, 20, 900.0, useAprDay="20251101")],                # newer than the map
     }
 
 
-# Metadata of a made-up orthophoto: what the real file was reported to hold (CRS, pixel size, sheet number and no
-# corner coordinates). Its tag names are invented: the reader goes by the values. The sheet is the rule's own example.
+def register_row(pk, pnu, heit, floors, area, name=" ", **more):
+    return dict(dict(mgmBldrgstPk=pk, platGbCd="0", bun=pnu[11:15], ji=pnu[15:], bldNm=name, dongNm=" ", mainAtchGbCd="0",
+                     heit=heit, grndFlrCnt=floors, archArea=area, useAprDay="20100101", platPlc="made up", bylotCnt=0,
+                     naRoadCd=" ", naUgrndCd="0", naMainBun=0, naSubBun=0), **more)
+
+
+def register_ask(what, pageNo=1, **q):
+    """Stands in for register.ask: the service's two operations on the made-up block."""
+    place = q["sigunguCd"] + q["bjdongCd"] + str(int(q["platGbCd"]) + 1) + q.get("bun", "") + q.get("ji", "")
+    if what == "getBrAtchJibunInfo":
+        rows = [dict(mgmBldrgstPk=5, atchSigunguCd=DONG_CODE[:5], atchBjdongCd=DONG_CODE[5:], atchPlatGbCd="0",
+                     atchBun="0044", atchJi="0005")] if place == DONG_CODE + "100440006" else []
+    else:
+        rows = [r for p, rs in register_rows().items() for r in rs if p.startswith(place)]
+    return rows, len(rows)
+
+
+# Metadata of a made-up orthophoto, with the tags a real file had for the same things on 2026-12-14: the belt's name
+# alone, the false origin, the pixel size, the sheet, and no corner. The sheet is the rule's own example.
 ORTHO_SHEET = "36715098"
 ORTHO_XML = """<?xml version="1.0"?>
-<metadata><fileIdentifier>ORTHO_%s</fileIdentifier><dateStamp>37605012</dateStamp>
-<referenceSystem>GRS80 중부원점</referenceSystem><지상표본거리>0.25</지상표본거리><도엽번호>%s</도엽번호></metadata>
+<메타데이터><메타데이터파일식별자>ORTHO_%s</메타데이터파일식별자><제작일자>37605012</제작일자>
+<사업지구명>새말동부권역 25cm</사업지구명><투영원점>중부</투영원점><기준타원체>GRS80</기준타원체><투영법>TM</투영법>
+<Easting>200000</Easting><Northing>600000</Northing><지상표본거리>0.25</지상표본거리>
+<해당도엽번호>%s</해당도엽번호></메타데이터>
 """ % (ORTHO_SHEET, ORTHO_SHEET)
 
 

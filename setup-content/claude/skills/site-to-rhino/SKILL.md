@@ -20,7 +20,8 @@ Both run the same component sources.
 | `components/4_terrain.py` | Terrain mesh from contours and spot heights, with a picture on it |
 | `components/io.json` | The exact inputs and outputs of the four, and the wires between them |
 | `data/ngii_spec.json` | The dictionary: 107 layers, 66 attribute fields, 503 code values, 423 unified codes |
-| `scripts/site_model.py` | **The site as a `.3dm` in one command**: terrain, parcels, buildings seated on the terrain, roads, and a record of the checks |
+| `scripts/site_model.py` | **The site as a `.3dm` in one command**: terrain, parcels, buildings seated on the terrain, roads, the orthophoto when asked (`--picture`), and a record of the checks |
+| `scripts/views.py` | Two pictures of the finished model, from above and from an angle, without a window; used by `site_model.py --views` |
 | `scripts/register.py` | Building heights from the building register (건축물대장 API), matched to the map's buildings; used by `site_model.py --heights` |
 | `scripts/rhino_host.py` | Rhino 8 without a window, in which `site_model.py` and `rhino_check.py` run the components |
 | `scripts/build.py` | Packs the dictionary into the importer |
@@ -36,7 +37,7 @@ Both run the same component sources.
 - Rhino 8 (SR18 or later) with Grasshopper. The components are Python 3 script components (`#! python 3`) and
   need no package: they parse shp, dbf, cpg and prj themselves.
 - Python 3 for the scripts. `build.py`, `parcels.py`, `selftest.py` and `parse_spec.py --text` need nothing else;
-  `ortho.py` needs Pillow, `parse_spec.py --pdf` needs pypdf: run those through `uv run --no-project --with …`
+  `ortho.py` needs Pillow, `site_model.py --views` numpy and Pillow, `parse_spec.py --pdf` needs pypdf: run those through `uv run --no-project --with …`
   as `references/playbook.md` writes them.
 - The map data: the topographic map is downloaded, the parcels come from the API or a download (playbook,
   step 0). The skill ships none.
@@ -107,14 +108,19 @@ Tell the user; do not hide them.
   `site_model.py --heights` the buildings that can be matched with certainty take the height the building register
   states; it is empty there for many older buildings, and those stay estimates. `_높이출처` on each building and the
   record say which is which: pass that on to the user with the count.
+- **The map can be older than the city.** A tower finished after the map was drawn stands in the model as the one-storey
+  site office the map holds. With `--heights` such buildings are listed first in `site.txt` and orange in the model
+  (playbook): "every check passed" does not mean that the list is empty. Without `--heights` nothing tells.
 - **The terrain is as coarse as the map**: contours every 5 m and a few spot heights on a 1:5,000 map. It
-  shows the slope of the land, not kerbs, walls or cuts. `3_mass` leaves the masses on Z = 0; `site_model.py`
+  shows the slope of the land, not kerbs, walls or cuts. Its height at one place hardly depends on the radius any more (traps
+  F4), except where the map's data ends inside it. `3_mass` leaves the masses on Z = 0; `site_model.py`
   moves each up to the lowest ground under its footprint, which is an estimate from that coarse terrain.
 - **Old Bessel systems (EPSG:5174 and its kin) are detected and warned about, not shifted.** Get the data
   again in a Korea 2000 system.
 - **`rdnm` is a road-name address code, not a name.** A separate table is needed for names.
-- **The picture** is at best 25 cm a pixel from public sources and lies flat on the terrain; the numbers are
-  in `references/orthophoto.md`.
+- **The picture** is at best 25 cm a pixel from public sources and lies flat on the terrain. Placed by its sheet number
+  alone it was about 1 m off on a real sheet; with two or more check points, one pixel. The numbers are in
+  `references/orthophoto.md`.
 
 ## Data and licences
 
@@ -152,6 +158,10 @@ Tell the user; do not hide them.
   exist. Never replace them with a project's real ones.
 - **Coordinates with heights or with a fine picture stay inside the project**: `references/orthophoto.md`,
   What follows for this skill.
+- **Off servers abroad unless the user decides otherwise for the project.** Original map files, aerial picture files and
+  pictures with coordinates stay off them (a share page, cloud storage, a repository host); for models made from them the
+  user is asked. Once for a project, with the answer in its working notes: the last section of `references/download.md`,
+  with the law's text.
 - **A key never goes into a file, a chat line or a log.** The `secret-store` skill says how a key is read;
   `parcels.py` takes it from the environment only and leaves the request address out of every message.
 
@@ -201,8 +211,9 @@ second way.
 | `parcels.py fetch` | Real answers of V-World: two lots of a public place by address, in EPSG:5186 and 5179, with neighbours (103 parcels), then read by the importer and `2_site` on stand-ins | Passed 2026-12-14. Placing against a surveyed drawing was measured in a real project: traps A5 |
 | `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
 | `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
-| `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. **Not yet run on a real download** |
-| `register.py` | The register's real answers for a public place's lots (2026-12-14); the matching on made-up buildings, and through `site_model.py` on Rhino 8 | Passed. **Matching a real map's buildings is not yet run** |
+| `ortho.py sheet` | The institute's 25 cm orthophoto of one sheet, by its own metadata, against four points of a 1:1,000 drawing (2026-12-14) | About a metre off by the sheet's number alone; about one pixel after `--shift`. One sheet only |
+| `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. Also passed on a real download: under a minute with every fetch. Parcels, building outlines and roads lay where the maps have them |
+| `register.py` | The matching on made-up buildings, and through `site_model.py` on Rhino 8; then on a real download | Passed. Heights taken from the register agreed with other sources; many buildings stay estimates, because the register has no height, no row, or a row that does not fit. Those are marked, and the doubtful ones are listed to look at |
 | A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |
 
 When 4_terrain runs on a canvas for the first time, go through its `[check]` lines in the playbook and add
@@ -231,6 +242,8 @@ file that `SKILLS.md` names. The download itself stays out of git.
 - Never write into the skill folder, and never paste the unbuilt importer.
 - Never fetch tiles or pictures from a map service, capture its screen, or use a key that is not the user's.
   (The parcels of V-World's data API are no picture: Data and licences.)
+- Never send map files, aerial pictures or models made from them to a server abroad without the user's decision for that
+  project (Data and licences).
 - Never put real map data, a real lot or address of a project, `ortho.json`, or a terrain in real
   coordinates into a public repository or page.
 - Never leave diagnostic components on the user's canvas.

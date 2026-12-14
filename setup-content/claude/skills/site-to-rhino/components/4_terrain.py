@@ -88,17 +88,54 @@ else:
 
 # --- 2) samples: (x, y, z) in metres ------------------------------------------
 samples = {}                                        # (x, y) rounded to a millimetre -> z, inside the extent
-around = []                                         # (x, y, z) just outside it: they shape the border's heights
-n_contour = n_spot = n_noheight = n_zgeom = n_border = 0
-MARGIN = max(50.0, RAD * 0.5)
+around = {}                                         # the same, outside it: they shape the heights near the border
+n_contour = n_spot = n_noheight = n_zgeom = n_border = n_grid = n_beyond = 0
+MARGIN = 500.0                                      # fixed, so that the same place has the same height at any radius
+GRID = 10.0                                         # metres between the points read from the wide surface
 
 
 def add(x, y, z):
     if box and not (box[0] <= x <= box[2] and box[1] <= y <= box[3]):
         if box[0] - MARGIN <= x <= box[2] + MARGIN and box[1] - MARGIN <= y <= box[3] + MARGIN:
-            around.append((x, y, z))
+            around[(round(x, 3), round(y, 3))] = z
         return
     samples[(round(x, 3), round(y, 3))] = z
+
+
+def surface(known, places):
+    """Heights at places on the triangulation of every known point. -> {place: z}; none beyond its hull.
+
+    The terrain inside the extent is read from this wider surface, so cutting it elsewhere does not change it."""
+    pts = Rhino.Collections.Point3dList()
+    for x, y in known:
+        pts.Add(x * M, y * M, 0.0)
+    wide = rg.Mesh.CreateFromTessellation(pts, None, rg.Plane.WorldXY, False) if len(known) > 2 else None
+    out = {}
+    if wide is None:
+        return out
+    cells = {}
+    for q in places:
+        cells.setdefault((int(q[0] // 50.0), int(q[1] // 50.0)), []).append(q)
+    v = []
+    for i in range(wide.Vertices.Count):
+        a = wide.Vertices[i]
+        xy = (round(a.X / M, 3), round(a.Y / M, 3))
+        v.append((xy[0], xy[1], known.get(xy)))
+    for i in range(wide.Faces.Count):
+        f = wide.Faces[i]
+        for ids in ((f.A, f.B, f.C),) + (((f.A, f.C, f.D),) if f.C != f.D else ()):
+            a, b, c = (v[k] for k in ids)
+            det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(det) < 1e-9 or None in (a[2], b[2], c[2]):
+                continue
+            for cx in range(int(min(a[0], b[0], c[0]) // 50.0), int(max(a[0], b[0], c[0]) // 50.0) + 1):
+                for cy in range(int(min(a[1], b[1], c[1]) // 50.0), int(max(a[1], b[1], c[1]) // 50.0) + 1):
+                    for q in cells.get((cx, cy), ()):
+                        s = ((b[1] - c[1]) * (q[0] - c[0]) + (c[0] - b[0]) * (q[1] - c[1])) / det
+                        t = ((c[1] - a[1]) * (q[0] - c[0]) + (a[0] - c[0]) * (q[1] - c[1])) / det
+                        if s >= -1e-9 and t >= -1e-9 and s + t <= 1.0 + 1e-9:
+                            out[q] = s * a[2] + t * b[2] + (1.0 - s - t) * c[2]
+    return out
 
 
 def height_at(x, y, known):
@@ -169,18 +206,32 @@ else:
         box = [min(xs), min(ys), max(xs), max(ys)]
     extent = [float(v) for v in box]
 
-    # The triangulation covers only the hull of its points. Points along the extent's edge, with heights taken
-    # from the nearest known ones (those just outside included), make the mesh fill the whole rectangle.
-    known = [(k[0], k[1], z) for k, z in samples.items()] + around
-    nx = max(1, int(math.ceil((box[2] - box[0]) / (STEP * 2.0))))
-    ny = max(1, int(math.ceil((box[3] - box[1]) / (STEP * 2.0))))
+    # The triangulation covers only the hull of its points, and where contours are far apart its long triangles change
+    # with the place it is cut. So the surface is made once from everything within MARGIN, and the extent's edge and a
+    # grid inside it (at round coordinates, the same for every radius) take their heights from it.
+    known = dict(around)
+    known.update(samples)
+    nx = max(1, int(math.ceil((box[2] - box[0]) / GRID)))
+    ny = max(1, int(math.ceil((box[3] - box[1]) / GRID)))
     edge = [(box[0] + (box[2] - box[0]) * i / float(nx), y) for i in range(nx + 1) for y in (box[1], box[3])]
     edge += [(x, box[1] + (box[3] - box[1]) * j / float(ny)) for j in range(1, ny) for x in (box[0], box[2])]
-    for x, y in edge:
-        key = (round(x, 3), round(y, 3))
-        if key not in samples:
-            samples[key] = height_at(x, y, known)
-            n_border += 1
+    grid = [(i * GRID, j * GRID) for i in range(int(math.ceil(box[0] / GRID)), int(box[2] // GRID) + 1)
+            for j in range(int(math.ceil(box[1] / GRID)), int(box[3] // GRID) + 1)] if site_pts else []
+    edge = [q for q in dict.fromkeys((round(x, 3), round(y, 3)) for x, y in edge) if q not in samples]
+    taken = set(edge)
+    grid = [q for q in grid if q not in samples and q not in taken]
+    read = surface(known, edge + grid)
+    flat = None
+    for q in edge:
+        if q not in read:                           # beyond the map's data: the nearest known heights
+            flat = flat or [(k[0], k[1], z) for k, z in known.items()]
+            n_beyond += 1
+        samples[q] = read[q] if q in read else height_at(q[0], q[1], flat)
+        n_border += 1
+    for q in grid:
+        if q in read:
+            samples[q] = read[q]
+            n_grid += 1
 
     # --- 3) triangulate ------------------------------------------------------
     keys = list(samples)
@@ -279,6 +330,11 @@ else:
     lines.append("지형  --  등고선·표고점으로 만든 삼각망 (측량값이 아니라 지도 등고선 사이를 곧게 이은 면)")
     lines.append("  자료       등고선 %d개, 표고점 %d개  ->  점 %d개 (가장자리에 채운 점 %d개 포함)"
                  % (n_contour, n_spot, len(keys), n_border))
+    if n_grid:
+        lines.append("  격자       %.0f m 간격 %d점: 범위 밖 %.0f m까지의 자료로 만든 면에서 읽은 높이 (반경을 바꿔도 거의 같음)"
+                     % (GRID, n_grid, MARGIN))
+    if n_beyond:
+        lines.append("  참고       가장자리 %d점은 지도의 등고선·표고점 바깥이라 가까운 높이로 어림했습니다" % n_beyond)
     lines.append("  메시       꼭짓점 %d개, 면 %d개" % (mesh.Vertices.Count, mesh.Faces.Count))
     lines.append("  높이       %.1f ~ %.1f m" % (min(zs), max(zs)))
     lines.append("  범위       X %.1f ~ %.1f,  Y %.1f ~ %.1f  (앵커에서 m)   %s"
