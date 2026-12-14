@@ -90,4 +90,4 @@ A Paseo tab starts the servers of a repository's `.mcp.json` without asking. Bef
 
 - An older AccountSwitch registered these for every project. Where the project's file and that one both exist, the project's wins once it is allowed. The 설치 tab removes the old ones when the user presses 정리, after the projects that need them have their files. It keeps a Codex CLI entry while a project it knows leans on it (the error above), and the row names those projects.
 - The versions in the script are the ones AccountSwitch's setup manifest pins; `design-system` has only its address. After they change, `--replace` brings a project up to date.
-- `site-to-rhino` and `rhino-to-render` run their scripts without these connections; connect only when the work also drives the open program.
+- `site-to-rhino`, `photo-to-rhino` and `rhino-to-render` run their scripts without these connections; connect only when the work also drives the open program.
