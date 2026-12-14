@@ -24,6 +24,7 @@ import {
   initialPicks,
   installAll,
   installPlan,
+  isOnList,
   isOwnRowGroup,
   isRunActive,
   missingItems,
@@ -642,7 +643,7 @@ export function SetupTab({ active }: { active: boolean }) {
         );
       const result = results.get(item.id);
       const action = actionFor(item, result, listMode);
-      const canInstall = action.kind === 'install' || action.kind === 'register-again';
+      const canInstall = action.kind === 'install' || action.kind === 'clean-up';
       const plan = canInstall ? installPlan(catalog, report, [item.id]) : undefined;
       const last = lastItems.get(item.id);
       const view = stepFromCheck(catalog, item, result, {
@@ -650,7 +651,7 @@ export function SetupTab({ active }: { active: boolean }) {
         ...(plan ? { plan } : {}),
         ...(last ? { lastRun: last } : {}),
       });
-      const verb = action.kind === 'register-again' ? '다시 등록' : '설치';
+      const verb = action.kind === 'clean-up' ? '정리' : '설치';
       const control = plan ? (
         <button
           type="button"
@@ -669,7 +670,11 @@ export function SetupTab({ active }: { active: boolean }) {
     const ownRows = catalog.items.filter((item) => isOwnRowGroup(catalog, item.group));
     const listed = catalog.items.filter((item) => {
       const group = catalog.groups.find((entry) => entry.id === item.group);
-      return (!group?.optional || group.cli) && !ownRows.includes(item);
+      return (
+        (!group?.optional || group.cli) &&
+        !ownRows.includes(item) &&
+        isOnList(item, results.get(item.id), inRun.has(item.id) || lastItems.has(item.id))
+      );
     });
     const programs = cardGroups(catalog).filter((group) => !group.cli);
     const lastByItem = new Map((lastRun?.items ?? []).map((entry) => [entry.id, entry]));

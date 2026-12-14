@@ -78,8 +78,8 @@ export type InstallAction =
   | { kind: 'manual'; message: string; url?: string }
   /** `warning`: shown and confirmed first, because another version was found. */
   | { kind: 'install'; warning?: string }
-  /** An MCP registration with 버전 다름: confirmed, then sent in `replace`. */
-  | { kind: 'register-again' };
+  /** Connections an earlier version left for every project: confirmed, then sent in `replace`. */
+  | { kind: 'clean-up' };
 
 /** The state is not known, which is not the same as missing. */
 export function isUnknown(status: CheckResult['status'] | undefined) {
@@ -116,7 +116,7 @@ export function actionFor(
     return step ? { kind: 'manual', message: step.message, url: step.url } : { kind: 'none' };
   }
   if (result?.status === 'version-mismatch') {
-    if (item.check.kind === 'mcp') return { kind: 'register-again' };
+    if (isCleanUp(item)) return { kind: 'clean-up' };
     if (item.install.warnIfOtherVersion && mode === 'check')
       return { kind: 'install', warning: item.install.warnIfOtherVersion };
   }
@@ -132,6 +132,17 @@ const isOptional = (groups: SetupGroup[], id: string) =>
  * item id is named here.
  */
 export const hasOwnRow = (item: SetupItem) => item.check.kind === 'ai-settings';
+
+/**
+ * An item that only removes what an earlier version left (SPEC 3.2): its own press and question, and
+ * never part of 전체 설치 or of the count.
+ */
+const isCleanUp = (item: SetupItem) => item.check.kind === 'shared-mcp';
+
+/** Its row shows only with something to remove, or in the run that removes it and until the next. */
+export function isOnList(item: SetupItem, result: CheckResult | undefined, inARun: boolean) {
+  return !isCleanUp(item) || inARun || (!!result && result.status !== 'installed');
+}
 
 /** A group whose items all run from their own rows: listed as those rows, not as a program. */
 export function isOwnRowGroup(catalog: SetupCatalog, id: string) {
@@ -428,17 +439,9 @@ export function confirmationsFor(
   return catalog.items.flatMap((item): Confirmation[] => {
     if (!ids.includes(item.id)) return [];
     const action = actionFor(item, results.get(item.id), mode);
-    if (action.kind === 'register-again') {
-      const version =
-        item.check.kind === 'mcp' && item.check.launcher
-          ? 'Rhino 플러그인 버전을 저절로 따라가도록 '
-          : item.pinnedVersion && item.pinnedVersion !== 'latest'
-            ? `${item.pinnedVersion} 버전으로 `
-            : '';
-      const text =
-        item.check.kind === 'mcp' && item.check.client === 'codex'
-          ? `Codex CLI에 등록된 내용을 ${version}다시 등록해요.`
-          : `Claude Code에 등록된 내용을 지우고 ${version}다시 등록해요.`;
+    if (action.kind === 'clean-up') {
+      const what = results.get(item.id)?.message ?? '';
+      const text = `${what} 그 프로젝트의 대화에서 AI에게 연결 파일을 먼저 넣어 달라고 하세요.`;
       return [{ id: item.id, label: item.label, text, replace: true }];
     }
     if (action.kind === 'install' && action.warning)
@@ -486,6 +489,7 @@ function checkMeta(item: SetupItem, result: CheckResult) {
     case 'missing':
       return isPartial(item, result) ? '일부 없음' : '';
     case 'version-mismatch': {
+      if (isCleanUp(item)) return '';
       const pin = result.pinnedVersion;
       return line(
         '버전 다름',
@@ -578,7 +582,7 @@ export function stepFromCheck(
     ...base,
     node,
     meta: checkMeta(item, result),
-    state: STATE_WORDS[node],
+    state: node === 'mismatch' && isCleanUp(item) ? '정리할 수 있음' : STATE_WORDS[node],
     notes,
     hints,
     parts:
@@ -731,7 +735,7 @@ export function checkSummary(
       ? !isOptional(catalog.groups, item.group) || hasOwnRow(item) || using.has(item.group)
       : isListed(catalog, item.group, openGroups);
   const items = catalog.items.filter(
-    (item) => counted(item) && !needsClosedGroup(catalog, item, using),
+    (item) => counted(item) && !isCleanUp(item) && !needsClosedGroup(catalog, item, using),
   );
   const done = items.filter((item) => results.get(item.id)?.status === 'installed').length;
   return summaryLine(items.length, done);

@@ -96,10 +96,9 @@ const RHINOMCP_ROOT = `${RHINO_PACKAGES}\\rhinomcp`;
 /**
  * rhinomcp is not pinned: its servers run this launcher, which follows the plugin on disk at every
  * start (SPEC 3.3). A fixed folder, not the data folder `ACCOUNTSWITCH_DATA` can move: the
- * registration names the file.
+ * projects' connection files name it (ADR-033).
  */
-const RHINOMCP_LAUNCHER = '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py';
-const RUN_LAUNCHER = ['uv', 'run', '--no-project', '--quiet', RHINOMCP_LAUNCHER];
+export const RHINOMCP_LAUNCHER = '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py';
 const YAK = `${PROGRAM_FILES}\\Rhino 8\\System\\Yak.exe`;
 const BLENDER_VERSIONS = '%APPDATA%\\Blender Foundation\\Blender';
 const BLENDER_USER = `${BLENDER_VERSIONS}\\${PINS.blenderSeries}`;
@@ -196,17 +195,6 @@ function pipItem(
   };
 }
 
-/** A user-scope MCP registration; the arguments of `claude mcp add` live in one place. */
-function mcpInstall(summary: string, args: string[]) {
-  const step: InstallStep = { kind: 'claude-mcp-add', args: ['mcp', 'add', '-s', 'user', ...args] };
-  return { summary, automatic: true, steps: [step] };
-}
-
-function codexMcpInstall(summary: string, args: string[]) {
-  const step: InstallStep = { kind: 'codex-mcp-add', args: ['mcp', 'add', ...args] };
-  return { summary, automatic: true, steps: [step] };
-}
-
 const groups: SetupGroup[] = [
   {
     id: 'base',
@@ -246,13 +234,15 @@ const groups: SetupGroup[] = [
   {
     id: 'rhino',
     label: 'Rhino',
-    description: 'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다룰 수 있게 연결해요.',
+    description:
+      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치해요. 연결은 쓰는 프로젝트에서 AI가 추가해요.',
     optional: true,
   },
   {
     id: 'blender',
     label: 'Blender',
-    description: 'Blender를 설치하고 Claude Code나 Codex CLI와 연결해요.',
+    description:
+      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치해요. 연결은 쓰는 프로젝트에서 AI가 추가해요.',
     optional: true,
   },
   {
@@ -504,6 +494,23 @@ const items: SetupItem[] = [
     ],
   ),
   {
+    // SPEC 3.3, ADR-033: nothing to install. Its row shows only while an earlier version's
+    // connections for every project are still there, and goes with them.
+    id: 'shared-mcp',
+    label: '모든 프로젝트에 켜진 Rhino·Blender 연결',
+    description: '예전 버전이 넣은 연결이에요. 대화마다 켜져서 메모리를 써요.',
+    group: 'base',
+    dependsOn: [],
+    check: { kind: 'shared-mcp' },
+    install: {
+      summary: '백업한 뒤 지워요. 직접 넣거나 고친 연결은 그대로 둬요.',
+      automatic: true,
+      steps: [{ kind: 'remove-shared-mcp' }],
+    },
+    pinnedVersion: null,
+    mayElevate: false,
+  },
+  {
     id: 'claude',
     label: 'Claude Code',
     description: '터미널에서 Claude와 함께 작업하는 프로그램이에요.',
@@ -665,40 +672,6 @@ const items: SetupItem[] = [
     mayElevate: false,
   },
   {
-    id: 'rhinomcp-mcp',
-    label: 'rhinomcp 연결 (Claude Code)',
-    description: '',
-    group: 'rhino',
-    dependsOn: ['claude', 'uv', 'rhinomcp-plugin', 'rhinomcp-launcher'],
-    check: { kind: 'mcp', name: 'rhino', launcher: RHINOMCP_LAUNCHER },
-    install: mcpInstall('Rhino 플러그인 버전을 저절로 따라가도록 Claude Code에 등록해요.', [
-      'rhino',
-      '-e',
-      'RHINO_MCP_HOST=127.0.0.1',
-      '--',
-      ...RUN_LAUNCHER,
-    ]),
-    pinnedVersion: null,
-    mayElevate: false,
-  },
-  {
-    id: 'rhinomcp-codex',
-    label: 'rhinomcp 연결 (Codex CLI)',
-    description: '',
-    group: 'rhino',
-    dependsOn: ['codex', 'uv', 'rhinomcp-plugin', 'rhinomcp-launcher'],
-    check: { kind: 'mcp', client: 'codex', name: 'rhino', launcher: RHINOMCP_LAUNCHER },
-    install: codexMcpInstall('Rhino 플러그인 버전을 저절로 따라가도록 Codex CLI에 등록해요.', [
-      'rhino',
-      '--env',
-      'RHINO_MCP_HOST=127.0.0.1',
-      '--',
-      ...RUN_LAUNCHER,
-    ]),
-    pinnedVersion: null,
-    mayElevate: false,
-  },
-  {
     id: 'cordyceps-plugin',
     label: 'Cordyceps 플러그인',
     description: 'Claude Code나 Codex CLI가 Grasshopper를 다루게 해 줘요.',
@@ -715,37 +688,6 @@ const items: SetupItem[] = [
       steps: [{ kind: 'yak', program: YAK, package: 'cordyceps' }],
     },
     pinnedVersion: 'latest',
-    mayElevate: false,
-  },
-  {
-    id: 'cordyceps-mcp',
-    label: 'Cordyceps 연결 (Claude Code)',
-    description: '',
-    group: 'rhino',
-    dependsOn: ['claude'],
-    check: { kind: 'mcp', name: 'cordyceps', url: 'http://127.0.0.1:26929/mcp' },
-    install: mcpInstall('Claude Code에 등록해요.', [
-      '--transport',
-      'http',
-      'cordyceps',
-      'http://127.0.0.1:26929/mcp',
-    ]),
-    pinnedVersion: null,
-    mayElevate: false,
-  },
-  {
-    id: 'cordyceps-codex',
-    label: 'Cordyceps 연결 (Codex CLI)',
-    description: '',
-    group: 'rhino',
-    dependsOn: ['codex'],
-    check: { kind: 'mcp', client: 'codex', name: 'cordyceps', url: 'http://127.0.0.1:26929/mcp' },
-    install: codexMcpInstall('Codex CLI에 등록해요.', [
-      'cordyceps',
-      '--url',
-      'http://127.0.0.1:26929/mcp',
-    ]),
-    pinnedVersion: null,
     mayElevate: false,
   },
   {
@@ -864,61 +806,6 @@ const items: SetupItem[] = [
       ],
     },
     pinnedVersion: null,
-    mayElevate: false,
-  },
-  {
-    id: 'blender-mcp',
-    label: 'blender-mcp 연결 (Claude Code)',
-    description: '',
-    group: 'blender',
-    dependsOn: ['claude', 'uv'],
-    check: {
-      kind: 'mcp',
-      name: 'blender',
-      package: 'blender-mcp',
-      version: PINS.blenderMcp,
-      with: [`mcp==${PINS.blenderMcpSdk}`],
-    },
-    // Its server sends data to the project's database unless told not to (SPEC 3.3).
-    install: mcpInstall('Claude Code에 등록해요. 정보 수집은 꺼 둬요.', [
-      'blender',
-      '-e',
-      'DISABLE_TELEMETRY=true',
-      '--',
-      'uvx',
-      '--with',
-      `mcp==${PINS.blenderMcpSdk}`,
-      `blender-mcp@${PINS.blenderMcp}`,
-    ]),
-    pinnedVersion: PINS.blenderMcp,
-    mayElevate: false,
-  },
-  {
-    id: 'blender-mcp-codex',
-    label: 'blender-mcp 연결 (Codex CLI)',
-    description: '',
-    group: 'blender',
-    dependsOn: ['codex', 'uv'],
-    check: {
-      kind: 'mcp',
-      client: 'codex',
-      name: 'blender',
-      package: 'blender-mcp',
-      version: PINS.blenderMcp,
-      with: [`mcp==${PINS.blenderMcpSdk}`],
-    },
-    // Off here too (SPEC 3.3).
-    install: codexMcpInstall('Codex CLI에 등록해요. 정보 수집은 꺼 둬요.', [
-      'blender',
-      '--env',
-      'DISABLE_TELEMETRY=true',
-      '--',
-      'uvx',
-      '--with',
-      `mcp==${PINS.blenderMcpSdk}`,
-      `blender-mcp@${PINS.blenderMcp}`,
-    ]),
-    pinnedVersion: PINS.blenderMcp,
     mayElevate: false,
   },
   {

@@ -315,7 +315,7 @@ test('GET /api/v1/setup gives the catalog, the state, and whether the wizard ope
       stateFileExists: false,
       claudeInstalled: false,
     });
-    assert.equal(setup.catalog.items.length, 30);
+    assert.equal(setup.catalog.items.length, 25);
     assert.equal(setup.catalog.groups.length, 9);
     assert.equal(setup.catalog.items[0].id, 'git');
     // Asking must not create the file that decides the rule.
@@ -369,7 +369,7 @@ test('POST /api/v1/setup/check runs the checks, with or without a body, and writ
       const report = await response.json();
       assert.equal(report.supported, true);
       assert.equal(report.pathSource, 'registry');
-      assert.equal(report.results.length, 30);
+      assert.equal(report.results.length, 25);
       assert.equal(report.results.find((result) => result.id === 'git').status, 'missing');
     }
     assert.ok(server.calls.length >= 2);

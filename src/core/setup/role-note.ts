@@ -6,6 +6,7 @@ export function roleNote() {
   return [
     '## Rhino tools (written by AccountSwitch)',
     '',
+    '- A project connects to them through its own files. When a project needs Rhino or Grasshopper and its `.mcp.json` does not name them, add them with the `mcp-in-project` skill; they start with the next conversation.',
     '- Use `rhino` (rhinomcp) for scripts and measurements in the Rhino document.',
     '- Use `cordyceps` for Grasshopper and for how the viewport looks.',
     '- rhinomcp starts with Rhino. If `rhino` does not answer, ask the user to open Rhino, or to close and reopen a Rhino that was open before setup. Do not ask for `mcpstart` or `mcpwindow` by hand: in rhinomcp 0.5.x they start a tray program that keeps the open file locked, so saving it fails.',

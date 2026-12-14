@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { runChecks, versionMatches } from '../src/core/setup/checks.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { rhinomcpLauncher, runsLauncher } from '../src/core/setup/rhinomcp-launcher.ts';
+import { rhinomcpLauncher } from '../src/core/setup/rhinomcp-launcher.ts';
 import {
   BIN,
   exit,
@@ -136,26 +136,6 @@ test('the Node item says latest, and leaves any 22 or newer alone', () => {
 });
 
 // --- rhinomcp launcher
-
-test('a registration runs the launcher when it is uv run --no-project --quiet <launcher>', () => {
-  const path = 'C:\\Users\\tester\\AppData\\Local\\AccountSwitch\\mcp\\rhinomcp-launch.py';
-  for (const command of [
-    `uv run --no-project --quiet ${path}`,
-    `C:\\Users\\tester\\.local\\bin\\uv.exe run --no-project --quiet ${path}`,
-    `UV run --no-project --quiet ${path.toUpperCase()}`,
-    `uv run --no-project --quiet ${path.replaceAll('\\', '\\\\')}`,
-    `uv run --no-project --quiet ${path.replaceAll('\\', '/')}`,
-  ])
-    assert.equal(runsLauncher(command, path), true, command);
-  for (const command of [
-    'uvx rhinomcp@0.5.1',
-    `uv run --quiet ${path}`,
-    `uv run --no-project --quiet ${path} extra`,
-    `python ${path}`,
-    `uvx run --no-project --quiet ${path}`,
-  ])
-    assert.equal(runsLauncher(command, path), false, command);
-});
 
 test('the launcher check wants exactly the current text, in either line ending', async () => {
   const status = async (text) => {

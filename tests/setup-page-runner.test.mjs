@@ -10,16 +10,18 @@ const BLENDER_FOLDER = `${PROGRAMS}\\Blender Foundation`;
 const other = (id) => ({ id, status: 'version-mismatch', pinnedVersion: 'x', foundVersion: '1.0' });
 const report = (...results) => ({ results });
 
-test('auto mode offers no install over another version, except registering MCP again', () => {
+test('auto mode offers no install over another version, except from the clean-up row', () => {
   for (const item of catalog.items) {
     const { kind } = actionFor(item, other(item.id), 'auto');
-    assert.equal(kind, item.check.kind === 'mcp' ? 'register-again' : 'none', item.id);
+    assert.equal(kind, item.check.kind === 'shared-mcp' ? 'clean-up' : 'none', item.id);
   }
 });
 
-test('every 다시 등록 the page offers is a replace the runner accepts', () =>
+test('정리, as the page offers it, is a replace the runner accepts', () =>
   withRunner({}, async ({ runner }) => {
-    const ids = catalog.items.filter((item) => item.check.kind === 'mcp').map((item) => item.id);
+    const ids = catalog.items
+      .filter((item) => item.check.kind === 'shared-mcp')
+      .map((item) => item.id);
     const asked = confirmationsFor(catalog, report(...ids.map(other)), ids, 'auto');
     assert.equal(asked.length, ids.length);
     const request = runRequest(ids, 'auto', asked);

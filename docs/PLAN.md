@@ -43,7 +43,7 @@ Everything in M3 has so far run against fakes only. Windows Sandbox proves:
 8. `env`: the read-PATH script runs for real, the value stays `REG_EXPAND_SZ` with other entries untouched, the policy is `RemoteSigned`, `PYTHONUTF8=1`.
 9. A new `cmd` window finds git, node, uv, uvx, py, claude and codex.
 10. Blender group: MSI fallback, then the add-on command on 5.2.3. `userpref.blend` lists the module, the telemetry preference is off, existing preferences survive. `copy_prev` works under `-b` and old settings arrive; note how far back it accepts a version folder. Note the `DisplayName` of an LTS Blender if one can be installed.
-11. `blender-mcp`, `rhinomcp-mcp`, `cordyceps-mcp` land in `~/.claude.json` and a check reports installed. `add-json` round trip: a real entry with `env`, passed as a JSON argument, comes back identical.
+11. No run registers an MCP server: `~/.claude.json` and `~/.codex/config.toml` hold the same servers before and after. On a PC set up by 0.3.27 or older, 정리 removes `rhino`, `cordyceps` and `blender` from both after its question, leaves every other server, and the backup holds the removed ones. In a project with the files of `mcp-in-project`, a new conversation reaches Rhino and its server's source is the project.
 12. Rhino missing: `rhino` is `needs-user`, its plugins and settings are `skipped`, and the run finishes.
 13. Cancel during a slow install: the tree dies after the grace period, and only that tree. Quit during a run: the dialog, then a gentle stop.
 14. The log has no tokens and no environment values. Note timings.
@@ -72,7 +72,6 @@ Every macOS step (SPEC 3.12) has run against fakes only; the read-only checks ra
 10. Quit during a slow install (메뉴 막대의 종료 and ⌘Q): the question shows with 아니요 as the default; 아니요 keeps the run going; 끝내기 stops it gently. Closing the window asks nothing.
 11. The log has no tokens and no environment values.
 
-Known limit: a quit during an MCP restore can cut it short, because the engine waits at most 12 s and the restore may take up to 30 s (SPEC 3.7).
 
 ## 3. Checks at the end of every milestone
 

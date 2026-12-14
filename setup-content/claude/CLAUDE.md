@@ -106,6 +106,12 @@ Do browser work with ego lite, through its `ego-browser` skill and command: open
 - Known limits of Paseo's browser: a page a site opens with `window.open` (a sign-in popup) does not show, so open its address in the tab; downloads go only to the user's 다운로드 folder; confirm and prompt dialogs are dismissed; an upload must lie inside the workspace; it lives in the Paseo desktop app. Not known: signing in with Google, passkeys, extensions, and whether a sign-in survives across workspaces or a restart.
 - The browser acts on the user's real sign-ins, so a wrong click acts on their account. Before pressing a button that may sign out, delete, buy, send or publish, check what it will do.
 
+## Rhino, Grasshopper and Blender
+Their connections (MCP servers `rhino`, `cordyceps`, `blender`) belong to the projects that use them, in the project's own committed files, never to the user's settings for every project (user, 2026-12-14).
+- The first time a project needs one of them and its `.mcp.json` does not name it, add it with the `mcp-in-project` skill, only the programs this work needs. Do it even when the tools are there: an older AccountSwitch registered them for every project, and those go away.
+- Then tell the user that a new conversation is needed. The skill has the words, and what a terminal session asks.
+- Work already running in other worktrees gets the files when its branch takes in the commit.
+
 ## Slack
 How to work in Slack, and what must never be done there, is in the `slack-in-project` skill. Use it before reading or posting; do not copy its rules here.
 - Which workspace, which channels and how talk is sorted are each project's own. They live in the project's `SLACK.md`, which only that skill reads; a project's CLAUDE.md holds one pointer line to it and no Slack details.

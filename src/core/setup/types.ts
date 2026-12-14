@@ -91,23 +91,10 @@ export type CheckSpec =
    */
   | { kind: 'versioned-folder'; root: string; version?: string; marker?: string }
   /**
-   * A user-scope server in `~/.claude.json`, read inside DefaultLogin.exclusive, or with `client:
-   * 'codex'` a server in `~/.codex/config.toml` (SPEC 3.7).
+   * The connections earlier versions registered for every project, in `~/.claude.json` (read inside
+   * DefaultLogin.exclusive) and `~/.codex/config.toml`: installed means none is left (SPEC 3.3).
    */
-  | {
-      kind: 'mcp';
-      name: string;
-      client?: 'codex';
-      /** Package and version expected in the registered command (uvx servers). */
-      package?: string;
-      version?: string;
-      /** The launcher file the registered command must run, in place of a package (SPEC 3.3). */
-      launcher?: string;
-      /** Packages the command must also carry as `--with <spec>`; without one it is re-added. */
-      with?: string[];
-      /** Address expected of an HTTP server. */
-      url?: string;
-    }
+  | { kind: 'shared-mcp' }
   /**
    * Blender only ever runs from its known folder, `--version` only. One elsewhere is only read about
    * in the registry's Uninstall keys, by a `DisplayName` matching `uninstallNamePattern` (SPEC 3.3).
@@ -232,10 +219,11 @@ export type InstallStep =
   | { kind: 'pip'; launcher: string; python: string; packages: string[] }
   /** `<program> install <package> [<version>]`; without a version, the newest on Yak. */
   | { kind: 'yak'; program: string; package: string; version?: string }
-  /** `claude <args>` inside DefaultLogin.exclusive (SPEC 3.7). */
-  | { kind: 'claude-mcp-add'; args: string[] }
-  /** `codex <args>`; it replaces an entry of the same name in place (SPEC 3.7). */
-  | { kind: 'codex-mcp-add'; args: string[] }
+  /**
+   * Save, then remove the connections of the `shared-mcp` check with each program's own `mcp
+   * remove`, Claude Code's inside DefaultLogin.exclusive (SPEC 3.7).
+   */
+  | { kind: 'remove-shared-mcp' }
   | {
       kind: 'environment';
       userPathFolder: string;
@@ -460,6 +448,6 @@ export interface RunProgress {
 export interface RunRequest {
   items: string[];
   mode: SetupMode;
-  /** MCP items the user confirmed to register again (SPEC 3.3). */
+  /** The clean-up items whose question the user said yes to (SPEC 3.3, shared connections). */
   replace?: string[];
 }

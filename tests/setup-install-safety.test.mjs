@@ -13,7 +13,6 @@ import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import {
   APPDATA,
   BIN,
-  CLAUDE_CONFIG,
   exit,
   fakePc,
   HOME,
@@ -23,14 +22,11 @@ import {
   ok,
   pinnedHash,
   PROGRAMS,
-  SECRET,
   SETTINGS,
   statusOf,
   until,
   latestAnswer,
   LATEST_URLS,
-  LAUNCHER_COMMAND,
-  RHINOMCP_PLUGIN,
   withRunner,
 } from './setup-install-helpers.mjs';
 
@@ -38,8 +34,6 @@ const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const NODE = `${PROGRAMS}\\nodejs\\node.exe`;
 const PY = `${LOCAL}\\Programs\\Python\\Launcher\\py.exe`;
 const CLAUDE = `${BIN}\\claude.exe`;
-const UV = `${BIN}\\uv.exe`;
-const UVX = `${BIN}\\uvx.exe`;
 const RHINO = `${PROGRAMS}\\Rhino 8\\System\\Rhino.exe`;
 const BLENDER_ROOT = `${PROGRAMS}\\Blender Foundation`;
 const BLENDER = `${BLENDER_ROOT}\\Blender 5.2\\blender.exe`;
@@ -702,205 +696,6 @@ test('the real hash is SHA-256 of the file, and a missing file throws', async ()
   }
 });
 
-// --- Finding 8: a re-registration that fails puts the old entry back
-
-const OLD_ENTRY = {
-  type: 'stdio',
-  command: 'uvx',
-  args: ['rhinomcp@0.3.0'],
-  env: { RHINO_TOKEN: SECRET, RHINO_MCP_HOST: '10.0.0.5' },
-};
-const oldConfig = () =>
-  JSON.stringify({ oauthAccount: { emailAddress: 'nobody' }, mcpServers: { rhino: OLD_ENTRY } });
-const REPLACE = { items: ['rhinomcp-mcp'], mode: 'auto', replace: ['rhinomcp-mcp'] };
-
-/** `claude mcp` on the pretend config. `add` and `addJson` say how those two end. */
-function claudeMcp({ add = () => exit(1, SECRET), addJson = () => ok() } = {}) {
-  return (request, name, pc) => {
-    if (name !== 'claude' || request.args[0] !== 'mcp') return undefined;
-    const config = JSON.parse(pc.files.read(CLAUDE_CONFIG).toString());
-    if (request.args[1] === 'remove') {
-      delete config.mcpServers[request.args.at(-1)];
-      pc.files.write(CLAUDE_CONFIG, JSON.stringify(config));
-      return ok();
-    }
-    if (request.args[1] === 'add') return add(pc, config);
-    if (request.args[1] === 'add-json') {
-      const answer = addJson();
-      if (answer.code === 0) {
-        config.mcpServers[request.args[4]] = JSON.parse(request.args[5]);
-        pc.files.write(CLAUDE_CONFIG, JSON.stringify(config));
-      }
-      return answer;
-    }
-  };
-}
-const mcpCalls = (pc) => pc.named('claude').filter((call) => call.args[0] === 'mcp');
-const noLeak = (runner, pc) => {
-  assert.ok(!pc.log().includes(SECRET), 'not in the log');
-  assert.ok(!JSON.stringify(runner.progress()).includes(SECRET), 'not in progress');
-};
-
-test('a failed add restores the entry whole, custom env included, inside the lock', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: oldConfig() },
-      on: claudeMcp(),
-    },
-    async ({ runner, pc }) => {
-      runner.start(REPLACE);
-      await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-      assert.equal(item.status, 'failed');
-      assert.equal(item.reason, 'MCP_FAILED');
-      assert.match(item.message, /원래 설정으로 되돌렸어요/);
-      assert.deepEqual(
-        mcpCalls(pc).map((call) => call.args[1]),
-        ['remove', 'add', 'add-json'],
-      );
-      const restore = mcpCalls(pc)[2];
-      assert.deepEqual(restore.args.slice(0, 5), ['mcp', 'add-json', '-s', 'user', 'rhino']);
-      assert.deepEqual(JSON.parse(restore.args[5]), OLD_ENTRY);
-      assert.ok(pc.insideLock.includes(restore), 'inside the lock');
-      assert.equal(restore.env.CLAUDE_CONFIG_DIR, undefined);
-      assert.deepEqual(JSON.parse(pc.files.read(CLAUDE_CONFIG)).mcpServers.rhino, OLD_ENTRY);
-      noLeak(runner, pc);
-    },
-  ));
-
-test('only that one server travels: nothing else of ~/.claude.json reaches the command', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: oldConfig() },
-      on: claudeMcp(),
-    },
-    async ({ runner, pc }) => {
-      runner.start(REPLACE);
-      await until(() => runner.progress().phase === 'waiting');
-      assert.ok(!mcpCalls(pc)[2].args[5].includes('oauthAccount'));
-    },
-  ));
-
-test('when the restore fails too, it says so plainly, and no secret goes with it', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: oldConfig() },
-      on: claudeMcp({ addJson: () => exit(1, SECRET) }),
-    },
-    async ({ runner, pc }) => {
-      runner.start(REPLACE);
-      await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-      assert.equal(item.reason, 'MCP_RESTORE_FAILED');
-      assert.match(item.message, /되돌리지 못했어요/);
-      assert.match(item.message, /직접 다시 등록/);
-      noLeak(runner, pc);
-    },
-  ));
-
-test('an add that times out or is cancelled restores too, past the end of the item', async () => {
-  for (const [answer, reason] of [
-    [timedOut(), 'TIMEOUT'],
-    [{ code: null, stdout: '', stderr: '', timedOut: false, cancelled: true }, 'CANCELLED'],
-  ])
-    await withRunner(
-      {
-        folders: RHINOMCP_PLUGIN,
-        present: [CLAUDE, UV, UVX],
-        files: { [CLAUDE_CONFIG]: oldConfig() },
-        on: claudeMcp({ add: () => answer }),
-      },
-      async ({ runner, pc }) => {
-        runner.start(REPLACE);
-        await until(() => runner.progress().phase === 'waiting');
-        const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-        assert.equal(item.reason, reason);
-        assert.match(item.message, /원래 설정으로 되돌렸어요/);
-        const restore = mcpCalls(pc).at(-1);
-        assert.equal(restore.args[1], 'add-json');
-        assert.equal(restore.signal, undefined, 'a cancel must not stop the restore');
-        assert.ok(restore.timeoutMs > 0);
-        assert.deepEqual(JSON.parse(pc.files.read(CLAUDE_CONFIG)).mcpServers.rhino, OLD_ENTRY);
-        noLeak(runner, pc);
-      },
-    );
-});
-
-test('a successful re-registration does not restore anything', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: oldConfig() },
-      on: claudeMcp({
-        add: (pc, config) => {
-          const [command, ...args] = LAUNCHER_COMMAND;
-          config.mcpServers.rhino = { command, args };
-          pc.files.write(CLAUDE_CONFIG, JSON.stringify(config));
-          return ok();
-        },
-      }),
-    },
-    async ({ runner, pc }) => {
-      runner.start(REPLACE);
-      await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'rhinomcp-mcp'), 'done');
-      assert.deepEqual(
-        mcpCalls(pc).map((call) => call.args[1]),
-        ['remove', 'add'],
-      );
-    },
-  ));
-
-test('a config that cannot be read at that moment: nothing is removed', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: oldConfig() },
-      on: claudeMcp(),
-    },
-    async ({ runner, pc }) => {
-      // The check reads it first and answers version-mismatch; the step then finds it broken.
-      const read = pc.check.readFile;
-      let reads = 0;
-      pc.check.readFile = (path) =>
-        path === CLAUDE_CONFIG && ++reads > 1 ? Buffer.from('{') : read(path);
-      runner.start(REPLACE);
-      await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'rhinomcp-mcp');
-      assert.equal(item.status, 'failed');
-      assert.match(item.message, /그대로 뒀어요/);
-      assert.equal(mcpCalls(pc).length, 0);
-    },
-  ));
-
-test('a failed remove keeps the entry and does not try to add', () =>
-  withRunner(
-    {
-      folders: RHINOMCP_PLUGIN,
-      present: [CLAUDE, UV, UVX],
-      files: { [CLAUDE_CONFIG]: oldConfig() },
-      on: (request, name) =>
-        name === 'claude' && request.args[1] === 'remove' ? exit(1) : undefined,
-    },
-    async ({ runner, pc }) => {
-      runner.start(REPLACE);
-      await until(() => runner.progress().phase === 'waiting');
-      assert.equal(itemOf(runner.progress(), 'rhinomcp-mcp').reason, 'MCP_FAILED');
-      assert.deepEqual(
-        mcpCalls(pc).map((call) => call.args[1]),
-        ['remove'],
-      );
-    },
-  ));
-
 // --- Finding 10: cleanup never changes the outcome
 
 const stuckFile = (pc) => {
@@ -1224,91 +1019,7 @@ test('the other checks are not affected by the bar set after an install', async 
   assert.equal(pc.named('py').length, 1);
 });
 
-// --- Codex CLI's connections (SPEC 3.7)
-
 const CODEX = `${APPDATA}\\npm\\codex.cmd`;
-const CODEX_CONFIG = `${HOME}\\.codex\\config.toml`;
-const codexCalls = (pc) => pc.named('codex').filter((call) => call.args[0] === 'mcp');
-
-test('a Codex CLI connection is added with no lock, no account folder and nothing logged', () =>
-  withRunner(
-    {
-      present: [CODEX, UV, UVX],
-      on: (request, name, pc) => {
-        if (name !== 'codex' || request.args[0] !== 'mcp') return undefined;
-        pc.files.write(
-          CODEX_CONFIG,
-          '[mcp_servers.blender]\ncommand = "uvx"\nargs = ["--with", "mcp==1.30.0", "blender-mcp@1.5.5"]\n',
-        );
-        return ok(SECRET);
-      },
-    },
-    async ({ runner, pc }) => {
-      runner.start({ items: ['blender-mcp-codex'], mode: 'auto' });
-      await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'blender-mcp-codex'), 'done');
-      const [add] = codexCalls(pc);
-      assert.deepEqual(add.args, [
-        'mcp',
-        'add',
-        'blender',
-        '--env',
-        'DISABLE_TELEMETRY=true',
-        '--',
-        'uvx',
-        '--with',
-        'mcp==1.30.0',
-        'blender-mcp@1.5.5',
-      ]);
-      assert.equal(add.env.CODEX_HOME, undefined);
-      assert.ok(!pc.insideLock.includes(add), 'no lock');
-      assert.ok(!pc.log().includes(SECRET), 'output is not logged');
-    },
-  ));
-
-test('a Codex CLI connection registered differently needs the confirmation, and is then replaced in place', async () => {
-  const files = {
-    [CODEX_CONFIG]: '[mcp_servers.rhino]\ncommand = "uvx"\nargs = ["rhinomcp@0.3.0"]\n',
-  };
-  const on = (request, name) => (name === 'codex' && request.args[0] === 'mcp' ? ok() : undefined);
-  await withRunner(
-    { present: [CODEX, UV, UVX], folders: RHINOMCP_PLUGIN, files, on },
-    async ({ runner, pc }) => {
-      runner.start({ items: ['rhinomcp-codex'], mode: 'auto' });
-      await until(() => itemOf(runner.progress(), 'rhinomcp-codex').status === 'needs-user');
-      assert.equal(itemOf(runner.progress(), 'rhinomcp-codex').reason, 'REPLACE_NOT_CONFIRMED');
-      assert.equal(codexCalls(pc).length, 0);
-    },
-  );
-  await withRunner(
-    { present: [CODEX, UV, UVX], folders: RHINOMCP_PLUGIN, files, on },
-    async ({ runner, pc }) => {
-      runner.start({ items: ['rhinomcp-codex'], mode: 'auto', replace: ['rhinomcp-codex'] });
-      await until(() => codexCalls(pc).length > 0);
-      assert.deepEqual(
-        codexCalls(pc).map((call) => call.args[1]),
-        ['add'],
-      );
-    },
-  );
-});
-
-test('a failed Codex CLI connection says so, in the words of Codex CLI', () =>
-  withRunner(
-    {
-      present: [CODEX, UV, UVX],
-      on: (request, name) =>
-        name === 'codex' && request.args[0] === 'mcp' ? exit(1, SECRET) : undefined,
-    },
-    async ({ runner, pc }) => {
-      runner.start({ items: ['cordyceps-codex'], mode: 'auto' });
-      await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'cordyceps-codex');
-      assert.equal(item.status, 'failed');
-      assert.match(item.message, /Codex CLI/);
-      noLeak(runner, pc);
-    },
-  ));
 
 // --- The tool-role note, one file for each terminal program (SPEC 3.8)
 
