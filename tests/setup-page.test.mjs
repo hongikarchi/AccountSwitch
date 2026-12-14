@@ -169,7 +169,7 @@ test('a row says what the check found', () => {
   // Node installs the newest LTS, so there is no one version to name.
   assert.equal(other.meta, '버전 다름 · 찾은 버전 20.18.0');
   const pinned = row('blender', { status: 'version-mismatch', foundVersion: '5.1.0' });
-  assert.equal(pinned.meta, '버전 다름 · 찾은 버전 5.1.0 · 필요한 버전 5.2.3');
+  assert.equal(pinned.meta, '버전 다름 · 찾은 버전 5.1.0 · 필요한 버전 5.3.1');
   assert.equal(stepFromCheck(catalog, item('git'), undefined).meta, '확인하는 중');
 });
 

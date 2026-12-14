@@ -1,6 +1,17 @@
 // The shapes of the setup catalog and of /api/v1/setup. Types only and no Node imports, so the page
 // can `import type` from here. Everything in the catalog is plain data that survives JSON.
 
+/**
+ * Where Blender installs itself, one folder per series (the pattern's group), and the series to name
+ * when none is there.
+ */
+export interface BlenderPlace {
+  root: string;
+  folderPattern: string;
+  program: string;
+  fallbackSeries: string;
+}
+
 type SetupGroupId =
   | 'base'
   | 'claude'
@@ -97,15 +108,14 @@ export type CheckSpec =
    */
   | { kind: 'shared-mcp' }
   /**
-   * Blender only ever runs from its known folder, `--version` only. One elsewhere is only read about
+   * Any Blender from `minimumVersion` on counts and stays (#26). It only ever runs from its known
+   * folder, `--version` only. One elsewhere is only read about
    * in the registry's Uninstall keys, by a `DisplayName` matching `uninstallNamePattern` (SPEC 3.3).
    */
   | {
       kind: 'blender';
-      root: string;
-      folderPattern: string;
-      preferredFolder: string;
-      program: string;
+      place: BlenderPlace;
+      minimumVersion: string;
       versionPattern: string;
       uninstallNamePattern: string;
     }
@@ -114,10 +124,21 @@ export type CheckSpec =
    * backup setting. ZWCAD is never started and no drawing is touched (SPEC 3.3).
    */
   | { kind: 'zwcad'; program: string }
-  /** A module file in the add-ons folder that is also listed in userpref.blend. */
-  | { kind: 'blender-addon'; addonsFolder: string; userPrefs: string; module: string }
+  /**
+   * A module file in the add-ons folder that is also listed in userpref.blend and is no earlier
+   * release than `version` and `protocol`. `{series}` in a path is the Blender of `place`.
+   */
+  | {
+      kind: 'blender-addon';
+      place: BlenderPlace;
+      addonsFolder: string;
+      userPrefs: string;
+      module: string;
+      version: string;
+      protocol: number;
+    }
   /** `file` holds exactly `blenderStartupScript(module)` (src/core/setup/blender-startup.ts). */
-  | { kind: 'blender-startup'; file: string; module: string }
+  | { kind: 'blender-startup'; place: BlenderPlace; file: string; module: string }
   /** `file` holds exactly `rhinomcpLauncher()` (src/core/setup/rhinomcp-launcher.ts). */
   | { kind: 'launcher'; file: string }
   /** No row of the AI work settings plan is left to write (SPEC 3.11). */
@@ -245,10 +266,10 @@ export type InstallStep =
       executionPolicy: string;
     }
   /**
-   * Download `url`, refuse it unless it hashes to `sha256`, save it as `saveAs` and let `blender`
-   * install and enable `module` with telemetry consent off. Never `--factory-startup` (SPEC 3.3).
-   * With no `userPrefs` yet and an older `X.Y` folder in `versionsFolder` than `series`, the old
-   * settings are copied first, because saving the prefs ends Blender's offer to import them.
+   * Download `url`, refuse it unless it hashes to `sha256`, save it as `saveAs` and let the Blender
+   * of `place` install and enable `module` with telemetry consent off. Never `--factory-startup` (SPEC 3.3).
+   * With no `userPrefs` yet and an older `X.Y` folder in `versionsFolder` than that
+   * Blender's, the old settings are copied first, because saving the prefs ends Blender's offer to import them.
    */
   | {
       kind: 'blender-addon';
@@ -256,13 +277,12 @@ export type InstallStep =
       sha256: string;
       saveAs: string;
       module: string;
-      blender: string;
+      place: BlenderPlace;
       userPrefs: string;
       versionsFolder: string;
-      series: string;
     }
   /** Write `blenderStartupScript(module)` to `file`, replacing what is there. */
-  | { kind: 'blender-startup'; file: string; module: string }
+  | { kind: 'blender-startup'; place: BlenderPlace; file: string; module: string }
   /** Write `rhinomcpLauncher()` to `file`, replacing what is there. */
   | { kind: 'launcher'; file: string }
   /** Apply the AI work settings, backing up whatever is replaced (SPEC 3.11). */

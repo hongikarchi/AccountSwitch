@@ -614,7 +614,7 @@ test('a lock that never frees gives a timeout; a task that starts later reads no
   assert.equal(reads, 0);
 });
 
-test('Blender runs only from its known folder, only --version', async () => {
+test('any Blender from 3.0 on counts; it runs only from its known folder, only --version', async () => {
   const root = `${PROGRAMS}\\Blender Foundation`;
   const check = async (folder, stdout) => {
     const pc = fakePc({
@@ -633,11 +633,13 @@ test('Blender runs only from its known folder, only --version', async () => {
     [[`${root}\\Blender 5.2\\blender.exe`, ['--version']]],
   );
   const patch = await check('Blender 5.2', ok('Blender 5.2.1\n'));
-  assert.equal(patch.result.status, 'version-mismatch');
+  assert.equal(patch.result.status, 'installed');
   assert.equal(patch.result.foundVersion, '5.2.1');
   const older = await check('Blender 4.5', ok('Blender 4.5.2\n'));
-  assert.equal(older.result.status, 'version-mismatch');
+  assert.equal(older.result.status, 'installed');
   assert.equal(older.result.foundVersion, '4.5.2');
+  const ancient = await check('Blender 2.93', ok('Blender 2.93.18\n'));
+  assert.equal(ancient.result.status, 'version-mismatch');
   const hanging = await check('Blender 5.2', timedOut());
   assert.equal(hanging.result.status, 'timeout');
   assert.equal(hanging.result.foundVersion, '5.2');
@@ -645,19 +647,26 @@ test('Blender runs only from its known folder, only --version', async () => {
   assert.equal(odd.result.status, 'error');
 });
 
-test('Blender on PATH alone is not used, and the pinned folder wins over newer ones', async () => {
+test('Blender on PATH alone is not used, and the newest folder is the one that counts', async () => {
   const root = `${PROGRAMS}\\Blender Foundation`;
   const onPath = fakePc({ files: ['C:\\Tools\\blender.exe'] });
   assert.equal(statusOf(await runChecks(onPath.deps), 'blender').status, 'missing');
   assert.equal(onPath.calls.filter((call) => /blender/i.test(call.program)).length, 0);
   const many = fakePc({
     files: [`${root}\\Blender 5.2\\blender.exe`, `${root}\\Blender 5.3\\blender.exe`],
-    folders: { [root]: ['Blender 5.3', 'Blender 5.2', 'Blender 5.1'] },
-    answers: { blender: () => ok('Blender 5.2.3\n') },
+    folders: { [root]: ['Blender 5.2', 'Blender 5.3', 'Blender 5.10'] },
+    answers: { blender: () => ok('Blender 5.3.1\n') },
   });
   await runChecks(many.deps);
-  assert.ok(many.calls.some((call) => call.program === `${root}\\Blender 5.2\\blender.exe`));
+  // 5.10 is a folder without its program, a leftover of an uninstall.
+  assert.deepEqual(
+    many.calls.filter((call) => /blender/i.test(call.program)).map((call) => call.program),
+    [`${root}\\Blender 5.3\\blender.exe`],
+  );
 });
+
+const BLENDER_52 = `${PROGRAMS}\\Blender Foundation\\Blender 5.2\\blender.exe`;
+const BLENDER_52_FOLDER = { [`${PROGRAMS}\\Blender Foundation`]: ['Blender 5.2'] };
 
 test('the blender add-on needs the file and the module listed in user prefs', async () => {
   const user = `${APPDATA}\\Blender Foundation\\Blender\\5.2`;
@@ -665,9 +674,13 @@ test('the blender add-on needs the file and the module listed in user prefs', as
   const prefs = `${user}\\config\\userpref.blend`;
   const enabled = 'BLENDER17-01v050....blender_mcp_addon\0\0\0';
   const check = async (files, contents) => {
-    const { deps, calls } = fakePc({ files, contents });
+    const { deps, calls } = fakePc({
+      files: [...files, BLENDER_52],
+      folders: BLENDER_52_FOLDER,
+      contents,
+    });
     const result = statusOf(await runChecks(deps), 'blender-mcp-addon');
-    assert.ok(!calls.some((call) => /blender/i.test(call.program)));
+    assert.ok(!calls.some((call) => call.args.includes('--python-expr')));
     return result;
   };
   assert.equal((await check([file], { [prefs]: enabled })).status, 'installed');
@@ -680,15 +693,25 @@ test('the blender add-on needs the file and the module listed in user prefs', as
   assert.equal((await check([], { [prefs]: enabled })).status, 'missing');
   assert.equal((await check([file], {})).status, 'missing');
   assert.equal((await check([file], { [prefs]: '\x28\xb5\x2f\xfdcompressed' })).status, 'error');
+  // An earlier release gives its place to ours; ours, changed or newer, is left alone (#26).
+  const release = async (text) => {
+    const result = await check([file], { [prefs]: enabled, [file]: text });
+    return [result.status, result.parts.find((part) => part.id === 'current')?.ok];
+  };
+  const says = (version, protocol) =>
+    `bl_info = {\n    "name": "x",\n    "version": (${version}),\n}\n${protocol ? `ADDON_PROTOCOL_VERSION = ${protocol}\n` : ''}`;
+  assert.deepEqual(await release(says('1, 2')), ['missing', false]);
+  assert.deepEqual(await release(says('2, 4', 18)), ['missing', false]);
+  for (const text of [says('2, 4', 19), says('2, 4, 1', 19), says('2, 10', 25), '# mine\n'])
+    assert.deepEqual(await release(text), ['installed', undefined], text);
 });
 
 test('the blender start script counts only with the current text, in any line endings', async () => {
   const file = `${APPDATA}\\Blender Foundation\\Blender\\5.2\\scripts\\startup\\accountswitch_blender_mcp.py`;
   const script = blenderStartupScript('blender_mcp_addon');
   const check = async (contents) => {
-    const { deps, calls } = fakePc({ contents });
+    const { deps } = fakePc({ files: [BLENDER_52], folders: BLENDER_52_FOLDER, contents });
     const result = statusOf(await runChecks(deps), 'blender-mcp-start');
-    assert.ok(!calls.some((call) => /blender/i.test(call.program)));
     return result.status;
   };
   assert.equal(await check({ [file]: script }), 'installed');

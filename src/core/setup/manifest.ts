@@ -1,4 +1,5 @@
 import type {
+  BlenderPlace,
   InstallStep,
   LatestSource,
   MacVariant,
@@ -27,22 +28,26 @@ export const PINS = {
   /** python-3.13.17-amd64.exe, from https://www.python.org/downloads/release/python-31317/ */
   pythonInstallerSha256: '5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190',
   rhino: '8',
-  blender: '5.2.3',
-  /** blender-5.2.3-windows-x64.msi, from .../release/Blender5.2/blender-5.2.3.sha256 */
-  blenderInstallerSha256: 'a103d4ece8d9acffd2a95c9d8860355b1f209977cc983b4a3d1e1cfb441c8605',
-  blenderSeries: '5.2',
-  blenderMcp: '1.5.5',
+  /** Only for a PC without Blender; one that is there stays (SPEC 3.3). */
+  blender: '5.3.1',
+  /** blender-5.3.1-windows-x64.msi, from .../release/Blender5.3/blender-5.3.1.sha256 */
+  blenderInstallerSha256: '7fee8f729b655c758097c70800d0e9c582f7308b6c619647d1cf0bfbe423e8b0',
+  blenderSeries: '5.3',
+  /** The PyPI package `mcp-for-blender`, called `blender-mcp` before 2.0. */
+  blenderMcp: '2.5.3',
   /**
-   * The MCP SDK its server runs on. blender-mcp 1.5.5 asks for `mcp[cli]>=1.3.0` with no upper
-   * bound, and `mcp` 2.x renamed FastMCP, so the server dies at start (measured 2026-11-09). An
-   * exact pin, not `<2`: `<` would be a redirection when codex.cmd passes it through cmd.
+   * The MCP SDK its server runs on, which asks for `mcp<2,>=1.26.0`; tried with this one (#26).
    */
   blenderMcpSdk: '1.30.0',
-  /** The commit whose server is byte-identical to PyPI 1.5.5; the project publishes no releases. */
+  /** The commit whose add-on is byte-identical to the one inside the 2.5.3 package; no releases. */
   blenderAddon: {
-    commit: '15c775ff78264346a1d09089a799c52c2fd9f797',
-    sha256: '82d709a542fd268ed8e0e1da4fa9632df65b912fea850380baf6c47ab45a88fb',
+    commit: '09baa446518008c7b40f02ed2027a9c88b280f27',
+    sha256: 'a006e53ebb762e65079da9bb3b8b87fda2f2b203051dcff4aa6b4ad0abc7d76b',
+    /** The name since 1.5.5, kept so that a newer add-on takes the older one's place. */
     module: 'blender_mcp_addon',
+    /** What the file says of itself: `bl_info` and `ADDON_PROTOCOL_VERSION`. */
+    version: '2.4',
+    protocol: 19,
   },
   /**
    * Read in full on 2026-12-14: it talks to ZWCAD over COM and the client over stdio, and sends
@@ -109,9 +114,14 @@ const RHINOMCP_ROOT = `${RHINO_PACKAGES}\\rhinomcp`;
 export const RHINOMCP_LAUNCHER = '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py';
 const YAK = `${PROGRAM_FILES}\\Rhino 8\\System\\Yak.exe`;
 const BLENDER_VERSIONS = '%APPDATA%\\Blender Foundation\\Blender';
-const BLENDER_USER = `${BLENDER_VERSIONS}\\${PINS.blenderSeries}`;
-const BLENDER_FOLDER = `Blender ${PINS.blenderSeries}`;
-const BLENDER_ROOT = `${PROGRAM_FILES}\\Blender Foundation`;
+/** `{series}` is the Blender on the PC (src/core/setup/blender-place.ts). */
+const BLENDER_USER = `${BLENDER_VERSIONS}\\{series}`;
+const BLENDER_PLACE: BlenderPlace = {
+  root: `${PROGRAM_FILES}\\Blender Foundation`,
+  folderPattern: '^Blender (\\d+\\.\\d+)$',
+  program: 'blender.exe',
+  fallbackSeries: PINS.blenderSeries,
+};
 const BLENDER_START_FILE = `${BLENDER_USER}\\scripts\\startup\\accountswitch_blender_mcp.py`;
 
 /** What goes on the user PATH if an install left it off (SPEC 3.5 step 4). */
@@ -744,16 +754,14 @@ const items: SetupItem[] = [
   },
   {
     id: 'blender',
-    label: `Blender ${PINS.blender}`,
-    description: '3D 모델링과 렌더링 프로그램이에요.',
+    label: 'Blender',
+    description: '3D 모델링과 렌더링 프로그램이에요. 이미 있으면 그대로 둬요.',
     group: 'blender',
     dependsOn: [],
     check: {
       kind: 'blender',
-      root: BLENDER_ROOT,
-      folderPattern: '^Blender \\d+\\.\\d+$',
-      preferredFolder: BLENDER_FOLDER,
-      program: 'blender.exe',
+      place: BLENDER_PLACE,
+      minimumVersion: '3.0',
       versionPattern: '^Blender (\\d+\\.\\d+\\.\\d+)',
       uninstallNamePattern: '^Blender(\\s+\\d+(\\.\\d+)*(\\s+LTS)?)?$',
     },
@@ -775,18 +783,22 @@ const items: SetupItem[] = [
   },
   {
     id: 'blender-mcp-addon',
-    label: 'blender-mcp 애드온',
+    label: 'MCP for Blender 애드온',
     description: 'Blender가 Claude Code의 요청을 받을 수 있게 해 줘요.',
     group: 'blender',
     dependsOn: ['blender'],
     check: {
       kind: 'blender-addon',
+      place: BLENDER_PLACE,
       addonsFolder: `${BLENDER_USER}\\scripts\\addons`,
       userPrefs: `${BLENDER_USER}\\config\\userpref.blend`,
       module: PINS.blenderAddon.module,
+      version: PINS.blenderAddon.version,
+      protocol: PINS.blenderAddon.protocol,
     },
     install: {
-      summary: '고정된 버전의 애드온을 받아 Blender에 설치하고, 정보 수집은 끈 채로 켜요.',
+      summary:
+        '고정된 버전의 애드온을 받아 지금 있는 Blender에 설치하고, 정보 수집은 끈 채로 켜요.',
       automatic: true,
       steps: [
         {
@@ -795,10 +807,9 @@ const items: SetupItem[] = [
           sha256: PINS.blenderAddon.sha256,
           saveAs: `${PINS.blenderAddon.module}.py`,
           module: PINS.blenderAddon.module,
-          blender: `${BLENDER_ROOT}\\${BLENDER_FOLDER}\\blender.exe`,
+          place: BLENDER_PLACE,
           userPrefs: `${BLENDER_USER}\\config\\userpref.blend`,
           versionsFolder: BLENDER_VERSIONS,
-          series: PINS.blenderSeries,
         },
       ],
     },
@@ -809,15 +820,25 @@ const items: SetupItem[] = [
     id: 'blender-mcp-start',
     label: 'Blender 켤 때 연결 시작',
     description:
-      'Blender를 켜면 Claude Code·Codex CLI와 바로 연결돼요. "Connect to Claude"를 누르지 않아도 돼요.',
+      'Blender를 켜면 Claude Code·Codex CLI와 바로 연결돼요. 애드온이 켤 때마다 GitHub에서 새 판을 찾는 것은 꺼 둬요.',
     group: 'blender',
     dependsOn: ['blender-mcp-addon'],
-    check: { kind: 'blender-startup', file: BLENDER_START_FILE, module: PINS.blenderAddon.module },
+    check: {
+      kind: 'blender-startup',
+      place: BLENDER_PLACE,
+      file: BLENDER_START_FILE,
+      module: PINS.blenderAddon.module,
+    },
     install: {
       summary: 'Blender가 켜질 때마다 읽는 시작 스크립트를 넣어요. 지우면 꺼져요.',
       automatic: true,
       steps: [
-        { kind: 'blender-startup', file: BLENDER_START_FILE, module: PINS.blenderAddon.module },
+        {
+          kind: 'blender-startup',
+          place: BLENDER_PLACE,
+          file: BLENDER_START_FILE,
+          module: PINS.blenderAddon.module,
+        },
       ],
     },
     pinnedVersion: null,

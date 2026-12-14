@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { blenderPaths, findBlender, isOlderVersion } from './blender-place.ts';
 import { blenderStartupScript } from './blender-startup.ts';
 import { cleanUp, StepStop } from './install-deps.ts';
 import { downloadsFolder, fetchBytes, sha256Hex } from './install-download.ts';
@@ -41,12 +42,8 @@ const PREVIOUS_NOT_COPIED =
   '이전 버전 Blender의 설정을 가져오지 못했어요. 이전 설정은 그대로 남아 있고, 애드온 설치는 계속했어요.';
 
 /** Whether a version folder such as `5.1` is older than the series, comparing numbers. */
-export function isOlderSeries(folder: string, series: string) {
-  const parse = (value: string) => /^(\d+)\.(\d+)$/.exec(value)?.slice(1).map(Number);
-  const [old, current] = [parse(folder), parse(series)];
-  if (!old || !current) return false;
-  return old[0] < current[0] || (old[0] === current[0] && old[1] < current[1]);
-}
+export const isOlderSeries = (folder: string, series: string) =>
+  /^\d+\.\d+$/.test(folder) && isOlderVersion(folder, series);
 
 /**
  * Saving the prefs below creates userpref.blend, after which Blender no longer offers to import the
@@ -56,18 +53,19 @@ export function isOlderSeries(folder: string, series: string) {
 async function copyPreviousSettings(
   context: StepContext,
   step: Extract<InstallStep, { kind: 'blender-addon' }>,
-  blender: string,
+  blender: { program: string; series: string },
+  userPrefs: string,
 ) {
   const { check } = context.deps;
-  if (check.exists(context.path(step.userPrefs))) return undefined;
+  if (check.exists(userPrefs)) return undefined;
   const older = check
     .listFolders(context.path(step.versionsFolder))
-    .some((folder) => isOlderSeries(folder, step.series));
+    .some((folder) => isOlderSeries(folder, blender.series));
   if (!older) return undefined;
   try {
     const result = await context.exec(
       {
-        program: blender,
+        program: blender.program,
         args: ['-b', '--python-exit-code', '1', '--python-expr', COPY_PREVIOUS_EXPRESSION],
       },
       { label: 'blender: 이전 버전 설정 가져오기', maxMs: COPY_PREVIOUS_MAX_MS },
@@ -85,12 +83,12 @@ export async function installBlenderAddon(
   step: Extract<InstallStep, { kind: 'blender-addon' }>,
 ): Promise<StepResult> {
   const { check, files, fetch: fetcher, directory } = context.deps;
-  const blender = context.path(step.blender);
-  if (!check.exists(blender))
+  const blender = findBlender(step.place, check, context.path);
+  if (!blender)
     throw new StepStop(
       'needs-user',
       'BLENDER_NOT_FOUND',
-      '애드온은 Blender 5.2에 설치돼요. Blender 5.2를 먼저 설치한 뒤 다시 시도하세요.',
+      '애드온은 C:\\Program Files\\Blender Foundation에 설치된 Blender에 넣어요. 거기에 Blender를 먼저 설치한 뒤 다시 시도하세요.',
     );
   const running = await isProgramRunning(context, 'blender.exe');
   // Blender saves its preferences on exit, which would undo the change. Not knowing counts as yes.
@@ -118,10 +116,15 @@ export async function installBlenderAddon(
   const file = join(downloadsFolder(directory), step.saveAs);
   files.write(file, bytes);
   try {
-    const note = await copyPreviousSettings(context, step, blender);
+    const note = await copyPreviousSettings(
+      context,
+      step,
+      blender,
+      blenderPaths(step.place, check, context.path)(step.userPrefs),
+    );
     const result = await context.exec(
       {
-        program: blender,
+        program: blender.program,
         args: blenderArguments(step.module),
         env: { ...context.childEnv(), ACCOUNTSWITCH_ADDON_FILE: file },
       },
@@ -148,7 +151,8 @@ export async function writeBlenderStartup(
   context: StepContext,
   step: Extract<InstallStep, { kind: 'blender-startup' }>,
 ): Promise<StepResult> {
-  context.deps.files.write(context.path(step.file), blenderStartupScript(step.module));
+  const path = blenderPaths(step.place, context.deps.check, context.path);
+  context.deps.files.write(path(step.file), blenderStartupScript(step.module));
   context.log.line('Blender 시작 스크립트를 넣었어요.');
   // A Blender already open read the startup folder before the file was there.
   const running = await isProgramRunning(context, 'blender.exe');

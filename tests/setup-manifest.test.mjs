@@ -79,7 +79,7 @@ test('the pins of the spec are what checks and installs use', () => {
   // Latest by default (SPEC 3.3): only Python and the Blender group keep a pin.
   assert.deepEqual(
     [PINS.python, PINS.pythonInstaller, PINS.blender, PINS.blenderMcp],
-    ['3.13', '3.13.17', '5.2.3', '1.5.5'],
+    ['3.13', '3.13.17', '5.3.1', '2.5.3'],
   );
   for (const gone of ['node', 'nodeMajor', 'gitInstaller', 'ghInstaller', 'cordyceps', 'rhinomcp'])
     assert.equal(PINS[gone], undefined, gone);
@@ -101,7 +101,7 @@ test('the pins of the spec are what checks and installs use', () => {
   assert.equal(step('cordyceps-plugin').version, undefined);
   assert.equal(byId.get('cordyceps-plugin').check.version, undefined);
   assert.equal(byId.get('cordyceps-plugin').check.marker, 'Cordyceps.gha');
-  assert.deepEqual(step('blender').args.slice(-2), ['--version', '5.2.3']);
+  assert.deepEqual(step('blender').args.slice(-2), ['--version', '5.3.1']);
   assert.equal(step('gh').id, 'GitHub.cli');
   // The fallbacks of Git, GitHub CLI and Node are looked up when they run.
   assert.deepEqual(
@@ -189,6 +189,12 @@ test('blender telemetry stays off and its prefs are never reset', () => {
   assert.match(addon.sha256, /^[0-9a-f]{64}$/);
   assert.match(addon.url, /\/[0-9a-f]{40}\/addon\.py$/);
   assert.equal(addon.saveAs, 'blender_mcp_addon.py');
+  // Its paths follow the Blender on the PC (#26), never one fixed series.
+  for (const id of ['blender-mcp-addon', 'blender-mcp-start']) {
+    const { check, install } = byId.get(id);
+    assert.doesNotMatch(JSON.stringify([check, install.steps]), /Blender\\\\\d/, id);
+    assert.ok(JSON.stringify(check).includes('{series}'), id);
+  }
   assert.doesNotMatch(JSON.stringify(catalog), /factory-startup/);
 });
 

@@ -16,6 +16,7 @@ import {
   type Env,
   type WindowsSnapshot,
 } from './environment.ts';
+import { blenderPaths, findBlender, isOlderAddon, isOlderVersion } from './blender-place.ts';
 import { hasBlenderStartupScript } from './blender-startup.ts';
 import { stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
@@ -511,7 +512,8 @@ function blenderElsewhere(
   const found = context.snapshot.blenderInstalls
     .filter((entry) => name.test(entry.name.trim()))
     .filter(
-      ({ location }) => !location || context.deps.exists(win32.join(location.trim(), spec.program)),
+      ({ location }) =>
+        !location || context.deps.exists(win32.join(location.trim(), spec.place.program)),
     )
     .sort((a, b) => newestFirst(a.version ?? '', b.version ?? ''))[0];
   if (!found) return { status: 'missing' };
@@ -527,41 +529,25 @@ function blenderElsewhere(
 /**
  * Only the known install folders and only `blender.exe --version`, which prints and exits before
  * any window exists. The file's own version resource would not need a run, but it says only `5.2`
- * (measured), and the pin is 5.2.3.
+ * (measured). Whatever version is there stays (#26), unless it is too old for the add-on.
  */
 async function checkBlender(
   context: Context,
   spec: Extract<CheckSpec, { kind: 'blender' }>,
-  pinned: string | null,
 ): Promise<Outcome> {
-  const root = context.path(spec.root);
-  const pattern = new RegExp(spec.folderPattern);
-  const folders = context.deps
-    .listFolders(root)
-    .filter((name) => pattern.test(name))
-    .filter((name) => context.deps.exists(win32.join(root, name, spec.program)))
-    .sort((a, b) =>
-      a === spec.preferredFolder ? -1 : b === spec.preferredFolder ? 1 : newestFirst(a, b),
-    );
-  if (!folders.length) return blenderElsewhere(context, spec);
-  const folder = folders[0];
-  const series = /\d+\.\d+/.exec(folder)?.[0];
+  const found = findBlender(spec.place, context.deps, context.path);
+  if (!found) return blenderElsewhere(context, spec);
   const result = await context.run(
-    commandOf(
-      context,
-      win32.join(root, folder, spec.program),
-      ['--version'],
-      context.deps.timeouts.commandMs,
-    ),
+    commandOf(context, found.program, ['--version'], context.deps.timeouts.commandMs),
   );
-  const seriesOnly = series ? { foundVersion: series } : {};
+  const seriesOnly = { foundVersion: found.series };
   if (result.timedOut) return { status: 'timeout', message: STUCK, ...seriesOnly };
   const foundVersion =
     result.code === 0 ? firstGroup(spec.versionPattern, result.stdout) : undefined;
   if (!foundVersion)
     return { status: 'error', message: 'Blender 버전을 읽지 못했어요.', ...seriesOnly };
   return {
-    status: versionMatches(pinned, foundVersion) ? 'installed' : 'version-mismatch',
+    status: isOlderVersion(foundVersion, spec.minimumVersion) ? 'version-mismatch' : 'installed',
     foundVersion,
   };
 }
@@ -612,19 +598,23 @@ function checkBlenderAddon(
   context: Context,
   spec: Extract<CheckSpec, { kind: 'blender-addon' }>,
 ): Outcome {
-  const present = context.deps.exists(
-    win32.join(context.path(spec.addonsFolder), `${spec.module}.py`),
-  );
-  const prefs = context.deps.readFile(context.path(spec.userPrefs));
+  const path = blenderPaths(spec.place, context.deps, context.path);
+  const addon = win32.join(path(spec.addonsFolder), `${spec.module}.py`);
+  const present = context.deps.exists(addon);
+  const text = context.deps.readFile(addon)?.toString('utf8') ?? '';
+  const older = present && isOlderAddon(text, spec);
+  const prefs = context.deps.readFile(path(spec.userPrefs));
   const listed = prefs && blendListsModule(prefs, spec.module);
   const parts: CheckPart[] = [
     { id: 'file', label: '애드온 파일', ok: present },
     { id: 'enabled', label: 'Blender에서 켜짐', ok: listed === true },
+    ...(older ? [{ id: 'current', label: '새 판', ok: false }] : []),
   ];
   // Only a file that exists but cannot be understood leaves the answer unknown.
   if (prefs && listed === undefined)
     return { status: 'error', parts, message: 'Blender 설정 파일을 읽지 못했어요.' };
-  return { status: present && listed === true ? 'installed' : 'missing', parts };
+  // An older one is ours to bring up to date, like the launcher: it installs with the item's button.
+  return { status: present && listed === true && !older ? 'installed' : 'missing', parts };
 }
 
 /** The plan's rows as a few parts of the row, so thirty skills are one line (SPEC 3.11). */
@@ -739,13 +729,14 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
     case 'shared-mcp':
       return checkSharedMcp(context);
     case 'blender':
-      return checkBlender(context, check, item.pinnedVersion);
+      return checkBlender(context, check);
     case 'zwcad':
       return checkZwcad(context, check);
     case 'blender-addon':
       return checkBlenderAddon(context, check);
     case 'blender-startup': {
-      const file = context.deps.readFile(context.path(check.file));
+      const path = blenderPaths(check.place, context.deps, context.path);
+      const file = context.deps.readFile(path(check.file));
       const ok = file !== undefined && hasBlenderStartupScript(file.toString('utf8'), check.module);
       return { status: ok ? 'installed' : 'missing' };
     }

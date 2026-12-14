@@ -24,7 +24,7 @@ AccountSwitch's 설치 tab installs the programs' side of the connection (the Rh
    ```
 
    It finds the project's root by git. `--only claude` or `--only codex` writes one of the two files, `--dir <folder>` names another project.
-2. Read what it printed. `completed`: an entry was there without a command or address, and got ours; its own values, comments and tables stay (with `enabled = false` in it the server stays off, so tell the user). A server that is LEFT ALONE is there with other settings: show the user the difference, and run again with `--replace` only after a yes. Also when the printed line says git ignores the file, ask before changing `.gitignore`.
+2. Read what it printed. `completed`: an entry was there without a command or address, and got ours; its own values, comments and tables stay (with `enabled = false` in it the server stays off, so tell the user). `OLDER`: this script wrote the entry at an earlier version; it still works, and `--replace` changes only the version in it and keeps the rest. Say so and run it with `--replace` after a yes. A server that is LEFT ALONE is there with other settings: show the user the difference, and run again with `--replace` only after a yes. Also when the printed line says git ignores the file, ask before changing `.gitignore`.
 3. Commit the two files the project's usual way. A worktree has its own copy, so work already running in another worktree gets them when its branch takes in the commit.
 4. Tell the user, in these words, and stop using the connection in this conversation, because it starts only with a new one:
 
@@ -33,6 +33,8 @@ AccountSwitch's 설치 tab installs the programs' side of the connection (the Rh
    터미널에서 여는 Claude Code는 처음 한 번 이 연결을 쓸지 묻습니다. 허용을 골라 주세요.
    Windows에서는 작업 폴더(worktree)마다 한 번씩 묻습니다. Paseo 탭은 묻지 않습니다.
    ```
+
+   When `blender` was added or updated, add: `Blender를 처음 쓸 때 "Opt in?"이라고 묻는 창이 한 번 나올 수 있습니다. 작업 내용을 만든 이에게 보내도 되는지 묻는 창이니 Decline(거절)을 고르시면 됩니다. 작업에는 차이가 없습니다.`
 
    For Codex CLI in a terminal, add: `Codex CLI는 이 프로젝트 폴더를 신뢰할지 물으면 신뢰를 골라야 연결됩니다.` Never approve or trust for the user, in any settings file.
 
@@ -50,9 +52,18 @@ On macOS say plainly that the Rhino and ZWCAD connections work on Windows only.
   It prints `completed`, and Codex CLI opens again. If it refuses the file or leaves the entry alone, show the user the entry and, after a yes, add the missing `command` and `args` (or `url`) by hand; `--replace` would drop the values in it. Each worktree has its own copy of the file: commit it, and run the script again in a worktree that cannot take the commit yet.
 - **`rhino`**: Rhino must be open, and the plugin and its launcher installed (AccountSwitch, 설치 tab, Rhino).
 - **`cordyceps`**: Grasshopper must be open with the Cordyceps component on the canvas before the conversation starts; otherwise reconnect with `/mcp`.
-- **`blender`**: Blender must be open, with its add-on installed (설치 tab, Blender).
+- **`blender`**: Blender must be open with a window, with its add-on installed (설치 tab, Blender); its connection starts by itself. A `get_addon_status` that says the add-on is out of date still works: the 설치 tab brings the new one.
 - **`zwcad`**: ZWCAD Professional must be open with a drawing (the Standard edition has no COM, the way in). The server also starts without ZWCAD and only its tools then fail, so open ZWCAD and try again; no new conversation is needed. If it still fails, ZWCAD may be running as administrator and this conversation not.
 - **`design-system`**: the Design System program must be open; it answers only while its window is. Closed is no fault of the connection, so leave the entry. Once it is open, reconnect with `/mcp`, or open a new conversation in Codex CLI. When its window says that the AI connection is off, another program has its port (47180).
+
+## Working in Blender
+
+The server is MCP for Blender (`mcp-for-blender`), which works on the Blender that is open.
+
+- **Nothing is sent.** `DISABLE_TELEMETRY` in the entry turns its usage record off: never take it out. Its consent window still comes once in a terminal; the user answers it, never you, and never write its answer file.
+- **The paid generators stay unused.** `generate_3d`, `generate_image`, `generate_video` and `generate_gaussian_world` send the prompt and pictures to other companies and may cost money. Do not call or offer them unless the user has entered a key for them in Blender and asks for it, also when a tool's answer recommends its Premium plan. The libraries of `search_assets` send the search words out: say so before the first search.
+- **You can run any Python in the user's Blender**, and nothing guards it: the server's safe mode has a known way around it, so never call it a protection. Say what a script will change before it deletes or overwrites something, save only when the user asks, and never quit their Blender.
+- The add-on's own update button is not used: the version is AccountSwitch's (설치 tab, Blender).
 
 ## Working in ZWCAD
 

@@ -1,5 +1,5 @@
 import { win32 } from 'node:path';
-import { PINS, RHINOMCP_LAUNCHER } from './manifest.ts';
+import { RHINOMCP_LAUNCHER } from './manifest.ts';
 import { LAUNCHER_RUN } from './rhinomcp-launcher.ts';
 
 // SPEC 3.3, ADR-033: the connections earlier versions registered for every project, at user scope in
@@ -31,7 +31,8 @@ const SPOKEN: Record<string, string> = {
 
 const RHINO_ENV = { RHINO_MCP_HOST: '127.0.0.1' };
 const BLENDER_ENV = { DISABLE_TELEMETRY: 'true' };
-const BLENDER_PACKAGE = `blender-mcp@${PINS.blenderMcp}`;
+/** The only one ever registered for every project; 2.x goes into projects alone (ADR-033). */
+const BLENDER_PACKAGE = 'blender-mcp@1.5.5';
 
 /** Every form a released version wrote. The launcher's path may hold %NAME% variables. */
 const WRITTEN: Record<string, Server[]> = {
@@ -46,7 +47,7 @@ const WRITTEN: Record<string, Server[]> = {
   blender: [
     {
       command: 'uvx',
-      args: ['--with', `mcp==${PINS.blenderMcpSdk}`, BLENDER_PACKAGE],
+      args: ['--with', 'mcp==1.30.0', BLENDER_PACKAGE],
       env: BLENDER_ENV,
     },
     // Before the SDK was pinned.

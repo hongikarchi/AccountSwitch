@@ -1134,7 +1134,7 @@ const OURS = {
   blender: {
     type: 'stdio',
     command: 'uvx',
-    args: ['--with', `mcp==${PINS.blenderMcpSdk}`, `blender-mcp@${PINS.blenderMcp}`],
+    args: ['--with', 'mcp==1.30.0', 'blender-mcp@1.5.5'],
     env: { DISABLE_TELEMETRY: 'true' },
   },
 };
@@ -1546,7 +1546,8 @@ test('the blender start script is written whole, over an older one, even with Bl
     await withRunner(
       {
         running,
-        present: [START_ADDON, START_PREFS],
+        present: [BLENDER, START_ADDON, START_PREFS],
+        folders: blenderFolders,
         files: {
           [START_FILE]: '# an older script\n',
           [START_PREFS]: 'BLENDER-v502\0blender_mcp_addon\0',
@@ -1568,23 +1569,66 @@ test('the blender start script is written whole, over an older one, even with Bl
     );
 });
 
-test('the start script does nothing under -b and starts the server only once', () => {
+test('the start script turns the update check off and starts only an add-on that does not itself', () => {
   const script = blenderStartupScript('blender_mcp_addon');
-  assert.match(script, /def register\(\):\n {4}if not bpy\.app\.background:/);
+  assert.match(
+    script,
+    /def register\(\):\n {4}os\.environ\["BLENDERMCP_NO_UPDATE_CHECK"\] = "1"\n {4}if not bpy\.app\.background:/,
+  );
+  assert.match(script, /if hasattr\(preferences, "auto_start_server"\):\n {8}return None/);
   assert.match(script, /ADDON = "blender_mcp_addon"/);
   assert.match(script, /if getattr\(bpy\.types, "blendermcp_server", None\):\n {8}return None/);
   assert.match(script, /bpy\.ops\.blendermcp\.start_server\(\)/);
   assert.throws(() => blenderStartupScript('x"; import os'), /INVALID_MODULE_NAME/);
 });
 
-test('Blender 5.1 kept by auto mode: the add-on says what it needs instead of failing', () =>
+test('the Blender on the PC stays, and the add-on and start script go into its own folders (#26)', () => {
+  const program = `${PROGRAMS}\\Blender Foundation\\Blender 5.1\\blender.exe`;
+  const user = `${APPDATA}\\Blender Foundation\\Blender\\5.1`;
+  const addon = `${user}\\scripts\\addons\\blender_mcp_addon.py`;
+  return withPinnedAddon(() =>
+    withRunner(
+      {
+        present: [program, addon],
+        folders: { [`${PROGRAMS}\\Blender Foundation`]: ['Blender 5.1'] },
+        // The add-on of 1.5.5 is there and on: it gives its place to the new one.
+        files: {
+          [addon]: 'bl_info = {\n    "version": (1, 2),\n}\n',
+          [`${user}\\config\\userpref.blend`]: 'BLENDER-v501\0blender_mcp_addon\0',
+        },
+        fetch: async () => new Response(ADDON_BYTES),
+        on: (request, name, pc) => {
+          if (name !== 'blender' || !request.args.includes('--python-expr')) return undefined;
+          pc.files.write(addon, ADDON_BYTES);
+          return ok();
+        },
+      },
+      async ({ runner, pc }) => {
+        pc.versions.blender = 'Blender 5.1.0';
+        runner.start(auto('blender', 'blender-mcp-addon', 'blender-mcp-start'));
+        await runner.settled();
+        for (const id of ['blender', 'blender-mcp-addon', 'blender-mcp-start'])
+          assert.equal(statusOf(runner.progress(), id), 'done', id);
+        assert.equal(itemOf(runner.progress(), 'blender').foundVersion, '5.1.0');
+        const runs = pc.calls.filter((call) => call.args.includes('--python-expr'));
+        assert.deepEqual(
+          runs.map((call) => call.program),
+          [program],
+        );
+        assert.ok(pc.files.read(`${user}\\scripts\\startup\\accountswitch_blender_mcp.py`));
+        assert.equal(pc.named('winget').length, 0);
+      },
+    ),
+  );
+});
+
+test('a Blender outside its usual folder: the add-on says what it needs instead of failing', () =>
   withRunner(
     {
-      present: [`${PROGRAMS}\\Blender Foundation\\Blender 5.1\\blender.exe`],
-      folders: { [`${PROGRAMS}\\Blender Foundation`]: ['Blender 5.1'] },
+      present: ['D:\\Blender\\blender.exe'],
+      blenderInstalls: [{ name: 'Blender', version: '5.1.0', location: 'D:\\Blender\\' }],
     },
     async ({ runner, pc }) => {
-      pc.versions.blender = 'Blender 5.1.0';
       runner.start(auto('blender', 'blender-mcp-addon'));
       await runner.settled();
       const run = runner.progress();
@@ -1606,7 +1650,7 @@ test('Blender: the pinned winget version, then the MSI', () =>
       await until(() => runner.progress().phase === 'waiting');
       assert.deepEqual(pc.named('winget')[0].args.slice(-2), ['--version', PINS.blender]);
       assert.deepEqual(pc.downloads, [
-        `https://download.blender.org/release/Blender5.2/blender-${PINS.blender}-windows-x64.msi`,
+        `https://download.blender.org/release/Blender5.3/blender-${PINS.blender}-windows-x64.msi`,
       ]);
     },
   ));

@@ -30,20 +30,20 @@ test('정리, as the page offers it, is a replace the runner accepts', () =>
     await runner.settled();
   }));
 
-test('Blender over another version: the 점검만 button, once agreed to, really installs', () =>
+test('Blender over one elsewhere: the 점검만 button, once agreed to, really installs', () =>
   withRunner(
     {
-      present: [`${BLENDER_FOLDER}\\Blender 5.1\\blender.exe`],
-      folders: { [BLENDER_FOLDER]: ['Blender 5.1'] },
+      present: ['D:\\Blender\\blender.exe'],
+      blenderInstalls: [{ name: 'Blender', version: '5.1.0', location: 'D:\\Blender\\' }],
+      folders: { [BLENDER_FOLDER]: ['Blender 5.3'] },
       on: (request, name, pc) => {
         if (name !== 'winget') return undefined;
-        pc.add(`${BLENDER_FOLDER}\\Blender 5.2\\blender.exe`);
+        pc.add(`${BLENDER_FOLDER}\\Blender 5.3\\blender.exe`);
         pc.versions.blender = `Blender ${PINS.blender}`;
         return ok();
       },
     },
     async ({ runner, pc }) => {
-      pc.versions.blender = 'Blender 5.1.0';
       const asked = confirmationsFor(catalog, report(other('blender')), ['blender'], 'check');
       assert.equal(asked.length, 1);
       runner.start(runRequest(['blender'], 'check', asked));

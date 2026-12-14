@@ -34,7 +34,7 @@ test('the versions, the address and the launcher are those of the setup manifest
     assert.deepEqual(blender.args, [
       '--with',
       `mcp==${PINS.blenderMcpSdk}`,
-      `blender-mcp@${PINS.blenderMcp}`,
+      `mcp-for-blender==${PINS.blenderMcp}`,
     ]);
     assert.deepEqual(blender.env, { DISABLE_TELEMETRY: 'true' });
     assert.equal(zwcad.command, 'uvx');
@@ -73,6 +73,32 @@ test('an existing .mcp.json keeps its other entries, keys, indent and line ends'
   const again = mergeClaude(text, ['blender']);
   assert.equal(again.text, text);
   assert.deepEqual(again.outcome, { blender: 'same' });
+});
+
+test('an entry of an earlier version is named, and --replace changes only its version (#26)', () => {
+  const old = ['--with', 'mcp==1.30.0', 'blender-mcp@1.5.5'];
+  const entry = { ...SERVERS.claude.blender, args: old, timeout: 9 };
+  const claude = JSON.stringify({ mcpServers: { blender: entry } });
+  const left = mergeClaude(claude, ['blender']);
+  assert.deepEqual([left.text, left.outcome.blender], [claude, 'older']);
+  const now = mergeClaude(claude, ['blender'], { replace: true });
+  assert.equal(now.outcome.blender, 'updated');
+  assert.deepEqual(JSON.parse(now.text).mcpServers.blender, {
+    ...SERVERS.claude.blender,
+    timeout: 9,
+  });
+
+  const args = (list) => `args = [${list.map((one) => JSON.stringify(one)).join(', ')}]`;
+  const codex = (list) =>
+    `[mcp_servers.blender]\n# mine\ncommand = "uvx"\n${args(list)}\n\n[mcp_servers.blender.env]\nDISABLE_TELEMETRY = "true"\n\n[mcp_servers.blender.tools.look]\napproval_mode = "approve"\n`;
+  const kept = mergeCodex(codex(old), ['blender']);
+  assert.deepEqual([kept.text, kept.outcome.blender], [codex(old), 'older']);
+  const next = mergeCodex(codex(old), ['blender'], { replace: true });
+  assert.equal(next.outcome.blender, 'updated');
+  assert.equal(next.text, codex(SERVERS.codex.blender.args));
+  // Another version the user chose is the user's.
+  const own = codex(['blender-mcp@1.9.4']);
+  assert.equal(mergeCodex(own, ['blender'], { replace: true }).text, own);
 });
 
 test('a program that is open on its own is an address in both files (#237)', () => {
