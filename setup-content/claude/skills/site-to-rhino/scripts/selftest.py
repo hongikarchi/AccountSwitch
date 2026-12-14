@@ -632,7 +632,7 @@ def register_look_up(rows):
     dong, road = fixtures.DONG_CODE + "1", ("99990" + fixtures.ROAD_CODE, 12, 0)
     own, main, third = dong + "00100001", dong + "00100002", dong + "00100003"
 
-    def b(key="b", pnu=own, area=1100.0, floors=32, **more):
+    def b(key="b", pnu=own, area=710.0, floors=20, **more):
         return dict(dict(key=key, pnus=[pnu], area=area, floors=floors, road=None, names=["", ""], wall_less=False), **more)
 
     def look(buildings, title, attached=(), **kw):
@@ -651,13 +651,13 @@ def register_look_up(rows):
         finally:
             register.ask = real
 
-    def row(pk=1, pnu=main, heit=124.6, floors=32, area=1097.0, name=" ", addr=None, **more):
+    def row(pk=1, pnu=main, heit=71.5, floors=20, area=705.0, name=" ", addr=None, **more):
         code = dict(naRoadCd=addr[0], naMainBun=addr[1], naSubBun=addr[2]) if addr else {}
         return fixtures.register_row(pk, pnu, heit, floors, area, name, **dict(code, **more))
 
     f = look([b()], [row(bylotCnt=1)], [(1, own)])
     check("registered under another lot: found by the register's attached lots", f.how == {"b": "부속지번"}
-          and f.rows["b"]["heit"] == 124.6 and f.calls == 2)
+          and f.rows["b"]["heit"] == 71.5 and f.calls == 2)
     f = look([b()], [row(bylotCnt=1)], [(1, third)])
     check("attached to other lots than the building's: not taken, however well it fits", not f.rows and f.why["b"] == register.NONE)
     f = look([b()], [row(bylotCnt=1)], [(1, own)], max_calls=1)
@@ -667,10 +667,10 @@ def register_look_up(rows):
     check("another number on the road, or underground: not taken", not look([b(road=road)], [row(addr=(road[0], 13, 0))]).rows
           and not look([b(road=road)], [row(addr=road, naUgrndCd="1")]).rows)
     check("the address alone is not enough: storeys and footprint must fit",
-          not look([b(road=road)], [row(addr=road, floors=20)]).rows
-          and not look([b(road=road)], [row(addr=road, area=3000.0)]).rows
+          not look([b(road=road)], [row(addr=road, floors=12)]).rows
+          and not look([b(road=road)], [row(addr=road, area=2000.0)]).rows
           and not look([b(road=road, floors=2, area=90.0)], [row(addr=road, heit=4.0, floors=1, area=88.0)]).rows)
-    two = [row(1, addr=road), row(2, third, 110.0, addr=road)]
+    two = [row(1, addr=road), row(2, third, 62.0, addr=road)]
     check("two rows at the address with other heights, or two buildings for one row: none is guessed",
           look([b(road=road)], two).why["b"] == register.TWO
           and not look([b(road=road), b("c", third, road=road)], [row(addr=road)]).rows)
@@ -678,21 +678,21 @@ def register_look_up(rows):
           not look([b(road=road, wall_less=True)], [row(addr=road)]).rows)
     named = dict(names=["", "(주)한빛 호텔"])
     check("by name only with the same storeys and a near footprint", look([b(**named)], [row(name="한빛호텔")]).how == {"b": "이름"}
-          and not look([b(**named)], [row(name="한빛호텔", area=800.0)]).rows
-          and not look([b(**named)], [row(name="한빛호텔", floors=31)]).rows
-          and not look([b(**named)], [row(name="한빛호텔"), row(2, third, 99.0, name="한빛호텔")]).rows)
+          and not look([b(**named)], [row(name="한빛호텔", area=500.0)]).rows
+          and not look([b(**named)], [row(name="한빛호텔", floors=19)]).rows
+          and not look([b(**named)], [row(name="한빛호텔"), row(2, third, 58.0, name="한빛호텔")]).rows)
     f = look([b(road=road)], [row(addr=road, heit=0)])
     check("found, but no height stated: an estimate, with that reason", f.why["b"] == register.EMPTY)
 
-    site, flat = b(floors=1, area=1187.0), b("shed", floors=1, area=40.0)
-    f = look([site, flat], [row(pnu=own, heit=142.9, floors=41, area=1800.0, useAprDay="20251106")])
+    site, flat = b(floors=1, area=620.0), b("shed", floors=1, area=40.0)
+    f = look([site, flat], [row(pnu=own, heit=88.0, floors=25, area=940.0, useAprDay="20260302")])
     est = dict(b=3.3, shed=3.3, far=3.3)
     shown = register.to_look_at([site, flat], f.unused, est, 2024)
     check("a tower newer than the map: not used, shown once with the largest building on its lot", not f.rows
-          and [(d["key"], d["register_m"], d["model_m"], d["newer_than_map"]) for d in shown] == [("b", 142.9, 3.3, True)], shown)
+          and [(d["key"], d["register_m"], d["model_m"], d["newer_than_map"]) for d in shown] == [("b", 88.0, 3.3, True)], shown)
     check("near the estimate, or a height that cannot be: not shown",
-          not register.to_look_at([site], f.unused, dict(b=141.0), 2024)
-          and not look([site], [row(pnu=own, heit=142.9, floors=4, area=9000.0)]).unused["b"])
+          not register.to_look_at([site], f.unused, dict(b=86.5), 2024)
+          and not look([site], [row(pnu=own, heit=88.0, floors=4, area=9000.0)]).unused["b"])
 
 
 def _with_height(A, name, h):
