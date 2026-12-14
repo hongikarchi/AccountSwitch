@@ -5,8 +5,12 @@ description: Site to Rhino. Brings the Korean national map data of a site into R
 
 # Site to Rhino
 
-Four Grasshopper script components, a dictionary of the map's layers and codes, and the tools that build and
-test them. Start from this set and change only what the task needs.
+Four Grasshopper script components, a dictionary of the map's layers and codes, the tools that build and test them,
+and one command that runs them without a window. Start from this set and change only what the task needs.
+
+**Which way**: `scripts/site_model.py` is the usual one: map folder and parcels in, a checked `.3dm` out, no Rhino
+window and no canvas (playbook, In one command). The canvas is for a person who wants to see and adjust the steps.
+Both run the same component sources.
 
 | File | What |
 |---|---|
@@ -16,6 +20,8 @@ test them. Start from this set and change only what the task needs.
 | `components/4_terrain.py` | Terrain mesh from contours and spot heights, with a picture on it |
 | `components/io.json` | The exact inputs and outputs of the four, and the wires between them |
 | `data/ngii_spec.json` | The dictionary: 107 layers, 66 attribute fields, 503 code values, 423 unified codes |
+| `scripts/site_model.py` | **The site as a `.3dm` in one command**: terrain, parcels, buildings seated on the terrain, roads, and a record of the checks |
+| `scripts/rhino_host.py` | Rhino 8 without a window, in which `site_model.py` and `rhino_check.py` run the components |
 | `scripts/build.py` | Packs the dictionary into the importer |
 | `scripts/parcels.py` | The site's parcels from V-World's data API, asked for in a plane CRS, as GeoJSON and as SHP for the importer; also converts an answer saved earlier |
 | `scripts/shp_write.py` | Writes a shapefile set; used by `parcels.py` and `fixtures.py` |
@@ -96,8 +102,8 @@ Tell the user; do not hide them.
 - **Building heights are estimates**: storeys times a storey height. The map holds storeys only. Measured
   heights need the building register or the integrated building data.
 - **The terrain is as coarse as the map**: contours every 5 m and a few spot heights on a 1:5,000 map. It
-  shows the slope of the land, not kerbs, walls or cuts. Masses stand on Z = 0; this set does not seat them
-  on the terrain.
+  shows the slope of the land, not kerbs, walls or cuts. `3_mass` leaves the masses on Z = 0; `site_model.py`
+  moves each up to the lowest ground under its footprint, which is an estimate from that coarse terrain.
 - **Old Bessel systems (EPSG:5174 and its kin) are detected and warned about, not shifted.** Get the data
   again in a Korea 2000 system.
 - **`rdnm` is a road-name address code, not a name.** A separate table is needed for names.
@@ -127,6 +133,8 @@ Tell the user; do not hide them.
   platform may not be saved without permission, except download items that carry a licence of their own
   (`https://www.vworld.kr/v4po_prcint_a001.do`). `parcels.py` saves the parcels of one site. Tell the user
   this before the first fetch in a project. Who must not rely on the portal's line takes the download instead.
+  (The user this skill was made for decided on 2026-12-14, for their own projects, to use the API as it is
+  described here. Others decide for themselves.)
   Either way: fetch only the site and what it needs around it, keep the files inside the project, and name the
   source (국토교통부, 브이월드).
 - **No map data is shipped, and none goes into a public place.** The cadastral map's download is released under
@@ -185,6 +193,7 @@ second way.
 | `parcels.py fetch` | Real answers of V-World: two lots of a public place by address, in EPSG:5186 and 5179, with neighbours (103 parcels), then read by the importer and `2_site` on stand-ins | Passed 2026-12-14. Placing against a surveyed drawing was measured in a real project: traps A5 |
 | `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
 | `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
+| `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. **Not yet run on a real download** |
 | A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |
 
 When 4_terrain runs on a canvas for the first time, go through its `[check]` lines in the playbook and add

@@ -191,6 +191,7 @@ for g, d in parcels:
 
 picked = {}                                      # parcel -> (Lot, the query that found it first)
 wide = []                                        # queries that alone match several parcels
+missing = []                                     # queries that match none
 if qs and parcels:
     for q in qs:
         qn = q.replace(" ", "")
@@ -223,6 +224,7 @@ if qs and parcels:
             if lot.rings:
                 found.setdefault(lot.pnu or id(lot), (lot, why))
         if not found:
+            missing.append(q)
             lines.append("!! '%s' 에 해당하는 필지를 찾지 못했습니다." % q)
         if len(found) > 1:
             wide.append((q, len(found)))
@@ -272,10 +274,18 @@ if hits:
             return 0.0
         return min(_v2s([rg.Point3d(x, y, 0.0)], ps) for ps in rings)
 
+    # Features whose box lies farther than R cannot be nearer: on a whole map sheet this spares
+    # the exact distance for nearly all of them.
+    x0, x1 = min(p.X for ps in rings for p in ps) - R, max(p.X for ps in rings for p in ps) + R
+    y0, y1 = min(p.Y for ps in rings for p in ps) - R, max(p.Y for ps in rings for p in ps) + R
+
     b_rows, r_rows = [], []
     for tg, td in topos:
         tps = pts_of(tg)
         if not tps:
+            continue
+        if (max(p.X for p in tps) < x0 or min(p.X for p in tps) > x1
+                or max(p.Y for p in tps) < y0 or min(p.Y for p in tps) > y1):
             continue
         lname = layer_of(td)
         tcx, tcy = centroid(tps)

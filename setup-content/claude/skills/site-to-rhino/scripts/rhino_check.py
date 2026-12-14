@@ -19,13 +19,11 @@ import argparse
 import json
 import os
 import sys
-import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
-DEFAULT_RHINO = r"C:\Program Files\Rhino 8\System"
 
 RESULT = {"checks": [], "failed": []}
 
@@ -40,7 +38,7 @@ def check(label, cond, detail=""):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", required=True)
-    ap.add_argument("--rhino-system", default=DEFAULT_RHINO, help="Rhino 8's System folder")
+    ap.add_argument("--rhino-system", default=r"C:\Program Files\Rhino 8\System", help="Rhino 8's System folder")
     a = ap.parse_args(argv)
     out = os.path.abspath(a.out)
     if out == ROOT or out.startswith(ROOT + os.sep):
@@ -50,63 +48,15 @@ def main(argv=None):
     import build
     import fixtures
     import ortho
-    from gh_stubs import DEFAULT_INPUTS
+    import rhino_host
+    import site_model
 
-    import rhinoinside
-    rhinoinside.load(a.rhino_system)
-    import clr
-    import Rhino
-    import Rhino.Geometry as rg
-    import System
-    gh_dll = os.path.join(os.path.dirname(a.rhino_system.rstrip("\\/")), "Plug-ins", "Grasshopper", "Grasshopper.dll")
-    clr.AddReference(gh_dll)
-    import Grasshopper as real_gh
-    import Grasshopper.Kernel.Data                       # noqa: F401  (loaded now, found by name later)
-    import Grasshopper.Kernel.Special                    # noqa: F401
-
-    # Rhino's own Python reads DataTree[object] as a tree of System.Object; plain pythonnet does not. A module
-    # that stands in front of Grasshopper answers that one name, so that the sources still run unchanged.
-    class DataTree:
-        def __class_getitem__(cls, t):
-            return real_gh.DataTree[System.Object if t is object else t]
-
-    front = types.ModuleType("Grasshopper")
-    front.__path__ = []
-    front.__getattr__ = lambda name: getattr(real_gh, name)
-    front.DataTree = DataTree
-    sys.modules["Grasshopper"] = front
-
-    doc = Rhino.RhinoDoc.CreateHeadless(None)
-    doc.ModelUnitSystem = Rhino.UnitSystem.Millimeters
-    us = 1000.0
-    sctx = types.ModuleType("scriptcontext")
-    sctx.doc, sctx.sticky = doc, {}
-    sys.modules["scriptcontext"] = sctx
-    RESULT["rhino"] = str(Rhino.RhinoApp.Version)
+    host = rhino_host.Host(a.rhino_system)
+    Rhino, System, run, items = host.Rhino, host.System, host.run, host.items
+    rg = Rhino.Geometry
+    doc, us = host.new_document("mm"), rhino_host.UNITS["mm"][1]
+    RESULT["rhino"] = host.version
     print("Rhino %s, headless document in %s" % (RESULT["rhino"], doc.ModelUnitSystem))
-
-    class Component:
-        InstanceGuid = "rhino-check"
-
-        def AddRuntimeMessage(self, level, msg):
-            print("   (warning from the component) %s" % msg)
-
-        def OnPingDocument(self):
-            return None
-
-    env = types.SimpleNamespace(Component=Component())
-
-    def run(path, **inputs):
-        key = os.path.splitext(os.path.basename(path))[0]
-        g = dict(DEFAULT_INPUTS.get(key, {}))
-        g["ghenv"] = env
-        g.update(inputs)
-        with open(path, "r", encoding="utf-8") as f:
-            exec(compile(f.read(), path, "exec"), g)
-        return g
-
-    def items(tree):
-        return [x for p in tree.Paths for x in tree.Branch(p)]
 
     comp = os.path.join(ROOT, "components")
     importer = build.build(os.path.join(out, "built"))[0]
@@ -276,6 +226,43 @@ def main(argv=None):
     with open(os.path.join(out, "check.json"), "w", encoding="utf-8") as f:
         json.dump(RESULT, f, ensure_ascii=False, indent=1)
     doc.Dispose()
+
+    print("\n[7] the model in one command (site_model.py)")
+    one = os.path.join(out, "one")
+    r = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
+                        force=True)
+    check("it passes its own checks", not r["failed"], r["failed"])
+    check("terrain, parcel, the building on it, the surroundings", r["counts"].get("terrain") == 1
+          and r["counts"].get("site") == 1 and r["counts"].get("site building") == 1
+          and r["counts"].get("building", 0) >= 4 and r["counts"].get("canopy") == 1, r["counts"])
+    back = Rhino.FileIO.File3dm.Read(os.path.join(one, "site.3dm"))
+    tall = [o for o in back.Objects if o.Attributes.Name == facts["building"]][0]
+    x, y, w, h = fixtures.BUILDINGS[0][4]
+    low = min(fixtures.hill_z(px_, py_) for px_ in (x, x + w) for py_ in (y, y + h))
+    z0 = tall.Geometry.GetBoundingBox(True).Min.Z / us
+    check("the building stands on the hill, at the lowest ground under it", abs(z0 - low) < 1.0,
+          "%.2f m, the hill %.2f m" % (z0, low))
+    check("map attributes travel as user text", tall.Attributes.GetUserString("층수") == "12"
+          and tall.Attributes.GetUserString("_높이출처") == "추정: 층수 x 층고", tall.Attributes.GetUserString("_높이"))
+    check("CRS and anchor are in the file", back.Strings.GetValue("site-to-rhino\\crs") == "EPSG:5179",
+          back.Strings.GetValue("site-to-rhino\\anchor"))
+
+    def stopped(word, **kw):
+        try:
+            site_model.make(host, paths["topo"], kw.pop("q", [facts["lot"]]), one, cadastral=paths["cadastral"], **kw)
+        except site_model.Stop as e:
+            return word in str(e)
+        return False
+
+    check("a model that is there is not replaced without force", stopped("--force"))
+    check("an unknown lot writes nothing", stopped("no parcel", q=["99999-1"], name="none")
+          and stopped("no parcel for: 99999-1", q=[facts["lot"], "99999-1"], name="none")
+          and not os.path.exists(os.path.join(one, "none.3dm")))
+    flat = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
+                           name="flat", units="m", flat=True, force=True)
+    check("flat, in metres: everything on Z = 0", not flat["failed"] and flat["seated"] == 0, flat["failed"])
+    with open(os.path.join(out, "check.json"), "w", encoding="utf-8") as f:
+        json.dump(RESULT, f, ensure_ascii=False, indent=1)
     print("\n" + "=" * 60)
     print("FAILED %d: %s" % (len(RESULT["failed"]), RESULT["failed"]) if RESULT["failed"] else "all passed")
     print("written: %s" % out)
@@ -284,9 +271,5 @@ def main(argv=None):
 
 if __name__ == "__main__":
     code = main()
-    sys.stdout.flush()
-    sys.stderr.flush()
-    # Everything is written and the document is disposed. Leave without Python's shutdown: with Rhino loaded
-    # into the process, pythonnet's finalizer otherwise throws ("GIL must always be released") and the exit
-    # code is lost.
-    os._exit(code)
+    from rhino_host import Host
+    Host.leave(code)

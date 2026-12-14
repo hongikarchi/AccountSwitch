@@ -355,3 +355,15 @@ Rhino.Inside.
 
 **Fix** `scripts/rhino_check.py` puts a small module in front of `Grasshopper` that answers that one name. Do
 not change the component sources for it: on the canvas they are right as they are.
+
+---
+
+### F6. `UserDictionary.Set` gets slower with every call
+
+**Symptom** The importer takes minutes on a whole map sheet.
+
+**Cause** `ArchivableDictionary.Set` has many overloads, and Python (pythonnet) chooses among them anew each time,
+slower and slower. Measured in Rhino.Inside: a sheet of 20,000 buildings to the finished model, 131 s.
+
+**Fix** Assign by key: `ud[str(k)] = v`. The same sheet: 18 s. The importer does so since 2026-12-14; whether a canvas
+was equally slow was not measured.

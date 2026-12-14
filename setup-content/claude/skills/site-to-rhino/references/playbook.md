@@ -46,6 +46,31 @@ repository (SKILL.md, Data and licences).
 
 ---
 
+## In one command, without a window
+
+```
+uv run --no-project --python 3.13 --with rhinoinside --with pythonnet python -X utf8 "S/scripts/site_model.py" ^
+    --topo "<topographic folder>" --cadastral "<cadastral folder>" --query "45-6" --query "45-7" --out "W/site"
+```
+
+One `--query` for each parcel of the site. Without `--cadastral` the parcels come from V-World's API: put
+`node "<secret-store>/scripts/secret.mjs" run VWORLD_KEY VWORLD_DOMAIN -- ` in front, and give addresses or PNUs. The
+rest (`--around`, `--units`, `--anchor` to match an earlier model, `--flat`, `--ortho`, `--rules`) is in the script's
+docstring.
+
+It writes `site.3dm`, `site.txt` (the reports and checks in Korean, for the person) and `site.json` (the same as
+numbers). Each building stands on the lowest ground under its footprint; roads and a second copy of the parcels are
+laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's user text holds its map attributes,
+`_높이`, `_높이출처` (how the height was found) and `_ground_m`.
+
+> **[check]** Exit code 0 and no `!! 실패` in `site.txt`. 1: the files are there, a check failed: read it. 2: nothing
+> was written; the message says why (a term that matches several parcels stops here, instead of a guess).
+> Then show the user the model once: the checks cannot see whether the right place was asked for.
+
+The steps below do the same by hand on a Grasshopper canvas, for a person who wants to see and change them.
+
+---
+
 ## 1. Build and test, before the canvas
 
 ```
@@ -205,8 +230,8 @@ front, `9999010100 45-6`, or the PNU).
 3. `step` (default 5 m) sets how close the points along a contour lie. Larger is lighter.
 
 The building masses stand on Z = 0, the terrain has real heights: in a model that shows both, move the masses
-up to the terrain or keep the terrain as a separate layer for the setting. This set does not seat buildings on
-the terrain.
+up to the terrain or keep the terrain as a separate layer for the setting. The components do not seat buildings on
+the terrain; `site_model.py` does.
 
 > **[check]** `report`:
 > - `등고선` and `표고점` counts are not 0 (0 means the two layers were not downloaded, step 0)
