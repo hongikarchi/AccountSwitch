@@ -2,7 +2,7 @@ import type { RunProgress } from '../../core/setup/types.ts';
 
 // SPEC 3.10: the 계정 tab's 고치기 starts the setup run of the `claude` item and follows it.
 
-export const REPAIR_ITEM = 'claude';
+const REPAIR_ITEM = 'claude';
 export const REPAIR_REQUEST = { items: [REPAIR_ITEM], mode: 'auto' } as const;
 export const STUCK_NOTICE = 'Claude Code 업데이트가 멈췄어요';
 export const REPAIR_FAILED = '고치지 못했어요. 설치 탭에서 확인해 주세요.';

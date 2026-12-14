@@ -33,11 +33,11 @@ import type { CheckResult, InstallStep, SetupItem } from './types.ts';
 // its full path whenever it can be known.
 
 export const INSTALL_FAILED = '설치하지 못했어요. 로그를 확인해 보세요.';
-export const DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀어요";
+const DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀어요";
 export const ELEVATION_HINT =
   "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.";
 export const CANCELLED_MESSAGE = '취소했어요.';
-export const TIMEOUT_MESSAGE = '시간이 너무 오래 걸려서 멈췄어요.';
+const TIMEOUT_MESSAGE = '시간이 너무 오래 걸려서 멈췄어요.';
 
 export interface StepFailure {
   reason: string;
@@ -59,7 +59,7 @@ export interface StepResult {
   note?: string;
 }
 
-export interface ExecOptions {
+interface ExecOptions {
   /** Shown in the log in place of the command line, for scripts. */
   label?: string;
   /** Only how it ended goes to the log, not its output. */

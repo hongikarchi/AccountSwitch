@@ -16,19 +16,19 @@ export interface Run {
   out: string;
   err: string;
 }
-export interface GitAccount {
+interface GitAccount {
   id: number;
   login: string;
   name: string;
 }
 /** What `git config --global --get <key>` answered: a value, unset, or a config git cannot read. */
-export type GitValue = { kind: 'set'; value: string } | { kind: 'unset' } | { kind: 'broken' };
-export interface GitCurrent {
+type GitValue = { kind: 'set'; value: string } | { kind: 'unset' } | { kind: 'broken' };
+interface GitCurrent {
   name: GitValue;
   email: GitValue;
   longpaths: GitValue;
 }
-export interface GitSettingsOptions {
+interface GitSettingsOptions {
   /** Tests: the git to run (a `.mjs` runs through Node); null: git is missing. */
   git?: string | null;
 }
@@ -36,7 +36,7 @@ export interface GitSettingsOptions {
 const TIMEOUT_MS = 10_000;
 
 /** Runs a program without a shell, hidden, no input; its output stays here. */
-export function runQuiet(
+function runQuiet(
   file: string,
   args: string[],
   env: NodeJS.ProcessEnv,
@@ -93,7 +93,7 @@ function onPath(name: string, skip: string[] = []) {
  * On macOS `/usr/bin/git` is never run: before Apple's developer tools are installed it is a
  * stub that opens their install window. The tools' own git is used instead.
  */
-export async function gitExecutable(): Promise<string | undefined> {
+async function gitExecutable(): Promise<string | undefined> {
   if (process.platform === 'win32') {
     const local = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
     return (
@@ -136,7 +136,7 @@ export function readAccount(code: number | null, out: string): GitAccount | unde
 }
 
 /** GitHub's noreply address of an account: commits show no personal e-mail. */
-export const noreplyEmail = (account: GitAccount) =>
+const noreplyEmail = (account: GitAccount) =>
   `${account.id}+${account.login}@users.noreply.github.com`;
 
 /** What `git config --get` answered: exit 0 a value, exit 1 unset, anything else unreadable. */

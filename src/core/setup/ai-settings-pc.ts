@@ -61,7 +61,7 @@ export function paseoCli(deps: Pick<CheckDeps, 'platform' | 'env' | 'home' | 'ex
 export type PaseoCli = NonNullable<ReturnType<typeof paseoCli>>;
 
 /** The config Paseo has set, from `paseo daemon config get --json`; read only. */
-export async function readPaseo(
+async function readPaseo(
   cli: PaseoCli | undefined,
   run: (
     request: Omit<CommandRequest, 'timeoutMs'> & { timeoutMs?: number },

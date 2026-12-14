@@ -21,7 +21,7 @@ export function setupStateFile(directory: string) {
   return join(directory, FILE);
 }
 
-export type ReadState =
+type ReadState =
   | { file: 'missing'; state: null }
   | { file: 'corrupt'; state: null }
   | { file: 'ok'; state: SetupState };

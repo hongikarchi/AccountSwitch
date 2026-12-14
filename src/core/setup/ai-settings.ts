@@ -11,7 +11,7 @@ import type { AiContent } from './ai-content.ts';
 export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'replace' | 'skip';
 
 /** One row of the plan: one target on this PC. */
-export interface AiSettingsRow {
+interface AiSettingsRow {
   /** Stable: `rules:claude`, `rules:codex`, `settings`, `skill:<name>`, `agents-skill:<name>`, `paseo`. */
   id: string;
   part: 'rules' | 'settings' | 'skill' | 'paseo';
@@ -80,7 +80,7 @@ export interface AiReader {
 }
 
 /** What applying a row writes. */
-export type AiApply =
+type AiApply =
   | { kind: 'file'; path: string; text: string; hash?: string }
   | { kind: 'skill'; folder: string; files: [string, string][] }
   | { kind: 'paseo'; sets: { path: string; value: unknown }[] };
@@ -405,7 +405,7 @@ export const pendingRows = (rows: PlannedRow[]) =>
   rows.filter((row) => !SETTLED.includes(row.action));
 
 /** What the check, the row's lines and the log call a row. */
-export function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
+function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
   if (row.id === 'rules:claude') return '전체 규칙';
   if (row.id === 'rules:codex') return 'Codex CLI 규칙';
   if (row.id === 'settings') return 'Claude 설정';
@@ -416,7 +416,7 @@ export function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
 }
 
 /** Where the backups of every run go, as the page says it. */
-export const BACKUP_PLACE = '~/.claude/backups/';
+const BACKUP_PLACE = '~/.claude/backups/';
 
 const named = (rows: AiSettingsRow[]) => listed(rows.map(rowLabel));
 const counted = (word: string, rows: AiSettingsRow[], names = true) =>
@@ -473,7 +473,7 @@ export function resultSummary(rows: AiSettingsRow[], done: string[], backup: str
 }
 
 /** Where a target goes inside the backup folder: `claude/…`, `codex/…`, `agents/…`, `paseo/…`. */
-export function backupName(home: string, path: string, paseoConfig: string, join: Places['join']) {
+function backupName(home: string, path: string, paseoConfig: string, join: Places['join']) {
   if (path === paseoConfig) return join('paseo', 'config.json');
   const inside = path.slice(home.length).replace(/^[\\/]+/, '');
   const [first, ...rest] = inside.split(/[\\/]/);
@@ -492,7 +492,7 @@ export interface AiWriter {
   backupFolder: string;
 }
 
-export interface AiOutcome {
+interface AiOutcome {
   written: Record<string, string>;
   done: string[];
   failed: { id: string; message: string }[];

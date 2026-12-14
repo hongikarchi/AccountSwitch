@@ -86,7 +86,7 @@ export type AccountUsage = Usage['accounts'][number];
 type Window = AccountUsage['session'];
 
 /** A reset time, always as "10.12 오후 05:59" so every line has the same width. */
-export function resetTime(value: string) {
+function resetTime(value: string) {
   const date = new Date(value);
   const two = (n: number) => String(n).padStart(2, '0');
   const hour = date.getHours();

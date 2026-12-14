@@ -30,7 +30,7 @@ export function parseSecrets(data: unknown): SecretList {
 }
 
 /** The same rule as the engine's (`checkName` in src/core/secret-store.ts). */
-export const NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
+const NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 const RESERVED = [
   'ANTHROPIC_',
   'CLAUDE_',

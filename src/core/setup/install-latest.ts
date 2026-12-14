@@ -5,7 +5,7 @@ import type { LatestSource } from './types.ts';
 // runs, with the SHA-256 its publisher states on its own host. Anything not of the expected shape
 // ends the item instead of guessing.
 
-export interface LatestInstaller {
+interface LatestInstaller {
   url: string;
   sha256: string;
   version: string;

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 /** Relative paths with `/`, such as `claude/skills/ui-review/SKILL.md`, to their text. */
 export type AiContent = Map<string, string>;
 
-export const CONTENT_INDEX = 'setup-content/index.json';
+const CONTENT_INDEX = 'setup-content/index.json';
 
 function walk(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
@@ -19,7 +19,7 @@ function walk(folder: string): string[] {
 }
 
 /** Every file of a content folder, by its path relative to that folder. */
-export function readContentFolder(root: string): AiContent {
+function readContentFolder(root: string): AiContent {
   return new Map(
     walk(root).map((file) => [
       relative(root, file).replaceAll('\\', '/'),

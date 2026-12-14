@@ -244,20 +244,22 @@ test('gh runs without token variables and never prompts', () => {
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {
-  const { action, parseGitHub, remaining, stateText } =
-    await import('../src/ui/keys/github-logic.ts');
+  const { SERVICES, action, parseService, remaining, stateText } =
+    await import('../src/ui/keys/service-logic.ts');
   const { errors } = await import('../src/ui/shared/gateway.ts');
-  assert.equal(action(parseGitHub({ state: 'disconnected' })), 'connect');
-  assert.equal(action(parseGitHub({ state: 'connected', login: 'a' })), 'disconnect');
-  assert.equal(action(parseGitHub({ state: 'expired', login: 'a' })), 'disconnect');
-  assert.equal(action(parseGitHub({ state: 'unknown', login: 'a' })), 'disconnect');
-  assert.equal(action(parseGitHub({ state: 'unknown' })), 'connect');
-  assert.equal(action(parseGitHub({ state: 'missing' })), 'none');
+  const gh = SERVICES.find((service) => service.id === 'github').missingState;
+  assert.equal(action(parseService({ state: 'disconnected' })), 'connect');
+  assert.equal(action(parseService({ state: 'connected', login: 'a' })), 'disconnect');
+  assert.equal(action(parseService({ state: 'expired', login: 'a' })), 'disconnect');
+  assert.equal(action(parseService({ state: 'unknown', login: 'a' })), 'disconnect');
+  assert.equal(action(parseService({ state: 'unknown' })), 'connect');
+  assert.equal(action(parseService({ state: 'missing' })), 'none');
   assert.equal(
-    action(parseGitHub({ state: 'disconnected', job: { state: 'running', code: 'AB12-CD34' } })),
+    action(parseService({ state: 'disconnected', job: { state: 'running', code: 'AB12-CD34' } })),
     'none',
   );
-  assert.equal(stateText(parseGitHub({ state: 'connected', login: 'a' })), '연결됨');
+  assert.equal(stateText(parseService({ state: 'connected', login: 'a' }), gh), '연결됨');
+  assert.equal(stateText(parseService({ state: 'missing' }), gh), 'gh 없음');
   assert.equal(remaining(new Date(90_000).toISOString(), 0), '1:30');
   for (const code of [
     'GH_UNAVAILABLE',

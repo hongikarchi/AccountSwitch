@@ -3,12 +3,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts';
-import {
-  runCommand,
-  type CommandRequest,
-  type CommandResult,
-  type CommandRunner,
-} from './commands.ts';
+import { runCommand, type CommandRequest, type CommandRunner } from './commands.ts';
 import {
   expandPath,
   getEnv,
@@ -180,7 +175,7 @@ const packageKey = (name: string) =>
 const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
 
 /** The newest version folder under `root`, the folders a Yak package installs into. */
-export function newestVersionFolder(listFolders: (path: string) => string[], root: string) {
+function newestVersionFolder(listFolders: (path: string) => string[], root: string) {
   return listFolders(root)
     .filter((name) => /^\d/.test(name))
     .sort(newestFirst)[0];

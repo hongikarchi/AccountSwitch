@@ -17,7 +17,7 @@ const isObject = (value: unknown): value is Json =>
  * - `not-ready`: Paseo has not applied its own default yet, so a change would be undone.
  * - `unreadable`: not the shape Paseo writes; left alone.
  */
-export type KeepRunningState = 'on' | 'off' | 'missing' | 'not-ready' | 'unreadable';
+type KeepRunningState = 'on' | 'off' | 'missing' | 'not-ready' | 'unreadable';
 
 function parse(text: string): Json | undefined {
   try {

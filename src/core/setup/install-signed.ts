@@ -6,7 +6,7 @@ import type { SignedRelease } from './types.ts';
 // step runs, and it is held to its publisher's code signature instead. Anything not of the expected
 // shape ends the item instead of guessing.
 
-export interface SignedImage {
+interface SignedImage {
   url: string;
   version: string;
   /** What `codesign --verify -R=` must accept of the saved file. */

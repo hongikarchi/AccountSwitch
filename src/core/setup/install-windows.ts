@@ -35,7 +35,7 @@ export function appendPathEntry(
   return { value, changed: true };
 }
 
-export type PolicyPlan =
+type PolicyPlan =
   /** Nothing to do: scripts are allowed. */
   | 'fine'
   | 'set'
@@ -86,24 +86,24 @@ const READ_USER_PATH = [
 ].join(';');
 
 // The value travels in the environment, so no quoting can break it. Never `setx`: it truncates.
-export const WRITE_USER_PATH = [
+const WRITE_USER_PATH = [
   "$ErrorActionPreference='Stop'",
   "$k=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')",
   "$k.SetValue('Path',$env:ACCOUNTSWITCH_VALUE,[Microsoft.Win32.RegistryValueKind]::ExpandString)",
   '$k.Close()',
 ].join(';');
 
-export const BROADCAST_SETTING_CHANGE = [
+const BROADCAST_SETTING_CHANGE = [
   "$ErrorActionPreference='Stop'",
   'Add-Type -Namespace AccountSwitch -Name Native -MemberDefinition \'[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,string l,uint f,uint t,out UIntPtr r);\'',
   '$r=[UIntPtr]::Zero',
   "[void][AccountSwitch.Native]::SendMessageTimeout([IntPtr]0xffff,0x1A,[UIntPtr]::Zero,'Environment',2,5000,[ref]$r)",
 ].join(';');
 
-export const SET_USER_VARIABLE =
+const SET_USER_VARIABLE =
   "$ErrorActionPreference='Stop';[Environment]::SetEnvironmentVariable($env:ACCOUNTSWITCH_NAME,$env:ACCOUNTSWITCH_VALUE,'User')";
 
-export const SET_EXECUTION_POLICY =
+const SET_EXECUTION_POLICY =
   "$ErrorActionPreference='Stop';Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy $env:ACCOUNTSWITCH_VALUE -Force";
 
 const rawPathSchema = z.object({ value: z.string().nullable() });
@@ -133,7 +133,7 @@ const failed = () => new StepStop('failed', 'SETTINGS_WRITE_FAILED', SETTINGS_FA
  * Append folders to the user PATH and tell running programs. If the current value cannot be read,
  * nothing is written: writing then could only lose what the user had.
  */
-export async function addToUserPath(context: StepContext, folders: string[]) {
+async function addToUserPath(context: StepContext, folders: string[]) {
   const read = await powershell(context, READ_USER_PATH, 'read user PATH');
   if (read.code !== 0) throw failed();
   let raw: string | null;

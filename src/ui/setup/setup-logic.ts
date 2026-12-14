@@ -20,7 +20,7 @@ export const ELEVATION_NOTE =
   "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.";
 const ELEVATION_DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀어요";
 const FAILED_MESSAGE = '설치하지 못했어요.';
-export const REQUEST_FAILED_MESSAGE = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const REQUEST_FAILED_MESSAGE = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
 
 /** The stepper's circle. DESIGN 5.6 has the first five; the others are the check states it adds. */
 export type NodeState =
@@ -33,7 +33,7 @@ export type NodeState =
   | 'unknown'
   | 'skipped';
 
-export interface StepNote {
+interface StepNote {
   text: string;
   /** What only some want to know about it: its tooltip. */
   more?: string;
@@ -73,7 +73,7 @@ export interface StepView {
   elevating: boolean;
 }
 
-export type InstallAction =
+type InstallAction =
   | { kind: 'none' }
   | { kind: 'manual'; message: string; url?: string }
   /** `warning`: shown and confirmed first, because another version was found. */
@@ -82,7 +82,7 @@ export type InstallAction =
   | { kind: 'clean-up' };
 
 /** The state is not known, which is not the same as missing. */
-export function isUnknown(status: CheckResult['status'] | undefined) {
+function isUnknown(status: CheckResult['status'] | undefined) {
   return status === 'timeout' || status === 'error' || status === 'unsupported';
 }
 
@@ -361,7 +361,7 @@ export function canStart(catalog: SetupCatalog, ids: ReadonlySet<string>) {
   return catalog.items.some((item) => ids.has(item.id) && item.install.automatic);
 }
 
-export interface InstallPlan {
+interface InstallPlan {
   /** What the run gets: the items asked for and the dependencies they miss, in catalog order. */
   items: string[];
   /** The dependencies that came along, which the row names. */
@@ -410,7 +410,7 @@ export function installPlan(
  * with an item already there, so a program the user has keeps its plugins after a restart, when
  * the session's picks are gone. Kept apart from `usingGroups`, which also decides the cards.
  */
-export function installAllGroups(
+function installAllGroups(
   catalog: SetupCatalog,
   report: CheckReport | null | undefined,
   picked: ReadonlySet<string>,
@@ -422,7 +422,7 @@ export function installAllGroups(
   return using;
 }
 
-export interface InstallAll {
+interface InstallAll {
   /** No terminal program is in use: 전체 설치 sends the user to the cards instead of guessing. */
   needsChoice: boolean;
   items: Set<string>;
@@ -696,14 +696,6 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
   }
 }
 
-/** Rows split by group in catalog order, with each group shown once. */
-export function byGroup<Row extends { group: string }>(catalog: SetupCatalog, rows: Row[]) {
-  return catalog.groups.flatMap((group) => {
-    const inGroup = rows.filter((row) => row.group === group.id);
-    return inGroup.length ? [{ group, rows: inGroup }] : [];
-  });
-}
-
 /** A row with nothing left to say: installed, with no note, no advice and no unmet part (SPEC 3.2, #35). */
 export function isSettled(view: StepView) {
   return (
@@ -746,7 +738,7 @@ export function groupsOfRun(catalog: SetupCatalog, run: RunProgress) {
   return catalog.items.filter((item) => ids.has(item.id)).map((item) => item.group as string);
 }
 
-export function summaryLine(total: number, done: number) {
+function summaryLine(total: number, done: number) {
   return `${total}개 중 ${done}개 완료`;
 }
 
