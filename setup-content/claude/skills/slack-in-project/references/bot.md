@@ -37,7 +37,7 @@ Whose yes counts is in SKILL.md (Whose go-ahead counts): the user's, in a tab of
 - the app's name and the bot's display name: `Claude Bot` unless the project chose another. Use Latin letters. Slack derives the bot's handle from the display name by keeping only `a-z`, `0-9`, `-`, `_` and `.`, and refuses the name when what is left is reserved; a name with no such letter leaves nothing, which is the likely reason a Korean name was refused once. The app name may be 35 characters, the display name 80;
 - the bot name under which this PC keeps the token: `slack-bot-<repository name>`, lowercase letters, digits and hyphens. Two repositories never share one.
 
-**1. The user signs in to Slack, in Paseo's browser**, as in SKILL.md, Set up a repository's own sign-in connection, step 1. This is the only thing that is the user's, and it is needed during setup only.
+**1. The user signs in to Slack, in the browser the global rules name**, as in SKILL.md, Set up a repository's own sign-in connection, step 1. This is the only thing that is the user's, and it is needed during setup only.
 
 **2. Create the app**, as in SKILL.md, Set up a repository's own sign-in connection, step 2. It comes out as "Demo App"; step 3 puts the real content in.
 
@@ -105,7 +105,7 @@ The bot's picture is optional. It is set on the app's "Basic Information" page, 
 |---|---|---|
 | the go-ahead | shows the whole list | says yes, in this tab |
 | 0 names | proposes them | |
-| 1 Slack sign-in in Paseo's browser | opens the page | signs in |
+| 1 Slack sign-in in the browser | opens the page | signs in |
 | 2, 3 app and manifest | all of it | |
 | 4 install | presses allow after checking the page | |
 | 5 token | relay and page script | only in the by-hand way |
@@ -209,7 +209,7 @@ Part of the move above, and never done without that go-ahead. A post cannot chan
    - the topic post's first line takes the current title shape (SKILL.md, Thread title): the issue number first when the topic has an issue.
 4. **Verify.** `thread` the new topic post and compare it with what was intended: the number of replies, their order, every number, name, link and decision, the marks, the files. Fix with `edit` what came out wrong.
 5. **Fix the links** found in step 2 to the new thread's address (`<workspace address>/archives/<channel id>/p<the new ts without its dot>`). A re-created thread is a new thread: every old link to it is dead after step 6.
-6. **Delete the old thread** in Slack's web app, in Paseo's browser, by the steps in `references/web-app.md` (Delete a post; for many posts, A page script for many posts, which worked for deleting too): replies before the parent, and the confirmation dialog must show the post that was meant. The user is signed in there from the setup. Read the channel again with the bot: the old posts are gone, the new ones are there. Re-creating the next thread while these deletions ran caused no problem; the order within one thread (verify, then delete) is what must hold.
+6. **Delete the old thread** in Slack's web app, in the browser the global rules name, by the steps in `references/web-app.md` (Delete a post; for many posts, A page script for many posts, which worked for deleting too): replies before the parent, and the confirmation dialog must show the post that was meant. The user is signed in there from the setup. Read the channel again with the bot: the old posts are gone, the new ones are there. Re-creating the next thread while these deletions ran caused no problem; the order within one thread (verify, then delete) is what must hold.
 7. **Show the user that first thread**, old and new, and wait for a yes. Then the same six steps for each remaining thread, one thread at a time.
 8. **The threads that were left.** Nothing is done to them. If the project's Slack file asks for it, the bot adds one closing reply saying that Claude writes as the bot from now on; otherwise not even that.
 9. **Report** in one short table: the threads moved (channel, first line), the threads left and why, the links changed, and anything that could not be done.

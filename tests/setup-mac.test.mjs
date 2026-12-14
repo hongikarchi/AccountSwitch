@@ -63,13 +63,14 @@ test('macOS has the base programs, the terminals, Paseo and the AI settings, in 
       'codex',
       'paseo',
       'paseo-settings',
+      'ego-lite',
       'slack-app',
       'ai-settings',
     ],
   );
   assert.deepEqual(
     mac.groups.map((group) => group.id),
-    ['base', 'claude', 'codex', 'paseo', 'slack', 'ai'],
+    ['base', 'claude', 'codex', 'paseo', 'ego', 'slack', 'ai'],
   );
 });
 
@@ -873,9 +874,9 @@ test('the page offers the cards and installs only what the chosen programs need 
   assert.equal(hasPrograms(mac), true);
   assert.deepEqual(
     cardGroups(mac).map((group) => group.id),
-    ['claude', 'codex', 'paseo', 'slack'],
+    ['claude', 'codex', 'paseo', 'ego', 'slack'],
   );
-  assert.deepEqual([...initialPicks(mac)], ['paseo']);
+  assert.deepEqual([...initialPicks(mac)], ['paseo', 'ego']);
   const report = await runChecks(fakeMac({ developerTools: false }).check);
   // Claude Code and Paseo picked: the base group comes along, Codex CLI does not.
   const picked = missingItems(mac, report, new Set(['claude', 'paseo']));

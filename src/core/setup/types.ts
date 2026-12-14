@@ -6,6 +6,7 @@ export type SetupGroupId =
   | 'claude'
   | 'codex'
   | 'paseo'
+  | 'ego'
   | 'rhino'
   | 'blender'
   | 'slack'

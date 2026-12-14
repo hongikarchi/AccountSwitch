@@ -61,14 +61,14 @@ test('Paseo comes after Claude Code and Codex CLI, for this user, with a winget 
   assert.deepEqual([fallback.kind, fallback.source], ['download-latest', 'paseo']);
   assert.deepEqual(fallback.args, ['/S', '/currentuser']);
   assert.deepEqual(byId.get('paseo-settings').dependsOn, ['paseo']);
-  // Only the terminal programs say Paseo must start again.
+  // The terminal programs, and ego lite whose first run changes the PATH, say Paseo must start again.
   const noted = catalog.items.filter((item) => item.install.noteIfRunning).map((item) => item.id);
-  assert.deepEqual(noted, ['claude', 'codex']);
+  assert.deepEqual(noted, ['claude', 'codex', 'ego-lite']);
 });
 
-test('the Paseo card is the one ticked when the program screen opens', () => {
+test('the Paseo and ego lite cards are the ones ticked when the program screen opens', () => {
   assert.ok(cardGroups(catalog).some((group) => group.id === 'paseo'));
-  assert.deepEqual([...initialPicks(catalog)], ['paseo']);
+  assert.deepEqual([...initialPicks(catalog)], ['paseo', 'ego']);
 });
 
 // --- desktop-settings.json
