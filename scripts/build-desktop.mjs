@@ -21,8 +21,7 @@ const run = (command, args) =>
   execFileSync(command, args, { cwd: root, stdio: 'inherit', windowsHide: true });
 
 const shell = join(root, 'src', 'desktop', 'shell');
-// assets/brand holds the icon's source; the tray icons are embedded from there by the project file.
-cpSync(join(root, 'assets', 'brand', 'accountswitch.ico'), join(shell, 'accountswitch.ico'));
+// The project file embeds the icons from assets/brand.
 run('dotnet', [
   'build',
   join(shell, 'AccountSwitch.Desktop.csproj'),
@@ -64,7 +63,7 @@ if (process.argv.includes('--installer')) {
     '--packAuthors',
     'hongikarchi',
     '--icon',
-    join(shell, 'accountswitch.ico'),
+    join(root, 'assets', 'brand', 'accountswitch.ico'),
     '--outputDir',
     installer,
   ]);
