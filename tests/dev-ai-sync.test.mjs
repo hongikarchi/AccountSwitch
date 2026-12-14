@@ -40,6 +40,8 @@ function scratch(t) {
         }
       },
       write: realInstallFiles.write,
+      remove: realInstallFiles.remove,
+      removeEmptyFolder: realInstallFiles.removeEmptyFolder,
       listFiles,
       listFolders,
       now: new Date('2026-12-14T01:02:03Z'),
@@ -130,6 +132,25 @@ test('dev:ai-sync: applies rule files and skills with manifests, then plans same
   const after = await run({ dryRun: true });
   assert.equal(byId(after)['rules:claude'].action, 'same');
   assert.equal(byId(after)['skill:demo'].action, 'same');
+});
+
+test('dev:ai-sync: an old file of ours goes with the folders it leaves empty', async (t) => {
+  const { home, run, put } = scratch(t);
+  const older = new Map([
+    ...content,
+    ['claude/skills/demo/scripts/js/old.js', 'old\n'],
+    ['claude/skills/demo/assets/old.svg', 'old\n'],
+  ]);
+  await run({ content: older });
+  const demo = join(home, '.claude', 'skills', 'demo');
+  put(join(demo, 'assets', 'mine.svg'), 'mine\n');
+  const result = await run();
+  assert.equal(byId(result)['skill:demo'].result, 'done');
+  assert.equal(existsSync(join(demo, 'scripts')), false);
+  assert.deepEqual(listFiles(join(demo, 'assets')), ['mine.svg']);
+  const backup = join(home, '.claude', 'backups', 'accountswitch-ai-settings-20261214-010203');
+  assert.ok(existsSync(join(backup, 'claude', 'skills', 'demo', 'scripts', 'js', 'old.js')));
+  assert.equal(byId(await run({ dryRun: true }))['skill:demo'].action, 'same');
 });
 
 test('dev:ai-sync: a skill changed on this PC is skipped unless --replace, then backed up', async (t) => {

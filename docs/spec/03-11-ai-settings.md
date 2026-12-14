@@ -182,12 +182,18 @@ The write keeps the file's indentation (two spaces when unknown) and replaces it
 
 **Skills.** A skill folder written by AccountSwitch carries `.accountswitch-managed.json`: `{ "version": 1, "files": { "<relative path>": "<sha256 of what was written>" } }`. A folder:
 - missing: 추가.
-- with that file, and every listed file still hashing to its value: written by us and not changed since. 같음 when it equals the content, otherwise 새 버전.
+- with that file, and every listed file still hashing to its value: written by us and not changed since. 같음 when it equals the content and holds no old file of ours (below), otherwise 새 버전.
 - otherwise (a folder of a shipped skill's name that AccountSwitch did not write, or one changed since): 바꾸기, the whole folder backed up first.
 
 A folder whose name is not a shipped skill's is never a row (above).
 
-Writing replaces the folder's files with the content's and rewrites the manifest. Files in the folder that the content does not have are left alone.
+Writing replaces the folder's files with the content's, removes our old files, and rewrites the manifest.
+
+**Old files of ours (#261).** A file the content no longer has (deleted or renamed here) is removed when AccountSwitch wrote it and nobody changed it since. It counts as ours only when its path and its current SHA-256 are both known:
+- from the folder's manifest, which names what the version before wrote; or
+- from `src/core/setup/retired-skill-files.ts`, the files that left the skills up to 0.3.30, with every hash they ever had. Those versions left the file and rewrote the manifest without it, so the manifest no longer tells. The list is closed: later versions remove such a file while the manifest still names it.
+
+It is removed after the folder's backup, from `~/.claude/skills` and `~/.agents/skills` alike, and its hash is read again just before. A folder this leaves empty goes too, never the skill's own folder. Every other file stays: one the user made, and an old one of ours that was changed. Paths are compared without case, so a rename that only changes case never removes the new file. A folder that only has such a file left to remove is 새 버전, in the row's usual words; the log names each removed file. A skill that leaves the content as a whole has no row, so its folder stays.
 
 **Paseo.** Only when the desktop app's bundled CLI is there; otherwise 건너뜀.
 - On Windows it is `…\Paseo\resources\bin\paseo.cmd` under `%ProgramFiles%` or `%LOCALAPPDATA%\Programs`. It is run as what that file runs: `Paseo.exe` with `ELECTRON_RUN_AS_NODE=1` and the CLI script. A `.cmd` cannot take a JSON argument safely (measured: the quotes break).

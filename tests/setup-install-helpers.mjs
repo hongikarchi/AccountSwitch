@@ -123,6 +123,8 @@ export function memoryFiles(initial = {}) {
       store.delete(from);
     },
     remove: (path) => store.delete(path),
+    // Folders are not kept here: only files are.
+    removeEmptyFolder: () => {},
     // The pretend installer hashes as its pin says, since a test has no real installer. Any other
     // bytes get their real hash, so a test can serve a tampered file.
     hash: async (path) => {

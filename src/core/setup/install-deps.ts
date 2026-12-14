@@ -12,6 +12,7 @@ import {
   readSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -45,6 +46,8 @@ export interface InstallFiles {
   rename: (from: string, to: string) => void;
   /** Missing is fine. Can still throw, so a cleanup goes through `cleanUp`. */
   remove: (path: string) => void;
+  /** Removes a folder only when nothing is in it; one that is not empty, or missing, is left. */
+  removeEmptyFolder: (path: string) => void;
   /** SHA-256 in lower-case hex of the file as it is on disk now. Throws when it cannot be read. */
   hash: (path: string) => Promise<string>;
   save: (
@@ -147,6 +150,13 @@ export const realInstallFiles: InstallFiles = {
   // file a moment longer. Only ever given a file this code wrote, or what a stopped Claude Code
   // update left behind (SPEC 3.10).
   remove: (path) => rmSync(path, { force: true, recursive: true, maxRetries: 3, retryDelay: 100 }),
+  removeEmptyFolder: (path) => {
+    try {
+      rmdirSync(path);
+    } catch {
+      // Not empty, or held by a program: an empty folder left behind harms nothing.
+    }
+  },
   hash: async (path) => {
     const hash = createHash('sha256');
     await pipeline(createReadStream(path), hash);
