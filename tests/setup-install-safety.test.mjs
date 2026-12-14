@@ -599,7 +599,7 @@ test('every fixed installer carries the hash its project publishes, and SPEC say
     'blender-5.2.3-windows-x64.msi':
       'a103d4ece8d9acffd2a95c9d8860355b1f209977cc983b4a3d1e1cfb441c8605',
   };
-  const spec = readFileSync(new URL('../docs/SPEC.md', import.meta.url), 'utf8');
+  const spec = readFileSync(new URL('../docs/spec/03-03-item-catalog.md', import.meta.url), 'utf8');
   const steps = catalog.items
     .flatMap((item) => item.install.steps)
     .filter((step) => step.kind === 'download-installer');

@@ -6,7 +6,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 
 | Need | Read |
 |---|---|
-| How it behaves | `docs/SPEC.md` |
+| How it behaves | `docs/SPEC.md`, the index: find the section's number there and read only its file in `docs/spec/` |
 | How it looks | `docs/DESIGN.md` |
 | Order, milestones, how to verify | `docs/PLAN.md` |
 | What to do next | GitHub issues: `gh issue list` |
