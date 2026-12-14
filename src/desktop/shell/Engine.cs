@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace AccountSwitch.Desktop
@@ -51,8 +52,11 @@ namespace AccountSwitch.Desktop
             start.EnvironmentVariables.Remove("NODE_PATH");
             process = new Process { StartInfo = start, EnableRaisingEvents = true };
             string lastError = null;
+            var startedAt = DateTime.UtcNow;
+            var outputEnded = new CountdownEvent(2);
             process.OutputDataReceived += (s, e) =>
             {
+                if (e.Data == null) outputEnded.Signal();
                 var match = e.Data == null ? null : Regex.Match(e.Data, @"^AccountSwitch (launch|attached): (http://127\.0\.0\.1:\d+/\S*)$");
                 if (match == null || !match.Success) return;
                 Attached = match.Groups[1].Value == "attached";
@@ -62,6 +66,7 @@ namespace AccountSwitch.Desktop
             // The server's error output (crash traces) goes to logs\engine-stderr-YYYY-MM-DD.log.
             process.ErrorDataReceived += (s, e) =>
             {
+                if (e.Data == null) outputEnded.Signal();
                 if (string.IsNullOrEmpty(e.Data)) return;
                 lastError = e.Data;
                 Log.Write(Log.EngineErrors, e.Data);
@@ -69,7 +74,16 @@ namespace AccountSwitch.Desktop
             var own = process;
             process.Exited += (s, e) =>
             {
+                bool asked = stopping;
                 int code = SafeExitCode(own);
+                // Its last lines can still be on their way: "attached", or why it ended.
+                outputEnded.Wait(2000);
+                // The server may end without a word on its error output (#14), so how and when it
+                // ended is written here. A server that only pointed to another one ends by design.
+                if (!asked && !Attached)
+                    Log.Write(Log.EngineErrors, "[shell] The server ended by itself: exit code " + code +
+                        " (0x" + code.ToString("X8") + "), pid " + SafePid(own) + ", " +
+                        (long)(DateTime.UtcNow - startedAt).TotalSeconds + " s after its start.");
                 if (!ready.Task.IsCompleted)
                 {
                     ready.TrySetException(new Exception(lastError ?? "exit code " + code));
@@ -103,6 +117,11 @@ namespace AccountSwitch.Desktop
                 /* Already gone. */
             }
             process = null;
+        }
+
+        private static string SafePid(Process value)
+        {
+            try { return value.Id.ToString(); } catch { return "?"; }
         }
 
         private static int SafeExitCode(Process value)
