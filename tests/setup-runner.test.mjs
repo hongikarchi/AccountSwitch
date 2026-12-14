@@ -1245,6 +1245,36 @@ test('정리: only what AccountSwitch wrote goes, saved first, inside the lock, 
     },
   ));
 
+test('정리: the Codex entry a project leans on stays, the rest goes, and the row says so', () => {
+  const project = 'D:\\work\\.codex\\config.toml';
+  const envOnly = '[mcp_servers.cordyceps]\nenabled = false\n';
+  const codex = `[projects.'D:\\work']\ntrust_level = "trusted"\n\n${CODEX_TEXT}`;
+  return withRunner(
+    {
+      present: [CLAUDE, CODEX],
+      files: { [CLAUDE_CONFIG]: config(OURS), [CODEX_CONFIG]: codex, [project]: envOnly },
+      on: removes,
+    },
+    async ({ runner, pc }) => {
+      runner.start(confirmed);
+      await runner.settled();
+      const item = itemOf(runner.progress(), 'shared-mcp');
+      assert.equal(item.status, 'done');
+      assert.match(item.message, /지웠어요\. 백업은 .* D:\\work\. .*"그래스호퍼 연결해줘"/);
+      assert.equal(mcpWrites(pc).length, 3);
+      assert.equal(pc.files.read(CODEX_CONFIG).toString(), codex);
+      assert.equal(pc.files.read(project).toString(), envOnly);
+
+      // Nothing is left to remove: asking again runs nothing.
+      runner.start(confirmed);
+      await runner.settled();
+      const again = itemOf(runner.progress(), 'shared-mcp');
+      assert.deepEqual([again.status, again.reason], ['needs-user', 'PROJECTS_FIRST']);
+      assert.equal(mcpWrites(pc).length, 3);
+    },
+  );
+});
+
 test('정리: a backup that cannot be written, and a remove that fails, take nothing more', async () => {
   const pcOf = (on) => ({ present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, on });
   await withRunner(pcOf(removes), async ({ runner, pc }) => {

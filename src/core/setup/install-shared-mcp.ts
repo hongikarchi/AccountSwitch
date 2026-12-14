@@ -2,11 +2,12 @@ import { StepStop } from './install-deps.ts';
 import { backupFolderOf } from './install-ai-settings.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 import { placesOf } from './ai-settings.ts';
-import { programNames, sharedClaudeServers, sharedCodexServers } from './shared-mcp.ts';
+import { codexCleanUp, programNames, sharedClaudeServers } from './shared-mcp.ts';
 
 // SPEC 3.3 and 3.7, ADR-033: remove the connections that earlier versions registered for every
 // project. Only after the user said yes, only entries that are still what AccountSwitch wrote when
-// the step reads them, each file's saved before the first one goes.
+// the step reads them, each file's saved before the first one goes. An entry of Codex CLI that a
+// project leans on stays.
 
 const FAILED = '공통 연결을 다 지우지 못했어요. 로그를 확인해 보세요.';
 const UNREADABLE = 'Claude Code 설정 파일을 읽지 못해서 그대로 뒀어요. 다시 시도해 보세요.';
@@ -43,9 +44,17 @@ export async function removeSharedMcp(context: StepContext): Promise<StepResult>
     });
 
   const codex = check.executable('codex-cli');
-  const config = codex && files.read(places.join(check.home, '.codex', 'config.toml'));
+  const file = places.join(check.home, '.codex', 'config.toml');
+  const config = codex && files.read(file);
   if (codex && config) {
-    const found = sharedCodexServers(config, context.path);
+    const { readFileLater, timeouts } = check;
+    const { remove: found } = await codexCleanUp(
+      config,
+      file,
+      context.path,
+      readFileLater,
+      timeouts.projectsMs,
+    );
     const names = Object.keys(found);
     if (names.length) {
       files.write(places.join(folder, 'codex-config.toml'), Object.values(found).join('\n'));

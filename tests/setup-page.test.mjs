@@ -493,6 +493,13 @@ test('connections left for every project: a row with its own question, outside �
     ['mismatch', '', '정리할 수 있음', []],
   );
 
+  // Only projects to see to first (#250): the row says so and has no button.
+  const first = { ...row, projectsFirst: true };
+  const told = stepFromCheck(catalog, entry, first, { mode: 'check' });
+  assert.deepEqual([told.node, told.meta, told.hints], ['needs-user', '', []]);
+  assert.deepEqual(actionFor(entry, first), { kind: 'none' });
+  assert.equal(isOnList(entry, first, false), true);
+
   // 전체 설치 and 다음 never take it, and the count does not speak of it.
   assert.equal(installAll(catalog, left, none).items.size, 0);
   assert.equal(missingItems(catalog, left, new Set(['rhino', 'blender'])).size, 0);

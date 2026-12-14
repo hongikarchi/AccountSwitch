@@ -358,6 +358,8 @@ export interface CheckResult {
   message?: string;
   /** What only some want to know about the message: its tooltip on the page. */
   detail?: string;
+  /** `shared-mcp`: nothing to remove, only projects the user has to see to first (SPEC 3.3). */
+  projectsFirst?: boolean;
   /** Items of `dependsOn` that are missing, so this one has to wait. */
   waitingFor?: string[];
   /** `pip` items: packages not found. */

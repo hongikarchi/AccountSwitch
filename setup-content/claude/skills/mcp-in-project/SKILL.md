@@ -23,7 +23,7 @@ AccountSwitch's 설치 tab installs the programs' side of the connection (the Rh
    ```
 
    It finds the project's root by git. `--only claude` or `--only codex` writes one of the two files, `--dir <folder>` names another project.
-2. Read what it printed. A server that is LEFT ALONE is there with other settings: show the user the difference, and run again with `--replace` only after a yes. Also when the printed line says git ignores the file, ask before changing `.gitignore`.
+2. Read what it printed. `completed`: an entry was there without a command or address, and got ours; its own values, comments and tables stay (with `enabled = false` in it the server stays off, so tell the user). A server that is LEFT ALONE is there with other settings: show the user the difference, and run again with `--replace` only after a yes. Also when the printed line says git ignores the file, ask before changing `.gitignore`.
 3. Commit the two files the project's usual way. A worktree has its own copy, so work already running in another worktree gets them when its branch takes in the commit.
 4. Tell the user, in these words, and stop using the connection in this conversation, because it starts only with a new one:
 
@@ -40,6 +40,13 @@ On macOS say plainly that the Rhino and ZWCAD connections work on Windows only.
 ## When a server does not connect
 
 - **The tools are missing.** `claude mcp get <name>` names the state. `Pending approval`: the user approves it by starting `claude` in that folder. Not found: the branch does not have the files yet. While the older registration for every project is still there, it can answer `User config` and `folder not trusted` although a Paseo tab uses the project's file: look instead at whether the conversation has the tools, or at the launcher path of the started program (the project's file writes it with `/` after the local data folder).
+- **Codex CLI does not open in this project: `invalid transport in mcp_servers.<name>`.** The project's `.codex/config.toml` names the server (its `env`, a tool approval, `enabled`) without its `command` or `url`. It worked while the registration for every project supplied the command, and that one is gone. Codex CLI then refuses its whole configuration, so not even a conversation without Rhino opens there. Run the script for the server the error names, from Claude Code in that project, or from a conversation in another folder:
+
+  ```
+  node "S/scripts/add.mjs" rhino --dir "<the project's folder>"
+  ```
+
+  It prints `completed`, and Codex CLI opens again. If it refuses the file or leaves the entry alone, show the user the entry and, after a yes, add the missing `command` and `args` (or `url`) by hand; `--replace` would drop the values in it. Each worktree has its own copy of the file: commit it, and run the script again in a worktree that cannot take the commit yet.
 - **`rhino`**: Rhino must be open, and the plugin and its launcher installed (AccountSwitch, 설치 tab, Rhino).
 - **`cordyceps`**: Grasshopper must be open with the Cordyceps component on the canvas before the conversation starts; otherwise reconnect with `/mcp`.
 - **`blender`**: Blender must be open, with its add-on installed (설치 tab, Blender).
@@ -68,6 +75,6 @@ A Paseo tab starts the servers of a repository's `.mcp.json` without asking. Bef
 
 ## Notes
 
-- An older AccountSwitch registered these for every project. Where the project's file and that one both exist, the project's wins once it is allowed. The 설치 tab removes the old ones when the user presses 정리, after the projects that need them have their files.
+- An older AccountSwitch registered these for every project. Where the project's file and that one both exist, the project's wins once it is allowed. The 설치 tab removes the old ones when the user presses 정리, after the projects that need them have their files. It keeps a Codex CLI entry while a project it knows leans on it (the error above), and the row names those projects.
 - The versions in the script are the ones AccountSwitch's setup manifest pins. After they change, `--replace` brings a project up to date.
 - `site-to-rhino` and `rhino-to-render` run their scripts without these connections; connect only when the work also drives the open program.

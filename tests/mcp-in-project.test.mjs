@@ -92,6 +92,52 @@ test('an entry of the same name that differs is left alone unless told to replac
     assert.equal(mergeCodex(own, ['rhino'], { replace: true }).text, own);
 });
 
+test('an entry without a command or address is filled in, and what it holds stays (#250)', () => {
+  const [head, command, args] = codexTable('rhino').split('\n');
+  const server = `${command}\n${args}\n`;
+  const host = 'RHINO_MCP_HOST = "127.0.0.1"';
+  const tools = '[mcp_servers.rhino.tools.run_command]\napproval_mode = "approve"\n';
+  for (const [before, after] of [
+    [`[mcp_servers.rhino.env]\n${host}\n`, `${codexTable('rhino')}\n`],
+    [
+      `model = "x"\n\n# mine\n[mcp_servers.rhino.env]\n# the office PC\nRHINO_MCP_HOST = "10.0.0.5"\n\n${tools}`,
+      `model = "x"\n\n${head}\n${server}\n# mine\n[mcp_servers.rhino.env]\n# the office PC\nRHINO_MCP_HOST = "10.0.0.5"\n\n${tools}`,
+    ],
+    [
+      '[mcp_servers.rhino.env]\nMINE = "1"\n',
+      `${head}\n${server}\n[mcp_servers.rhino.env]\n${host}\nMINE = "1"\n`,
+    ],
+    [tools, `${head}\n${server}env = { ${host} }\n\n${tools}`],
+    [`${head}\nenabled = false\n`, `${head}\n${server}env = { ${host} }\nenabled = false\n`],
+    [`${head}\nenv = { MINE = "1" }\n`, `${head}\n${server}env = { ${host}, MINE = "1" }\n`],
+    [`${head}\nenv = {}\n`, `${head}\n${server}env = { ${host} }\n`],
+  ]) {
+    assert.deepEqual(mergeCodex(before, ['rhino']), {
+      text: after,
+      outcome: { rhino: 'completed' },
+    });
+    // A second run writes nothing.
+    assert.equal(mergeCodex(after, ['rhino']).text, after);
+    const crlf = before.replaceAll('\n', '\r\n');
+    assert.equal(mergeCodex(crlf, ['rhino']).text, after.replaceAll('\n', '\r\n'));
+  }
+  // Its own command, address or arguments: the user's.
+  for (const own of ['command = "mine"', 'url = "http://127.0.0.1:1/mcp"', 'args = ["x"]']) {
+    const text = `${head}\n${own}\n\n[mcp_servers.rhino.env]\nA = "1"\n`;
+    assert.deepEqual(mergeCodex(text, ['rhino']), { text, outcome: { rhino: 'different' } });
+  }
+  assert.throws(() => mergeCodex('[mcp_servers]\nrhino = { env = {} }\n', ['rhino']), Refused);
+
+  const claude = JSON.stringify({ mcpServers: { rhino: { env: { MINE: '1' }, timeout: 9 } } });
+  const filled = mergeClaude(claude, ['rhino']);
+  assert.equal(filled.outcome.rhino, 'completed');
+  assert.deepEqual(JSON.parse(filled.text).mcpServers.rhino, {
+    ...SERVERS.claude.rhino,
+    env: { RHINO_MCP_HOST: '127.0.0.1', MINE: '1' },
+    timeout: 9,
+  });
+});
+
 test('a file that is not understood is refused', () => {
   for (const text of ['{ nope', '[]', '{"mcpServers": []}'])
     assert.throws(() => mergeClaude(text, ['rhino']), Refused, text);

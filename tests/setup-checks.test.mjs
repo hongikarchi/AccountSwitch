@@ -75,6 +75,7 @@ function fakePc({ files = [], folders = {}, contents = {}, answers = {}, snap = 
         .filter((file) => win32.dirname(file) === path)
         .map((file) => win32.basename(file)),
     readFile: (path) => (contents[path] === undefined ? undefined : Buffer.from(contents[path])),
+    readFileLater: async (path) => deps.readFile(path),
     executable: () => undefined,
     exclusive: (task) => task(),
     run: async (request) => {
@@ -460,6 +461,125 @@ test("Codex CLI's tables are read the same way, in both string forms, and never 
     'not toml at all',
   ])
     assert.equal(await status(text), 'installed', text);
+});
+
+// --- Projects that lean on the user's Codex entry (#250)
+
+const CODEX_RHINO = `[mcp_servers.rhino]\ncommand = "uv"\nargs = ["run", "--no-project", "--quiet", '${LAUNCHER}']\n\n[mcp_servers.rhino.env]\nRHINO_MCP_HOST = "127.0.0.1"\n\n`;
+const CODEX_CORDYCEPS = '[mcp_servers.cordyceps]\nurl = "http://127.0.0.1:26929/mcp"\n\n';
+const ENV_ONLY = '[mcp_servers.rhino.env]\nRHINO_MCP_HOST = "127.0.0.1"\n';
+const trust = (folder, level = 'trusted') => `[projects.'${folder}']\ntrust_level = "${level}"\n\n`;
+
+/** The row for a Codex file and the project files by folder. */
+async function leaning(codex, projects = {}, change = () => {}) {
+  const pc = mcpPc(undefined, codex);
+  const files = new Map(
+    Object.entries(projects).map(([folder, text]) => [
+      win32.join(folder, '.codex', 'config.toml'),
+      text,
+    ]),
+  );
+  pc.deps.readFileLater = async (path) => {
+    if (!files.has(path)) throw new Error('ENOENT');
+    return Buffer.from(files.get(path));
+  };
+  change(pc.deps);
+  return statusOf(await runChecks(pc.deps), 'shared-mcp');
+}
+
+test('a project that names a server without its command is named, entry there or gone', async () => {
+  const there = await leaning(CODEX_RHINO + CODEX_CORDYCEPS + trust('D:\\a'), {
+    'D:\\a': ENV_ONLY,
+  });
+  assert.equal(there.status, 'version-mismatch');
+  // Rhino stays for that project, so only Grasshopper can go.
+  assert.equal(
+    there.message,
+    '공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있어요: D:\\a. 그 프로젝트의 Claude Code에서 "라이노 연결해줘"라고 하세요. 지우면 연결 파일이 없는 프로젝트에서 Grasshopper 연결이 끊겨요.',
+  );
+  assert.equal(there.projectsFirst, undefined);
+  for (const entry of [CODEX_RHINO, '']) {
+    const only = await leaning(entry + trust('D:\\a'), { 'D:\\a': ENV_ONLY });
+    assert.deepEqual([only.status, only.projectsFirst], ['version-mismatch', true]);
+    assert.match(only.message, /D:\\a\..*라이노 연결해줘/);
+    assert.doesNotMatch(only.message, /지우면/);
+  }
+  const alone = await leaning(trust('D:\\a'), { 'D:\\a': ENV_ONLY }, (deps) => {
+    deps.executable = (provider) => (provider === 'codex-cli' ? 'C:\\c\\codex.cmd' : undefined);
+  });
+  assert.match(alone.message, /다른 폴더의 Codex에서/);
+});
+
+test('every way to name a server without its command counts, and a whole one does not', async () => {
+  const status = async (text, codex = trust('D:\\a')) =>
+    (await leaning(codex, { 'D:\\a': text })).status;
+  for (const text of [
+    ENV_ONLY,
+    `\uFEFF# mine\r\n${ENV_ONLY.replaceAll('\n', '\r\n')}`,
+    '[mcp_servers.rhino]\n# command = "uv"\n',
+    '[mcp_servers.rhino]\nenabled = false\n',
+    '[mcp_servers."rhino".tools.run_command]\napproval_mode = "approve"\n',
+    '[mcp_servers]\nrhino = { env = { A = "1" } }\n',
+    'mcp_servers.blender.env.A = "1"\n',
+  ])
+    assert.equal(await status(text), 'version-mismatch', text);
+  for (const text of [
+    '',
+    'model = "x"\n[mcp_servers.other.env]\nA = "1"\n',
+    `[mcp_servers.rhino]\ncommand = "mine"\n\n${ENV_ONLY}`,
+    '[mcp_servers.cordyceps]\nurl = "http://127.0.0.1:26929/mcp"\n',
+    '[mcp_servers]\nrhino = { command = "mine" }\n',
+  ])
+    assert.equal(await status(text), 'installed', text);
+  // The user's own entry gives the command and is never removed; an untrusted file is not read.
+  const own = '[mcp_servers.rhino]\ncommand = "mine"\n\n';
+  assert.equal(await status(ENV_ONLY, own + trust('D:\\a')), 'installed');
+  assert.equal(await status(ENV_ONLY, trust('D:\\a', 'untrusted')), 'installed');
+});
+
+test('several projects, in each spelling of a path; one gone or unreadable stops nothing', async () => {
+  const folders = ['D:\\a b', 'D:\\[c].d', '\\\\server\\share\\e'];
+  const codex =
+    trust('D:\\gone') +
+    trust(folders[0]) +
+    `[projects.${JSON.stringify(folders[1])}]\ntrust_level = "trusted"\n` +
+    trust(folders[0].toLowerCase()) +
+    trust(HOME) +
+    `[projects]\n${JSON.stringify(folders[2])} = { trust_level = "trusted" }\n`;
+  const files = Object.fromEntries([...folders, HOME].map((folder) => [folder, ENV_ONLY]));
+  const found = await leaning(codex, files);
+  assert.ok(found.message.includes(`있어요: ${folders.join(', ')}. 그`), found.message);
+  assert.equal((await leaning(trust('D:\\gone'))).status, 'installed');
+
+  const many = Array.from({ length: 7 }, (_, index) => `D:\\p${index}`);
+  const long = await leaning(
+    many.map((folder) => trust(folder)).join(''),
+    Object.fromEntries(many.map((folder) => [folder, ENV_ONLY])),
+  );
+  assert.match(long.message, /D:\\p4 외 2곳\. 그/);
+});
+
+test('a drive that never answers holds up neither the check nor the other drives', async () => {
+  const codex = trust('Q:\\slow') + trust('Q:\\next') + trust('D:\\a');
+  const asked = [];
+  let answer;
+  const slow = (deps) => {
+    const read = deps.readFileLater;
+    deps.timeouts = { ...DEFAULT_TIMEOUTS, projectsMs: 30 };
+    deps.readFileLater = (path) => {
+      asked.push(path);
+      return path.startsWith('Q:') ? new Promise((resolve) => (answer = resolve)) : read(path);
+    };
+  };
+  const files = { 'D:\\a': ENV_ONLY };
+  assert.match((await leaning(codex, files, slow)).message, /있어요: D:\\a\. /);
+  // The second folder there is not asked, and neither is the drive in the next check.
+  assert.match((await leaning(codex, files, slow)).message, /있어요: D:\\a\. /);
+  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, 1);
+  answer(undefined);
+  await new Promise((resolve) => setImmediate(resolve));
+  const back = { ...files, 'Q:\\next': ENV_ONLY };
+  assert.match((await leaning(codex, back)).message, /있어요: Q:\\next, D:\\a\. /);
 });
 
 test('without Claude Code and Codex CLI the files are not read and no lock is taken', async () => {
