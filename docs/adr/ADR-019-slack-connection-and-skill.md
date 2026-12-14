@@ -77,7 +77,7 @@ Left to each project, with a seam and no code here: moving a service's own notif
   - Posts cannot be edited, so formatting is tried once on a sample and the working syntax is recorded in the project.
   - A topic post with findings in its replies, and a plan file for many posts, are named as ways that worked, not as defaults.
 - Posts are final and carry the user's name, so the skill's confirmation rule is the only safeguard before a post.
-- Switching accounts in AccountSwitch leaves every Slack sign-in in place: a switch moves only `claudeAiOauth` and the account keys of `~/.claude.json`, and `mcpOAuth` and the per-folder `mcpServers` stay (`partsOf` in `src/core/default-login.ts`, asserted in `tests/default-login.test.mjs`). Nothing had to change.
+- Switching accounts in AccountSwitch leaves every Slack sign-in in place: a switch moves only `claudeAiOauth` and the account keys of `~/.claude.json`, and `mcpOAuth` and the per-folder `mcpServers` stay (`partsOf` in `src/core/accounts/default-login.ts`, asserted in `tests/default-login.test.mjs`). Nothing had to change.
 - Each workspace with its own connection has one more Slack app, which counts toward the 10 apps of a free workspace.
 - A project gets nothing usable from the skill until it writes its `## Slack` section; the first run asks for it.
 

@@ -243,21 +243,21 @@ npm run build:icons      # assets/brand/: 로고에서 아이콘 파일을 다�
 
 | 위치 | 내용 |
 |---|---|
-| `src/core/account-profiles.ts` | 계정 목록 (추가·이름 변경·순서·선택·제거, 폴더 경로 검사) |
-| `src/core/default-login.ts` | 기본 로그인 전환 (로그인 옮기기, Claude Code 잠금) |
-| `src/core/auto-switch.ts` | 사용량 기준 자동 전환 |
-| `src/core/restore.ts` | 삭제할 때 원래 로그인 되돌리기 |
-| `src/core/account-login.ts` | 공식 CLI로 로그인·로그아웃 (주소·코드 표시, 10분 제한) |
-| `src/core/account-usage.ts` | 로그인한 사람·요금제, 사용량 조회(모델별 한도 포함), 전환할 계정 고르기 |
+| `src/core/accounts/account-profiles.ts` | 계정 목록 (추가·이름 변경·순서·선택·제거, 폴더 경로 검사) |
+| `src/core/accounts/default-login.ts` | 기본 로그인 전환 (로그인 옮기기, Claude Code 잠금) |
+| `src/core/accounts/auto-switch.ts` | 사용량 기준 자동 전환 |
+| `src/core/accounts/restore.ts` | 삭제할 때 원래 로그인 되돌리기 |
+| `src/core/accounts/account-login.ts` | 공식 CLI로 로그인·로그아웃 (주소·코드 표시, 10분 제한) |
+| `src/core/accounts/account-usage.ts` | 로그인한 사람·요금제, 사용량 조회(모델별 한도 포함), 전환할 계정 고르기 |
 | `src/core/cli.ts` | CLI 찾기, 계정별 환경 변수, 로그인 상태 확인 |
 | `src/core/setup/` | 설치 탭: 항목 목록과 고정 버전(`manifest.ts`), 점검, 설치 실행 |
 | `setup-content/` | AI 작업 설정의 내용: 전역 규칙, Claude 설정, 스킬, Paseo 설정 (앱 안에 함께 들어감) |
-| `src/core/launcher.ts` | 터미널 열기: 브라우저에서 열기 |
-| `src/core/launcher-paseo.ts` | Paseo 열기: 폴더를 Paseo에 넣고 창 띄우기 |
+| `src/core/launcher/launcher.ts` | 터미널 열기: 브라우저에서 열기 |
+| `src/core/launcher/launcher-paseo.ts` | Paseo 열기: 폴더를 Paseo에 넣고 창 띄우기 |
 | `src/server/` | `127.0.0.1` 로컬 서버와 API (`/api/v1/accounts/*`, `/api/v1/setup/*`, `/api/v1/launcher/*`) |
 | `src/ui/` | React 화면 |
-| `src/core/keychain.ts` | macOS 로그인 키체인 (Claude Code의 로그인 항목) |
-| `src/core/token-refresh.ts` | 만료된 로그인 갱신 (Claude·Codex 토큰 주소) |
+| `src/core/accounts/keychain.ts` | macOS 로그인 키체인 (Claude Code의 로그인 항목) |
+| `src/core/accounts/token-refresh.ts` | 만료된 로그인 갱신 (Claude·Codex 토큰 주소) |
 | `src/desktop/shell/` | Windows: 창(WebView2)·트레이·자동 시작·업데이트(Velopack) 프로그램 (C#, .NET Framework 4.8) |
 | `src/desktop/mac/` | macOS: 메뉴 막대·창(WKWebView)·로그인 시 실행·업데이트(Sparkle) 앱 (Swift) |
 | `scripts/` | 앱 서버(Node SEA), 프로그램·설치 파일·업데이트 목록·아이콘 빌드 |
