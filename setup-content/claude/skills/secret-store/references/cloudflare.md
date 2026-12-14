@@ -11,56 +11,61 @@ Who does what:
 | Any other sign-in, a code sent by e-mail or an app, a captcha | the user, in the same ego tab                   |
 | The card number and the button that subscribes or pays        | the user                                        |
 | Reading the new token                                         | nobody: `ego-save.mjs` moves it into the 키 tab |
+| Billing name and address on the R2 payment form | Claude may type them when the user gives them for this; the card fields and the subscribe button stay the user's |
 
 The Cloudflare account itself (its e-mail, password, Global API Key) is never stored in the 키 tab. The 키 tab's **Cloudflare 연결** row is a separate thing: it signs wrangler in for deploys from this PC and keeps nothing in AccountSwitch.
 
-Cloudflare's screens change. The menu names below were written from Cloudflare's documentation as of 2026-12 and are **verify** until the first real run; when a name differs, follow the page and correct this file.
+Cloudflare's screens change. The names below are those of the first real run (ego lite 0.6, 2026-12-14); when a name differs, follow the page and correct this file.
 
-## 1. Sign in and find the account ID
+## 1. Sign in and choose the account
 
-1. Open `https://dash.cloudflare.com` in ego. ego lite brings the user's Chrome sign-ins, so it often opens signed in. If ego's autofill filled the sign-in form, press its sign-in button; otherwise ask the user to sign in in that tab.
-2. Once signed in, the address is `https://dash.cloudflare.com/<account ID>/...`, the account ID being 32 hexadecimal characters. It is not a secret, so read it from the page's address and save it:
+1. Open `https://dash.cloudflare.com` in ego. ego lite brings the user's Chrome sign-ins, so it often opens signed in. On the sign-in page, check without reading the values whether ego's autofill filled it (`el.matches(":autofill")` on the password field: Chrome does not expose an autofilled password to the page until a click, so its `value` reads empty); if so press **Sign in**; otherwise ask the user to sign in in that tab.
+2. Cloudflare may then show "Let's make your profile extra secure" (`/two-factor-interstitial`). It changes nothing to press **Skip for now**; tell the user that two-factor sign-in is worth turning on.
+3. A login can hold several accounts. List their names, never their IDs, with the page's own session, and ask the user which one the deploy uses:
 
-   ```sh
-   printf %s <account ID> | node ~/.claude/skills/secret-store/scripts/secret.mjs set CLOUDFLARE_ACCOUNT_ID
+   ```js
+   const r = await page.fetch("/api/v4/accounts?per_page=50");
+   console.log(JSON.parse(r.body).result.map((a) => a.name));
    ```
 
-   With several accounts, ask the user which one, by its name in the account list.
+   An account name can be the owner's e-mail address: never copy names into a file, an issue or a commit.
+4. Save the account ID with `ego-save.mjs` before the token: it is not a secret, and saving it first proves the way into the 키 tab works before the page that shows the token once. Open `https://dash.cloudflare.com/<account ID>/workers-and-pages` (the ID from `result[].id` of the list above; this page shows it once in its side panel) and save it with `await egoSave(page, /[0-9a-f]{32}/)` as `CLOUDFLARE_ACCOUNT_ID` (SKILL.md, "Saving a value shown on a web page").
 
 ## 2. Turn on R2
 
 R2 asks for a payment method even on the free allowance.
 
-1. Open `https://dash.cloudflare.com/<account ID>/r2/overview`. If it already lists buckets or offers **Create bucket**, R2 is on: go to 3.
-2. Otherwise press its button to start R2 (**Purchase R2 Plan** or similar) and follow the pages up to the payment form.
-3. Stop there. Tell the user, in Korean: the card form is open in the ego tab; type the card details there and press the button that confirms; say when it is done. Take no snapshot or screenshot while the form holds their details, and never type into it.
-4. When the user says it is done, open the R2 overview again and check that **Create bucket** is offered.
+1. Open `https://dash.cloudflare.com/<account ID>/r2/overview`. If it offers **Create bucket**, R2 is on: go to 3.
+2. Otherwise it shows "Get started with R2", the free monthly allowance (10 GB storage, 1M Class A and 10M Class B operations), "Total Due Now $0.00", and the button **Add R2 subscription to my account**. Without a card on file the button leads to `/r2/checkout/payment`: billing fields (first and last name, a country list, where South Korea is "Korea, South", address lines 1 and 2, city, state, ZIP code, organization, account type), the card fields in Stripe's frames, and two agreement boxes.
+3. Stop there. Give the tab to the user (`task.handOff()`) and tell them, in Korean, to type the card details and press the button that subscribes, and to say when it is done. When the user gives billing details for this, Claude may type them into the billing fields, never into a file or a report. Take no snapshot or screenshot while the form holds their details, and never type into the card fields.
+4. When the user says it is done, take the space back, open the R2 overview again and check that **Create bucket** is offered.
 
 ## 3. Make the deploy token
 
-1. Open `https://dash.cloudflare.com/profile/api-tokens`, press **Create Token**, then **Get started** under **Create Custom Token**.
+Use an **account API token**: it belongs to the one account, so it reaches nothing else.
+
+1. Open `https://dash.cloudflare.com/<account ID>/api-tokens` and follow **Create Token** (a link to `/api-tokens/create`).
 2. Fill the form:
    - **Token name**: the project and `deploy`, such as `my-site-deploy`.
-   - **Permissions**, one row each: **Account** · **Workers Scripts** · **Edit**; **Account** · **Workers R2 Storage** · **Edit**. Nothing else unless the deploy needs it (a custom domain's route adds **Zone** · **Workers Routes** · **Edit** for that one zone; ask the user first).
-   - **Account Resources**: **Include** · the one account of step 1.
-   - Leave **Client IP Address Filtering** empty (GitHub Actions runs from changing addresses) and set no end date unless the user wants one.
-3. Press **Continue to summary**. A snapshot here is fine: check that the summary lists only those permissions and that account.
-4. Press **Create Token**. From now on take **no snapshot and no screenshot** until the page has been left: the token is on it, once.
-5. Save it straight from the page with `ego-save.mjs` (SKILL.md, "Saving a value shown on a web page"):
+   - **Permission policies**: **Start from scratch** · **Custom**. The policy's scope is **Entire account**, for this account. In **Search for permission groups...** search `Workers Scripts` and tick **Edit** on **Workers Scripts** (marked Legacy; the newer **Workers** group has Editor and Admin), then search `R2` and tick **Edit** on **Workers R2 Storage**. Nothing else unless the deploy needs it (a custom domain's route; ask the user first). **Close editor** shows the policy as "Workers Scripts Write, Workers R2 Storage Write".
+   - **Token expiration**: **No expiration** unless the user wants an end date. Leave **Client IP address filtering** empty (GitHub Actions runs from changing addresses).
+3. Press **Review token**. A snapshot here is fine: check the summary lists only that account and those two permissions.
+4. Press **Create token**. From now on take **no snapshot and no screenshot** until the page has been left: the token is on it, once, under "Your API Token". The same page also shows R2's S3 credentials (Access Key ID, a 64-character hexadecimal Secret Access Key), so a loose pattern matches two values.
+5. Save it straight from the page with `ego-save.mjs`, with a pattern only the token matches (it starts `cf`, a few letters and `_`):
 
    ```js
    const task = await useTaskSpace("<the task's space>");
-   const page = task.page('<the tab with the token>');
-   await egoSave(page, /[A-Za-z0-9_-]{40,}/);
+   const page = task.page("<the tab with the token>");
+   await egoSave(page, /cf[a-z]{1,4}_[A-Za-z0-9_-]{40,}/);
    ```
 
    ```sh
    node ~/.claude/skills/secret-store/scripts/ego-save.mjs CLOUDFLARE_API_TOKEN --host dash.cloudflare.com <script file>
    ```
 
-   If it says no value or two values matched, do not look at the page. Ask the user to press the page's copy button and paste the token into **Cloudflare 배포용 토큰** in AccountSwitch → 키, before leaving the page.
+   If it says no value or two values matched, look only at counts and lengths (never a value) to fix the pattern, or ask the user to press the page's copy button and paste the token into **Cloudflare 배포용 토큰** in AccountSwitch → 키, before leaving the page.
 
-6. Leave the page (open the token list), then check with `node secret.mjs list` that `CLOUDFLARE_API_TOKEN` is there.
+6. Check it without printing it: `secret.mjs run CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID -- node <script>`, where the script calls `GET https://api.cloudflare.com/client/v4/accounts/<account ID>/tokens/verify` with the token and prints only `success` and `result.status` (`active`). Then leave the page and finish the ego space.
 
 ## 4. Using them
 
