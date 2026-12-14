@@ -7,7 +7,7 @@ import { ClaudeRepairNotice } from './claude-repair.tsx';
 import { EmptyState, UsageToolbar, useUsage } from './usage.tsx';
 import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher.tsx';
 import { SecretsTab } from './secrets.tsx';
-import { SetupTab, useSetupAutoOpen } from './setup.tsx';
+import { SetupTab, showSetupItem, useSetupAutoOpen } from './setup.tsx';
 import { followScrollbarWidth, TabScreen } from './tab-screen.tsx';
 import { api, connect } from './gateway.ts';
 import { providers, type Provider } from '../core/providers.ts';
@@ -152,48 +152,16 @@ function Tabs({ current, choose }: { current: Tab; choose: (tab: Tab) => void })
   );
 }
 
-/** How to install each CLI: the official command for this system, and the official guide. */
-const install: Record<Provider, { command: string; guide: string }> = {
-  'claude-cli': {
-    command: mac
-      ? 'curl -fsSL https://claude.ai/install.sh | bash'
-      : 'irm https://claude.ai/install.ps1 | iex',
-    guide: 'https://docs.claude.com/en/docs/claude-code/setup',
-  },
-  'codex-cli': {
-    command: 'npm install -g @openai/codex',
-    guide: 'https://github.com/openai/codex',
-  },
-};
+/** Each CLI's row of the 설치 tab. */
+const setupItem: Record<Provider, string> = { 'claude-cli': 'claude', 'codex-cli': 'codex' };
 
-/** A service whose CLI is not installed: how to install it, checked again by itself. */
-function CliMissing({ provider }: { provider: Provider }) {
-  const [copied, setCopied] = useState(false);
-  const { command, guide } = install[provider];
+/** A service whose CLI is not installed: the 설치 tab installs it, and the page looks again. */
+function CliMissing({ provider, install }: { provider: Provider; install: () => void }) {
   return (
-    <EmptyState
-      kind="terminal"
-      title={`${names[provider].cli}가 설치되어 있지 않아요.`}
-      detail={`${mac ? '터미널' : 'PowerShell'}에 붙여 넣어 설치하세요.`}
-    >
-      <code className="empty-command">{command}</code>
-      <span className="empty-actions">
-        <button
-          type="button"
-          onClick={() =>
-            void navigator.clipboard.writeText(command).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            )
-          }
-        >
-          {copied ? '복사했어요' : '명령 복사'}
-        </button>
-        <a href={guide} target="_blank" rel="noreferrer">
-          설치 안내
-        </a>
-      </span>
-      {provider === 'codex-cli' ? <small>Node.js가 필요해요 (nodejs.org).</small> : null}
+    <EmptyState kind="terminal" title={`${names[provider].cli}가 설치되어 있지 않아요.`}>
+      <button type="button" onClick={install}>
+        설치 탭으로
+      </button>
     </EmptyState>
   );
 }
@@ -212,7 +180,7 @@ function AppHead({ tab, choose }: { tab: Tab; choose: (tab: Tab) => void }) {
 }
 
 /** Its own component so that the launcher's state changes do not render the accounts again. */
-function Launcher({ openSetup }: { openSetup: () => void }) {
+function Launcher({ openSetup }: { openSetup: (item: string) => void }) {
   const launcher = useLauncher(openSetup);
   return (
     <>
@@ -277,6 +245,11 @@ function App() {
       /* Not kept; applies until the page reloads. */
     }
   };
+  /** The 설치 tab, at this item when its checklist is on screen. */
+  const openSetup = (item: string) => {
+    chooseTab('setup');
+    showSetupItem(item);
+  };
   return (
     <>
       <AppHead tab={tab} choose={chooseTab} />
@@ -292,7 +265,7 @@ function App() {
           <TabScreen
             foot={
               <UsageToolbar usage={usage} failure={failure} load={load}>
-                <Launcher openSetup={() => chooseTab('setup')} />
+                <Launcher openSetup={openSetup} />
               </UsageToolbar>
             }
           >
@@ -307,7 +280,10 @@ function App() {
                   {installed && !installed[provider] && !stuck[provider] ? (
                     <>
                       <ServiceHead provider={provider} />
-                      <CliMissing provider={provider} />
+                      <CliMissing
+                        provider={provider}
+                        install={() => openSetup(setupItem[provider])}
+                      />
                     </>
                   ) : (
                     <AccountSettings
@@ -342,7 +318,7 @@ function App() {
           hidden={tab !== 'secrets'}
         >
           <TabScreen>
-            <SecretsTab active={tab === 'secrets'} />
+            <SecretsTab active={tab === 'secrets'} openSetup={openSetup} />
           </TabScreen>
         </div>
       </main>

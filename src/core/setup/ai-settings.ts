@@ -424,11 +424,11 @@ const counted = (word: string, rows: AiSettingsRow[], names = true) =>
 const of = (rows: AiSettingsRow[], action: AiSettingsAction) =>
   rows.filter((row) => row.action === action);
 /** What a press adds or updates, in the words of SPEC 3.11; a long list of new things has no names. */
-const doing = (rows: AiSettingsRow[]) =>
+const doing = (rows: AiSettingsRow[], names = true) =>
   [
     counted('새로 넣기', of(rows, 'add'), false),
-    counted('채워 넣기', of(rows, 'fill')),
-    counted('새 버전', of(rows, 'update')),
+    counted('채워 넣기', of(rows, 'fill'), names),
+    counted('새 버전', of(rows, 'update'), names),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -444,18 +444,20 @@ const changedLine = (rows: AiSettingsRow[], verb: string) => {
 const sentence = (text: string) => (text ? `${text}.` : undefined);
 
 /**
- * What the row says before 설치 is pressed (SPEC 3.11): what a press would do, which files it
- * found changed and will back up and replace, and where backups go. Undefined with nothing to do.
+ * What the row says before 설치 is pressed (SPEC 3.11): what a press would do, and by name the files
+ * it found changed and will back up and replace. Undefined with nothing to do.
  */
 export function planSummary(rows: AiSettingsRow[]) {
   const pending = pendingRows(rows);
   if (!pending.length) return undefined;
-  const lines = [
-    sentence(doing(pending)),
-    changedLine(pending, '바꿔요'),
-    backsUp(pending) ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업해요.` : undefined,
-  ].filter(Boolean);
-  return `설치를 누르면: ${lines.join(' ')}`;
+  return [sentence(doing(pending, false)), changedLine(pending, '바꿔요')]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** The tooltip of that line: where what it replaces is kept. */
+export function planDetail(rows: AiSettingsRow[]) {
+  return backsUp(pendingRows(rows)) ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업해요.` : undefined;
 }
 
 /** What the row says after the run: what was put in, what was found changed and replaced, where the backup is. */

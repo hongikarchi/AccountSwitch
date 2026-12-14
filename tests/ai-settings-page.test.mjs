@@ -134,7 +134,7 @@ test('an installed AI item joins a run that adds a program, and no other', () =>
 // --- One press, no choices (#114, SPEC 3.11, ADR-024)
 
 const BEFORE =
-  '설치를 누르면: 새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요. 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.';
+  '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요.';
 const AFTER =
   '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿨어요. 백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있어요.';
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { api, errors } from './gateway.ts';
+import { IconButton } from './icon.tsx';
 import { showsSession, windowLabel } from './usage-logic.ts';
 
 const tileIcons = {
@@ -158,14 +159,12 @@ export function AccountUsageLines({ account }: { account?: AccountUsage }) {
       ))}
       {account.state === 'token-expired' ? (
         <small className="usage-note" data-error={String(account.error === 'LOGIN_EXPIRED')}>
-          {account.error === 'LOGIN_EXPIRED'
-            ? '로그인이 만료됐어요 · 이 계정에 다시 로그인하세요'
-            : '로그인을 갱신하지 못해 마지막 값이에요 · 잠시 뒤 다시 시도해요'}
+          {account.error === 'LOGIN_EXPIRED' ? '로그인이 만료됐어요' : '마지막으로 확인한 값이에요'}
         </small>
       ) : null}
       {account.state === 'error' ? (
-        <small className="usage-note" data-error="true">
-          조회 실패 ({account.error ?? '알 수 없음'})
+        <small className="usage-note" data-error="true" title={account.error}>
+          사용량을 확인하지 못했어요
         </small>
       ) : null}
     </div>
@@ -186,6 +185,7 @@ export function UsageToolbar({
   children?: ReactNode;
 }) {
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const checked = usage?.accounts
     .map((row) => row.checkedAt)
     .filter(Boolean)
@@ -240,11 +240,19 @@ export function UsageToolbar({
       </label>
       <div className="toolbar-actions">
         {children}
-        <button type="button" disabled={!usage} onClick={() => void load(true)}>
-          새로고침
-        </button>
+        <IconButton
+          name="refresh"
+          label="새로고침"
+          tooltip={checked ? `새로고침 · ${when(checked)} 확인` : '새로고침'}
+          busy={refreshing}
+          disabled={!usage || refreshing}
+          onClick={() => {
+            setRefreshing(true);
+            void load(true).finally(() => setRefreshing(false));
+          }}
+        />
       </div>
-      {/* Its own line under the buttons: 자동 전환 growing must not push any of this (DESIGN 5.3). */}
+      {/* Its own line under the buttons, there only with something to say (DESIGN 5.3). */}
       <div className="toolbar-notes">
         {settings?.autoSwitch && last ? (
           <small>
@@ -258,7 +266,6 @@ export function UsageToolbar({
           </small>
         ) : null}
         {failure ? <small className="remote-error">{failure}</small> : null}
-        {checked ? <small className="toolbar-checked">{when(checked)} 확인</small> : null}
       </div>
     </footer>
   );

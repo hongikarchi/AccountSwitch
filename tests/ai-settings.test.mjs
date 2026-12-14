@@ -13,6 +13,7 @@ import {
   pendingRows,
   placesOf,
   planAiSettings,
+  planDetail,
   planSummary,
   prefsText,
   resultSummary,
@@ -905,10 +906,11 @@ test('what was changed is backed up and replaced, and the row says which before 
   // Before the press: the rows found changed are named, with the backup.
   assert.equal(
     planSummary(rows),
-    '설치를 누르면: 채워 넣기 1개(Claude 설정). ' +
-      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿔요. ' +
-      '바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.',
+    '채워 넣기 1개. ' +
+      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿔요.',
   );
+  // Where the backups go is the line's tooltip (#217).
+  assert.equal(planDetail(rows), '바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.');
   const out = writer(machine);
   const outcome = await applyAiSettings(rows, out, placesOf('win32', HOME), HOME, record);
   assert.deepEqual(outcome.done, ['rules:claude', 'settings', 'skill:demo']);
@@ -950,7 +952,8 @@ test('what was changed is backed up and replaced, and the row says which before 
 test('the summaries: a new PC names no file, a rule file of the user’s own is named, nothing to do says nothing', () => {
   const fresh = plan(pc());
   // New things replace nothing, so no backup is promised and no name is listed.
-  assert.equal(planSummary(fresh), '설치를 누르면: 새로 넣기 3개.');
+  assert.equal(planSummary(fresh), '새로 넣기 3개.');
+  assert.equal(planDetail(fresh), undefined);
   assert.equal(
     resultSummary(fresh, ['rules:claude', 'settings', 'skill:demo'], undefined),
     '새로 넣기 3개.',
@@ -958,7 +961,7 @@ test('the summaries: a new PC names no file, a rule file of the user’s own is 
   const own = plan(pc({ files: { [RULES]: 'mine\n' } }));
   assert.equal(
     planSummary(own),
-    '설치를 누르면: 새로 넣기 2개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요. 바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.',
+    '새로 넣기 2개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요.',
   );
   assert.equal(planSummary(fresh.map((row) => ({ ...row, action: 'same' }))), undefined);
   assert.equal(resultSummary(fresh, [], undefined), '');

@@ -35,8 +35,22 @@ export type NodeState =
 
 export interface StepNote {
   text: string;
+  /** What only some want to know about it: its tooltip. */
+  more?: string;
   tone: 'muted' | 'danger';
 }
+
+/** The word a circle stands for: its tooltip and its accessible label. */
+const STATE_WORDS: Record<NodeState, string> = {
+  done: '설치됨',
+  running: '설치하는 중',
+  pending: '없음',
+  failed: '실패',
+  'needs-user': '직접 해 주세요',
+  mismatch: '버전 다름',
+  unknown: '확인하지 못함',
+  skipped: '건너뜀',
+};
 
 /** What one row shows, whichever screen it is on. */
 export interface StepView {
@@ -44,8 +58,13 @@ export interface StepView {
   label: string;
   description: string;
   node: NodeState;
+  /** The line above the title; empty when the circle says all there is to say (DESIGN 5.6). */
   meta: string;
+  /** The state in a word, for the circle's tooltip and for a screen reader. */
+  state: string;
   notes: StepNote[];
+  /** Advice that asks for nothing, behind a "?" (DESIGN 5.5). */
+  hints: string[];
   /** Conditions of an item that has several, shown while not all of them hold. */
   parts: { label: string; ok: boolean }[];
   /** A step the user has to do; its URL opens outside the app. */
@@ -261,7 +280,9 @@ export function stepFromGroup(
     description: group.description,
     node,
     meta: groupCount(catalog, report, group.id, picked),
+    state: STATE_WORDS[node],
     notes: [],
+    hints: [],
     parts: [],
     elevating: false,
     ...(manual ? { manual: { message: manual.message, url: manual.url } } : {}),
@@ -461,9 +482,9 @@ function checkMeta(item: SetupItem, result: CheckResult) {
   const found = result.foundVersion;
   switch (result.status) {
     case 'installed':
-      return line('설치됨', found);
+      return found ?? '';
     case 'missing':
-      return isPartial(item, result) ? '일부 없음' : '없음';
+      return isPartial(item, result) ? '일부 없음' : '';
     case 'version-mismatch': {
       const pin = result.pinnedVersion;
       return line(
@@ -490,9 +511,13 @@ export function stepFromCheck(
   } = {},
 ): StepView {
   const base = { id: item.id, label: item.label, description: item.description, elevating: false };
-  if (!result) return { ...base, node: 'pending', meta: '확인하는 중', notes: [], parts: [] };
+  if (!result) {
+    const meta = '확인하는 중';
+    return { ...base, node: 'pending', meta, state: meta, notes: [], hints: [], parts: [] };
+  }
   const action = actionFor(item, result, options.mode ?? 'check');
   const notes: StepNote[] = [];
+  const hints: string[] = [];
   let node: NodeState =
     result.status === 'installed'
       ? 'done'
@@ -510,15 +535,19 @@ export function stepFromCheck(
       ? options.lastRun.message
       : undefined;
   if (finished ?? result.message)
-    notes.push({ text: (finished ?? result.message) as string, tone: 'muted' });
-  if (result.notOnPath)
     notes.push({
-      text: '설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있어요.',
+      text: (finished ?? result.message) as string,
       tone: 'muted',
+      ...(result.detail && !finished ? { more: result.detail } : {}),
     });
+  if (result.notOnPath) hints.push('설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있어요.');
   if (result.status !== 'installed') {
     if (result.missingPackages?.length)
-      notes.push({ text: `없는 패키지: ${result.missingPackages.join(', ')}`, tone: 'muted' });
+      notes.push({
+        text: `패키지 ${result.missingPackages.length}개 없음`,
+        tone: 'muted',
+        more: result.missingPackages.join(', '),
+      });
     const waiting = result.waitingFor ?? [];
     const plan = options.plan;
     // With a 설치 button, the plan says what comes along and what has to be there first.
@@ -543,13 +572,15 @@ export function stepFromCheck(
       notes.push({ text: last.message, tone: 'muted' });
     }
     if (result.status === 'version-mismatch' && action.kind === 'none')
-      notes.push({ text: '이미 있는 프로그램은 그대로 둬요.', tone: 'muted' });
+      hints.push('이미 있는 프로그램은 그대로 둬요.');
   }
   return {
     ...base,
     node,
     meta: checkMeta(item, result),
+    state: STATE_WORDS[node],
     notes,
+    hints,
     parts:
       result.parts && !result.parts.every((part) => part.ok)
         ? result.parts.map(({ label, ok }) => ({ label, ok }))
@@ -573,6 +604,7 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
     description: item?.description ?? '',
     elevating: false,
     parts: [],
+    hints: [],
   };
   const note = (tone: StepNote['tone'], text: string | undefined): StepNote[] =>
     text ? [{ text, tone }] : [];
@@ -581,6 +613,7 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
       return {
         ...base,
         node: 'done',
+        state: '완료',
         meta: line('완료', progress.foundVersion, clock(progress.finishedAt)),
         notes: note('muted', progress.message),
       };
@@ -588,6 +621,7 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
       return {
         ...base,
         node: 'running',
+        state: STATE_WORDS.running,
         meta: line('설치하는 중', clock(progress.startedAt) && `${clock(progress.startedAt)} 시작`),
         notes: note('muted', progress.message),
         elevating: !!item?.mayElevate,
@@ -596,11 +630,18 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
       return {
         ...base,
         node: 'failed',
+        state: STATE_WORDS.failed,
         meta: line('실패', clock(progress.finishedAt)),
         notes: note('danger', runFailure(progress)),
       };
     case 'skipped':
-      return { ...base, node: 'skipped', meta: '건너뜀', notes: note('muted', progress.message) };
+      return {
+        ...base,
+        node: 'skipped',
+        meta: '건너뜀',
+        state: '건너뜀',
+        notes: note('muted', progress.message),
+      };
     case 'needs-user': {
       // An item that installs by itself shows its link only when it ended on that step.
       const step =
@@ -610,13 +651,14 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
       return {
         ...base,
         node: 'needs-user',
+        state: STATE_WORDS['needs-user'],
         meta: '직접 해 주세요',
         notes: note('muted', progress.message === step?.message ? undefined : progress.message),
         ...(step ? { manual: { message: step.message, url: step.url } } : {}),
       };
     }
     default:
-      return { ...base, node: 'pending', meta: '기다리는 중', notes: [] };
+      return { ...base, node: 'pending', meta: '', state: '기다리는 중', notes: [] };
   }
 }
 
@@ -628,9 +670,15 @@ export function byGroup<Row extends { group: string }>(catalog: SetupCatalog, ro
   });
 }
 
-/** A row with nothing left to say: installed, with no note and no unmet part (SPEC 3.2, #35). */
+/** A row with nothing left to say: installed, with no note, no advice and no unmet part (SPEC 3.2, #35). */
 export function isSettled(view: StepView) {
-  return view.node === 'done' && !view.notes.length && !view.parts.length && !view.manual;
+  return (
+    view.node === 'done' &&
+    !view.notes.length &&
+    !view.hints.length &&
+    !view.parts.length &&
+    !view.manual
+  );
 }
 
 /**
@@ -650,8 +698,10 @@ export function foldView(id: string, count: number): StepView {
     label: `설치된 항목 ${count}개`,
     description: '',
     node: 'done',
-    meta: '모두 설치됨',
+    meta: '',
+    state: '모두 설치됨',
     notes: [],
+    hints: [],
     parts: [],
     elevating: false,
   };

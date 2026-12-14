@@ -181,6 +181,59 @@ button:disabled {
   color: var(--text);
 }
 
+/* Icons (5.9). */
+.icon {
+  display: block;
+  flex: none;
+}
+.mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--text);
+}
+.icon-button[data-busy='true'] .icon {
+  animation: icon-turn 1s linear infinite;
+}
+@keyframes icon-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The check takes the label's place without changing the button's width (5.3). */
+.copy-button {
+  display: inline-grid;
+  place-items: center;
+}
+.copy-button > * {
+  grid-area: 1 / 1;
+}
+.copy-button[data-copied='true'] > span {
+  visibility: hidden;
+}
+.copy-failed {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 /* Text fields. */
 input:not([type='checkbox']),
 textarea {
@@ -341,8 +394,12 @@ select {
     opacity: 0;
   }
 }
-/* What scrolls. The scroll bar's room is always kept, so nothing shifts when it comes or goes. */
+/* What scrolls. The scroll bar's room is always kept, so nothing shifts when it comes or goes.
+   Positioned, so that what is placed absolutely inside it (a label for screen readers, a menu) makes
+   this area taller and never the page: a page with something below its edge can still be moved by
+   scrollIntoView, header and foot with it. */
 .tab-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
@@ -401,11 +458,6 @@ select {
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
-}
-.service-count {
-  color: var(--muted);
-  font-weight: 400;
-  letter-spacing: 0;
 }
 /* A stopped Claude Code update (SPEC 3.10): a box like an account's, above the accounts. */
 .service-notice {
@@ -469,6 +521,10 @@ select {
 .account-name {
   flex: 1;
   min-width: 0;
+}
+/* Signed out: the name alone, level with its buttons. */
+.account-name:not(:has(.account-meta)) {
+  align-self: center;
 }
 .account-title {
   display: flex;
@@ -634,9 +690,6 @@ select {
 .toolbar-notes:empty {
   display: none;
 }
-.toolbar-checked {
-  margin-left: auto;
-}
 
 /* Menus (5.5). */
 .account-more {
@@ -674,6 +727,9 @@ select {
 }
 /* Menu items are rows of the menu (5.5), not buttons. */
 .account-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-height: 36px;
   padding: 0 8px;
   border: 0;
@@ -856,6 +912,12 @@ select {
   font-size: 12px;
   line-height: 18px;
   font-weight: 400;
+  white-space: normal;
+}
+/* No room under it (hint.tsx). */
+.hint-text[data-above='true'] {
+  top: auto;
+  bottom: calc(100% + 4px);
 }
 .hint:hover > .hint-text,
 .hint:focus-within > .hint-text {
@@ -906,30 +968,6 @@ select {
   width: 100%;
   margin-top: 12px;
 }
-.empty-command {
-  display: block;
-  width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--radius-control);
-  background: var(--panel);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 18px;
-  overflow-x: auto;
-  user-select: all;
-  white-space: nowrap;
-}
-.empty-actions {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.empty-actions a {
-  color: var(--muted);
-}
-.empty-actions a:hover {
-  color: var(--text);
-}
 
 @media (prefers-reduced-motion: reduce) {
   .theme-knob,
@@ -942,7 +980,8 @@ select {
   :root[data-theme-changing] body *::after {
     transition: none !important;
   }
-  .tab-panel {
+  .tab-panel,
+  .icon-button[data-busy='true'] .icon {
     animation: none;
   }
 }

@@ -52,7 +52,9 @@ test('every item has Korean text and a known group, and dependencies come first'
   const groups = new Set(catalog.groups.map((group) => group.id));
   const seen = new Set();
   for (const item of catalog.items) {
-    assert.match(item.description, /[가-힣]/, item.id);
+    // A connection's name says it all, so it has no line of its own (#217).
+    if (item.check.kind === 'mcp') assert.equal(item.description, '', item.id);
+    else assert.match(item.description, /[가-힣]/, item.id);
     assert.match(item.install.summary, /[가-힣]/, item.id);
     assert.ok(item.label.length > 0, item.id);
     assert.ok(groups.has(item.group), item.id);

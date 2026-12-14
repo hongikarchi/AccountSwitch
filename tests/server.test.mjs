@@ -276,7 +276,7 @@ test('the AI work settings: no plan and no choices to save, only the check and a
       (await (await server.check()).json()).results.find((result) => result.id === 'ai-settings');
     const first = await ai();
     assert.equal(first.status, 'missing');
-    assert.match(first.message, /^설치를 누르면: 새로 넣기 \d+개\.$/);
+    assert.match(first.message, /^새로 넣기 \d+개\.$/);
     assert.deepEqual(
       first.parts.map((part) => [part.id, part.ok]),
       [

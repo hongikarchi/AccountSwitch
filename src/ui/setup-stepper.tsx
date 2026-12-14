@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Hint } from './hint.tsx';
+import { IconButton, Mark } from './icon.tsx';
 import { ELEVATION_NOTE, type Confirmation, type NodeState, type StepView } from './setup-logic.ts';
 
 /** The circle of a step (DESIGN 5.6), on the 24 px grid. Only the running ring moves. */
-function StepNode({ state }: { state: NodeState }) {
+function StepNode({ state, label }: { state: NodeState; label: string }) {
   return (
-    <span className="step-node" aria-hidden="true">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+    <span className="step-node" role="img" aria-label={label} title={label}>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         {state === 'done' ? (
           <>
             <circle cx="12" cy="12" r="12" className="node-fill" />
@@ -65,6 +67,7 @@ export function StepRow({
   view,
   describe = false,
   control,
+  fold,
   actions,
   children,
 }: {
@@ -72,6 +75,8 @@ export function StepRow({
   /** Shows the description: the row is unfolded, or sits inside an unfolded row. */
   describe?: boolean;
   control?: ReactNode;
+  /** A row that unfolds: the chevron after its title. */
+  fold?: { open: boolean; toggle: () => void };
   actions?: ReactNode;
   /** A group's own steps, unfolded inside its step. */
   children?: ReactNode;
@@ -83,11 +88,25 @@ export function StepRow({
       // Paseo 열기 without Paseo scrolls here (SPEC 4.1).
       data-item={view.id}
     >
-      <StepNode state={view.node} />
-      <div className="step-body">
+      <StepNode state={view.node} label={view.state} />
+      <div className="step-body" data-meta={view.meta ? undefined : 'none'}>
         <div className="step-main">
-          <small className="step-meta">{view.meta}</small>
-          <h3 className="step-title">{view.label}</h3>
+          {view.meta ? <small className="step-meta">{view.meta}</small> : null}
+          <div className="step-head">
+            <h3 className="step-title">{view.label}</h3>
+            {view.hints.length ? (
+              <Hint label={`${view.label} 안내`}>{view.hints.join(' ')}</Hint>
+            ) : null}
+            {fold ? (
+              <IconButton
+                name={fold.open ? 'up' : 'down'}
+                label={`${view.label} ${fold.open ? '접기' : '펼치기'}`}
+                tooltip={fold.open ? '접기' : '펼치기'}
+                aria-expanded={fold.open}
+                onClick={fold.toggle}
+              />
+            ) : null}
+          </div>
           {describe && view.description ? (
             <p className="step-description">{view.description}</p>
           ) : null}
@@ -95,7 +114,7 @@ export function StepRow({
         {control ? <div className="step-control">{control}</div> : null}
         {view.elevating ? <p className="step-elevation">{ELEVATION_NOTE}</p> : null}
         {view.notes.map((note) => (
-          <p key={note.text} className="step-note" data-tone={note.tone}>
+          <p key={note.text} className="step-note" data-tone={note.tone} title={note.more}>
             {note.text}
           </p>
         ))}
@@ -103,8 +122,8 @@ export function StepRow({
           <ul className="step-parts">
             {view.parts.map((part) => (
               <li key={part.label} data-ok={String(part.ok)}>
+                <Mark name={part.ok ? 'check' : 'ring'} label={part.ok ? '됨' : '아직 안 됨'} />
                 <span>{part.label}</span>
-                <small>{part.ok ? '됨' : '아직 안 됨'}</small>
               </li>
             ))}
           </ul>
@@ -145,7 +164,7 @@ export function ProgramCard({
   toggle,
 }: {
   name: string;
-  note?: string;
+  note?: ReactNode;
   picked?: boolean;
   toggle?: (on: boolean) => void;
 }) {
@@ -169,15 +188,7 @@ export function ProgramCard({
 }
 
 /** The app's one modal (DESIGN 5.6). The browser keeps the keyboard in it and gives it back. */
-export function WarningDialog({
-  title,
-  detail,
-  close,
-}: {
-  title: string;
-  detail: string;
-  close: () => void;
-}) {
+export function WarningDialog({ title, close }: { title: string; close: () => void }) {
   const box = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -188,7 +199,6 @@ export function WarningDialog({
       <h2 id={titleId} className="confirm-title">
         {title}
       </h2>
-      <p className="setup-warning-detail">{detail}</p>
       <form method="dialog" className="setup-warning-actions">
         <button type="submit" className="primary-button">
           확인
@@ -201,11 +211,14 @@ export function WarningDialog({
 /** "8개 중 5개 완료" and the area's one primary button, kept in view at the bottom. */
 export function SummaryBar({
   line,
+  checking = false,
   detail,
   error,
   children,
 }: {
   line?: string;
+  /** Said to a screen reader only; the turning icon shows it. */
+  checking?: boolean;
   detail?: string;
   error?: string;
   children?: ReactNode;
@@ -214,6 +227,7 @@ export function SummaryBar({
     <div className="setup-summary">
       <div className="summary-text" role="status" aria-live="polite">
         {line ? <span className="summary-line">{line}</span> : null}
+        {checking ? <span className="sr-only">지금 상태를 확인하는 중이에요.</span> : null}
         {detail ? <small className="summary-detail">{detail}</small> : null}
         {error ? (
           <small className="summary-detail" data-tone="danger">

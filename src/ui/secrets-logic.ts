@@ -117,7 +117,8 @@ export function saveRequest(kind: SecretKind, draft: Draft, existing?: SecretRow
  */
 export function rowLines(entry: SecretRow) {
   return {
-    title: entry.title,
+    // Under "Cloudflare 배포" the account's label says it all (DESIGN 5.8).
+    title: CLOUDFLARE_TOKEN_NAME.exec(entry.name)?.[1] ?? entry.title,
     code: entry.title === entry.name ? '' : entry.name,
     description: entry.description === entry.title ? '' : entry.description,
   };
@@ -129,7 +130,7 @@ export function rowLines(entry: SecretRow) {
  */
 export function rowTooltip(entry: SecretRow) {
   const lines = rowLines(entry);
-  return [lines.title, lines.code, lines.description, entry.site].filter(Boolean).join('\n');
+  return [entry.title, lines.code, lines.description, entry.site].filter(Boolean).join('\n');
 }
 
 /** The state at the right of a row: the label of its check, or of nothing to see (DESIGN 5.8). */

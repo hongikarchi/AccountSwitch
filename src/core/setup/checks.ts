@@ -24,7 +24,13 @@ import { hasBlenderStartupScript } from './blender-startup.ts';
 import { stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
-import { pendingRows, planAiSettings, planSummary, type PlannedRow } from './ai-settings.ts';
+import {
+  pendingRows,
+  planAiSettings,
+  planDetail,
+  planSummary,
+  type PlannedRow,
+} from './ai-settings.ts';
 import { catalogFor } from './manifest.ts';
 import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
 import { runsLauncher, rhinomcpLauncher } from './rhinomcp-launcher.ts';
@@ -720,9 +726,11 @@ async function checkAiSettings(context: Context): Promise<Outcome> {
   const rows = planAiSettings(loadAiContent(), reader, prefs, paseoHome(deps));
   const pending = new Set(pendingRows(rows).map((row) => row.id));
   const message = planSummary(rows);
+  const detail = planDetail(rows);
   return {
     status: pending.size ? 'missing' : 'installed',
     ...(message ? { message } : {}),
+    ...(detail ? { detail } : {}),
     parts: aiParts(rows, pending),
   };
 }

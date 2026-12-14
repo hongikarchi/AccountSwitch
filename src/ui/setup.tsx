@@ -55,6 +55,7 @@ import {
   SummaryBar,
   WarningDialog,
 } from './setup-stepper.tsx';
+import { IconButton, Mark } from './icon.tsx';
 import { TabScreen } from './tab-screen.tsx';
 import { EmptyState } from './usage.tsx';
 import './setup.css';
@@ -69,6 +70,20 @@ const message = (error: unknown) => failureMessage(error, errors);
 
 async function fetchRun() {
   return parseRun(await api('/setup/run'));
+}
+
+/**
+ * Brings an item's row into view once the checklist shows it: on the first visit it comes only
+ * after the check. Gives up after a while, or where the tab is on another screen.
+ */
+export function showSetupItem(id: string) {
+  const until = Date.now() + 5000;
+  const look = () => {
+    const row = document.querySelector(`#panel-setup [data-item="${id}"]`);
+    if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    else if (Date.now() < until) setTimeout(look, 200);
+  };
+  requestAnimationFrame(look);
 }
 
 /** SPEC 3.1: opens the wizard by itself on a new PC only; a failed request changes nothing. */
@@ -112,9 +127,7 @@ function FirstScreen({
         <button type="button" className="choice-row" onClick={() => choose('check')}>
           <span className="choice-text">
             <span className="choice-title">이미 세팅했어요 (점검만)</span>
-            <span className="choice-detail">
-              무엇이 있는지 확인만 해요. 아무것도 설치하지 않아요.
-            </span>
+            <span className="choice-detail">확인만 하고 설치하지 않아요.</span>
           </span>
           <Chevron />
         </button>
@@ -199,7 +212,11 @@ function ProgramScreen({
       <div className="program-cards">
         {cardGroups(overview.catalog).map((group) =>
           cardDone(overview.catalog, report, group.id, picked) ? (
-            <ProgramCard key={group.id} name={group.label} note="설치됨" />
+            <ProgramCard
+              key={group.id}
+              name={group.label}
+              note={<Mark name="check" label="설치됨" />}
+            />
           ) : (
             <ProgramCard
               key={group.id}
@@ -561,7 +578,6 @@ export function SetupTab({ active }: { active: boolean }) {
           {warning ? (
             <WarningDialog
               title="Claude Code나 Codex CLI 중 하나는 골라 주세요"
-              detail="둘 중 하나가 있어야 AccountSwitch를 쓸 수 있어요."
               close={() => setWarning(false)}
             />
           ) : null}
@@ -682,21 +698,15 @@ export function SetupTab({ active }: { active: boolean }) {
         <StepRow
           key={id}
           view={foldView(id, rows.length)}
-          actions={
-            <button
-              type="button"
-              className="text-button"
-              aria-expanded={open}
-              onClick={() => {
-                const next = new Set(folds);
-                if (open) next.delete(id);
-                else next.add(id);
-                setFolds(next);
-              }}
-            >
-              {open ? '접기' : '펼치기'}
-            </button>
-          }
+          fold={{
+            open,
+            toggle: () => {
+              const next = new Set(folds);
+              if (open) next.delete(id);
+              else next.add(id);
+              setFolds(next);
+            },
+          }}
         >
           {open ? <ol className="step-list step-sublist">{rows}</ol> : null}
         </StepRow>
@@ -733,22 +743,18 @@ export function SetupTab({ active }: { active: boolean }) {
               </button>
             ) : undefined
           }
-          actions={
-            step.attention || runs.length ? undefined : (
-              <button
-                type="button"
-                className="text-button"
-                aria-expanded={open}
-                onClick={() => {
-                  const next = new Set(unfolded);
-                  if (open) next.delete(group.id);
-                  else next.add(group.id);
-                  setUnfolded(next);
-                }}
-              >
-                {open ? '접기' : '펼치기'}
-              </button>
-            )
+          fold={
+            step.attention || runs.length
+              ? undefined
+              : {
+                  open,
+                  toggle: () => {
+                    const next = new Set(unfolded);
+                    if (open) next.delete(group.id);
+                    else next.add(group.id);
+                    setUnfolded(next);
+                  },
+                }
           }
         >
           {open ? (
@@ -788,22 +794,17 @@ export function SetupTab({ active }: { active: boolean }) {
     ) : (
       <SummaryBar
         line={checking && !report ? '확인하는 중이에요' : checkSummary(catalog, report, openGroups)}
-        {...(checking
-          ? { detail: '지금 상태를 확인하는 중이에요.' }
-          : picks && report && everything.needsChoice
-            ? { detail: '전체 설치를 누르면 먼저 쓰는 프로그램을 골라요.' }
-            : {})}
+        checking={checking}
         error={actionError || checkError}
       >
         {lastRun ? logButton : null}
-        <button
-          type="button"
-          className={picks ? 'text-button' : 'primary-button'}
+        <IconButton
+          name="refresh"
+          label="다시 확인"
+          busy={checking}
           disabled={checking}
           onClick={() => void runCheck()}
-        >
-          다시 확인
-        </button>
+        />
         {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
         {picks ? (
           <button
@@ -832,16 +833,7 @@ export function SetupTab({ active }: { active: boolean }) {
                 : '설치하고 있어요'
               : (outcome?.title ?? (auto ? '필요한 것을 설치해요' : '점검 결과'))
           }
-          detail={
-            run
-              ? waiting
-                ? '실패한 항목을 다시 시도하거나 건너뛰면 이어서 설치해요.'
-                : '이 화면을 떠나도 설치는 계속돼요. 돌아오면 이어서 보여 드려요.'
-              : (outcome?.detail ??
-                (auto
-                  ? '설치를 누른 항목만 설치해요. 전체 설치는 고른 프로그램에 필요한 것과 AI 작업 설정을 모두 설치해요.'
-                  : '확인만 했어요. 아무것도 바꾸지 않았어요. 설치를 누른 것만 설치해요.'))
-          }
+          detail={run ? (waiting ? undefined : '다른 탭을 봐도 계속 설치해요.') : outcome?.detail}
           {...(run || !picks ? {} : { back: backToFirst })}
         />
         {run ? (

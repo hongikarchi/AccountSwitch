@@ -256,7 +256,7 @@ test('the page offers one button per state and names every reason in plain Korea
     action(parseGitHub({ state: 'disconnected', job: { state: 'running', code: 'AB12-CD34' } })),
     'none',
   );
-  assert.equal(stateText(parseGitHub({ state: 'connected', login: 'a' })), '연결됨: ');
+  assert.equal(stateText(parseGitHub({ state: 'connected', login: 'a' })), '연결됨');
   assert.equal(remaining(new Date(90_000).toISOString(), 0), '1:30');
   for (const code of [
     'GH_UNAVAILABLE',

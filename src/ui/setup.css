@@ -266,6 +266,21 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+/* Without a line above it, the title sits level with the circle. */
+.step-body[data-meta='none'] {
+  padding-top: 1px;
+}
+.step-body[data-meta='none'] > .step-control {
+  margin-block: -3px;
+}
+.step-head {
+  display: flex;
+  align-items: center;
+}
+/* The chevron does not make the line taller. */
+.step-head .icon-button {
+  margin: -3px 0 -3px 4px;
+}
 .step-title {
   margin: 0;
   font-size: 15px;
@@ -304,15 +319,12 @@
 .step-parts li {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 8px;
   color: var(--muted);
 }
 .step-parts li[data-ok='false'] {
   color: var(--text);
-}
-.step-parts small {
-  color: var(--muted);
 }
 .step-manual a {
   font-weight: 500;
@@ -387,10 +399,6 @@
 }
 .setup-warning::backdrop {
   background: rgb(0 0 0 / 0.4);
-}
-.setup-warning-detail {
-  margin-top: 4px;
-  color: var(--muted);
 }
 .setup-warning-actions {
   display: flex;
