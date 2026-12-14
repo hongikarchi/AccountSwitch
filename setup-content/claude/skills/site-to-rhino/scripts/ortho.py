@@ -21,7 +21,7 @@ that keeps the model's coordinates (Blender included) can place the picture agai
         --model-crs 5179 --anchor <E> <N> --extent <xmin> <ymin> <xmax> <ymax> --out <dir>
 
     uv run --no-project --with pillow python -X utf8 "S/ortho.py" sheet <image> [--sheet 36715098] [--crs 5186] \
-        [--gsd 0.25] [--meta <xml>] [--check <col>,<row>=<x>,<y>] \
+        [--gsd 0.25] [--meta <xml>] [--check <col>,<row>=<x>,<y> --check ... [--shift]] \
         --model-crs 5179 --anchor <E> <N> --extent <xmin> <ymin> <xmax> <ymax> --out <dir>
     python -X utf8 "S/ortho.py" sheets --model-crs 5179 --anchor <E> <N> --extent <xmin> <ymin> <xmax> <ymax>
 
@@ -30,7 +30,8 @@ fit   a picture WITHOUT coordinates: two or more points picked in the picture (p
       model (metres from the anchor) place it by one scale, one turn and one move.
 sheet a picture of ONE 1:5,000 map sheet without coordinates (the institute's 25 cm orthophoto): the sheet's number
       says where its centre lies, the metadata gives the CRS and the metres per pixel. What is not found in the
-      metadata is given by hand. --check compares points picked in both and changes nothing.
+      metadata is given by hand. --check compares points picked in both and prints the move they have in common;
+      --shift makes that move. Without points the picture can lie a metre off.
       references/orthophoto.md says what to tell the user before this is run on the institute's picture.
 sheets the numbers of the 1:5,000 sheets an extent lies on: what to download.
 
@@ -253,6 +254,7 @@ def sheets_of(extent, model_crs, anchor):
 
 
 MARGIN_MAX = 0.25                                        # a picture may be this much larger than its sheet
+SHIFT_WARN_M = 0.5                                       # two pixels of the 25 cm picture
 
 
 def sheet_affine(number, crs, gsd, size):
@@ -284,13 +286,19 @@ def read_metadata(text):
 
     The file's schema is not published where it could be checked, so this reads values, not tag names: a number of
     8 digits that is a sheet, an EPSG code or a belt's name, and a number beside a word for the pixel size. The
-    caller uses a value only when exactly one was found.
+    caller uses a value only when exactly one was found. Two things were learnt from a real file (2026-12-14): the belt
+    stands alone in a tag of its own (투영원점: 동부), and Easting and Northing are the projection's false origin, not
+    a corner of the picture. They tell an old system, which must not be taken for its Korea 2000 namesake.
     """
     import xml.etree.ElementTree as ET
     found = dict(sheet=set(), crs=set(), gsd=set())
     for el in ET.fromstring(text).iter():
         tag = str(el.tag).rsplit("}", 1)[-1]
         values = [el.text or ""] + list(el.attrib.values())
+        if re.search(r"타원체|ellipsoid|datum", tag, re.I) and "bessel" in values[0].lower() or (
+                tag.lower() == "northing" and re.fullmatch(r"\s*500000(\.0*)?\s*", values[0])):
+            raise ValueError("the metadata names an older coordinate system (%s: %s), which lies elsewhere than EPSG:5185 "
+                             "to 5188: get the picture again in a Korea 2000 system" % (tag, values[0].strip()))
         for v in (t.strip() for t in values):
             for n in re.findall(r"(?<!\d)\d{8}(?!\d)", v):
                 try:
@@ -303,7 +311,7 @@ def read_metadata(text):
                 if n in TM:
                     found["crs"].add(n)
             low = v.lower()
-            if len(low) < 120 and re.search(r"원점|belt|utm|통합|unified|tm", low):
+            if len(low) < 120 and (re.search(r"원점|belt|utm|통합|unified|tm", low) or "원점" in tag):
                 hit = {c for c, w in BELT_WORDS if w in low}
                 if hit == {"5187", "5188"} and "east sea" in low:
                     hit = {"5188"}
@@ -639,20 +647,46 @@ def cmd_sheet(a):
     placed = dict(number=number, pixel_size_m=gsd, margin_px=[round(m, 1) for m in margin],
                   metadata=os.path.basename(meta) if meta else "")
     inv = affine_invert(georef_to_model(to_pixel, a.extent))
-    errors = []
+    moves = []                                           # what each point asks the picture to be moved by
     for (c, rw), (x, y) in (parse_pair(t) for t in a.check or []):
         mx, my = affine_apply(inv, c, rw)
-        errors.append(round(math.hypot(mx - x, my - y), 3))
-    if errors:
-        placed["check_errors_m"] = errors
+        moves.append((x - mx, y - my))
+    if a.shift and len(moves) < 2:
+        raise ValueError("--shift needs two or more --check points: one wrong pick would move the whole picture")
+    if moves:
+        errors = [math.hypot(*m) for m in moves]
+        sx, sy = (sum(m[k] for m in moves) / len(moves) for k in (0, 1))
+        left = [math.hypot(m[0] - sx, m[1] - sy) for m in moves]
+        placed.update(check_errors_m=[round(e, 3) for e in errors], common_shift_m=[round(sx, 3), round(sy, 3)],
+                      errors_after_shift_m=[round(e, 3) for e in left], shifted=bool(a.shift))
         if max(errors) > a.tolerance:
             raise ValueError("placed by its sheet number the picture is off by up to %.2f m at the --check points "
                              "(%s), more than --tolerance %.2f m. Place it by those points: fit"
                              % (max(errors), ", ".join("%.2f" % e for e in errors), a.tolerance))
-    cut_and_write(a, to_pixel, os.path.basename(a.image), "EPSG:" + crs + ", by sheet number", dict(sheet=placed))
-    if not errors:
-        print("note: not checked against the map. Pick two or three points in the picture and the model and run "
-              "again with --check.", file=sys.stderr)
+        if a.shift:
+            by_number = to_pixel
+
+            def to_pixel(x, y):
+                return by_number(x - sx, y - sy)
+    meta = cut_and_write(a, to_pixel, os.path.basename(a.image), "EPSG:" + crs + ", by sheet number"
+                         + (" and moved onto %d points" % len(moves) if a.shift else ""), dict(sheet=placed))
+    if not moves:
+        print("note: NOT CHECKED against the map: placed by its number alone a picture was 1 m off on a real sheet. Pick "
+              "two or more points in the picture and the model and run again with --check.", file=sys.stderr)
+        return meta
+    size_of = "%.2f m (%+.2f east, %+.2f north)" % (math.hypot(sx, sy), sx, sy)
+    if a.shift:
+        print("note: moved by %s. The points are then off by up to %.2f m." % (size_of, max(left)), file=sys.stderr)
+    elif len(moves) > 1:
+        print("note: the points ask for a common move of %s; after it they are off by up to %.2f m instead of %.2f m. "
+              "--shift makes it." % (size_of, max(left), max(errors)), file=sys.stderr)
+    worst = max(left if a.shift else errors)
+    if worst > SHIFT_WARN_M:
+        print("WARNING: the picture lies up to %.2f m beside the map, more than %.1f m. %s" % (worst, SHIFT_WARN_M, (
+            "The points do not agree on one move: look for a wrong pick, or place the picture by them with fit."
+            if a.shift or max(left) > SHIFT_WARN_M else "Run again with --shift." if len(moves) > 1 else
+            "Pick a second point, then --shift.")), file=sys.stderr)
+    return meta
 
 
 def georef_to_model(to_pixel, extent):
@@ -670,7 +704,7 @@ def cmd_sheets(a):
     print("\n".join(sheets_of(a.extent, a.model_crs, a.anchor)))
 
 
-def main(argv=None):
+def parser():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -708,12 +742,17 @@ def main(argv=None):
     p.add_argument("--gsd", type=float, help="metres a pixel, such as 0.25")
     p.add_argument("--meta", help="the metadata XML; without it the one beside the picture")
     p.add_argument("--check", action="append", metavar="COL,ROW=X,Y", help="a picked point to compare; repeat it")
+    p.add_argument("--shift", action="store_true", help="move the picture by what the --check points have in common")
     p.add_argument("--tolerance", type=float, default=2.0, help="largest error at a --check point, in metres")
     site_args(p)
     p = sub.add_parser("sheets", help="the 1:5,000 sheets an extent lies on")
     place_args(p)
 
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
     try:
         {"info": cmd_info, "crop": cmd_crop, "fit": cmd_fit, "sheet": cmd_sheet, "sheets": cmd_sheets}[a.cmd](a)
     except ValueError as e:

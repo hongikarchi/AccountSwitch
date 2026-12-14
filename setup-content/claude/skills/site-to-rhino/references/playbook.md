@@ -89,6 +89,23 @@ neighbourhood is asked for at once when that takes fewer calls than its lots; `-
 > `[건물 높이]`: how many came from the register, and why the others did not, wall-less buildings apart. Compare the
 > tallest building with what the user knows.
 
+**With the institute's orthophoto, in one run** (first what `references/orthophoto.md`, What follows for this skill, point
+2 says to tell the user): add `--picture "<the sheet's TIFF>" --picture-credit "<source line>"`, and `--with pillow` to
+the `uv run`. `ortho.py sheets` names the sheet to download; its XML stays beside the picture. The order when no points
+are known yet:
+
+1. Run with `--picture`. The picture is placed by its sheet number and can lie about a metre off; the run ends with
+   `LOOK AT the picture`.
+2. Pick two or more points on the ground, far apart, that can be found in the picture (its pixel column and row in the
+   TIFF, not in the cut-out) and on the map or a drawing of the place (metres from the anchor).
+3. Run again with `--force`, a `--picture-check <col>,<row>=<x>,<y>` for each, and `--picture-shift`. The register's and
+   the API's answers are not asked for again when `--cadastral` names the parcels of the first run (`W/site/parcels`).
+
+A picture with coordinates, or one placed by hand: step 8, then `--ortho "<ortho.json>"`. That needs the terrain's extent
+(`terrain_extent_m` in `site.json`), so the model is made once before and once after.
+
+> **[check]** `[정사영상]` in `site.txt`: the largest error at the points, without `!!`.
+
 The steps below do the same by hand on a Grasshopper canvas, for a person who wants to see and change them.
 
 ---
@@ -281,7 +298,8 @@ uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" crop "<pic
 `--crs` is needed when the picture does not name its CRS (a world file never does).
 
 **A picture of one whole 1:5,000 sheet without coordinates** (the institute's orthophoto; first tell the user what `references/orthophoto.md`, What follows for this skill, point 2 says):
-`ortho.py sheet` places it by its sheet number; `references/orthophoto.md` has the command.
+`ortho.py sheet` places it by its sheet number; `references/orthophoto.md` has the command. Give `--check` points:
+by the number alone it was 1 m off on a real sheet.
 
 **Any other picture without coordinates**: pick two or more points, far apart, that can be found in the picture and in
 the model (building corners, a road crossing), three or four to catch a wrong pick. For each: its pixel column
@@ -301,6 +319,7 @@ picture; switch the viewport to Rendered to see it. Baking again replaces the me
 > **[check]**
 > - `ortho.py` prints `max_residual_m`: below half of `pixel_size_m`. Larger: a smaller extent.
 > - `fit` prints each pair's error in metres: all small, and no pair far off.
+> - `sheet` prints the move its points have in common, and no `WARNING` (over 0.5 m) after `--shift`.
 > - `4_terrain`'s `report` has no `사진 밖` line.
 > - In the viewport, Top view: building footprints of the map lie on the buildings of the picture, at two far
 >   corners of the site. A constant shift means a wrong anchor (traps F1); a fit at one corner only means the

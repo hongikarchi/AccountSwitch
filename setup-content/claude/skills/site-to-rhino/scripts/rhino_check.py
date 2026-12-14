@@ -261,6 +261,35 @@ def main(argv=None):
     flat = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
                            name="flat", units="m", flat=True, force=True)
     check("flat, in metres: everything on Z = 0", not flat["failed"] and flat["seated"] == 0, flat["failed"])
+    # a picture of one whole sheet without coordinates, placed in the same run: a red mark 1 m beside where the number puts it
+    sheet = ortho.sheet_of(*ortho.to_lonlat("5179", fixtures.BASE_E + 160.0, fixtures.BASE_N + 145.0))
+    b, g = ortho.sheet_bounds(sheet), 2.0
+    corner = [ortho.from_lonlat("5186", px_, py_) for px_ in (b[0], b[2]) for py_ in (b[1], b[3])]
+    wide, high = (int((max(c[k] for c in corner) - min(c[k] for c in corner)) / g) + 60 for k in (0, 1))
+    centre = ortho.from_lonlat("5186", (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+    points = []
+    im = Image.new("RGB", (wide, high), (120, 140, 110))
+    for px_, py_ in ((160.0, 145.0), (200.0, 110.0)):
+        e, n = ortho.transform("5179", "5186", fixtures.BASE_E + px_, fixtures.BASE_N + py_)
+        c, rw = (e - 1.0 - centre[0]) / g + wide / 2.0, (centre[1] - n) / g + high / 2.0
+        ImageDraw.Draw(im).rectangle([c - 4, rw - 4, c + 4, rw + 4], fill=(255, 0, 0))
+        points.append("%r,%r=%r,%r" % (c, rw, facts["offset"][0] + px_, facts["offset"][1] + py_))
+    photo = os.path.join(out, "photo")
+    os.makedirs(photo, exist_ok=True)
+    im.save(os.path.join(photo, "photo.tif"))
+    with open(os.path.join(photo, "photo.xml"), "w", encoding="utf-8") as f:
+        f.write(fixtures.ORTHO_XML.replace(">0.25<", ">2.0<").replace(fixtures.ORTHO_SHEET, sheet))
+    asked = dict(cadastral=paths["cadastral"], around=100.0, force=True, picture=os.path.join(photo, "photo.tif"))
+    bare = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", **asked)
+    laid = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", picture_check=points, picture_shift=True,
+                           **asked)
+    check("picture and model in one run, the picture moved onto the points", not laid["failed"] and laid["picture"]["shifted"]
+          and abs(laid["picture"]["common_shift_m"][0] - 1.0) < 0.02 and not laid["picture_to_check"], laid["picture"])
+    check("placed by its number alone: the run says that nobody checked it", not bare["failed"] and bare["picture_to_check"])
+    textured = Rhino.FileIO.File3dm.Read(os.path.join(one, "picture.3dm"))
+    mesh = [o.Geometry for o in textured.Objects if isinstance(o.Geometry, rg.Mesh)][0]
+    check("the terrain in the file carries the picture", mesh.TextureCoordinates.Count == mesh.Vertices.Count
+          and textured.AllMaterials.Count >= 1)
     import register
     real, register.ask = register.ask, fixtures.register_ask
     try:

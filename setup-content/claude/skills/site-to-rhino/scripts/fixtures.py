@@ -190,12 +190,14 @@ def register_ask(what, pageNo=1, **q):
     return rows, len(rows)
 
 
-# Metadata of a made-up orthophoto: what the real file was reported to hold (CRS, pixel size, sheet number and no
-# corner coordinates). Its tag names are invented: the reader goes by the values. The sheet is the rule's own example.
+# Metadata of a made-up orthophoto, with the tags a real file had for the same things on 2026-12-14: the belt's name
+# alone, the false origin, the pixel size, the sheet, and no corner. The sheet is the rule's own example.
 ORTHO_SHEET = "36715098"
 ORTHO_XML = """<?xml version="1.0"?>
-<metadata><fileIdentifier>ORTHO_%s</fileIdentifier><dateStamp>37605012</dateStamp>
-<referenceSystem>GRS80 중부원점</referenceSystem><지상표본거리>0.25</지상표본거리><도엽번호>%s</도엽번호></metadata>
+<메타데이터><메타데이터파일식별자>ORTHO_%s</메타데이터파일식별자><제작일자>37605012</제작일자>
+<사업지구명>새말동부권역 25cm</사업지구명><투영원점>중부</투영원점><기준타원체>GRS80</기준타원체><투영법>TM</투영법>
+<Easting>200000</Easting><Northing>600000</Northing><지상표본거리>0.25</지상표본거리>
+<해당도엽번호>%s</해당도엽번호></메타데이터>
 """ % (ORTHO_SHEET, ORTHO_SHEET)
 
 

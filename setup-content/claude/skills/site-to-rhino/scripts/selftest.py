@@ -11,6 +11,8 @@ Pass this before anything goes onto the canvas: parsing, coordinates, counting a
 caught here. What it cannot show is in gh_stubs.py; the [check] lines of references/playbook.md cover that.
 """
 import argparse
+import contextlib
+import io
 import json
 import math
 import os
@@ -317,6 +319,13 @@ def terrain_checks(A, S, facts, work):
     said = ortho.read_metadata(fixtures.ORTHO_XML)
     check("metadata: sheet, belt and pixel size, a date is no sheet",
           said == dict(sheet={fixtures.ORTHO_SHEET}, crs={"5186"}, gsd={0.25}), said)
+    check("metadata: the belt's name alone, or in a sentence of another tag",
+          ortho.read_metadata("<a><투영원점>동부</투영원점></a>")["crs"] == {"5187"}
+          and ortho.read_metadata("<a><referenceSystem>GRS80 중부원점</referenceSystem></a>")["crs"] == {"5186"}
+          and ortho.read_metadata("<a><사업지구명>동부</사업지구명></a>")["crs"] == set())
+    check("metadata of an older system is refused, not read as its namesake",
+          raises(lambda: ortho.read_metadata(fixtures.ORTHO_XML.replace("600000", "500000")), "older")
+          and raises(lambda: ortho.read_metadata(fixtures.ORTHO_XML.replace("GRS80", "Bessel")), "older"))
     need = ortho.sheet_affine(fixtures.ORTHO_SHEET, "5186", 2.0, (1200, 1450))
     check("a picture much larger or smaller than its sheet is refused",
           raises(lambda: ortho.sheet_affine(fixtures.ORTHO_SHEET, "5186", 2.0, (600, 700)), "Check the sheet")
@@ -806,6 +815,37 @@ def picture_checks(ctx, work):
     check("sheet: a check point that does not fit stops it",
           raises(lambda: ortho.main(["sheet", spath, "--out", out5, "--check",
                                      "%f,%f=%f,%f" % (sc, sr, lx + 3, ly)] + place), "off by up to 3.00"))
+
+    def sheet_run(*more):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            ortho.main(["sheet", spath, "--out", out5] + list(more) + place)
+        with open(os.path.join(out5, "ortho.json"), encoding="utf-8") as fh:
+            return json.load(fh), said.getvalue()
+
+    # Two points that both say: 1 m further east, 0.2 m south. The second lies 40 m beside the mark.
+    px2 = [(v - w) / g for v, w in zip(ortho.transform("5179", crs, ux + 40.0, uy), (cx, cy))]
+    c2, r2 = px2[0] + wide / 2.0, tall / 2.0 - px2[1]
+    points = ["--check", "%f,%f=%f,%f" % (sc, sr, lx + 1.0, ly - 0.2), "--check", "%f,%f=%f,%f" % (c2, r2, lx + 41.0, ly - 0.2)]
+    still, told = sheet_run(*points)
+    check("sheet: the move the points have in common is printed and kept, over 0.5 m with a warning",
+          near(still["sheet"]["common_shift_m"][0], 1.0, 0.01) and near(still["sheet"]["common_shift_m"][1], -0.2, 0.01)
+          and not still["sheet"]["shifted"] and still["uv"] == m5["uv"] and "+1.00 east" in told and "WARNING" in told, told)
+    moved, told = sheet_run("--shift", *points)
+
+    def lands(meta, x, y):
+        uv = meta["uv"]
+        return (uv["a"] * x + uv["b"] * y + uv["c"]) * meta["width"], (uv["d"] * x + uv["e"] * y + uv["f"]) * meta["height"]
+
+    picture = Image.open(os.path.join(out5, "ortho.jpg")).convert("RGB")
+    u, v = lands(moved, lx + 1.0, ly - 0.2)
+    check("sheet: --shift lays the mark where the points say", moved["sheet"]["shifted"] and "WARNING" not in told
+          and max(moved["sheet"]["errors_after_shift_m"]) < 0.01 and picture.getpixel((int(u), int(moved["height"] - v)))[0] > 200
+          and near(moved["uv"]["c"] - still["uv"]["c"], -still["uv"]["a"] + 0.2 * still["uv"]["b"], 0.011), told)
+    check("sheet: one point is not enough for --shift", raises(lambda: sheet_run("--shift", *points[:2]), "two or more"))
+    check("sheet: points that do not agree on a move are named", "do not agree" in sheet_run(
+        "--shift", *points[:2], "--check", "%f,%f=%f,%f" % (c2, r2, lx + 39.0, ly))[1])
+    check("sheet: without points it says that nothing was checked", "NOT CHECKED" in sheet_run()[1])
     os.remove(os.path.join(sdir, "meta.xml"))
     check("sheet: what nothing says is asked for", raises(lambda: ortho.main(["sheet", spath, "--out", out5] + place),
                                                            "--sheet"))
