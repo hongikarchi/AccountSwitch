@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "parts": [
+    {
+      "root": ".",
+      "language": "typescript",
+      "check": ["npm run typecheck", "npm test"]
+    }
+  ],
+  "allow": [
+    {
+      "path": "setup-content/claude/skills/figma-to-html/examples/read_pavilion.json",
+      "why": "what the tool's own command saves: a Figma page's read is always read_<page>.json, and the example shows it under that name"
+    },
+    {
+      "path": "setup-content/claude/skills/figma-to-html/examples/faulty/read_faulty.json",
+      "why": "what the tool's own command saves: a Figma page's read is always read_<page>.json, and the example shows it under that name"
+    },
+    {
+      "path": "setup-content/claude/skills/figma-to-html/examples/live-screen/read_f2h-screen.json",
+      "why": "what the tool's own command saves: a Figma page's read is always read_<page>.json, and the example shows it under that name"
+    },
+    {
+      "path": "setup-content/claude/skills/figma-to-html/examples/live-screen/read_f2h-screen.from80.json",
+      "why": "what the tool's own command saves: a Figma page's read is always read_<page>.json, and the example shows it under that name"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/config.example",
+      "why": "the form of a project's render folder, copied into projects as it is: the skill reads render_materials.yaml, material_board.yaml, prompts/_materials.md and the rest by these names"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/templates/prompts/_light.md",
+      "why": "a project overrides this text with a file of the same name in its prompts folder, and the skill tells it to"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/templates/prompts/_photo.md",
+      "why": "a project overrides this text with a file of the same name in its prompts folder, and the skill tells it to"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/templates/prompts/_season_autumn.md",
+      "why": "a project overrides this text with a file of the same name in its prompts folder, and the skill tells it to"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/templates/prompts/_season_spring.md",
+      "why": "a project overrides this text with a file of the same name in its prompts folder, and the skill tells it to"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/templates/prompts/_season_summer.md",
+      "why": "a project overrides this text with a file of the same name in its prompts folder, and the skill tells it to"
+    },
+    {
+      "path": "setup-content/claude/skills/rhino-to-render/templates/prompts/_season_winter.md",
+      "why": "a project overrides this text with a file of the same name in its prompts folder, and the skill tells it to"
+    }
+  ]
+}

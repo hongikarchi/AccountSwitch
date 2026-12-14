@@ -26,6 +26,7 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run check:structure
       - run: npm test
       - run: dotnet tool restore
 
