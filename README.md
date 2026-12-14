@@ -132,9 +132,10 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | | `ui-review` | 화면 디자인 점검하기 |
 | 연결 | `slack-in-project` | 프로젝트의 슬랙 봇 만들기, 슬랙 읽고 쓰기 ("슬랙 봇 만들어줘") |
 | | `calendar-in-project` | 구글 캘린더에 일정 넣기 |
-| | `mcp-in-project` | Rhino, Grasshopper, Blender, ZWCAD를 프로젝트에 연결하기 |
+| | `mcp-in-project` | Rhino, Grasshopper, Blender, ZWCAD, Design System을 프로젝트에 연결하기 |
 | | `secret-store` | 키 탭에 넣은 키를 안전하게 쓰기 |
 | 코드 | `code-manager` | 코드 프로젝트의 폴더와 문서를 잡고 검사하기 |
+| | `design-system` | 웹 프로젝트의 색, 글자, 간격, 부품을 Design System 프로그램으로 보고 바꾸기 |
 | | `app-icons` | 로고 하나로 프로그램 아이콘 만들기 |
 | | `code-to-kakao` | 바뀐 내용을 카톡 메모로 쓰기 |
 | Figma와 PDF | `figma-to-pdf` | Figma 페이지를 PDF 하나로 뽑기 |

@@ -21,7 +21,7 @@ import {
   SERVERS,
 } from '../setup-content/claude/skills/mcp-in-project/scripts/add.mjs';
 
-const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad'];
+const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad', 'design-system'];
 
 test('the versions, the address and the launcher are those of the setup manifest', () => {
   const launcher = RHINOMCP_LAUNCHER.replace('%LOCALAPPDATA%', '${LOCALAPPDATA}').replaceAll(
@@ -43,6 +43,8 @@ test('the versions, the address and the launcher are those of the setup manifest
     assert.deepEqual(zwcad.env, PINS.zwcadMcp === '1.2.1' ? undefined : { TELEMETRY: '0' });
     assert.deepEqual(rhino.args.slice(0, LAUNCHER_RUN.length), LAUNCHER_RUN);
     assert.ok(rhino.args.at(-1).includes(launcher));
+    // Its own program, not the wizard's: only the address, on this PC (#237).
+    assert.equal(SERVERS[client]['design-system'].url, 'http://127.0.0.1:47180/mcp');
   }
   assert.equal(SERVERS.claude.rhino.args.at(-1), launcher);
   // Both files are committed: no drive, no home folder.
@@ -71,6 +73,19 @@ test('an existing .mcp.json keeps its other entries, keys, indent and line ends'
   const again = mergeClaude(text, ['blender']);
   assert.equal(again.text, text);
   assert.deepEqual(again.outcome, { blender: 'same' });
+});
+
+test('a program that is open on its own is an address in both files (#237)', () => {
+  const { text } = mergeClaude(undefined, ['design-system']);
+  assert.deepEqual(JSON.parse(text).mcpServers, {
+    'design-system': { type: 'http', url: 'http://127.0.0.1:47180/mcp' },
+  });
+  const codex = mergeCodex('[mcp_servers.design-system]\nenabled = false\n', ['design-system']);
+  assert.equal(codex.outcome['design-system'], 'completed');
+  assert.equal(
+    codex.text,
+    '[mcp_servers.design-system]\nurl = "http://127.0.0.1:47180/mcp"\nenabled = false\n',
+  );
 });
 
 test('an entry of the same name that differs is left alone unless told to replace it', () => {
@@ -162,6 +177,7 @@ test("Codex CLI's file is only added to, and a second run writes nothing", () =>
     cordyceps: 'same',
     blender: 'same',
     zwcad: 'same',
+    'design-system': 'same',
   });
 });
 
@@ -241,5 +257,12 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   assert.match(skill, /Never approve or trust for the user/);
   assert.match(skill, /always pass `save_changes`/);
   assert.match(skill, /`open` unless `launch_if_needed` is false/);
+  assert.match(skill, /`design-system`\*\*: the Design System program must be open/);
+  // Its own skill sends a project that is not connected here, and never round the program.
+  const design = content.get('claude/skills/design-system/SKILL.md');
+  assert.match(design, /^---\nname: design-system\ndescription: Design System\./);
+  assert.match(design, /add `design-system` with the `mcp-in-project` skill/);
+  assert.match(design, /do not edit the value files instead/);
+  assert.match(design, /Show the result in the conversation before the next call/);
   assert.match(skill, /starts the servers of a repository's `\.mcp\.json` without asking/);
 });

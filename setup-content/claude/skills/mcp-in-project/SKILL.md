@@ -1,11 +1,11 @@
 ---
 name: mcp-in-project
-description: MCP in Project. Connects one project to Rhino, Grasshopper, Blender or ZWCAD, so that Claude Code and Codex CLI reach the open program from that project's conversations and no other project starts the connection. A script writes the project's own connection files (`.mcp.json` and `.codex/config.toml`) with only the programs asked for and leaves everything else in them alone. Use the first time a project needs Rhino, Grasshopper, Blender or ZWCAD, when the `rhino`, `cordyceps`, `blender` or `zwcad` tools are missing from a conversation, before the first work on an open ZWCAD drawing, or for 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, ZWCAD 연결, 연결 파일 넣어줘, 라이노 도구가 안 보여.
+description: MCP in Project. Connects one project to Rhino, Grasshopper, Blender, ZWCAD or the Design System program, so that Claude Code and Codex CLI reach the open program from that project's conversations and no other project starts the connection. A script writes the project's own connection files (`.mcp.json` and `.codex/config.toml`) with only the programs asked for and leaves everything else in them alone. Use the first time a project needs Rhino, Grasshopper, Blender, ZWCAD or Design System, when the `rhino`, `cordyceps`, `blender`, `zwcad` or `design-system` tools are missing from a conversation, before the first work on an open ZWCAD drawing, or for 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, ZWCAD 연결, 디자인 시스템 연결해줘, 연결 파일 넣어줘, 라이노 도구가 안 보여.
 ---
 
 # MCP in Project
 
-AccountSwitch's 설치 tab installs the programs' side of the connection (the Rhino and Grasshopper plugins, the Blender add-on); ZWCAD needs nothing beside itself. Which projects connect to them is each project's own, in two files at its root that are committed like code.
+AccountSwitch's 설치 tab installs the programs' side of the connection (the Rhino and Grasshopper plugins, the Blender add-on); ZWCAD needs nothing beside itself, and Design System is a program of its own (https://github.com/hongikarchi/design-system/releases/latest). Which projects connect to them is each project's own, in two files at its root that are committed like code.
 
 | Server | Reaches |
 |---|---|
@@ -13,6 +13,7 @@ AccountSwitch's 설치 tab installs the programs' side of the connection (the Rh
 | `cordyceps` | Grasshopper, and how the viewport looks |
 | `blender` | Blender |
 | `zwcad` | the drawing open in ZWCAD Professional. **Windows only** |
+| `design-system` | the Design System program: a web project's colours, sizes and parts. How to work with it: the `design-system` skill |
 
 ## Connect a project
 
@@ -28,7 +29,7 @@ AccountSwitch's 설치 tab installs the programs' side of the connection (the Rh
 4. Tell the user, in these words, and stop using the connection in this conversation, because it starts only with a new one:
 
    ```
-   이 프로젝트에 <Rhino·Grasshopper·Blender·ZWCAD 중 넣은 것> 연결을 넣었습니다. 새 대화를 열면 연결됩니다.
+   이 프로젝트에 <Rhino·Grasshopper·Blender·ZWCAD·Design System 중 넣은 것> 연결을 넣었습니다. 새 대화를 열면 연결됩니다.
    터미널에서 여는 Claude Code는 처음 한 번 이 연결을 쓸지 묻습니다. 허용을 골라 주세요.
    Windows에서는 작업 폴더(worktree)마다 한 번씩 묻습니다. Paseo 탭은 묻지 않습니다.
    ```
@@ -51,6 +52,7 @@ On macOS say plainly that the Rhino and ZWCAD connections work on Windows only.
 - **`cordyceps`**: Grasshopper must be open with the Cordyceps component on the canvas before the conversation starts; otherwise reconnect with `/mcp`.
 - **`blender`**: Blender must be open, with its add-on installed (설치 tab, Blender).
 - **`zwcad`**: ZWCAD Professional must be open with a drawing (the Standard edition has no COM, the way in). The server also starts without ZWCAD and only its tools then fail, so open ZWCAD and try again; no new conversation is needed. If it still fails, ZWCAD may be running as administrator and this conversation not.
+- **`design-system`**: the Design System program must be open; it answers only while its window is. Closed is no fault of the connection, so leave the entry. Once it is open, reconnect with `/mcp`, or open a new conversation in Codex CLI. When its window says that the AI connection is off, another program has its port (47180).
 
 ## Working in ZWCAD
 
@@ -76,5 +78,5 @@ A Paseo tab starts the servers of a repository's `.mcp.json` without asking. Bef
 ## Notes
 
 - An older AccountSwitch registered these for every project. Where the project's file and that one both exist, the project's wins once it is allowed. The 설치 tab removes the old ones when the user presses 정리, after the projects that need them have their files. It keeps a Codex CLI entry while a project it knows leans on it (the error above), and the row names those projects.
-- The versions in the script are the ones AccountSwitch's setup manifest pins. After they change, `--replace` brings a project up to date.
+- The versions in the script are the ones AccountSwitch's setup manifest pins; `design-system` has only its address. After they change, `--replace` brings a project up to date.
 - `site-to-rhino` and `rhino-to-render` run their scripts without these connections; connect only when the work also drives the open program.

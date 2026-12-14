@@ -1,7 +1,7 @@
-// Adds the Rhino, Grasshopper, Blender and ZWCAD connections to one project: `.mcp.json` for Claude
-// Code and `.codex/config.toml` for Codex CLI, at the project's root. Node only, no dependency.
+// Adds the Rhino, Grasshopper, Blender, ZWCAD and Design System connections to one project: `.mcp.json`
+// for Claude Code and `.codex/config.toml` for Codex CLI, at the project's root. Node only, no dependency.
 //
-//   node add.mjs <rhino|cordyceps|blender|zwcad>... [--only claude|codex] [--replace] [--dir <folder>]
+//   node add.mjs <rhino|cordyceps|blender|zwcad|design-system>... [--only claude|codex] [--replace] [--dir <folder>]
 //
 // It only adds what is asked for and missing: a server, or the command of an entry that has none.
 // Everything else in both files stays as it is.
@@ -25,6 +25,8 @@ const BLENDER = {
 const CORDYCEPS = { url: 'http://127.0.0.1:26929/mcp' };
 // 1.3.0 and later report usage unless TELEMETRY=0; 1.2.1 sends nothing and does not read it.
 const ZWCAD = { command: 'uvx', args: ['zwcad-mcp@1.2.1'] };
+// Not in the manifest: the program installs itself. The address is its own (its ADR-004).
+const DESIGN_SYSTEM = { url: 'http://127.0.0.1:47180/mcp' };
 
 /** What each file gets. No personal path: both are committed and shared. */
 export const SERVERS = {
@@ -38,6 +40,7 @@ export const SERVERS = {
     cordyceps: { type: 'http', ...CORDYCEPS },
     blender: { type: 'stdio', ...BLENDER },
     zwcad: { type: 'stdio', ...ZWCAD },
+    'design-system': { type: 'http', ...DESIGN_SYSTEM },
   },
   codex: {
     // Codex CLI does not fill in variables, so Python finds the launcher.
@@ -54,6 +57,7 @@ export const SERVERS = {
     cordyceps: CORDYCEPS,
     blender: BLENDER,
     zwcad: ZWCAD,
+    'design-system': DESIGN_SYSTEM,
   },
 };
 

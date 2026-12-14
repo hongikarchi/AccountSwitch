@@ -1,0 +1,74 @@
+---
+name: design-system
+description: Design System. See and change a web project's design system (its colours, type sizes, spacing, radii and parts) through the office's Design System program on this PC, which writes the change into the project's own code after showing it. Use in a project connected to that program (its `.mcp.json` names `design-system`, or the `mcp__design-system__` tools are there), or when the user wants to connect one, to see, change, add or delete a colour, a type size, a spacing or a part, to add a part from the office preset, apply the whole preset or take its newer version, to find the colours and sizes scattered in a project's code, or to get a project's values as Figma variables. Triggers - 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 여백 조정, 디자인 시스템 보여줘, 부품 추가해줘, 프리셋 적용해줘, 프리셋 새 판 받아줘, 코드에서 색 찾아줘, Figma 변수로, 디자인 시스템 연결해줘, design system, tokens.
+---
+
+# Design System
+
+The program reads a project's design system from its folder and writes changes into its code. Its tools are the MCP server `design-system` (`mcp__design-system__<tool>`). In a connected project use them instead of editing the value files by hand: one call keeps the CSS, its `tokens.ts` and the records in step, and the user sees the change on the program's screen too.
+
+## Before the first call
+
+Call `list_projects`. When that does not work, look at the project's `.mcp.json`:
+
+| What you find | Do |
+|---|---|
+| `.mcp.json` names `design-system`, but the tools are missing or do not answer | the program is closed. Ask the user to open **Design System**, say that you go on when it is open, and wait. Do not start it yourself, and do not edit the value files instead. Once it is open and the tools are still missing, they have to reconnect: `/mcp` in Claude Code, a new conversation in Codex CLI |
+| `.mcp.json` does not name it | the project is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `mcp-in-project` skill, which also says what to tell the user. No: this skill does not apply, and the project's own rules say how its look is changed |
+| The program is not on this PC | it is installed from https://github.com/hongikarchi/design-system/releases/latest; the user does that |
+
+Then, in the list:
+
+- **The project is not there:** say which folder you will link, then `create_project` with its whole path. `part_required` lists the repository's web parts: ask which one when the task does not say. The list is the program's own; nothing in the folder changes.
+- **`missing: true`:** the folder is gone. Tell the user; do not unlink it (`delete_project`) unless they ask.
+- **You are in a worktree:** it is a folder of its own. Link and change the folder you work in, not the main checkout, and look at `branch` before a write.
+
+## Which tool
+
+| To | Call |
+|---|---|
+| see a project at a glance | `get_project` |
+| find the value behind a colour, a size or a gap | `list_values`, then follow `refs` to the value that holds the literal |
+| change values | `update_value`, all changes of one request in one call; `theme` for a theme's own value |
+| add a value | `create_value`; the name has its group's word in it (`--color-…`, `--space-…`) |
+| remove a value or a part | `delete_value`, `delete_part` |
+| see the parts and who uses them | `list_parts` |
+| add a part from the preset | `list_presets`, `get_preset`, then `create_part` |
+| bring the preset's newer version | `update_design_system`, when `get_project` says `preset.update`. What the project changed itself stays (`kept`): show it |
+| give a project without a design system one | `create_design_system`, with the preset or empty |
+| say where a project's values and parts lie | `update_project_map`; it replaces the whole map, so begin from the one `get_project` gives |
+| find colours and sizes written in the code | `list_code_values`, `list_code_parts`. An entry marked `in_script` was found in a script outside its styles, a guess by its form: list those apart and let the user choose |
+| put the values into Figma | `get_figma_variables`, then write them with the Figma connection (below) |
+| read a file of a change that the preview left out | `get_preview` with the `preview` id: without `path` the files, with a folder the files in it, with a file its diff, a page at a time (`from` is the `next` of the page before) |
+| see what was changed since the program opened | `list_activity` |
+
+**Figma.** `get_figma_variables` writes nothing into Figma. A variable with an `alias` is written as a reference to the variable of that name, not as a copied value. Which Figma file it goes into: the project's notes, else ask the user.
+
+## Every write takes two calls
+
+`create_project` and `delete_project` change only the program's own list. Every other write goes like this:
+
+1. Call the tool with `dry_run: true`. Nothing is written.
+2. **Show the result in the conversation before the next call:** one line that says what will change and on which branch; the diff, as a `diff` block; what changes with it (`also`); the `notes`; and which files have changes not yet committed. A large change comes as a summary: how many files in `total`, the changed and deleted files by name, the new ones by folder. Show those counts and pass on what `left_out` says is missing. When the user asks about a file that is not shown, or a changed file of the project's own is among what was left out, read it with `get_preview` first. The second call writes the whole change, not only what the summary showed: say so when `left_out` is not null.
+3. Call the same tool with the same input and the `preview` id. It writes exactly that change. A preview holds for 10 minutes.
+
+Do not put both calls into one step: the user must be able to read the diff in between. Whether to wait for a yes is the user's permission mode; do not ask a second time when the mode already asks. When the diff shows more than was asked for, stop and ask.
+
+After writing, say which files changed. The program does not commit: branch, commit and pull request follow the project's own rules. A written change is undone with git; when a note says git does not know a file that goes (`delete_part`), say so before the second call.
+
+## When a call is refused
+
+The answer has a `code`, a sentence, `list` (what the sentence names) and `next` (the tools to call).
+
+| Code | Do |
+|---|---|
+| `preview_stale`, `preview_unknown` | make the preview again and show the new diff; it may differ from the one shown before |
+| `in_use` | tell what uses it (`list`); change those first only if the user wants it |
+| `no_layout` | the project has no design system yet: offer `create_design_system`, or a map when its values already live in CSS elsewhere. Do not choose for the user |
+| `older_version` | the part needs the preset's newer version: offer `update_design_system`, which is a change of its own |
+| `file_required` | choose the file from `list` by what it holds; ask when it is not clear |
+| `invalid_value` | fix the value (a size needs its unit, a colour must be one) |
+| `unreadable_file` | show the file and the line; mend it only when asked |
+| `outside_project` | stop. Do not write that file another way |
+
+Any other code: follow the sentence and `next`. Never get round a refusal by editing the file yourself.
