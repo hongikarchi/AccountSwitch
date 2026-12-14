@@ -3,11 +3,11 @@
     RUN = uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with pillow python -X utf8 "S/fronts.py"
 
     RUN list  <model.3dm> --out W [--around X Y R] [--masses LAYER ...] [--terrain LAYER]
-    RUN build <model.3dm> --out W --photos W/photos.json --fronts W/fronts [--name street] [--force] [...as list]
+    RUN build <model.3dm> --out W --photos W/photos.json [--fronts W/fronts] [--street W/street.json] [--name street] [--force] [...as list]
 
 list   writes W/masses.json and W/masses.svg: every mass with a point in it (`at`), its blocks, and each wall's number, width
        and bearing. Those numbers are what a reading names.
-build  reads every .json of --fronts (references/readings.md), and writes into W:
+build  reads every .json of --fronts (references/readings.md) and the things of --street (references/street.md), and writes into W:
          <name>.3dm             a copy of the model with the buildings in detail; their masses go to a hidden layer
          <name>.txt, .json      what was made, what to look at, and every check
          <name>-walls/          the photographs on walls, when a reading names one: walls.json for rhino-to-render and the pictures
@@ -33,13 +33,17 @@ sys.path.insert(0, HERE)
 import plates                                            # noqa: E402
 import readings                                          # noqa: E402
 import shapes                                            # noqa: E402
+import street                                            # noqa: E402
 
 TOP = "photo-to-rhino::"
 REPLACED = TOP + "replaced mass"
+STREET = "거리"                                          # the record's name for what stands on the street
 SITE = ("site-to-rhino::site building", "site-to-rhino::building")
 RULES = """# Lines for render_materials.yaml of rhino-to-render: the colours read from the photographs. Put them before the project's own.
 - ["photo-to-rhino::glass", glass, "user:colour"]
 - ["photo-to-rhino::roof", roof, "user:colour"]
+- ["photo-to-rhino::street::glass", glass, "user:colour"]
+- ["photo-to-rhino::street::leaves", tree, "user:colour"]
 - ["photo-to-rhino::", mass, "user:colour"]
 """
 
@@ -189,12 +193,11 @@ class Model:
         return out
 
     def ground(self, layer):
-        """A function (edge, x, d) -> the terrain's height before that wall, or None."""
+        """Two functions that give the terrain's height or None: (edge, x, d) before a wall, and (p) at a plan point."""
         meshes = [o.Geometry for o in self.doc.Objects if self.path(o) == layer and isinstance(o.Geometry, self.G.Mesh)]
         ray = self.G.Intersect.Intersection.MeshRay
 
-        def z(edge, x=None, d=-0.5):
-            p = edge.at(edge.w / 2.0 if x is None else x, d)
+        def at(p):
             for m in meshes:
                 top = m.GetBoundingBox(True).Max.Z + self.us
                 for off in (0.0, 1e-4):                  # a ray exactly through an edge of the mesh can miss
@@ -203,7 +206,7 @@ class Model:
                     if t >= 0.0:
                         return (top - t) / self.us
             return None
-        return z
+        return lambda edge, x=None, d=-0.5: at(edge.at(edge.w / 2.0 if x is None else x, d)), at
 
     # --- writing
     def array(self, kind, things):
@@ -234,6 +237,28 @@ class Model:
             made[0].Flip()
         return made[0]
 
+    def rounded(self, rings):
+        """A closed mesh from loops one over the other, or None."""
+        m, n = self.G.Mesh(), len(rings[0])
+        for p in [p for r in rings for p in r] + [tuple(sum(c) / n for c in zip(*r)) for r in (rings[0], rings[-1])]:
+            m.Vertices.Add(*(v * self.us for v in p))
+        for k in range(len(rings) - 1):
+            for i in range(n):
+                a, b = k * n + i, k * n + (i + 1) % n
+                m.Faces.AddFace(a, b, b + n)
+                m.Faces.AddFace(a, b + n, a + n)
+        low, top = len(rings) * n, (len(rings) - 1) * n
+        for i in range(n):
+            m.Faces.AddFace(low, (i + 1) % n, i)
+            m.Faces.AddFace(low + 1, top + i, top + (i + 1) % n)
+        m.Normals.ComputeNormals()
+        m.Compact()
+        if not m.IsClosed or not m.IsValid:
+            return None
+        if m.SolidOrientation() < 0:
+            m.Flip(True, True, True)
+        return m
+
     def layer(self, full, colour=(200, 200, 200), visible=True):
         parent, index = None, -1
         names = full.split("::")
@@ -257,7 +282,7 @@ class Model:
         rgb = [int(part["colour"][i:i + 2], 16) for i in (1, 3, 5)]
         at.ObjectColor = self.System.Drawing.Color.FromArgb(*rgb)
         at.ColorSource = self.R.DocObjects.ObjectColorSource.ColorFromObject
-        for key in ("colour", "building", "edge", "source", "read", "guessed", "picture"):
+        for key in ("colour", "building", "edge", "kind", "source", "read", "guessed", "picture"):
             if part.get(key):
                 at.SetUserString(key, part[key])
         return self.doc.Objects.Add(g, at)
@@ -295,7 +320,7 @@ def svg(buildings):
 
 
 def list_masses(model, a):
-    masses, z = model.masses(a.masses), model.ground(a.terrain)
+    masses, (z, _) = model.masses(a.masses), model.ground(a.terrain)
     buildings, seen, odd = [], set(), []
     for o, g in masses:
         box = g.GetBoundingBox(True)
@@ -342,15 +367,16 @@ def build(model, a):
     if os.path.exists(target) and os.path.samefile(target, a.model):
         raise readings.Wrong("the result would replace the model it is made from: give another --name")
     photos = readings.check_photos(readings.load(a.photos))
-    files = sorted(glob.glob(os.path.join(a.fronts, "*.json")))
-    if not files:
+    files = sorted(glob.glob(os.path.join(a.fronts, "*.json"))) if a.fronts else []
+    if a.fronts and not files:
         raise readings.Wrong("no .json in %s" % a.fronts)
-    masses, z = model.masses(a.masses), model.ground(a.terrain)
+    masses, (z, under) = model.masses(a.masses), model.ground(a.terrain)
+    stood = {}
     parts, notes, replaced, names, kept, per, papers = [], [], {}, {}, [], {}, []
     for f in files:                                      # everything is worked out before the copy is changed
         reading = readings.load(f)
         name, at = reading.get("building"), reading.get("at")
-        if not name or name in names:
+        if not name or name in names or name == STREET:
             raise readings.Wrong("%s: building needs a name of its own" % f)
         if not (isinstance(at, list) and len(at) == 2):
             raise readings.Wrong("%s: at is a point [x, y] inside the mass, as masses.json gives it" % f)
@@ -361,7 +387,7 @@ def build(model, a):
             if str(o.Id) in replaced:
                 raise readings.Wrong("%s and %s stand at the same mass" % (name, replaced[str(o.Id)]))
             replaced[str(o.Id)] = name
-        blocks = model.building(members)
+        stood[name] = blocks = model.building(members)
         made, said, per[name], paper = readings.parts_of(reading, blocks, photos, z)
         for b in blocks:
             if b["kept"]:
@@ -370,6 +396,16 @@ def build(model, a):
                     read="", guessed="colour")))
         parts, notes, papers = parts + made, notes + said, papers + paper
         names[name] = [o for o, _ in members]
+
+    if a.street:
+        def foot(p):
+            """The terrain; without one the bottom of the nearest building of this build."""
+            near = [(min(shapes.to_line(p, e.p, e.q) for e in b[0]["edges"]), b[0]["z0"]) for b in stood.values()]
+            got = under(p)
+            return got if got is not None or not near else min(near)[1]
+
+        made, said, per[STREET] = street.parts_of(readings.load(a.street), stood, photos, foot, lambda p: bool(model.holding(masses, p)))
+        parts, notes = parts + [dict(p, building=STREET) for p in made], notes + said
 
     folder, walls = os.path.join(a.out, a.name + "-walls"), []
     if papers:
@@ -384,13 +420,15 @@ def build(model, a):
         checks.append(dict(label=label, ok=bool(ok), detail=str(detail)))
         print("   %s  %s  %s" % ("OK  " if ok else "FAIL", label, detail))
 
-    tally, bad = {}, []
+    tally, bad, groups = {}, [], {}
     for part in parts:
-        g = model.brep(part["solid"])
+        g = model.rounded(part["rings"]) if "rings" in part else model.brep(part["solid"])
         if g is None:
             bad.append("%s %s %s" % (part["building"], part["edge"], part["name"]))
             continue
-        model.add(g, part)
+        made = model.add(g, part)
+        if "group" in part:
+            groups.setdefault(part["group"], []).append(made)
         kept_by = tally.setdefault(part["building"], {})
         kept_by[part["layer"]] = kept_by.get(part["layer"], 0) + 1
     for g, part in kept:
@@ -398,6 +436,8 @@ def build(model, a):
         if not g.IsSolid:
             notes.append("%s: the mass's own roof is not closed" % part["building"])
         tally[part["building"]]["roof"] = tally[part["building"]].get("roof", 0) + 1
+    for name, ids in groups.items():                     # one click takes the whole thing
+        model.doc.Groups.Add("street " + name, model.array(model.System.Guid, ids))
     hidden = model.layer(REPLACED, visible=False)
     moved = 0
     for objects in names.values():
@@ -440,7 +480,7 @@ def build(model, a):
         f.write("\n".join(lines) + "\n")
     for n in notes:
         print("   look at: " + n)
-    print("%s: %d building(s), %d part(s)%s" % (target, len(tally), len(mine), "; FAILED" if failed else ""))
+    print("%s: %d building(s), %d thing(s) on the street, %d part(s)%s" % (target, len(names), len(groups), len(mine), "; FAILED" if failed else ""))
     return 1 if failed else 0
 
 
@@ -454,12 +494,13 @@ def main():
     ap.add_argument("--around", type=float, nargs=3, metavar=("X", "Y", "R"))
     ap.add_argument("--photos")
     ap.add_argument("--fronts")
+    ap.add_argument("--street")
     ap.add_argument("--name", default="street")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--rhino-system", default=r"C:\Program Files\Rhino 8\System")
     a = ap.parse_args()
-    if a.command == "build" and not (a.photos and a.fronts):
-        ap.error("build needs --photos and --fronts")
+    if a.command == "build" and not (a.photos and (a.fronts or a.street)):
+        ap.error("build needs --photos, and --fronts or --street")
     a.out = os.path.abspath(a.out)
     skill = os.path.dirname(HERE)
     if a.out == skill or a.out.startswith(skill + os.sep):

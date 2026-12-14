@@ -6,6 +6,8 @@
 --corners  four pixels of the photograph that lie on one wall plane and form an upright rectangle there: lower left, lower
            right, upper right, upper left. Wall corners, a shopfront's, a row of windows.
 --size     that rectangle in metres. The width from masses.json when it is the whole wall; the height counted in storeys.
+--ground   instead of --size: the same four corners are points on even ground, in the order of --corners, and these are their places
+           in the model, "X,Y X,Y X,Y X,Y". --point then prints X and Y in the model. No flat picture is made.
 --point    pixels of the photograph: prints where they lie, x and z in metres from the lower left corner.
 --colour   patches of the flat picture in metres: prints each one's middle colour, as it looks in that light.
 
@@ -99,14 +101,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("photo")
     ap.add_argument("--photos", required=True)
-    ap.add_argument("--size", type=float, nargs=2, required=True)
+    ap.add_argument("--size", type=float, nargs=2)
+    ap.add_argument("--ground")
     ap.add_argument("--corners", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out")
     ap.add_argument("--point", action="append", default=[])
     ap.add_argument("--colour", action="append", default=[])
     a = ap.parse_args()
-    out, skill = os.path.abspath(a.out), os.path.dirname(HERE)
-    if out == skill or out.startswith(skill + os.sep):
+    if bool(a.size) == bool(a.ground) or (a.size and not a.out) or (a.ground and a.colour):
+        ap.error("give --size with --out for a wall, or --ground with --point for the street")
+    out, skill = os.path.abspath(a.out or "."), os.path.dirname(HERE)
+    if a.out and (out == skill or out.startswith(skill + os.sep)):
         ap.error("--out must lie outside the skill folder")
     from PIL import Image, ImageOps
     try:
@@ -116,6 +121,16 @@ def main():
             raise readings.Wrong("%s is no photograph with a file in %s" % (a.photo, a.photos))
         c = numbers(a.corners, 8)
         corners = list(zip(c[::2], c[1::2]))
+        if a.ground:
+            g = numbers(a.ground, 8)
+            floor = homography(corners, list(zip(g[::2], g[1::2])))
+            side = [floor[6] * x + floor[7] * y + 1.0 for x, y in corners]
+            for p in a.point:
+                x, y = numbers(p, 2)
+                if (floor[6] * x + floor[7] * y + 1.0) * side[0] <= 0.02 * side[0] * max(side):
+                    raise readings.Wrong("point %s lies at or over the horizon of that ground" % p)
+                print("point %s  X %.2f  Y %.2f" % ((p,) + through(floor, (x, y))))
+            return
         with Image.open(os.path.join(os.path.dirname(os.path.abspath(a.photos)), row["file"])) as im:
             image = ImageOps.exif_transpose(im).convert("RGB")
         w, h = a.size

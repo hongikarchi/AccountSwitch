@@ -4,7 +4,7 @@
 
 Writes masses.3dm (millimetres, the street turned against the axes, on sloping ground: a corner building with a cut-off corner,
 a gabled one, a tower drawn down to the ground through its podium, an L, a house whose mass has its own hipped top, and one
-that nobody read), photos.json, fronts/*.json and photo-1.png, a picture of one front drawn by this program."""
+that nobody read), photos.json, fronts/*.json, street.json and photo-1.png, a picture of one front drawn by this program."""
 import json
 import math
 import os
@@ -106,6 +106,29 @@ def fronts():
         dict(building="house", at=at("house"), source="guess", colour="#d9b38c",
              fronts=[dict(edge=wall("house", 29.0, -17.2), elements=[
                  dict(kind="opening", x_m=[1.4, 3.4], z_m=[0.8, 2.2], cols=2, repeat=dict(n=2, pitch_m=4.6))])]),
+    ]
+
+
+def street():
+    """Things along the made-up street, one or a row of every kind."""
+    def before(name, s, d, x, out):
+        return dict(building=name, edge=wall(name, s, d), x_m=x, out_m=out)
+    across = 180.0 - math.degrees(TURN)                  # the bearing from the long fronts to the far side
+    return [
+        dict(kind="tree", source="p1", stands=before("corner", 8.0, 0, 1.0, 3.4), to=list(place(38.0, -3.4)), n=5, height_m=5.8, crown_m=2.9,
+             colour="#6f8f3c", guessed=["to", "crown_m"]),
+        dict(kind="lamp", source="p1", stands=list(place(0.5, -4.1)), to=list(place(40.5, -4.1)), n=3, faces_deg=across, height_m=8.2,
+             colour="#3f4a52"),
+        dict(kind="bollard", source="p2", stands=list(place(-1.6, -3.0)), to=list(place(-1.6, 2.2)), n=5, colour="#c9b037"),
+        dict(kind="bench", source="p1", stands=list(place(18.5, -3.2)), faces_deg=across, back=True),
+        dict(kind="planter", source="p1", stands=list(place(23.4, -2.6)), to=list(place(27.0, -2.6)), n=2, faces_deg=across, plant_colour="#8d5a8f"),
+        dict(kind="box", what="switch cabinet", source="p2", stands=before("gable", 17.9, 0.4, 4.9, 0.4), width_m=1.15, height_m=1.45, colour="#3f7d6a",
+             guessed=["stands"]),
+        dict(kind="pole", what="parking sign", source="p2", stands=list(place(13.8, -3.9)), faces_deg=across, plate_m=[0.55, 0.75]),
+        dict(kind="shelter", source="p3", stands=list(place(29.5, -13.6)), faces_deg=(across + 180) % 360),
+        dict(kind="rail", source="p3", stands=list(place(3.2, -14.2)), to=list(place(19.2, -14.2)), colour="#e7e7e2"),
+        dict(kind="shrub", source="guess", stands=list(place(21.0, -16.0)), to=list(place(23.2, -16.6)), n=3),
+        dict(kind="tree", source="p3", stands=list(place(34.6, -20.5)), shape="cone", height_m=7.4, crown_m=3.1, crown_from_m=0.6, colour="#3d5f45"),
     ]
 
 
@@ -211,6 +234,8 @@ def main():
     for r in rows:
         with open(os.path.join(out, "fronts", r["building"] + ".json"), "w", encoding="utf-8") as f:
             json.dump(r, f, ensure_ascii=False, indent=1)
+    with open(os.path.join(out, "street.json"), "w", encoding="utf-8") as f:
+        json.dump(street(), f, ensure_ascii=False, indent=1)
     with open(os.path.join(out, "photos.json"), "w", encoding="utf-8") as f:
         json.dump(PHOTOS, f, ensure_ascii=False, indent=1)
     draw(rows[0]).save(os.path.join(out, "photo-1.png"))
