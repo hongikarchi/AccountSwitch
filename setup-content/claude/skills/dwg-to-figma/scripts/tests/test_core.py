@@ -1,13 +1,14 @@
 """Tests of the parts that need no CAD file, no ctb and no Figma.
 
     uv run --no-project --with ezdxf --with pymupdf --with pillow --with pyyaml --with numpy --with pytest \
-        python -X utf8 -m pytest -q "<skill dir>/scripts/tests"
+        python -X utf8 -B -m pytest -q -p no:cacheprovider "<skill dir>/scripts/tests"
 """
 import pathlib
 import sys
 
 import pytest
 
+sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill folder
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import ctb_scale  # noqa: E402
 import dwg_to_figma as d2f  # noqa: E402

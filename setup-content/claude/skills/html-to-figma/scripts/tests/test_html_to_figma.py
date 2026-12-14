@@ -29,6 +29,7 @@ import pytest
 
 TESTS = pathlib.Path(__file__).resolve().parent
 SKILL = TESTS.parents[1]
+sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill folder
 sys.path.insert(0, str(TESTS.parent))
 
 import html_to_figma as H  # noqa: E402

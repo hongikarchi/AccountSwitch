@@ -47,6 +47,7 @@ import unicodedata
 
 import yaml
 
+sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill folder
 HERE = pathlib.Path(__file__).resolve().parent
 
 # set by load(): the config, its folder, and the state paths
