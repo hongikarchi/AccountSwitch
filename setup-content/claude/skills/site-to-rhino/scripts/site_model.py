@@ -31,6 +31,9 @@ the same run (ortho.py sheet, whose result goes to <out>/ortho; references/ortho
 command. --picture-check and --picture-shift are that command's --check and --shift: without them the picture can lie a
 metre off, and the run says so. A picture placed before, or of another kind, goes in with --ortho.
 
+--views draws the finished model from above and from an angle, without a window (views.py): <name>-top.png and
+<name>-axo.png. Add --with numpy --with pillow to the command.
+
 The model's CRS is the belt the map's data lies in (EPSG:5185 to 5188), the one drawings and the cadastral map of the
 place use, not the topographic map's own UTM-K, whose areas come out up to 0.08 % smaller. --crs takes another. To match a
 model made before, give its --crs with its --anchor.
@@ -60,6 +63,7 @@ import ortho as ortho_tool                               # noqa: E402
 import parcels                                           # noqa: E402
 import register                                          # noqa: E402
 import rhino_host                                        # noqa: E402
+import views as views_tool                               # noqa: E402
 
 COMP = os.path.join(ROOT, "components")
 # The layers the model is made of. A whole download holds about a hundred; the others are not read.
@@ -284,7 +288,7 @@ class Ground:
 
 def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, step=5.0, units="mm", crs=None,
          anchor=None, flat=False, ortho=None, rules=None, floor_h=None, force=False, heights=False, max_calls=100,
-         picture=None, picture_check=None, picture_shift=False, picture_credit=""):
+         picture=None, picture_check=None, picture_shift=False, picture_credit="", views=False):
     """-> the record, which is also <out>/<name>.json."""
     out = os.path.abspath(out)
     if out == ROOT or out.startswith(ROOT + os.sep):
@@ -492,6 +496,16 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         check("지형도와 지적도가 맞는다 (건물이 대지 밖으로 %.1f m 안)" % S["FIT_M"],
               record["map_fit_m"] <= S["FIT_M"], "%.2f m" % record["map_fit_m"])
 
+    record["views"] = []
+    if views:
+        legend = [(COLOUR["building"], "건물"), (COLOUR["canopy"], "무벽건물")]
+        if heights:
+            legend[0] = (COLOUR["building"], "건물, 높이 추정")
+            legend += [(tuple(int(0.7 * v) for v in COLOUR["building"]), "높이가 건축물대장에서 온 건물")]
+        legend += [(LOOK, "높이 확인 필요")] if look else []
+        files = views_tool.draw(host, model, out, name, us, ortho, legend + [(views_tool.SITE, "대지")])
+        record["views"] = [os.path.basename(f) for f in files]
+        text = ["그림     %s" % ", ".join(record["views"]), ""] + text
     made = [model, os.path.join(out, name + ".json"), os.path.join(out, "parcels", "parcels.geojson"),
             os.path.join(out, "register.json"), os.path.join(out, "ortho", "ortho.json")]
     record["not_ignored"] = open_ = [os.path.relpath(p, out) for p in not_ignored(made)]
@@ -528,6 +542,7 @@ def main(argv=None):
                     help="a point picked in the picture and in the model (metres from the anchor); repeat it")
     ap.add_argument("--picture-shift", action="store_true", help="move the picture by what those points have in common")
     ap.add_argument("--picture-credit", default="", help="the source line to keep with the picture")
+    ap.add_argument("--views", action="store_true", help="also two pictures of the model: from above, and from an angle")
     ap.add_argument("--rules", action="append", help="a storey height, such as BDS002=4.2; repeat it")
     ap.add_argument("--floor-h", type=float, help="storey height of uses without a code")
     ap.add_argument("--heights", action="store_true", help="heights from the building register where they are certain")
@@ -535,6 +550,8 @@ def main(argv=None):
     ap.add_argument("--force", action="store_true", help="replace <name>.3dm")
     ap.add_argument("--rhino-system", default=rhino_host.DEFAULT_RHINO, help="Rhino 8's System folder")
     a = vars(ap.parse_args(argv))
+    if a["views"]:
+        views_tool.need()
     if a["picture"]:
         ortho_tool._pil()                                # says how to run with Pillow, before Rhino is loaded
     host = rhino_host.Host(a.pop("rhino_system"))
@@ -545,6 +562,8 @@ def main(argv=None):
         print("site_model.py: nothing was written. %s" % e, file=sys.stderr)
         host.leave(2)
     print("\n" + ("FAILED %d: %s" % (len(r["failed"]), r["failed"]) if r["failed"] else "all checks passed"))
+    if r["views"]:
+        print("pictures  %s" % ", ".join(r["views"]))
     if r["look_at"]:
         print("LOOK AT %d buildings before the model is used: the register states another height, up to %.1f m against "
               "%.1f m in the model. They are listed first in the .txt and orange in the model."

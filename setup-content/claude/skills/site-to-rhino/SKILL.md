@@ -21,6 +21,7 @@ Both run the same component sources.
 | `components/io.json` | The exact inputs and outputs of the four, and the wires between them |
 | `data/ngii_spec.json` | The dictionary: 107 layers, 66 attribute fields, 503 code values, 423 unified codes |
 | `scripts/site_model.py` | **The site as a `.3dm` in one command**: terrain, parcels, buildings seated on the terrain, roads, the orthophoto when asked (`--picture`), and a record of the checks |
+| `scripts/views.py` | Two pictures of the finished model, from above and from an angle, without a window; used by `site_model.py --views` |
 | `scripts/register.py` | Building heights from the building register (건축물대장 API), matched to the map's buildings; used by `site_model.py --heights` |
 | `scripts/rhino_host.py` | Rhino 8 without a window, in which `site_model.py` and `rhino_check.py` run the components |
 | `scripts/build.py` | Packs the dictionary into the importer |
@@ -36,7 +37,7 @@ Both run the same component sources.
 - Rhino 8 (SR18 or later) with Grasshopper. The components are Python 3 script components (`#! python 3`) and
   need no package: they parse shp, dbf, cpg and prj themselves.
 - Python 3 for the scripts. `build.py`, `parcels.py`, `selftest.py` and `parse_spec.py --text` need nothing else;
-  `ortho.py` needs Pillow, `parse_spec.py --pdf` needs pypdf: run those through `uv run --no-project --with …`
+  `ortho.py` needs Pillow, `site_model.py --views` numpy and Pillow, `parse_spec.py --pdf` needs pypdf: run those through `uv run --no-project --with …`
   as `references/playbook.md` writes them.
 - The map data: the topographic map is downloaded, the parcels come from the API or a download (playbook,
   step 0). The skill ships none.

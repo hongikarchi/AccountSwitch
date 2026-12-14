@@ -5,7 +5,7 @@ into Python (Rhino.Inside) with a headless document, on the made-up map data of 
 stand-ins cannot: real extrusions (do the masses stand on Z = 0 and go up?), real closed solids, Rhino's own
 triangulation, and a real document with the terrain mesh, its texture coordinates and its material.
 
-    uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with pillow python -X utf8 \
+    uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with numpy --with pillow python -X utf8 \
         rhino_check.py --out <folder outside the skill> [--rhino-system "C:\\Program Files\\Rhino 8\\System"]
 
 It writes into --out: model.3dm (masses, site, terrain with the made-up picture), terrain.obj with terrain.mtl
@@ -34,6 +34,10 @@ def check(label, cond, detail=""):
     RESULT["checks"].append({"label": label, "ok": bool(cond), "detail": str(detail)})
     if not cond:
         RESULT["failed"].append(label)
+
+
+def site_model_extent(record):
+    return record["terrain_extent_m"]
 
 
 def main(argv=None):
@@ -306,7 +310,15 @@ def main(argv=None):
     asked = dict(cadastral=paths["cadastral"], around=100.0, crs="5179", force=True, picture=os.path.join(photo, "photo.tif"))
     bare = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", **asked)
     laid = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", picture_check=points, picture_shift=True,
-                           **asked)
+                           views=True, **asked)
+    seen = Image.open(os.path.join(one, "picture-top.png")).convert("RGB")
+    ex = laid["terrain_extent_m"]
+    pad = 0.03 * max(ex[2] - ex[0], ex[3] - ex[1])
+    metre = seen.width / (ex[2] - ex[0] + 2 * pad)
+    red, grass = (seen.getpixel((int((facts["offset"][0] + px_ - ex[0] + pad) * metre),
+                                 int((ex[3] + pad - facts["offset"][1] - 110.0) * metre))) for px_ in (200.0, 215.0))
+    check("from above the model shows the picture, each mark in its place", red[0] > 200 and red[1] < 60
+          and abs(grass[1] - 140) < 8 and grass[0] < 140, "%s %s" % (red, grass))
     check("picture and model in one run, the picture moved onto the points", not laid["failed"] and laid["picture"]["shifted"]
           and abs(laid["picture"]["common_shift_m"][0] - 1.0) < 0.02 and not laid["picture_to_check"], laid["picture"])
     check("placed by its number alone: the run says that nobody checked it", not bare["failed"] and bare["picture_to_check"])
@@ -318,7 +330,7 @@ def main(argv=None):
     real, register.ask = register.ask, fixtures.register_ask
     try:
         hr = site_model.make(host, paths["topo"], [facts["lot"]], one, cadastral=paths["cadastral"], around=100.0,
-                             name="heights", heights=True, force=True)
+                             name="heights", heights=True, force=True, views=True)
     finally:
         register.ask = real
     objects = list(Rhino.FileIO.File3dm.Read(os.path.join(one, "heights.3dm")).Objects)
@@ -330,6 +342,19 @@ def main(argv=None):
           and hr["heights"]["wall_less"]["buildings"] == 1, hr["heights"])
     church = [o for o in objects if o.Attributes.Name == "새말교회"][0]
     box = church.Geometry.GetBoundingBox(True)
+    import views
+    top, axo = (Image.open(os.path.join(one, "heights-%s.png" % k)).convert("RGB") for k in ("top", "axo"))
+
+    def count(im, colour, within=12):                    # pixels near a colour, the strip with the legend left out
+        return sum(n for n, c in im.crop((0, 0, im.width, im.height - 84)).getcolors(1 << 24)
+                   if all(abs(a - b_) <= within for a, b_ in zip(c, colour)))
+    check("two pictures of the model without a window", hr["views"] == ["heights-top.png", "heights-axo.png"]
+          and max(top.width, top.height - 84) >= views.WIDE - 2 and all(count(im, views.SITE) > 200 for im in (top, axo)),
+          "%s %s" % (top.size, axo.size))
+    lit = 0.62 + 0.38 * views.LIGHT[2] / math.sqrt(sum(v * v for v in views.LIGHT))
+    roof = [int(v * lit) for v in site_model.LOOK]
+    area = count(top, roof) * ((site_model_extent(hr)[2] - site_model_extent(hr)[0]) * 1.06 / top.width) ** 2
+    check("the building in doubt is orange from above, as large as it is", abs(area - 18.0 * 14.0) < 0.12 * 18 * 14, "%.0f m2" % area)
     with open(os.path.join(one, "heights.txt"), encoding="utf-8") as f:
         told = f.read()
     check("a register height that may not be this building's is shown first, not used", len(hr["look_at"]) == 1
