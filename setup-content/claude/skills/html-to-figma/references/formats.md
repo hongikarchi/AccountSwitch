@@ -57,7 +57,7 @@ Three optional keys make the uploaded screens a prototype to click through; `nam
 
 These are the fields of rules section 5 that naming and its check need. The read is not the preflight: fills bound to variables, text styles and the rules F1 to F11 are read and applied by Figma to HTML's own preflight.
 
-The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scripts/js/read_page.js`) holds more per layer, but not what this skill's check rests on: the page's other top-level layers (nothing a person made moved, went or was renamed; with `--hashes`, changed inside), each frame's place on the canvas (frames over nothing), the font Figma lacks on a text layer, and a continuation when the return would pass 64,000 bytes. With those four in it, `verify` could read its file instead.
+The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scripts/js/read-page.js`) holds more per layer, but not what this skill's check rests on: the page's other top-level layers (nothing a person made moved, went or was renamed; with `--hashes`, changed inside), each frame's place on the canvas (frames over nothing), the font Figma lacks on a text layer, and a continuation when the return would pass 64,000 bytes. With those four in it, `verify` could read its file instead.
 
 ## The example and its fixtures
 
@@ -71,6 +71,6 @@ The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scrip
 | `before.json` | the return of `read.js` before naming |
 | `named.json` | the return of `name.js` |
 | `after.json` | the return of `read.js` after naming |
-| `canvas.json` | the test page's layers before naming (ids, names, kinds, boxes on the page, text, image hashes, annotations), read with a separate dump script; the canvas the test stand-in (`scripts/tests/fake_figma.mjs`) starts from |
+| `canvas.json` | the test page's layers before naming (ids, names, kinds, boxes on the page, text, image hashes, annotations), read with a separate dump script; the canvas the test stand-in (`scripts/tests/fake-figma.mjs`) starts from |
 
 The tests run `read.js` and `name.js` on the stand-in and hold their returns to the three saved ones (the reads were made with what is now `read-js --hashes`; the default read gives the same less each top-level layer's `count` and `hash`), so a change to a script that would behave differently on the real page shows. Nothing in the fixtures names the Figma file: a read holds node ids, the page's name and its id only. Reading them again needs a Figma file; the steps are SKILL.md's, on `examples/site`.

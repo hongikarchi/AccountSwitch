@@ -1,4 +1,4 @@
-// Figma to HTML, document path: delete the temporary copies made by heavy_copy.js and say what is left at the page's
+// Figma to HTML, document path: delete the temporary copies made by heavy-copy.js and say what is left at the page's
 // top level, so a run can confirm that no copy stayed behind. It removes only frames whose name starts with
 // "__fth_read_copy__". `figma_to_html.py figma-js --heavy-drop` writes this text with the page in place of __CFG__.
 const C = __CFG__;

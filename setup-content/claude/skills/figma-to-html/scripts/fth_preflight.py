@@ -58,7 +58,7 @@ def figma_js(cfg, work, page=None, start=0, only=None, hashes=False, budget=READ
               "from": int(start or 0), "budget": int(budget), "only": list(only or []), "hashes": bool(hashes)}
     work.mkdir(parents=True, exist_ok=True)
     f = work / (f"read_{file_slug(page)}" + (f".from{int(start)}" if start else "") + ".js")
-    f.write_text(render_js("read_page.js", values), encoding="utf-8", newline="\n")
+    f.write_text(render_js("read-page.js", values), encoding="utf-8", newline="\n")
     return f, f.with_suffix(".json")
 
 
@@ -70,7 +70,7 @@ def shot_js(work, read, long_edge=1600):
     for F in read["frames"]:
         scale = min(1.0, round(long_edge / max(F["w"], F["h"]), 3))
         f = d / f"shot_{F['id'].replace(':', '-').replace(';', '_')}.js"
-        f.write_text(render_js("shot_frame.js", {"id": F["id"], "format": "JPG", "scale": scale}), encoding="utf-8", newline="\n")
+        f.write_text(render_js("shot-frame.js", {"id": F["id"], "format": "JPG", "scale": scale}), encoding="utf-8", newline="\n")
         out.append((f, f.with_suffix(".json")))
     return out
 
@@ -79,7 +79,7 @@ def svg_js(work, node):
     d = work / "heavy"
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"svg_{node.replace(':', '-').replace(';', '_')}.js"
-    f.write_text(render_js("export_svg.js", {"id": node}), encoding="utf-8", newline="\n")
+    f.write_text(render_js("export-svg.js", {"id": node}), encoding="utf-8", newline="\n")
     return f, f.with_suffix(".json")
 
 
@@ -108,7 +108,7 @@ def _u16(text):
 
 
 def canon(v):
-    """One spelling of a value for the checksum, the same as `canon` in js/read_page.js: numbers as whole hundredths,
+    """One spelling of a value for the checksum, the same as `canon` in js/read-page.js: numbers as whole hundredths,
     keys sorted, a string with its length in UTF-16 units."""
     if v is None:
         return "n"
@@ -124,7 +124,7 @@ def canon(v):
 
 
 def checksum(part):
-    """What read_page.js wrote as the part's `sum`: FNV-1a over the part's spelling, without `sum` itself."""
+    """What read-page.js wrote as the part's `sum`: FNV-1a over the part's spelling, without `sum` itself."""
     x = 0x811C9DC5
     for c in _u16(canon({k: v for k, v in part.items() if k != "sum"})):
         x = ((x ^ c) * 0x01000193) & 0xFFFFFFFF

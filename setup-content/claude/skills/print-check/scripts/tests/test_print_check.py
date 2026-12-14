@@ -3,7 +3,7 @@
 Runs as a plain script or under pytest:
   uv run --no-project --with pyyaml --with pillow --with pymupdf --with pytest python -X utf8 -m pytest -p no:cacheprovider \
       "<skill dir>/scripts/tests/test_print_check.py"
-The Figma half uses fixtures/figma_planted.json, a read of a scratch Figma page holding one A3 frame with a 400 x 300 px
+The Figma half uses fixtures/figma-planted.json, a read of a scratch Figma page holding one A3 frame with a 400 x 300 px
 picture in a 500 x 375 pt box, text overflowing a fixed box, text past the frame edge, 4 pt text, an empty `slot`, a
 layer at 40 % opacity and a leftover nav mark. The PDF half builds its PDF in a temporary folder.
 Every result is written to a temporary folder, never into the skill folder.
@@ -21,7 +21,7 @@ sys.path.insert(0, str(TESTS.parent))
 import print_check as pc  # noqa: E402
 
 FONT = pathlib.Path("C:/Windows/Fonts/malgun.ttf")
-FIXTURE = TESTS / "fixtures" / "figma_planted.json"
+FIXTURE = TESTS / "fixtures" / "figma-planted.json"
 
 
 def _need_font():

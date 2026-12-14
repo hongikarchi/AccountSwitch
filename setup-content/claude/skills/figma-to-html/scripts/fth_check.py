@@ -30,7 +30,7 @@ sys.dont_write_bytecode = True
 
 import fth_common as C  # noqa: E402
 
-PROBE = (C.JS / "probe.js").read_text(encoding="utf-8")
+PROBE = (C.JS / "measure-page.js").read_text(encoding="utf-8")
 
 # How the check works, not what the rules allow: every threshold of a rule comes from the config.
 SCALE = 1             # device pixels per CSS px of a capture, so a finding's box and its crop share one unit
@@ -502,7 +502,7 @@ def _spread(xs, n):
 
 def _empty(page, st, pg, data, base):
     """Empty space must not navigate. A point is empty when it is clear of the box of every link and button a person
-    can see (probe.js, grid); an invisible link over the page leaves every point empty and every click going
+    can see (measure-page.js, grid); an invisible link over the page leaves every point empty and every click going
     somewhere."""
     F = C.finding
     vw, vh, sh = data["vw"], data["vh"], data["sh"]

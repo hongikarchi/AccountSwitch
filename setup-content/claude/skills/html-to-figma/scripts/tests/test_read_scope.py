@@ -5,7 +5,7 @@ did before. Nothing here calls Figma.
   uv run --no-project --with beautifulsoup4 --with pytest python -X utf8 -B -m pytest -p no:cacheprovider "<skill dir>/scripts/tests"
 
 A page of many frames is made up from the real page of the fixtures: its hand-drawn frame and the six uploaded frames,
-plus copies of those six as frames a person made earlier. The stand-in (fake_figma.mjs) counts the layers each script's
+plus copies of those six as frames a person made earlier. The stand-in (fake-figma.mjs) counts the layers each script's
 findAll calls go through, which is what makes a read slow in Figma.
 """
 import copy
@@ -37,7 +37,7 @@ def site(tmp_path):
 
 def measured(canvas_file, *scripts):
     """(returns, [{visited, ms}] per script) of the scripts run on the stand-in."""
-    got = subprocess.run([NODE, str(TESTS / "fake_figma.mjs"), str(canvas_file), *map(str, scripts)],
+    got = subprocess.run([NODE, str(TESTS / "fake-figma.mjs"), str(canvas_file), *map(str, scripts)],
                          capture_output=True, text=True, encoding="utf-8", env={**os.environ, "FAKE_FIGMA_STATS": "1"})
     assert got.returncode == 0, got.stderr
     return json.loads(got.stdout), json.loads(got.stderr)

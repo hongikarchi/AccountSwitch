@@ -6,7 +6,7 @@
 // Figma does not have says so; and on 2026-12-14, that a flow starts only on a top-level frame of its page. A script that passes here was also run against the real page: the saved returns in
 // examples/fixtures are the real ones, and the tests hold the stand-in to them.
 //
-//   node fake_figma.mjs <canvas.json> <script.js> [<script.js> ...]
+//   node fake-figma.mjs <canvas.json> <script.js> [<script.js> ...]
 // prints a JSON array: the return of each script, run in order on the same canvas. With FAKE_FIGMA_STATS=1 set it also
 // writes to stderr, per script, how many layers its findAll calls went through (`visited`) and how long it ran (`ms`):
 // how much of the page a script reads, which is what makes a read slow in Figma (issue #197).

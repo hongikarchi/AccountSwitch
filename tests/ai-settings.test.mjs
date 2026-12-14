@@ -1307,12 +1307,12 @@ test('figma-to-html ships its tool, its Figma scripts, the map schema and an exa
     'scripts/fth_tokens.py',
     'scripts/fth_check.py',
     'scripts/fth_example.py',
-    'scripts/js/read_page.js',
-    'scripts/js/shot_frame.js',
-    'scripts/js/export_svg.js',
-    'scripts/js/heavy_copy.js',
-    'scripts/js/heavy_drop.js',
-    'scripts/js/probe.js',
+    'scripts/js/read-page.js',
+    'scripts/js/shot-frame.js',
+    'scripts/js/export-svg.js',
+    'scripts/js/heavy-copy.js',
+    'scripts/js/heavy-drop.js',
+    'scripts/js/measure-page.js',
     'scripts/js/stage.js',
     'scripts/js/stage.css',
     'references/rules.md',
@@ -1343,9 +1343,9 @@ test('figma-to-html ships its tool, its Figma scripts, the map schema and an exa
   ])
     assert.match(skill, new RegExp('`' + cmd + '[ `]'), cmd);
   // The one script that writes to Figma adds only a temporary copy, and its partner deletes it.
-  assert.match(real.get(base + 'scripts/js/heavy_copy.js'), /__fth_read_copy__/);
-  assert.match(real.get(base + 'scripts/js/heavy_drop.js'), /indexOf\('__fth_read_copy__'\) === 0/);
-  for (const name of ['read_page.js', 'shot_frame.js', 'export_svg.js'])
+  assert.match(real.get(base + 'scripts/js/heavy-copy.js'), /__fth_read_copy__/);
+  assert.match(real.get(base + 'scripts/js/heavy-drop.js'), /indexOf\('__fth_read_copy__'\) === 0/);
+  for (const name of ['read-page.js', 'shot-frame.js', 'export-svg.js'])
     assert.doesNotMatch(
       real.get(base + 'scripts/js/' + name),
       /\.remove\(|create[A-Z]\w*\(|appendChild|\.name\s*=[^=]/,

@@ -17,13 +17,13 @@ A note is a text layer lying loose on the canvas, above the frame it is about. I
 
 ## Order
 
-1. **Read.** Set `PAGE_ID` in `<skill>/scripts/read_notes.js` and run it. Once the colours' meanings are known, put the request colours into `ONLY_COLOURS` so that captions and other people's notes are not listed as work. It returns, per frame, the notes that still ask for something (`open`), emptied note slots, marks drawn by hand on a page (`marks`), and notes that belong to no frame.
+1. **Read.** Set `PAGE_ID` in `<skill>/scripts/read-notes.js` and run it. Once the colours' meanings are known, put the request colours into `ONLY_COLOURS` so that captions and other people's notes are not listed as work. It returns, per frame, the notes that still ask for something (`open`), emptied note slots, marks drawn by hand on a page (`marks`), and notes that belong to no frame.
 2. **List back** to the user in their language, one row per note: page, what it asks in your own short words, what you will do, anything unclear. Ask about the unclear ones in the same message and start on the clear ones. A note that needs facts the project does not hold, or that conflicts with an earlier decision of the user's, goes back as a question, not as work.
 3. **One page at a time.** For each page:
    1. Read the nodes you will change again, right before changing them. Other people edit the file at the same time: ids, places and whole frames change.
    2. Do only what the note says. Do not tidy, restyle or "also fix" anything else on the page; propose such things in a line.
-   3. Check by picture: `get_screenshot` of the frame, and for small type or thin lines a magnified copy (`<skill>/scripts/zoom_check.js`: `make`, picture, `remove`). A script's return saying "done" is not a check.
-   4. Answer the note with `<skill>/scripts/answer_note.js` (`NOTE_ID`, `ANSWER`): one or two short lines saying what was done, in the note's language. When only a part was done, say which part and why the rest was not.
+   3. Check by picture: `get_screenshot` of the frame, and for small type or thin lines a magnified copy (`<skill>/scripts/zoom-check.js`: `make`, picture, `remove`). A script's return saying "done" is not a check.
+   4. Answer the note with `<skill>/scripts/answer-note.js` (`NOTE_ID`, `ANSWER`): one or two short lines saying what was done, in the note's language. When only a part was done, say which part and why the rest was not.
    5. Record the change where the project records Figma changes, if it has such a log.
 4. **Report**: per page what changed and what the user must look at or decide. Notes left unanswered are named with the reason.
 

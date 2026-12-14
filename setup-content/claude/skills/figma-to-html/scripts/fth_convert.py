@@ -649,7 +649,7 @@ def fetch(url):
 def take(cfg, work, page, export_file, assets_dir=None, copy_file=None):
     """Store get_design_context's answer for one page (work/export/<page>.jsx) and fetch the pictures it names into
     work/assets/<page>/. `assets_dir`: take the pictures from a folder by file name instead (offline, saved fixtures).
-    `copy_file`: what heavy_copy.js returned, when the answer was read from a temporary copy."""
+    `copy_file`: what heavy-copy.js returned, when the answer was read from a temporary copy."""
     code = code_of(export_file)
     if "export default function" not in code:
         sys.exit(f"{export_file}: no code in it. A frame too heavy for get_design_context answers with metadata only: "
@@ -660,7 +660,7 @@ def take(cfg, work, page, export_file, assets_dir=None, copy_file=None):
     if copy_file:
         d = PF.unwrap(pathlib.Path(copy_file).read_text(encoding="utf-8"), lambda x: "copy" in x and "map" in x)
         if "map" not in d:
-            sys.exit(f"{copy_file}: not what heavy_copy.js returned (no `map`)")
+            sys.exit(f"{copy_file}: not what heavy-copy.js returned (no `map`)")
         cj.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     elif cj.exists():
         cj.unlink()
@@ -706,7 +706,7 @@ def take(cfg, work, page, export_file, assets_dir=None, copy_file=None):
 
 
 def heavy(cfg, work, page, node, source):
-    """Store the whole export of a heavy layer (rules 4): an SVG or PNG file, what export_svg.js returned, or an
+    """Store the whole export of a heavy layer (rules 4): an SVG or PNG file, what export-svg.js returned, or an
     address. The converter puts it in the layer's box."""
     adir = work / "assets" / page
     adir.mkdir(parents=True, exist_ok=True)

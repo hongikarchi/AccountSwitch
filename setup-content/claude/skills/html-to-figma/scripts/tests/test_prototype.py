@@ -4,7 +4,7 @@ in parts. Nothing here calls Figma.
 
   uv run --no-project --with beautifulsoup4 --with pytest python -X utf8 -B -m pytest -p no:cacheprovider "<skill dir>/scripts/tests"
 
-The chain runs on the example site with its map given these keys, on the stand-in (fake_figma.mjs) loaded with the
+The chain runs on the example site with its map given these keys, on the stand-in (fake-figma.mjs) loaded with the
 real page of the fixtures; what the stand-in does with flows was measured on a scratch file on 2026-12-14.
 """
 import json

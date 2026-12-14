@@ -14,7 +14,7 @@ import { seoulDate } from './lib/date.ts';
 import { createDrfClient, DrfError, redact } from './lib/drf.ts';
 import type { DrfClient } from './lib/drf.ts';
 import { importNotice } from './lib/notice.ts';
-import { probe } from './lib/probe.ts';
+import { probe } from './lib/outside-set.ts';
 import { build, listDocuments, lookup, openDb, search } from './lib/store.ts';
 import type { ArticleResult, TierFile } from './lib/store.ts';
 import { findSynonyms, SEEDS } from './lib/synonyms.ts';

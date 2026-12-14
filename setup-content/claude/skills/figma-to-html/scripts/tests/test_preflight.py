@@ -383,7 +383,7 @@ def test_the_scripts_for_figma_are_written_into_the_project_and_parse():
         text = js.read_text(encoding="utf-8")
         assert "const C = __CFG__" not in text and '"page": "Pavilion"' in text and '"page:cover"' in text and save.name == "read_Pavilion.json"
         files = [js] + [f for f, _ in PF.shot_js(work, PF.load_read(EX / "read_pavilion.json"))] + [PF.svg_js(work, "2:5")[0]]
-        for name, values in (("heavy_copy.js", {"page": "Pavilion", "frame": "2:2", "heavy": 300}), ("heavy_drop.js", {"page": "Pavilion"})):
+        for name, values in (("heavy-copy.js", {"page": "Pavilion", "frame": "2:2", "heavy": 300}), ("heavy-drop.js", {"page": "Pavilion"})):
             f = work / name
             f.write_text(PF.render_js(name, values), encoding="utf-8")
             files.append(f)
