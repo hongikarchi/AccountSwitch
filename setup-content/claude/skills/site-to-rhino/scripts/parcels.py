@@ -31,6 +31,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
 import ortho                                             # noqa: E402
 import shp_write                                         # noqa: E402
