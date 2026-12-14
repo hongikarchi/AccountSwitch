@@ -4,7 +4,8 @@
 //   node add.mjs <rhino|cordyceps|blender|zwcad|design-system>... [--only claude|codex] [--replace] [--dir <folder>]
 //
 // It only adds what is asked for and missing: a server, or the command of an entry that has none.
-// Everything else in both files stays as it is.
+// Everything else in both files stays as it is. `--replace` writes over an entry that differs; in one
+// this script wrote at an earlier version it changes only the version.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,9 +20,11 @@ const RHINO_ENV = { RHINO_MCP_HOST: '127.0.0.1' };
 // The versions and addresses are those of AccountSwitch's setup manifest; its test compares them.
 const BLENDER = {
   command: 'uvx',
-  args: ['--with', 'mcp==1.30.0', 'blender-mcp@1.5.5'],
+  args: ['--with', 'mcp==1.30.0', 'mcp-for-blender==2.5.3'],
   env: { DISABLE_TELEMETRY: 'true' },
 };
+/** The `args` this script wrote at earlier versions, by server: an entry with them is ours, only old. */
+const EARLIER = { blender: [['--with', 'mcp==1.30.0', 'blender-mcp@1.5.5']] };
 const CORDYCEPS = { url: 'http://127.0.0.1:26929/mcp' };
 // 1.3.0 and later report usage unless TELEMETRY=0; 1.2.1 sends nothing and does not read it.
 const ZWCAD = { command: 'uvx', args: ['zwcad-mcp@1.2.1'] };
@@ -75,7 +78,7 @@ function shape(text) {
   };
 }
 
-const WRITTEN = ['added', 'completed', 'replaced'];
+const WRITTEN = ['added', 'completed', 'replaced', 'updated'];
 /** With one of these an entry is the user's own server. */
 const OWN = ['command', 'url', 'args'];
 
@@ -88,9 +91,12 @@ function completeClaude(entry, wanted) {
   return { ...entry, ...wanted, ...env };
 }
 
+const wasOurs = (name, args) => EARLIER[name]?.some((old) => isDeepStrictEqual(old, args)) ?? false;
+
 /**
  * Each gives the file's new text and, by server name, `added`, `same`, `completed` (an entry with no
- * command or address got ours), `different` (left alone) or `replaced`. `text` is undefined when there
+ * command or address got ours), `older` (ours from an earlier version, left alone), `updated` (that
+ * one brought up to date), `different` (left alone) or `replaced`. `text` is undefined when there
  * is no file yet.
  */
 export function mergeClaude(text, names, { replace = false } = {}) {
@@ -109,9 +115,12 @@ export function mergeClaude(text, names, { replace = false } = {}) {
   const outcome = {};
   for (const name of names) {
     const wanted = SERVERS.claude[name];
-    const filled = completeClaude(servers[name], wanted);
+    const entry = servers[name];
+    const old = isRecord(entry) && entry.command === wanted.command && wasOurs(name, entry.args);
+    const filled = old ? { ...entry, args: wanted.args } : completeClaude(entry, wanted);
     if (!Object.hasOwn(servers, name)) outcome[name] = 'added';
     else if (isDeepStrictEqual(servers[name], wanted)) outcome[name] = 'same';
+    else if (old) outcome[name] = replace ? 'updated' : 'older';
     else if (filled) outcome[name] = 'completed';
     else outcome[name] = replace ? 'replaced' : 'different';
     if (WRITTEN.includes(outcome[name])) servers[name] = filled ?? wanted;
@@ -196,6 +205,17 @@ function completeCodex(lines, name) {
   return next.join('\n').split('\n');
 }
 
+/** The line of our own earlier `args` in an entry, or -1; everything else in it is the user's. */
+function earlierLine(lines, name) {
+  const tables = tablesOf(lines);
+  const inEntry = (line, at, text) =>
+    tables[at] === `mcp_servers.${name}` && line.trim() === text;
+  const command = `command = ${tomlValue(SERVERS.codex[name].command ?? '')}`;
+  if (!lines.some((line, at) => inEntry(line, at, command))) return -1;
+  const old = (EARLIER[name] ?? []).map((args) => `args = ${tomlValue(args)}`);
+  return lines.findIndex((line, at) => old.some((text) => inEntry(line, at, text)));
+}
+
 export function mergeCodex(text, names, { replace = false } = {}) {
   const { plain, restore } = shape(text ?? '');
   // Servers written on one line, in place of tables, are more than adding tables can be safe with.
@@ -226,10 +246,15 @@ export function mergeCodex(text, names, { replace = false } = {}) {
     }
     const filled = found.length || other ? completeCodex(lines, name) : undefined;
     const bare = (part) => part.filter((line) => line.trim()).map((line) => line.trim());
+    const old = earlierLine(lines, name);
     if (!found.length && !other) outcome[name] = 'added';
     else if (!other && isDeepStrictEqual(bare(found), bare(codexTable(name).split('\n'))))
       outcome[name] = 'same';
-    else if (filled) outcome[name] = 'completed';
+    else if (old >= 0) {
+      outcome[name] = replace ? 'updated' : 'older';
+      if (replace)
+        lines = lines.with(old, `args = ${tomlValue(SERVERS.codex[name].args)}`);
+    } else if (filled) outcome[name] = 'completed';
     // Tables under it (tools the user allowed) or comments in it are the user's: never replaced.
     else if (replace && !other && !found.some((line) => line.trim().startsWith('#')))
       outcome[name] = 'replaced';
@@ -268,6 +293,8 @@ const SAID = {
   same: 'already there',
   completed: 'completed: the entry had no command or address; ours was filled in, the rest is kept',
   replaced: 'replaced',
+  older: 'OLDER: an earlier version of this entry is there and still works (--replace updates it)',
+  updated: 'updated to the version of now; the rest of the entry is kept',
   different: 'LEFT ALONE: an entry of this name that differs is there (--replace writes over it)',
 };
 

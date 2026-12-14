@@ -355,7 +355,7 @@ test('the known folder answers first; the registry is only for when it holds not
   });
   const [result] = (await runChecks(pc.check, BLENDER_ITEM)).results;
   assert.equal(result.status, 'installed');
-  assert.equal(result.foundVersion, PINS.blender);
+  assert.equal(result.foundVersion, '5.2.3');
 });
 
 test('no snapshot means the answer is unknown, not missing', async () => {
@@ -596,8 +596,8 @@ test('a code off the list still falls back, and the declined code still ends it 
 test('every fixed installer carries the hash its project publishes, and SPEC says the same', () => {
   const published = {
     'python-3.13.17-amd64.exe': '5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190',
-    'blender-5.2.3-windows-x64.msi':
-      'a103d4ece8d9acffd2a95c9d8860355b1f209977cc983b4a3d1e1cfb441c8605',
+    'blender-5.3.1-windows-x64.msi':
+      '7fee8f729b655c758097c70800d0e9c582f7308b6c619647d1cf0bfbe423e8b0',
   };
   const spec = readFileSync(new URL('../docs/spec/03-03-item-catalog.md', import.meta.url), 'utf8');
   const steps = catalog.items

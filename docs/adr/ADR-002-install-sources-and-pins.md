@@ -14,10 +14,13 @@ The wizard targets a fresh Windows PC with no developer tools. winget ships with
 - rhinomcp (amended 2026-11-09, user): no pin. The plugin installs the newest on Yak, and both servers are registered at the version of the plugin found on disk, so the pair always matches. It was pinned to 0.4.1.1 until 0.3.4.
 - **Amended 2026-11-24 (user, #25): latest by default.** Pins are kept only where a newer release is known to break something:
   - Python 3.13: its Windows installers end at 3.13.17.
-  - The Blender group, until #26 moves it to mcp-for-blender.
+  - MCP for Blender (below).
 
   Node takes the newest LTS, and a Node 22 or newer already on the PC stays. Cordyceps takes the newest on Yak. The fallback installers of Git, GitHub CLI and Node are looked up when the step runs, together with the SHA-256 their publisher states: nodejs.org's `index.json` and `SHASUMS256.txt`, and GitHub's release API with its asset `digest`.
 - **Amended 2026-11-24 (user, #25): rhinomcp follows the plugin each time it starts.** A version written into the registration fell behind as soon as Rhino updated the plugin by itself (plugin 0.5.1, servers 0.4.1.1 on the development PC). The registration runs a small launcher, and the launcher reads the plugin's version at every start (SPEC 3.3).
+- **Amended 2026-12-14 (user, #26): MCP for Blender 2.5.3, and the installed Blender stays.** `blender-mcp` was renamed `mcp-for-blender`. The server (2.5.3 on `mcp` 1.30.0) and its add-on (by commit and SHA-256) stay pinned, although they break nothing: the pair has to fit, it comes out almost weekly, each release may change what it sends, and 2.5.3 is the one whose source was read. Blender itself is only installed where there is none, at 5.3.1, and the add-on goes into the folder of the Blender that is there.
+  - Old and new work together: every mix of the 1.5.5 and 2.5.3 halves answered on Blender 5.3.1, and the new pair on 5.2.3. So PCs and projects move one at a time, and an old project entry is updated with the skill's `--replace`.
+  - Rejected: 5.2.5, the long-term version, because winget has no 5.2 after 5.2.3; the project's own `setup` and `update` commands, because they write client settings at user scope (ADR-033) and install the newest; answering its consent window for the user by writing its answer file; and its safe mode as protection (SPEC 3.3 says why).
 - PATH is re-read from the registry by code after each install (SPEC 3.5); no reliance on the user restarting anything.
 - Elevation prompts are expected; the user answers them. Prefer user-scope packages to reduce prompts.
 - Every fixed-version installer the engine downloads carries the SHA-256 its project publishes, checked on disk right before it runs. All four are published, so none is computed from a download: Git's release notes, Node's `SHASUMS256.txt`, python.org's release page, Blender's `.sha256` file.

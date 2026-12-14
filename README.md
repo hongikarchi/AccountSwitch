@@ -96,6 +96,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | Claude Code가 갑자기 사라짐 | 업데이트가 중간에 멈춘 것일 수 있습니다. 계정 탭에 나오는 **고치기**를 누릅니다 |
 | 설치가 실패함 | **다시 시도**를 누릅니다. 이유는 **로그 보기**에 있습니다. 권한을 묻는 창이 뜨면 "예"를 누릅니다 |
 | Claude Code나 Codex CLI를 못 찾음 | 환경 변수 `ACCOUNTSWITCH_CLAUDE_PATH`, `ACCOUNTSWITCH_CODEX_PATH`에 실행 파일의 위치를 적습니다 |
+| Blender를 처음 쓸 때 "Opt in?"이라고 묻는 창이 나옴 | 작업 내용을 만든 이에게 보내도 되는지 묻는 창입니다. **Decline**(거절)을 고르세요. 작업에는 차이가 없고 다시 묻지 않습니다 |
 | Rhino, Grasshopper, Blender, ZWCAD가 AI와 연결되지 않음 | 쓰는 프로젝트에서 "라이노 연결해줘"처럼 말한 뒤 **새 대화**를 엽니다. Grasshopper는 캔버스에 Cordyceps 컴포넌트를 놓아야 합니다 |
 | 남이 만든 저장소를 Paseo로 열 때 | 그 안에 `.mcp.json` 파일이 있으면 먼저 내용을 확인하세요. Paseo는 거기 적힌 프로그램을 묻지 않고 켭니다 |
 | Rhino 파일이 읽기 전용으로 열림 | Rhino를 껐다가 다시 켭니다. `mcpstart`나 `mcpwindow`를 직접 입력하지 마세요 |
