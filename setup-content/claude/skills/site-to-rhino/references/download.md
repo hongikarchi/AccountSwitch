@@ -103,10 +103,22 @@ Write the folder, the date and the sheet numbers into the project's `SKILLS.md`.
 
 ## Not abroad without asking: the law on taking maps out of the country
 
-Before **original map files, aerial pictures, or models made from them** go to a server abroad (a share page, cloud
-storage, a repository host, an online converter), **tell the user and ask**. A private place abroad is abroad too, and so
-is a picture or a file handed to an online model. Most such services do not say where their servers stand: then ask as
-well. Quote the text below; do not judge whether a case falls under it. Who can answer: 국토지리정보원.
+**Asked once for a project, not at every upload.** Before anything made from the maps first goes to a server abroad (a share
+page, cloud storage, a repository host, an online converter, a picture handed to an online model):
+
+1. Look in the project's own working notes (its CLAUDE.md, or where that file says) for the answer. When it is there for
+   this kind of thing, follow it and do not ask again.
+2. Otherwise tell the user in a line or two what article 16 says and what would go where, and ask. A private place abroad
+   is abroad too; when a service does not say where its servers stand, treat it as abroad.
+3. Write the answer, with its date and the kinds it covers, into those working notes. Never into this skill or another
+   public place.
+
+| Kind | Until the user has decided for the project |
+|---|---|
+| Original map files, aerial picture files, pictures with coordinates (`ortho.jpg` with `ortho.json`, a textured model) | **stay off servers abroad**: the article names 지도등 and 측량용 사진 most directly |
+| Models made from them, and pictures of such models | ask before the first one goes |
+
+Quote the text below; do not judge whether a case falls under it. Who can answer: 국토지리정보원.
 
 Read on 2026-12-14 with the `law-db` skill; in force since 2026-07-01. Read them again when the answer matters.
 

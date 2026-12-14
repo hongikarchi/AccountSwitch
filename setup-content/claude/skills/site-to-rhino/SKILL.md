@@ -157,9 +157,10 @@ Tell the user; do not hide them.
   exist. Never replace them with a project's real ones.
 - **Coordinates with heights or with a fine picture stay inside the project**: `references/orthophoto.md`,
   What follows for this skill.
-- **Nothing of it goes abroad without asking.** Before original map files, aerial pictures or models made from them go to a
-  server abroad (a share page, cloud storage, a repository host), tell the user and ask. The law's text, and what counts:
-  the last section of `references/download.md`.
+- **Off servers abroad unless the user decides otherwise for the project.** Original map files, aerial picture files and
+  pictures with coordinates stay off them (a share page, cloud storage, a repository host); for models made from them the
+  user is asked. Once for a project, with the answer in its working notes: the last section of `references/download.md`,
+  with the law's text.
 - **A key never goes into a file, a chat line or a log.** The `secret-store` skill says how a key is read;
   `parcels.py` takes it from the environment only and leaves the request address out of every message.
 
@@ -240,8 +241,8 @@ file that `SKILLS.md` names. The download itself stays out of git.
 - Never write into the skill folder, and never paste the unbuilt importer.
 - Never fetch tiles or pictures from a map service, capture its screen, or use a key that is not the user's.
   (The parcels of V-World's data API are no picture: Data and licences.)
-- Never send map files, aerial pictures or models made from them to a server abroad without telling the user and asking
-  (Data and licences).
+- Never send map files, aerial pictures or models made from them to a server abroad without the user's decision for that
+  project (Data and licences).
 - Never put real map data, a real lot or address of a project, `ortho.json`, or a terrain in real
   coordinates into a public repository or page.
 - Never leave diagnostic components on the user's canvas.
