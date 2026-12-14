@@ -651,6 +651,82 @@ test('a conventional name passes wherever it lies, and a licence stays with what
     );
 });
 
+test('a template is judged by the name it gets where it is used, and by nothing looser', (t) => {
+  const root = repo(path.join(scratch(t), 'tools'));
+  write(root, 'README.md', '# Tools\n');
+  write(root, 'AGENTS.md', '# Working notes\n');
+  write(root, '.gitignore', '.scratch/\n');
+  for (const file of [
+    'kit/AGENTS.md.tmpl',
+    'kit/docs/PLAN.md.tmpl',
+    'kit/docs/adr/ADR-001-folders.md.tmpl',
+    'kit/src/Button.tsx.tmpl',
+    'kit/src/Button.css.tmpl',
+    'kit/src/Button.test.tsx.tmpl',
+    'kit/pipeline/load_rows.py.tmpl',
+  ])
+    write(root, file, `${file}\n`);
+  assert.deepEqual(rulesOf(root), []);
+  const wrong = [
+    'kit/docs/adr/Folders.md.tmpl', // not a decision record's name
+    'kit/src/Card.css.tmpl', // no component of that name beside it
+    'kit/src/Format.ts.tmpl',
+    'kit/src/fix_it.ts.tmpl',
+  ];
+  for (const file of wrong) write(root, file, `${file}\n`);
+  // The component itself, not as a template, is judged by the part it lies in.
+  write(root, 'kit/src/Live.tsx', 'export const live = 1;\n');
+  assert.deepEqual(
+    rulesOf(root).sort(),
+    ['name:kit/src/Live.tsx', ...wrong.map((f) => `name:${f}`)].sort(),
+  );
+  assert.equal(checker.fixedName('fix_it.ts.tmpl'), 'fix-it.ts.tmpl');
+  assert.equal(checker.fixedName('Load-Rows.py.tmpl'), 'load_rows.py.tmpl');
+});
+
+test('a .NET project file may have dots; its folders and its source may not', (t) => {
+  const root = repo(path.join(scratch(t), 'viewer'));
+  write(root, 'README.md', '# Viewer\n');
+  write(root, 'AGENTS.md', '# Working notes\n');
+  write(root, '.gitignore', '.scratch/\n');
+  write(root, 'Company.Viewer.sln', 'Microsoft Visual Studio Solution File\n');
+  write(root, 'src/Viewer/Company.Viewer.csproj', '<Project />\n');
+  write(root, 'src/Viewer/Program.cs', 'class Program {}\n');
+  assert.deepEqual(rulesOf(root), []);
+  write(root, 'src/Viewer/Company_Viewer.Old.csproj', '<Project Sdk="x" />\n');
+  write(root, 'src/Viewer/Main.Window.cs', 'class MainWindow {}\n');
+  write(root, 'src/Viewer.Core/Core.csproj', '<Project Sdk="y" />\n');
+  assert.deepEqual(rulesOf(root).sort(), [
+    'name:src/Viewer.Core/',
+    'name:src/Viewer/Company_Viewer.Old.csproj',
+    'name:src/Viewer/Main.Window.cs',
+  ]);
+});
+
+test("a font's licence named after the font passes beside that font, and moves with it", (t) => {
+  const root = webProject(t);
+  write(root, 'vendor/fonts/Inter-Regular.woff2', FONT + 'inter');
+  write(root, 'vendor/fonts/Inter-OFL.txt', 'Open Font License, the Inter family\n');
+  write(root, 'vendor/fonts/MonoVariable.woff2', FONT + 'mono');
+  write(root, 'vendor/fonts/MonoVariable-OFL.txt', 'Open Font License, the Mono family\n');
+  const named = () => rulesOf(root).filter((finding) => finding.startsWith('name:'));
+  assert.deepEqual(named(), []);
+  const result = checker.checkStructure(root);
+  assert.equal(
+    checker.suggestPlace(result, 'vendor/fonts/Inter-OFL.txt')?.to,
+    'public/fonts/Inter-OFL.txt',
+  );
+  // Of no font beside it, or no licence: a name like any other.
+  write(root, 'vendor/fonts/Serif-OFL.txt', 'Open Font License, another family\n');
+  write(root, 'vendor/fonts/Inter-Usage.txt', 'how it is used\n');
+  write(root, 'src/lib/Inter-OFL.txt', 'Open Font License, far from the font\n');
+  assert.deepEqual(named(), [
+    'name:src/lib/Inter-OFL.txt',
+    'name:vendor/fonts/Inter-Usage.txt',
+    'name:vendor/fonts/Serif-OFL.txt',
+  ]);
+});
+
 /** The plan of a folder, as the JSON `plan` writes. */
 function planOf(root) {
   const made = run(root, 'plan', '.');
