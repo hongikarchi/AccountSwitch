@@ -41,6 +41,15 @@ terrain:
 #   sidecar: ../site/ortho/ortho.json
 #   to_generator: false
 
+# Photographs on walls (optional): the walls.json the photo-to-rhino skill wrote beside its model. Each photograph goes on the
+# wall it was made for, over the wall's colour, in the review and the final renders. to_generator: false (the default) keeps
+# them out of everything a generator step sends: a final render's <view>-<width>.png is rendered without them and
+# <view>-<width>-photos.png, kept on this PC, with them. Every picture that shows one carries a mark, and a generator step that is
+# given such a picture stops. Set it to true only when the photographs may leave the office.
+# walls:
+#   sidecar: ../street/street-walls/walls.json
+#   to_generator: false
+
 # Looks: light and air a view can ask for by name (`look: low_sun` in render_cameras.yaml). Starting values, not tuned for
 # any place. sun.time is the look's hour, used with site.day when the view names no time.
 looks:

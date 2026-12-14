@@ -4,6 +4,7 @@ generator (SKILL.md, steps 2 and 5). render_rhino_views.py starts it; it runs on
     "<blender.exe>" -b --factory-startup --python-exit-code 1 --python render_views_3dm.py -- <mesh folder> <views.json> <out folder>
         [--only <id>,<id>] [--width 1920] [--samples 64] [--materials <yaml>] [--terrain <text>,<text>] [--aspect 3:2] [--passes all]
         [--el <lo>,<hi>] [--board <json>] [--blend <file.blend>] [--ortho <ortho.json> [--ortho-send yes]]
+        [--walls <walls.json> [--walls-send yes]]
 
 views.json is the mesh folder's own (the file's named views) or one written by hand. The picture keeps a view's aspect and Rhino's lens
 rule (the 35 mm frame's 24 mm side on the shorter side); --aspect puts every view at one ratio (the one asked of the generator), the
@@ -20,6 +21,8 @@ projection in metres (render_board.py).
 (render_ortho.py); the object keeps its kind, so the mask, depth and line pictures see one terrain. With --passes all and
 without --ortho-send yes, <id>-<width>.png (the picture the generator steps send) is rendered without it and
 <id>-<width>-ortho.png with it. <id>-<width>.json says which picture carries it.
+--walls lays the photographs of a photo-to-rhino sidecar on their walls (render_walls.py) in the same manner; the picture with them is
+<id>-<width>-photos.png. Every picture that shows one is marked (wall_sidecar.py), so that no generator step opens it.
 Writes <out>/<id>/<id>-<width>.png and <out>/views_resolved.json (eye z after ground_eye; camera in metres and in the Rhino file's mm).
 --passes all adds, from the same camera: <id>-mask.png (one flat colour a material group), <id>-depth.png (red = nearness, green =
 elevation), <id>-line.png (black edges on white, from depth, normals and material borders) and <id>-inputs.json (the colours in the
@@ -57,6 +60,8 @@ BOARD = opts.get("--board")   # the project's agreed material board as JSON: [{k
 EL = [float(v) for v in opts["--el"].split(",")] if "--el" in opts else None  # elevation range of the depth picture's green, metres
 ORTHO = opts.get("--ortho")   # a site-to-rhino sidecar: its picture on the objects of its layer
 ORTHO_SEND = opts.get("--ortho-send") == "yes"   # render.yaml allows the picture into what the generator steps send
+WALLS = opts.get("--walls")   # a photo-to-rhino sidecar: photographs on walls, each on the layer of its own
+WALLS_SEND = opts.get("--walls-send") == "yes"
 SUN = [25, 200]  # [elevation, azimuth from north clockwise] for a view that names none
 MATS = {}
 COLOURED = {}  # (material key, sRGB) -> the kind's material with its base colour from the object (render_materials.yaml)
@@ -344,6 +349,31 @@ def ortho_shown(carried, on):
         ob.data.materials[0] = mat if on else OWN[name]
 
 
+def lay_walls(path):
+    """Each wall's photograph on the objects of its layer, over each object's own colour. Returns {object name: picture material}."""
+    from ortho_sidecar import SidecarError, on_layer
+    from render_walls import wall_material
+    from wall_sidecar import read_walls
+    try:
+        walls = read_walls(path)["walls"]
+    except SidecarError as error:
+        sys.exit(f"walls: {error}")
+    made, carried, empty = {}, {}, []
+    for wall in walls:
+        on = [ob for ob in bpy.context.scene.collection.objects if ob.type == "MESH" and "kind" in ob and on_layer(ob.get("layer", ""), wall["layer"])]
+        for ob in on:
+            plain = OWN[ob.name]
+            if (wall["id"], plain.name) not in made:
+                made[(wall["id"], plain.name)] = wall_material(wall, plain)
+            ob.data.materials[0] = carried[ob.name] = made[(wall["id"], plain.name)]
+        if not on:
+            empty.append(wall["layer"])
+    if empty:
+        sys.exit("walls: no object to carry the photograph on " + ", ".join(empty))
+    print("walls:", len(walls), "photograph(s) on", len(carried), "object(s)", flush=True)
+    return carried
+
+
 OVERHEAD = ("roof", "tree", "timber", "glass")  # material kinds one sees through or stands under
 
 
@@ -525,7 +555,9 @@ def main():
         from render_board import board_textures
         board_textures(json.loads(pathlib.Path(BOARD).read_text(encoding="utf-8")), MATS, material_for)
     carried = lay_ortho(ORTHO) if ORTHO else {}
-    apart = bool(carried) and PASSES and not ORTHO_SEND   # the picture a generator step sends is rendered without the orthophoto
+    papered = lay_walls(WALLS) if WALLS else {}
+    held = {**({} if ORTHO_SEND else carried), **({} if WALLS_SEND else papered)}   # what a generator step may not get
+    apart = bool(held) and PASSES   # so the picture such a step sends is rendered without it
     resolved = {}
     for vid, v in views.items():
         x, y, z = v["eye"]
@@ -560,18 +592,26 @@ def main():
             m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = v.get("lamps", 12.0)
         folder = OUT / vid
         folder.mkdir(parents=True, exist_ok=True)
-        record = {"picture": f"{vid}-{WIDTH}.png", "orthophoto": bool(carried) and not apart, "orthophoto_picture": None}
+        record = {"picture": f"{vid}-{WIDTH}.png", "orthophoto": bool(carried) and (ORTHO_SEND or not apart), "orthophoto_picture": None,
+                  "wall_pictures": bool(papered) and (WALLS_SEND or not apart), "picture_with_all": None}
         if apart:
-            ortho_shown(carried, False)
+            ortho_shown(held, False)
         sc.render.filepath = str(folder / record["picture"])
         bpy.ops.render.render(write_still=True)
         if apart:
-            ortho_shown(carried, True)
-            record["orthophoto_picture"] = f"{vid}-{WIDTH}-ortho.png"
-            sc.render.filepath = str(folder / record["orthophoto_picture"])
+            ortho_shown(held, True)
+            record["picture_with_all"] = f"{vid}-{WIDTH}-{'photos' if papered else 'ortho'}.png"
+            sc.render.filepath = str(folder / record["picture_with_all"])
             bpy.ops.render.render(write_still=True)
-        elif carried:
-            record["orthophoto_picture"] = record["picture"]
+        elif carried or papered:
+            record["picture_with_all"] = record["picture"]
+        if carried:
+            record["orthophoto_picture"] = record["picture_with_all"]
+        if papered:
+            from wall_sidecar import mark_png
+            mark_png(folder / record["picture_with_all"])
+            if record["wall_pictures"]:
+                mark_png(folder / record["picture"])
         (folder / f"{vid}-{WIDTH}.json").write_text(json.dumps(record, indent=1), encoding="utf-8")
         print("rendered", vid, flush=True)
         if PASSES:

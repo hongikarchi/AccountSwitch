@@ -49,13 +49,19 @@ def at(name):
     return [round(v, 2) for v in shapes.inner_point(ring(name))]
 
 
+CORNERS = [(152, 868), (1105, 790), (1060, 118), (212, 60)]   # where the drawn picture shows the long front's corners
+PASSER = [9.95, 0.0, 10.75, 2.0]                         # somebody who walks past in it
+SKIN = "#e8b48c"
+
+
 def fronts():
     upper = dict(kind="opening", x_m=[0.9, 2.5], z_m=[0.9, 2.5], cols=2, colour="#f0f0ec", glass_colour="#7fa3ad",
                  guessed=["glass_colour"])
     return [
         dict(building="corner", at=at("corner"), source="p1", colour="#b9552f", guessed=["colour"],
              fronts=[
-                 dict(edge=wall("corner", 8.0, 0), width_m=10.8, colour="#b9552f", floors_m={"first": 4.25, "others": 3.2, "count": 5},
+                 dict(edge=wall("corner", 8.0, 0), width_m=10.8, colour="#b9552f",
+                      picture=dict(photo="p1", corners=[list(c) for c in CORNERS], on=[0.0, 0.0, 10.8, 18.4], cover=[PASSER], private="covered"), floors_m={"first": 4.25, "others": 3.2, "count": 5},
                       elements=[
                           dict(kind="opening", what="shopfront", x_m=[0.5, 9.9], z_m=[0.3, 3.0], cols=4, frame_m=0.08, colour="#1f2a33"),
                           dict(upper, floors="2-5", repeat=dict(n=4, pitch_m=2.45)),
@@ -103,13 +109,12 @@ def fronts():
     ]
 
 
-PHOTOS = [
+PHOTOS = {"asked": dict(whose="made up: the office took them", date="2031-04-05"), "photos": [
     dict(id="p1", file="photo-1.png", date="2031-04-02", rights="own", shows="the corner building's long front, the gabled shop",
          hidden="the lowest half metre behind a hedge"),
     dict(id="p2", file="not-drawn-2.png", date="2031-04-02", rights="own", shows="the side street and the tower"),
     dict(id="p3", service="kakao", seen_by="person", date="2031-02", rights="look only", shows="the green building across the street"),
-]
-CORNERS = [(152, 868), (1105, 790), (1060, 118), (212, 60)]   # where the drawn picture shows the long front's corners
+]}
 
 
 def draw(reading):
@@ -119,6 +124,13 @@ def draw(reading):
     w, h = f["width_m"], reading["roofs"][0]["height_m"]
     flat = Image.new("RGB", (round(w * scale), round(h * scale)), f["colour"])
     pen = ImageDraw.Draw(flat)
+    for row in range(int(h / 0.4) + 1):                  # large bricks, some a little darker, and rain marks
+        for k in range(-1, int(w / 0.9) + 1):
+            x, y = (k + 0.5 * (row % 2)) * 0.9 * scale, row * 0.4 * scale
+            tone = (185, 85, 47) if (row * 7 + k * 5) % 6 else (150, 62, 34)
+            pen.rectangle((x + 1, y + 1, x + 0.9 * scale - 1, y + 0.4 * scale - 1), fill=tone, outline="#8f4426")
+    for x in (2.95, 5.4, 7.85):
+        pen.rectangle((x * scale - 3, 0, x * scale + 3, 9 * scale), fill="#7d3a20")
     levels = [0.0] + [f["floors_m"]["first"] + f["floors_m"]["others"] * k for k in range(f["floors_m"]["count"] - 1)]
     for el in sorted(f["elements"], key=lambda e: e["kind"] != "finish"):
         rep = el.get("repeat", dict(n=1, pitch_m=0))
@@ -130,6 +142,9 @@ def draw(reading):
                 pen.rectangle((a, top, b, low), fill=el["colour"])
                 if el["kind"] == "opening":
                     pen.rectangle((a + 5, top + 5, b - 5, low - 5), fill=el.get("glass_colour", "#a9bcc2"))
+    x, y = PASSER[0] + 0.4, h - 0.9                      # the passer-by: a body and a head
+    pen.rectangle(((x - 0.25) * scale, (y - 0.5) * scale, (x + 0.25) * scale, h * scale), fill="#203a8c")
+    pen.ellipse(((x - 0.17) * scale, (y - 0.9) * scale, (x + 0.17) * scale, (y - 0.5) * scale), fill=SKIN)
     sides = [(0, flat.height), (flat.width, flat.height), (flat.width, 0), (0, 0)]
     photo = Image.new("RGB", (1240, 930), "#b9cbd8")
     ImageDraw.Draw(photo).rectangle((0, 780, 1240, 930), fill="#6f6f6c")

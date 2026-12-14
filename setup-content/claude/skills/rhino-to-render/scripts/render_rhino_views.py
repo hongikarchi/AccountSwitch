@@ -20,6 +20,7 @@ lamp, sky, exposure, contrast, fog and haze, rendered as real air.
 `ortho` in render.yaml (form: config.example/render.yaml) lays the orthophoto of a site-to-rhino sidecar on its layer's
 terrain. Review renders show it; a final render keeps it out of <view>-<width>.png, the picture a generator step sends, and
 puts it in <view>-<width>-ortho.png, unless `ortho.to_generator: true`. Each run prints which.
+`walls` does the same with the photographs a photo-to-rhino sidecar lays on walls; their picture is <view>-<width>-photos.png.
 --relight <take> is the second pass: the light of a look reference on a finished take, nothing rendered again.
 Out: <work>/<stem>/review or final, <view>/<view>-<width>.png, and <view>/codex/ for takes. Then pick a take and enlarge it
 with upscale_still.py.
@@ -164,6 +165,35 @@ def check_ortho(ortho, meshes):
                  "Bake the terrain in Rhino (site-to-rhino, 4_terrain with bake on) and save the model, or remove `ortho` from render.yaml")
 
 
+def check_walls(walls, meshes):
+    """Stop when a wall's layer has no mesh: the model is another one, or older than its sidecar."""
+    index = json.loads((meshes / "layers.json").read_text(encoding="utf-8"))
+    empty = [w["layer"] for w in walls["walls"] if not any(on_layer(entry["layer"], w["layer"]) for entry in index.values())]
+    if empty:
+        sys.exit(f"render.yaml walls: the model has no visible object on {', '.join(empty)}. Take the model and the walls.json of the same "
+                 "photo-to-rhino run")
+
+
+def walls_note(walls, final, width):
+    """One line on where the photographs on walls go."""
+    if not walls:
+        return "walls    none (render.yaml names no photographs on walls)"
+    head = f"walls    {len(walls['walls'])} photograph(s)"
+    if not final:
+        return f"{head}: in the review renders (<view>-{width}.png), which no generator step opens"
+    if walls["to_generator"]:
+        return f"{head}: IN <view>-{width}.png, the picture the generator steps send (render.yaml walls.to_generator: true)"
+    return f"{head}: only in <view>-{width}-photos.png, kept on this PC; <view>-{width}.png, the picture the generator steps send, is rendered without"
+
+
+def keep_out_of_git(folder):
+    """Renders that show photographs stay out of git: a folder git would take in gets a .gitignore of its own."""
+    folder.mkdir(parents=True, exist_ok=True)
+    own = folder / ".gitignore"
+    if not own.exists():
+        own.write_text("*\n", encoding="utf-8")
+
+
 def ortho_note(ortho, final, width):
     """One line on where the orthophoto goes, for a real run and a dry run alike."""
     if not ortho:
@@ -177,7 +207,7 @@ def ortho_note(ortho, final, width):
             "is rendered without it (render.yaml ortho.to_generator is off)")
 
 
-def render_command(project, meshes, views_file, out, names, width, samples, aspect, final, board, blend, ortho=None):
+def render_command(project, meshes, views_file, out, names, width, samples, aspect, final, board, blend, ortho=None, walls=None):
     """Blender without a window, with its factory settings, so a person's own start-up file and add-ons play no part."""
     cmd = [project.blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(SCRIPTS / "render_views_3dm.py"), "--",
            str(meshes), str(views_file), str(out), "--only", ",".join(names), "--width", str(width), "--samples", str(samples)]
@@ -191,6 +221,8 @@ def render_command(project, meshes, views_file, out, names, width, samples, aspe
         cmd += ["--blend", str(blend)]
     if ortho:
         cmd += ["--ortho", ortho["sidecar"]] + (["--ortho-send", "yes"] if ortho["to_generator"] else [])
+    if walls:
+        cmd += ["--walls", walls["sidecar"]] + (["--walls-send", "yes"] if walls["to_generator"] else [])
     if project.materials.exists():
         cmd += ["--materials", str(project.materials)]
     if project.terrain.get("layers"):
@@ -243,6 +275,9 @@ def main():
         sys.exit("--gen takes the final renders: add --final")
     project = load_project(args.project)
     ortho = project.ortho()   # checked before anything starts: a missing sidecar or picture stops here
+    walls = project.walls()
+    if walls and args.publish_blend:
+        sys.exit("--publish-blend packs the photographs of walls into a file that others open: take `walls` out of render.yaml for that run")
     src = pick_model(project, args.model)
     work = project.work / src.stem
     final = args.final or bool(args.relight)
@@ -255,13 +290,18 @@ def main():
         if not (work / "mesh" / "views.json").exists():
             print("mesh     " + subprocess.list2cmdline(mesh_command(project, work)), flush=True)
             print(ortho_note(ortho, args.final, width), flush=True)
+            print(walls_note(walls, args.final, width), flush=True)
             print("The views are known after meshing; the render and generator commands follow from them.", flush=True)
             return
         meshes = work / "mesh"
     else:
+        if walls:
+            keep_out_of_git(project.work)
         meshes = mesh(project, work, copy_model(src, work))
     if ortho and (meshes / "layers.json").exists():
         check_ortho(ortho, meshes)
+    if walls and (meshes / "layers.json").exists():
+        check_walls(walls, meshes)
     views =all_views(project, json.loads((meshes / "views.json").read_text(encoding="utf-8"))["views"])
     names = args.views.split(",") if args.views else list(views)
     missing = [n for n in names if n not in views]
@@ -278,8 +318,9 @@ def main():
             board_file.write_text(json.dumps(board, ensure_ascii=False, indent=1), encoding="utf-8")
     if not args.relight:
         cmd = render_command(project, meshes, views_file, out, names, width, samples, args.aspect, args.final, board_file if board else None,
-                             blend if args.blend else None, ortho)
+                             blend if args.blend else None, ortho, walls)
         print(ortho_note(ortho, args.final, width), flush=True)
+        print(walls_note(walls, args.final, width), flush=True)
         if args.dry_run:
             print("render   " + subprocess.list2cmdline(cmd), flush=True)
         else:

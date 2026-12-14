@@ -22,7 +22,7 @@ import sys
 
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
 from codex_image import generate
-from r2r_project import check_outbound, codex_row, ledger_add, load_project, now
+from r2r_project import check_outbound, codex_row, ledger_add, load_project, now, picture_to_send
 
 FRAME = ("input.png is a photograph of the real place, taken by us on site. Turn it into an unretouched photograph of the scene described "
          "below, set in this place: keep its landform, its mountains and ridges, its forest and their colours, the season, the weather and the "
@@ -72,7 +72,7 @@ def main():
             continue
         folder = project.work / "scenes" / job["name"]
         folder.mkdir(parents=True, exist_ok=True)
-        crop(Image.open(photos / job["photo"]).convert("RGB"), job["ratio"], job.get("crop")).save(folder / "input.png")
+        crop(Image.open(picture_to_send(project, photos / job["photo"])).convert("RGB"), job["ratio"], job.get("crop")).save(folder / "input.png")
         digest = hashlib.sha256((folder / "input.png").read_bytes()).hexdigest()[:16]
         prompt = " ".join(f"{FRAME} Scene: {' '.join(job['prompt'].split())} Look: {look}".split())
         (folder / "prompt.txt").write_text(prompt, encoding="utf-8")

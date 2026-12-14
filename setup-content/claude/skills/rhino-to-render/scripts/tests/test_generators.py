@@ -207,12 +207,12 @@ def test_the_sample_sheet_frames_each_material_in_its_mask_colour(project, tmp_p
     board = [{"id": "wall_concrete", "kinds": ["wall", "concrete", "mass"], "en": "board-formed concrete", "image": str(textures / "wall.png")},
              {"id": "court_granite", "kinds": ["stonepave"], "en": "honed grey granite pavers", "image": str(textures / "court.png")},
              {"id": "lost", "kinds": ["rough"], "en": "no picture", "image": str(textures / "missing.png")}]
-    sheet = gen_views_codex.sample_sheet(board, LEGEND, tmp_path / "sheet.png")
+    sheet = gen_views_codex.sample_sheet(rp.load_project(project), board, LEGEND, tmp_path / "sheet.png")
     with Image.open(sheet) as im:
         assert im.size == (1600, 444)
         assert im.getpixel((410, 200)) == (0, 128, 128) and im.getpixel((600, 200)) == (110, 112, 118)   # TEAL frame, then the sample
         assert im.getpixel((200, 200)) == (180, 180, 175)
-    assert gen_views_codex.sample_sheet(board[2:], LEGEND, tmp_path / "none.png") is None
+    assert gen_views_codex.sample_sheet(rp.load_project(project), board[2:], LEGEND, tmp_path / "none.png") is None
 
 
 @pytest.mark.parametrize("flag", ["--relight", "--season"])

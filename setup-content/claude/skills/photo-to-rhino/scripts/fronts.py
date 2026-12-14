@@ -1,6 +1,6 @@
 """Detailed fronts on a model's plain masses, with Rhino 8 and no window. S = this folder, W a folder of the project:
 
-    RUN = uv run --no-project --python 3.13 --with rhinoinside --with pythonnet python -X utf8 "S/fronts.py"
+    RUN = uv run --no-project --python 3.13 --with rhinoinside --with pythonnet --with pillow python -X utf8 "S/fronts.py"
 
     RUN list  <model.3dm> --out W [--around X Y R] [--masses LAYER ...] [--terrain LAYER]
     RUN build <model.3dm> --out W --photos W/photos.json --fronts W/fronts [--name street] [--force] [...as list]
@@ -10,6 +10,7 @@ list   writes W/masses.json and W/masses.svg: every mass with a point in it (`at
 build  reads every .json of --fronts (references/readings.md), and writes into W:
          <name>.3dm             a copy of the model with the buildings in detail; their masses go to a hidden layer
          <name>.txt, .json      what was made, what to look at, and every check
+         <name>-walls/          the photographs on walls, when a reading names one: walls.json for rhino-to-render and the pictures
          <name>-materials.yaml  the lines rhino-to-render needs in render_materials.yaml
 
 The model itself is only read. X, Y and R are metres in the model's own frame. --masses: layers (with what is under them) that
@@ -29,6 +30,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True                           # no __pycache__ in the skill folder
 sys.path.insert(0, HERE)
+import plates                                            # noqa: E402
 import readings                                          # noqa: E402
 import shapes                                            # noqa: E402
 
@@ -255,8 +257,8 @@ class Model:
         rgb = [int(part["colour"][i:i + 2], 16) for i in (1, 3, 5)]
         at.ObjectColor = self.System.Drawing.Color.FromArgb(*rgb)
         at.ColorSource = self.R.DocObjects.ObjectColorSource.ColorFromObject
-        for key in ("colour", "building", "edge", "source", "read", "guessed"):
-            if part[key]:
+        for key in ("colour", "building", "edge", "source", "read", "guessed", "picture"):
+            if part.get(key):
                 at.SetUserString(key, part[key])
         return self.doc.Objects.Add(g, at)
 
@@ -344,7 +346,7 @@ def build(model, a):
     if not files:
         raise readings.Wrong("no .json in %s" % a.fronts)
     masses, z = model.masses(a.masses), model.ground(a.terrain)
-    parts, notes, replaced, names, kept, per = [], [], {}, {}, [], {}
+    parts, notes, replaced, names, kept, per, papers = [], [], {}, {}, [], {}, []
     for f in files:                                      # everything is worked out before the copy is changed
         reading = readings.load(f)
         name, at = reading.get("building"), reading.get("at")
@@ -360,14 +362,21 @@ def build(model, a):
                 raise readings.Wrong("%s and %s stand at the same mass" % (name, replaced[str(o.Id)]))
             replaced[str(o.Id)] = name
         blocks = model.building(members)
-        made, said, per[name] = readings.parts_of(reading, blocks, photos, z)
+        made, said, per[name], paper = readings.parts_of(reading, blocks, photos, z)
         for b in blocks:
             if b["kept"]:
                 kept.append((model.upper(members[b["mass"]][1], b["z0"]), dict(
                     layer="roof", name="roof of the mass", colour=readings.ROOF["colour"], building=name, edge="", source="model",
                     read="", guessed="colour")))
-        parts, notes = parts + made, notes + said
+        parts, notes, papers = parts + made, notes + said, papers + paper
         names[name] = [o for o, _ in members]
+
+    folder, walls = os.path.join(a.out, a.name + "-walls"), []
+    if papers:
+        walls, said = plates.write([dict(p, layer=TOP + p["layer"]) for p in papers], a.photos, folder, a.name + ".3dm")
+        notes += said
+    elif os.path.exists(os.path.join(folder, "walls.json")):
+        os.remove(os.path.join(folder, "walls.json"))    # of an earlier build: no front names a picture now
 
     failed, checks = [], []
 
@@ -408,19 +417,24 @@ def build(model, a):
                                   and (o.Attributes.GetUserString("read") or o.Attributes.GetUserString("guessed")) for o in mine))
     hide = [lay for lay in back.AllLayers if lay.FullPath == REPLACED]
     check("바꾼 매스의 레이어가 꺼져 있다", len(hide) == 1 and not hide[0].IsVisible)
+    there = {layers[o.Attributes.LayerIndex] for o in mine}
+    if papers:
+        check("사진을 입힐 벽이 모델에 있다", all(w["layer"] in there for w in walls), "%d곳" % len(walls))
     back.Dispose()
 
     with open(os.path.join(a.out, a.name + "-materials.yaml"), "w", encoding="utf-8") as f:
         f.write(RULES)
     failed = [c["label"] for c in checks if not c["ok"]]
     record = dict(model=os.path.basename(a.model), rhino=str(model.R.RhinoApp.Version), buildings={
-        k: dict(parts=tally[k], values_read=per[k][0], values_guessed=per[k][1]) for k in tally}, look_at=notes, checks=checks, failed=failed)
+        k: dict(parts=tally[k], values_read=per[k][0], values_guessed=per[k][1]) for k in tally}, pictures=[w["id"] for w in walls], look_at=notes, checks=checks, failed=failed)
     with open(os.path.join(a.out, a.name + ".json"), "w", encoding="utf-8") as f:
         json.dump(record, f, ensure_ascii=False, indent=1)
     lines = ["모델     %s (원본 %s 은 그대로입니다)" % (os.path.basename(target), os.path.basename(a.model)), ""]
     if notes:
         lines += ["[먼저 볼 것]"] + ["  " + n for n in notes] + [""]
     lines += ["[건물]"] + ["  %s: 부재 %d개, 사진에서 읽은 값 %d개, 추정한 값 %d개" % (k, sum(tally[k].values()), *per[k]) for k in tally]
+    if walls:
+        lines += ["", "[벽에 입힌 사진]", "  %s (git에서 빠지는 폴더 %s-walls)" % (", ".join(w["id"] for w in walls), a.name)]
     lines += ["", "[확인]"] + ["  %s  %s  %s" % ("통과" if c["ok"] else "!! 실패", c["label"], c["detail"]) for c in checks]
     with open(os.path.join(a.out, a.name + ".txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

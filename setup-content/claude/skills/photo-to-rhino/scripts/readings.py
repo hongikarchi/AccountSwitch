@@ -1,8 +1,9 @@
 """From the readings of one building (a JSON file, references/readings.md) to its parts. Standard library only, no Rhino.
 
-parts_of(reading, blocks, photos, ground) -> (parts, notes, (values read, values guessed)). A part is a dict: layer, name, colour, solid (shapes.py), and
+parts_of(reading, blocks, photos, ground) -> (parts, notes, (values read, values guessed), plates). A part is a dict: layer, name, colour, solid (shapes.py), and
 the texts building, edge, source, read, guessed. Every value is one or the other: what the file states from a photograph is
-read unless its name stands in `guessed`, and whatever this program fills in is guessed."""
+read unless its name stands in `guessed`, and whatever this program fills in is guessed. A plate is what plates.py needs to lay a
+photograph on one front."""
 import json
 import math
 import re
@@ -23,14 +24,17 @@ ELEMENTS = {                                             # the values of each ki
 }
 ROOF = dict(block=None, form="flat", height_m=None, parapet_m=0.7, pitch_deg=30.0, eaves=None, overhang_m=0.35, colour="#8d8f8e")
 ON_ROOF = dict(edge=NEEDED, x_m=NEEDED, back_m=NEEDED, h_m=NEEDED, round=False, colour=GREY, what=None)
-FRONT = dict(edge=NEEDED, width_m=None, floors_m=None, ground_z=None, colour=GREY, elements=())
+FRONT = dict(edge=NEEDED, width_m=None, floors_m=None, ground_z=None, colour=GREY, elements=(), picture=None)
+PICTURE = dict(photo=NEEDED, corners=NEEDED, on=NEEDED, cover=(), private=None)
 BUILDING = dict(building=NEEDED, at=NEEDED, colour=GREY, fronts=(), roofs=(), on_roof=(), note=None)
 MARKS = ("source", "guessed", "kind")
-NO_VALUE = ("edge", "block", "elements", "what", "building", "at", "fronts", "roofs", "on_roof", "note", "floors", "repeat", "eaves")
+NO_VALUE = ("edge", "block", "elements", "what", "building", "at", "fronts", "roofs", "on_roof", "note", "floors", "repeat", "eaves", "picture")
 PERSON_ONLY = ("kakao", "google")                        # their terms let no program read the pictures (site-to-rhino, street-view.md)
 SERVICES = PERSON_ONLY + ("naver", "vworld")
 RIGHTS = ("own", "permission", "look only", "unknown")
 FINISH_M = 0.015
+MAY_SHOW = ("own", "permission")                        # the rights with which a photograph may lie on a wall
+ASIDE = 0.8                                              # what stands out hides this much wall beside it, for each metre it stands out
 
 
 class Wrong(Exception):
@@ -46,7 +50,17 @@ def load(path):
 
 
 def check_photos(rows):
-    """The list of photographs -> {id: row}. A view in a map service has no file here, and two of them need a person's eyes."""
+    """The list of photographs -> {id: row}. A view in a map service has no file here, and two of them need a person's eyes.
+
+    With {"asked": ..., "photos": [...]} it holds the user's answer on whose photographs they are, which pictures on walls need."""
+    asked = False
+    if isinstance(rows, dict):
+        answer = rows.get("asked")
+        if answer is not None and not (isinstance(answer, dict) and answer.get("whose") and answer.get("date")):
+            raise Wrong("photos: asked is {\"whose\": what the user said, \"date\": when}")
+        asked, rows = answer is not None, rows.get("photos")
+    if not isinstance(rows, list):
+        raise Wrong("photos: a list of rows, or {\"asked\": {...}, \"photos\": [rows]}")
     out = {}
     for r in rows:
         name = r.get("id")
@@ -65,7 +79,7 @@ def check_photos(rows):
                             % (name, service))
         elif not r.get("file") or r.get("rights") not in RIGHTS:
             raise Wrong("photos: %s needs a file, and rights: one of %s" % (name, ", ".join(RIGHTS)))
-        out[name] = r
+        out[name] = dict(r, asked=asked)
     return out
 
 
@@ -149,7 +163,7 @@ def overlap(a, b):
 
 class Builder:
     def __init__(self, reading, blocks, photos, ground):
-        self.photos, self.ground, self.notes, self.parts, self.count = photos, ground, [], [], [0, 0]
+        self.photos, self.ground, self.notes, self.parts, self.count, self.plates = photos, ground, [], [], [0, 0], []
         self.b, self.marks = self.settle(reading, BUILDING, str(reading.get("building")), photos, reading.get("source"))
         self.name, self.blocks = self.b["building"], blocks
         self.edges = {e.id: (e, b) for b in blocks for e in b["edges"]}
@@ -178,7 +192,7 @@ class Builder:
             else:                                        # no photograph of this wall: plain, in the building's colour
                 self.wall(edge, block, [], self.b["colour"], dict(source="guess", read="", guessed="colour"), s.WALL)
         self.on_roof()
-        return self.parts, self.notes, tuple(self.count)
+        return self.parts, self.notes, tuple(self.count), self.plates
 
     def settle(self, *given):
         values, marks = settle(*given)
@@ -243,8 +257,8 @@ class Builder:
         return self.blocks[0]["z0"] if z is None else z
 
     # --- walls
-    def wall(self, edge, block, openings, colour, marks, t):
-        """openings: rectangles over the block's own base."""
+    def wall(self, edge, block, openings, colour, marks, t, layer="wall"):
+        """openings: rectangles over the block's own base. -> the height of the gable over the wall, or 0."""
         up, side = block["wall_top"] - block["z0"], "read" if block["height_read"] else "guessed"
         marks = dict(marks, **{side: ", ".join(k for k in (marks[side], "height_m") if k)})
         holes = list(openings)
@@ -258,11 +272,13 @@ class Builder:
         if sum(ways) > 0:
             t = min(t, 0.9 * edge.w / sum(ways))
         for loops in s.regions((0.0, edge.w, 0.0, up), holes):
-            self.put("wall", s.slab(edge, loops, 0.0, t, block["z0"]), colour, marks, "wall", edge.id)
+            self.put(layer, s.slab(edge, loops, 0.0, t, block["z0"]), colour, marks, "wall", edge.id)
         if block.get("pitched") and edge not in block["pitched"].eaves:
             gable = block["pitched"].fill(edge, block["z1"], t)
             if gable:
-                self.put("wall", gable, colour, marks, "gable", edge.id)
+                self.put(layer, gable, colour, marks, "gable", edge.id)
+                return max(p[2] for p in gable[0][0]) - block["z1"]
+        return 0.0
 
     def front(self, edge, block, given, where):
         f, marks = self.settle(given, dict(FRONT, colour=self.b["colour"]), where, self.photos, self.marks["source"])
@@ -309,14 +325,34 @@ class Builder:
                     t = min(t, (gap - 0.01) / tan)
         if t < s.THIN:
             raise Wrong("%s: an opening ends %.2f m from the corner: let it reach the corner, or keep more wall" % (where, t))
+        picture = self.picture(edge, f["picture"], stretch, where) if f["picture"] else None
+        used = bool(picture and picture["private"])      # until somebody has looked at it, the wall keeps its colour
+        layer, paper = (picture["layer"], dict(picture=picture["photo"]["id"])) if used else (None, {})
         try:
-            self.wall(edge, block, [(a, b, c + z - block["z0"], d + z - block["z0"]) for a, b, c, d in holes], f["colour"], marks, t)
+            gable = self.wall(edge, block, [(a, b, c + z - block["z0"], d + z - block["z0"]) for a, b, c, d in holes], f["colour"], dict(marks, **paper), t, layer or "wall")
             for i, (c, v, m, _) in enumerate(groups["finish"]):
                 later = [g[0] for g in groups["finish"][i + 1:]]
                 for loops in s.regions(c, holes + later) if c[2] < c[3] else []:
-                    self.put("finish", s.slab(edge, loops, -FINISH_M, 0.0, z), v["colour"], m, v["what"], edge.id)
+                    self.put(layer or "finish", s.slab(edge, loops, -FINISH_M, 0.0, z), v["colour"], dict(m, **paper), v["what"] or "finish", edge.id)
         except ValueError as e:
             raise Wrong("%s: %s" % (where, e))
+        if picture:
+            tall = high - low + gable
+            hide = [(a - 0.06, b - 0.06, c + 0.06, d + 0.06) for a, b, c, d in ((c[0], c[2], c[1], c[3]) for c in holes)]
+            for c, v, *_ in groups["band"] + groups["sign"]:
+                hide.append((c[0], c[2], c[1], c[3], v["out_m"]))
+            for c, v, *_ in groups["canopy"]:
+                hide.append((c[0], c[3] - v["drop_m"] - v["thick_m"], c[1], c[3], v["out_m"]))
+            for c, v, *_ in groups["balcony"]:
+                hide.append((c[0], c[3] - 0.16, c[1], c[3] + v["rail_m"], v["out_m"]))
+            hide = [c if len(c) == 4 else (c[0] - ASIDE * c[4], c[1] - ASIDE * c[4], c[2] + ASIDE * c[4], c[3] + ASIDE * c[4]) for c in hide]
+            hide += [tuple(c) for c in picture["cover"]] + [(-1.0, low - 1.0, edge.w + 1.0, 0.0)]   # under the street's level it shows the street
+            x0, z0, x1, z1 = picture["on"]
+            foot = edge.at(0.0)
+            self.plates.append(dict(
+                picture, size=(edge.w, tall), low=low, colour=f["colour"], on=(x0, z0 - low, x1, z1 - low),
+                hide=[(a, b - low, c, d - low) for a, b, c, d in hide], origin=[foot[0], foot[1], z + low],
+                width=[edge.u[0] * edge.w, edge.u[1] * edge.w, 0.0], height=[0.0, 0.0, tall], normal=[edge.n[0], edge.n[1], 0.0]))
         for c, v, m, here in groups["opening"]:
             self.opening(edge, c, v, m, z, t, here)
         for c, v, m, _ in groups["band"]:
@@ -327,6 +363,41 @@ class Builder:
             self.canopy(edge, c, v, m, z)
         for c, v, m, here in groups["balcony"]:
             self.balcony(edge, c, v, m, z, here)
+
+    def picture(self, edge, given, stretch, where):
+        """The front's photograph, checked: the user's right to it, what it shows, and whether somebody has looked."""
+        where += ", picture"
+        strange = set(given) - set(PICTURE)
+        if strange:
+            raise Wrong("%s: unknown key %s; known: %s" % (where, ", ".join(sorted(strange)), ", ".join(PICTURE)))
+        p = dict(PICTURE, **given)
+        for key in ("photo", "corners", "on"):
+            if p[key] is NEEDED:
+                raise Wrong("%s: %s is missing" % (where, key))
+        row = self.photos.get(p["photo"])
+        if row is None:
+            raise Wrong("%s: %s is not in the list of photographs" % (where, p["photo"]))
+        if not row.get("file"):
+            raise Wrong("%s: a view in a map service is never laid on a wall" % where)
+        if row["rights"] not in MAY_SHOW:
+            raise Wrong("%s: the rights of %s are \"%s\"; only %s may lie on a wall" % (where, p["photo"], row["rights"], " or ".join(MAY_SHOW)))
+        if not row["asked"]:
+            raise Wrong("%s: ask the user once whose photographs these are and whether they may be used, and write the answer into the list "
+                        "as \"asked\" (references/readings.md)" % where)
+
+        def patch(v, key):
+            if not (isinstance(v, list) and len(v) == 4 and all(isinstance(c, (int, float)) for c in v) and v[0] < v[2] and v[1] < v[3]):
+                raise Wrong("%s: %s is [x from, z from, x to, z to] in metres" % (where, key))
+            return (v[0] * stretch, v[1], v[2] * stretch, v[3])
+        c = p["corners"]
+        if not (isinstance(c, list) and len(c) == 4 and all(isinstance(q, list) and len(q) == 2 for q in c)):
+            raise Wrong("%s: corners are four pixels [x, y]: lower left, lower right, upper right, upper left" % where)
+        cover = [patch(v, "a row of cover") for v in p["cover"]]
+        if p["private"] not in (None, "none", "covered") or (p["private"] == "covered") and not cover:
+            raise Wrong("%s: private is \"none\", or \"covered\" with the patches in cover" % where)
+        name = "%s %s" % (self.name, edge.id)
+        return dict(id=name, layer="photo wall::" + name.replace("::", " "), file=re.sub(r"[^\w.-]+", "-", name), photo=row, corners=[tuple(q) for q in c],
+                    on=patch(p["on"], "on"), cover=cover, private=p["private"])
 
     def opening(self, edge, c, v, m, z, t, here):
         if v["fill"] not in ("glass", "solid"):

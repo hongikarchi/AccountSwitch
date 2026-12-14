@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True                           # no __pycache__ in the
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import make_example as ex                                # noqa: E402
 import measure                                           # noqa: E402
+import plates                                            # noqa: E402
 import readings                                          # noqa: E402
 import shapes as s                                       # noqa: E402
 
@@ -135,7 +136,7 @@ def test_a_glazed_corner_keeps_its_post():
 def test_x_is_stretched_to_the_models_width_and_a_large_gap_is_told():
     r = dict(building="b", at=[1, 1], source="p1", fronts=[dict(edge="1.1", width_m=4.5, elements=[
         dict(kind="sign", x_m=[1, 2], z_m=[3, 4], colour="#112233")])])
-    parts, notes, _ = readings.parts_of(r, blocks((SQUARE, 10.0)), PHOTOS)
+    parts, notes, *_ = readings.parts_of(r, blocks((SQUARE, 10.0)), PHOTOS)
     xs = [p[0] for p in layer(parts, "sign")[0]["solid"][0][0]]
     assert (min(xs), max(xs)) == pytest.approx((2.0, 4.0))
     assert len(notes) == 1 and "4.50 m" in notes[0]
@@ -224,3 +225,93 @@ def test_a_drawn_photograph_gives_back_metres_and_colours():
     assert near(measure.colour(flat, (2, 3.3, 8, 3.8), size[1]), "#1f6fd1")
     assert near(measure.colour(flat, (0.2, 7.5, 0.7, 12), size[1]), front["colour"])
     assert measure.grid(flat, size).size == flat.size
+
+
+def papered(tmp_path, **change):
+    """The long front of the example's corner building with its picture, written to a folder: (plates, notes, parts, folder)."""
+    reading = ex.fronts()[0]
+    reading["fronts"] = reading["fronts"][:1]
+    reading["fronts"][0]["picture"].update(change)
+    ex.draw(reading).save(tmp_path / "photo-1.png")
+    parts, _, _, paper = readings.parts_of(reading, blocks((ex.ring("corner"), ex.MASSES["corner"][1])), PHOTOS)
+    rows, notes = plates.write(paper, str(tmp_path / "photos.json"), str(tmp_path / "walls"), "m.3dm")
+    return rows, notes, parts, tmp_path / "walls"
+
+
+def like(a, b, by=14):
+    return all(abs(i - j) <= by for i, j in zip(a, b))
+
+
+def test_a_picture_shows_the_plain_wall_and_nothing_that_was_covered(tmp_path):
+    from PIL import Image, ImageColor
+    rows, notes, parts, folder = papered(tmp_path)
+    assert notes == [] and len(rows) == 1
+    w, h = 10.8, 18.4
+    with Image.open(folder / rows[0]["image"]) as im:
+        assert im.mode == "RGBA" and plates.MARK in im.text["Comment"]
+        im.load()
+        k = im.width / math.dist((0, 0), rows[0]["width"][:2])
+
+        def at(x, z):
+            return im.getpixel((round(x * k), round((h - z) * k)))
+        assert at(5.4, 12.5)[3] == 255 and like(at(5.4, 12.5), ImageColor.getrgb("#7d3a20"))      # a rain mark between the windows
+        for x, z in ((1.5, 6.0), (5.0, 3.5), (10.2, 7.0), (10.35, 1.5)):                          # window, sign, blade sign, passer-by
+            assert at(x, z)[3] == 0 and at(x, z)[:3] == ImageColor.getrgb("#b9552f")
+        assert at(2.0, 0.12)[3] > 200
+        x0, z0, x1, z1 = ex.PASSER                       # nor is anything of the passer-by left under the see-through part
+        under = im.crop((round(x0 * k), round((h - z1) * k), round(x1 * k), round((h - z0) * k))).convert("RGB")
+        assert [c for _, c in under.getcolors()] == [ImageColor.getrgb("#b9552f")]
+    mine = [p for p in parts if p["layer"].startswith("photo wall")]
+    assert {p["layer"] for p in mine} == {rows[0]["layer"]} and {p["name"] for p in mine} == {"wall", "pale base"}
+    assert all(p["picture"] == "p1" for p in mine)
+    assert (folder / ".gitignore").read_text() == "*\n"
+
+
+def test_a_picture_nobody_looked_at_is_not_used(tmp_path):
+    rows, notes, parts, folder = papered(tmp_path, private=None)
+    assert rows == [] and "faces, car numbers" in notes[0] and not (folder / "walls.json").exists()
+    assert [p.name for p in folder.glob("*.png")] == ["corner-" + ex.fronts()[0]["fronts"][0]["edge"] + "-check.png"]
+    assert not [p for p in parts if p["layer"].startswith("photo wall")]
+    papered(tmp_path)                                    # looked at: the sheet with the uncovered people goes away
+    assert not list(folder.glob("*-check.png"))
+
+
+@pytest.mark.parametrize("change, says", [
+    (dict(photo="p3"), "never laid on a wall"), (dict(photo="p9"), "not in the list"), (dict(private="yes"), "private is"),
+    (dict(private="covered", cover=[]), "private is"), (dict(corners=[[1, 2], [3, 4]]), "four pixels"), (dict(on=[4, 0, 2, 3]), "x from"),
+    (dict(corners=[[152, 868], [1060, 118], [1105, 790], [212, 60]]), "corners are not in the order")])
+def test_a_wrong_picture_stops(tmp_path, change, says):
+    with pytest.raises(readings.Wrong, match=says):
+        papered(tmp_path, **change)
+
+
+@pytest.mark.parametrize("rights, asked, says", [("look only", True, "may lie on a wall"), ("unknown", True, "may lie on a wall"),
+                                                 ("own", False, "ask the user once")])
+def test_only_photographs_the_user_may_use(rights, asked, says):
+    rows = [dict(id="p1", file="a.png", date="2031", rights=rights)]
+    photos = readings.check_photos(dict(asked=dict(whose="us", date="2031"), photos=rows) if asked else rows)
+    picture = dict(photo="p1", corners=[[0, 9], [9, 9], [9, 0], [0, 0]], on=[0, 0, 9, 10], private="none")
+    r = dict(building="b", at=[1, 1], source="p1", fronts=[dict(edge="1.1", picture=picture)])
+    with pytest.raises(readings.Wrong, match=says):
+        readings.parts_of(r, blocks((SQUARE, 10.0)), photos)
+
+
+def test_under_the_streets_level_the_wall_keeps_its_colour(tmp_path):
+    from PIL import Image
+    reading = ex.fronts()[0]
+    reading["fronts"], reading["roofs"], reading["on_roof"] = reading["fronts"][:1], [], []
+    ex.draw(ex.fronts()[0]).save(tmp_path / "photo-1.png")
+    paper = readings.parts_of(reading, blocks((ex.ring("corner"), 19.0)), PHOTOS, lambda edge, x=None, d=-.5: 0.5)[3]
+    rows, _ = plates.write(paper, str(tmp_path / "photos.json"), str(tmp_path / "walls"), "m.3dm")
+    with Image.open(tmp_path / "walls" / rows[0]["image"]) as im:
+        assert im.getpixel((im.width // 5, im.height - 20))[3] == 0 and im.getpixel((im.width // 5, im.height - 62))[3] > 200
+    assert rows[0]["origin"][2] == pytest.approx(0.0)
+
+
+def test_the_sidecar_places_the_picture_on_the_wall(tmp_path):
+    rows, *_ = papered(tmp_path)
+    edge = [e for e in s.edges([ex.ring("corner")], 1) if e.id == ex.fronts()[0]["fronts"][0]["edge"]][0]
+    r = rows[0]
+    end = [o + w for o, w in zip(r["origin"], r["width"])]
+    assert r["origin"][:2] == pytest.approx(edge.p) and end[:2] == pytest.approx(edge.q) and r["normal"][:2] == pytest.approx(edge.n)
+    assert r["height"] == pytest.approx([0, 0, 18.4])
