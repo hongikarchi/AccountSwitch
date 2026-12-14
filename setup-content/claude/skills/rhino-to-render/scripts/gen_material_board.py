@@ -22,7 +22,7 @@ import sys
 
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
 from codex_image import call
-from r2r_project import check_outbound, codex_row, ledger_add, load_project, now
+from r2r_project import check_outbound, codex_row, ledger_add, load_project, now, picture_to_send
 
 ASK = ("Use your image generation tool. Make one square image: a material texture for 3D rendering. It is a photograph of a surface taken "
        "exactly straight on, with no perspective, lit evenly by soft overcast daylight: no cast shadows, no highlights, no vignette, no "
@@ -69,7 +69,7 @@ def make(project, folder, item, tag, codex, dry_run=False):
     attach = []
     for n, ref in enumerate(item.get("refs") or []):   # reference pictures a person gave for this material, paths in the project
         copy = f"{item['id']}_ref{n + 1}.png"
-        im = Image.open(project.path(ref)).convert("RGB")
+        im = Image.open(picture_to_send(project, project.path(ref))).convert("RGB")
         im.thumbnail((1400, 1400))
         im.save(folder / copy)
         attach.append(copy)
@@ -114,6 +114,8 @@ def main():
     todo = [] if args.page_only else [m for m in items if not args.only or m["id"] in args.only.split(",")]
     if todo:
         check_outbound(project, args.dry_run)
+        for ref in [r for m in todo for r in m.get("refs") or []]:   # all of them before the first request goes out
+            picture_to_send(project, project.path(ref))
     codex = project.codex()
     if args.dry_run:
         for m in todo:

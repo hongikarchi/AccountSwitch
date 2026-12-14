@@ -18,6 +18,7 @@ from scipy import ndimage as ndi
 
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
 from r2r_project import load_project
+from wall_sidecar import pass_on
 
 LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
 DEFAULTS = {
@@ -93,12 +94,13 @@ def main():
     b = Image.fromarray((grade(a, s) * 255 + 0.5).astype(np.uint8))
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    keep = pass_on(args.src, "PNG" if out.suffix.lower() == ".png" else "JPEG")   # read first: out may be src
     icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
     if out.suffix.lower() == ".png":
-        b.save(out, "PNG", icc_profile=icc, dpi=(300, 300))
+        b.save(out, "PNG", icc_profile=icc, dpi=(300, 300), **keep)
     else:
         for q in (92, 90, 88, 85, 82):   # under the size a page's link takes whole
-            b.save(out, "JPEG", quality=q, subsampling=0 if q >= 90 else 2, icc_profile=icc, dpi=(300, 300))
+            b.save(out, "JPEG", quality=q, subsampling=0 if q >= 90 else 2, icc_profile=icc, dpi=(300, 300), **keep)
             if out.stat().st_size <= args.max_mb * 1024 * 1024:
                 break
     print(f"{out.name}: {b.width}x{b.height}, set {args.set}, {out.stat().st_size / 1e6:.1f} MB", flush=True)

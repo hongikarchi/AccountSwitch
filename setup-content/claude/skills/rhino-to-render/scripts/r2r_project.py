@@ -16,6 +16,7 @@ import sys
 import yaml
 
 from ortho_sidecar import SidecarError, read_sidecar
+from wall_sidecar import marked, read_walls
 
 SKILL = pathlib.Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL / "scripts"
@@ -88,6 +89,28 @@ class Project:
         value = self.config.get("ortho")
         return isinstance(value, dict) and value.get("to_generator") is True
 
+    def walls(self):
+        """The photographs on walls (`walls` of render.yaml), or None: read and checked here, before Rhino or Blender starts.
+        `to_generator` is True only when the config says exactly `true`."""
+        value = self.config.get("walls")
+        if value is None:
+            return None
+        if not isinstance(value, dict) or not value.get("sidecar"):
+            sys.exit(f"{self.file.name}: walls needs `sidecar: <path of walls.json>` (form: config.example/render.yaml)")
+        send = value.get("to_generator", False)
+        if not isinstance(send, bool):
+            sys.exit(f"{self.file.name}: walls.to_generator is true or false, not {send!r}")
+        try:
+            side = read_walls(self.path(value["sidecar"]))
+        except SidecarError as error:
+            sys.exit(f"{self.file.name}: walls: {error}. Give the path of the walls.json that photo-to-rhino wrote, or remove `walls`")
+        return dict(side, to_generator=send)
+
+    def walls_to_generator(self):
+        """Whether render.yaml lets photographs of walls into what the generator steps send. Reads only the switch."""
+        value = self.config.get("walls")
+        return isinstance(value, dict) and value.get("to_generator") is True
+
     def codex(self):
         """The generator's command as a list: `generator.command` of render.yaml (the program's path, or a list of the program
         and its first arguments), else the Codex CLI on PATH."""
@@ -109,6 +132,15 @@ def check_outbound(project, dry_run=False):
         sys.exit(f"This project is confidential ({project.file.name}: confidential: true): nothing leaves this PC, so no generator is "
                  "called. Only the user lifts it, in that file.")
     print(f"NOTE: {project.file.name} says confidential: true, so a real run would stop here and send nothing.", flush=True)
+
+
+def picture_to_send(project, path):
+    """The path, when a generator step may open this picture to send it. A picture that carries the mark of a wall photograph
+    (wall_sidecar.py) stops the run unless render.yaml allows it. Every picture a generator step attaches comes through here."""
+    if marked(path) and not project.walls_to_generator():
+        sys.exit(f"{pathlib.Path(path).name} shows a photograph of a wall and stays on this PC: {project.file.name} does not say "
+                 "walls.to_generator: true. Take the picture rendered without it, or set that when the photographs may leave the office")
+    return path
 
 
 def env_value(project, name, default=None):

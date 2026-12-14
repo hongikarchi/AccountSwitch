@@ -13,6 +13,8 @@ Writes <out>/<photo id>.png: 60 pixels a metre, a thin line every metre and a th
 stands out from the wall (signs, canopies) is displaced in it: read such things where they meet the wall. The lens's own
 bending is not taken out: a wide phone picture is out by some centimetres near its edges.
 
+The flat pictures are kept from git and from an image generator, as plates.py says.
+
 The photograph is taken from the list (references/readings.md), so a view in a map service, which has no file, cannot be read here."""
 import argparse
 import os
@@ -69,7 +71,8 @@ def colour(flat, patch, height, scale=SCALE, margin=MARGIN):
     return "#%02x%02x%02x" % tuple(int(statistics.median(raw[k::3])) for k in range(3))
 
 
-def grid(flat, size, scale=SCALE, margin=MARGIN):
+def grid(flat, size, scale=SCALE, margin=MARGIN, zero=0.0):
+    """Lines every metre. zero: how far the street lies over the picture's lower edge, for a wall that starts under it."""
     from PIL import ImageDraw
     out = flat.convert("RGB")
     draw = ImageDraw.Draw(out)
@@ -78,8 +81,8 @@ def grid(flat, size, scale=SCALE, margin=MARGIN):
         x = (k + margin) * scale
         draw.line((x, 0, x, out.height), fill=(255, 0, 255), width=3 if k % 5 == 0 else 1)
         draw.text((x + 3, out.height - 14), str(k), fill=(255, 0, 255))
-    for k in range(-int(margin), int(h + margin) + 1):
-        y = (h + margin - k) * scale
+    for k in range(-int(margin + zero), int(h + margin - zero) + 1):
+        y = (h + margin - zero - k) * scale
         draw.line((0, y, out.width, y), fill=(255, 0, 255), width=3 if k % 5 == 0 else 1)
         draw.text((3, y + 2), str(k), fill=(255, 0, 255))
     return out
@@ -122,9 +125,10 @@ def main():
         flat = flatten(image, corners, a.size)
         for p in a.colour:
             print("colour %s  %s" % (p, colour(flat, numbers(p, 4), h)))
-        os.makedirs(out, exist_ok=True)
+        import plates                                    # here: plates.py uses this file
+        plates.own_folder(out)
         name = os.path.join(out, a.photo + ".png")
-        grid(flat, a.size).save(name)
+        plates.save(grid(flat, a.size), name)
         print(name)
     except readings.Wrong as e:
         sys.exit("stopped: %s" % e)

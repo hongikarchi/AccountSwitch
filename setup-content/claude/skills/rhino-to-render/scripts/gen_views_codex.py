@@ -33,7 +33,7 @@ from PIL import Image
 sys.dont_write_bytecode = True   # before the local imports below: no __pycache__ in the skill's folder
 from align_check import align
 from codex_image import generate
-from r2r_project import SKILL, check_outbound, codex_row, ledger_add, load_project, now
+from r2r_project import SKILL, check_outbound, codex_row, ledger_add, load_project, now, picture_to_send
 
 MOST = 5  # pictures Codex's image tool takes
 HOW = ("HOW TO USE THIS BRIEF (for you, not for the picture): call your image generation tool once, passing all {n} attached pictures in the "
@@ -99,7 +99,7 @@ def materials(project, legend):
     return text
 
 
-def sample_sheet(board, legend, out):
+def sample_sheet(project, board, legend, out):
     """Material samples for one view: for each mask colour in the view that the board has a material for, the material's picture
     in a frame of that colour, with the colour's name and the material's. Up to eight, the largest areas first."""
     from PIL import ImageDraw, ImageFont
@@ -123,7 +123,7 @@ def sample_sheet(board, legend, out):
         x, y = (i % cols) * cell, (i // cols) * (cell + 44)
         draw.rectangle((x + 4, y + 4, x + cell - 4, y + cell - 4), fill=tuple(entry["rgb"]))
         inner = cell - 8 - 2 * frame
-        sample = Image.open(hit["image"]).convert("RGB").resize((inner, inner), Image.LANCZOS)
+        sample = Image.open(picture_to_send(project, hit["image"])).convert("RGB").resize((inner, inner), Image.LANCZOS)
         sheet.paste(sample, (x + 4 + frame, y + 4 + frame))
         draw.text((x + 8, y + cell + 6), f"{entry['colour']} = {hit['en']}"[:36], fill="black", font=font)
     sheet.save(out)
@@ -159,6 +159,24 @@ def ortho_guard(project, record_file):
         return "orthophoto IN input.png: it is sent (render.yaml ortho.to_generator: true)"
     return "orthophoto not in input.png: the terrain is the plain render" + (
         f"; the picture with it, {record['orthophoto_picture']}, stays on this PC" if record.get("orthophoto_picture") else "")
+
+
+def walls_guard(project, record_file):
+    """As ortho_guard, for the photographs on walls. It stops too when a render made with them is sent after `walls` was taken
+    out of render.yaml: the record speaks, not the config."""
+    record = json.loads(record_file.read_text(encoding="utf-8")) if record_file.exists() else None
+    if record is None or "wall_pictures" not in record:
+        if project.config.get("walls") is not None:
+            sys.exit(f"{record_file.name} does not say whether the base render carries photographs of walls: render again "
+                     "(render_rhino_views.py --final), then run this again")
+        return "wall photographs not in input.png (the project names none)"
+    if record["wall_pictures"]:
+        if not project.walls_to_generator():
+            sys.exit(f"{record['picture']} carries photographs of walls and render.yaml does not let them go to the generator: render again "
+                     "with --final (the picture sent is then rendered without them), or set walls.to_generator: true when they may leave the office")
+        return "wall photographs IN input.png: they are sent (render.yaml walls.to_generator: true)"
+    return "wall photographs not in input.png" + (
+        f"; the picture with them, {record['picture_with_all']}, stays on this PC" if record.get("picture_with_all") else "")
 
 
 def main():
@@ -197,6 +215,7 @@ def main():
             sys.exit(f"{vid}: no view text {project.prompts / (vid + '.md')}")
         if not args.relight:
             print(f"{vid}: " + ortho_guard(project, view / f"{vid}-{args.width}.json"), flush=True)
+            print(f"{vid}: " + walls_guard(project, view / f"{vid}-{args.width}.json"), flush=True)
         place, light, reference = read_view(project, vid)
         reference = pathlib.Path(args.reference) if args.reference else reference
         if reference and not reference.exists():
@@ -240,7 +259,7 @@ def main():
             if args.sheet:
                 files["sheet.png"] = pathlib.Path(args.sheet)
             elif args.board and full:
-                made = sample_sheet(json.loads(pathlib.Path(args.board).read_text(encoding="utf-8")), info["mask"], view / f"{vid}-sheet.png")
+                made = sample_sheet(project, json.loads(pathlib.Path(args.board).read_text(encoding="utf-8")), info["mask"], view / f"{vid}-sheet.png")
                 if made:
                     files["sheet.png"] = made
             if args.site:
@@ -255,7 +274,7 @@ def main():
             sys.exit(f"{vid}: {len(files)} pictures, and Codex takes {MOST}: it would drop some without a word")
         folder.mkdir(parents=True, exist_ok=True)
         for name, path in files.items():
-            im = Image.open(path).convert("RGB")
+            im = Image.open(picture_to_send(project, path)).convert("RGB")
             if name in ("reference.png", "sheet.png", "site.png"):
                 im.thumbnail((1600, 1600))
             im.save(folder / name)

@@ -13,6 +13,8 @@ A list, one row a photograph:
 ]
 ```
 
+With pictures on walls the list is kept as `{"asked": {"whose": "the office's own, taken by us", "date": "2031-04-05"}, "photos": [ ... ]}`: the user's answer to whose photographs these are and whether they may be used, asked once in a project. It speaks for the whole list; what is true of one photograph only stands in its `rights`.
+
 - `file` is counted from the folder of `photos.json`. `rights`: `own`, `permission`, `look only` or `unknown`.
 - A view in a map service has `service` (`naver`, `vworld`, `kakao`, `google`) and never a `file`. `kakao` and `google` are taken only with `"seen_by": "person"`.
 
@@ -43,6 +45,18 @@ A list, one row a photograph:
 - **x** counts from the wall's left end as you face it from the street. `width_m` is the wall's width in the measure you read x in; x is then stretched to the model's wall. More than 8 % apart is reported: check that it is the right wall.
 - **z** counts from the street before the middle of this wall: the terrain there, or the bottom of the mass. For a block higher up it is the same street level, not the block's own foot. `ground_z` sets the street's height in the model by hand.
 - `floors_m`: the level of each floor, the ground floor first at 0. Or `{"first": 4.25, "others": 3.2, "count": 15}`: the first storey's height, the others', and how many floors.
+
+### A photograph on the wall
+
+```json
+"picture": {"photo": "p1", "corners": [[152, 868], [1105, 790], [1060, 118], [212, 60]], "on": [0, 0, 10.8, 18.4],
+            "cover": [[9.9, 0, 10.8, 2.0]], "private": "covered"}
+```
+
+- `photo`: a row with a `file` and the rights `own` or `permission`.
+- `corners`: four pixels of the photograph, lower left, lower right, upper right, upper left, of an upright rectangle on the wall. `on`: where that rectangle lies, `[x from, z from, x to, z to]`, in the front's own x and z. The same four corners `measure.py` takes.
+- `private`: left out at first. The build then writes a sheet to look at. Afterwards `"none"` when there is no face, car number or telephone number, or `"covered"` when `cover` holds a patch for each. `cover` also takes whatever else does not belong to the wall: a tree, a van, a cable.
+- The picture goes on the plain wall and its finishes. Openings, and what stands out with a strip beside it, are left out by themselves, so write the elements first. Where nothing of the photograph fits, the colour shows.
 
 ## Elements
 

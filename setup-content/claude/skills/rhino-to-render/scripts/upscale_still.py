@@ -18,6 +18,9 @@ import urllib.request
 import numpy as np
 from PIL import Image, ImageCms
 
+sys.dont_write_bytecode = True   # before the local import below: no __pycache__ in the skill's folder
+from wall_sidecar import pass_on  # noqa: E402
+
 WEIGHTS = "RealESRGAN_x4plus.pth"
 URL = "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
 SHA256 = "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"
@@ -75,11 +78,11 @@ def crop_to(img, aspect):
     return img.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
 
 
-def save_jpeg(img, path, max_mb):
+def save_jpeg(img, path, max_mb, keep=None):
     icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
     for q in (92, 90, 88, 85, 82, 80):
         buf = io.BytesIO()
-        img.save(buf, "JPEG", quality=q, subsampling=0 if q >= 90 else 2, icc_profile=icc, dpi=(300, 300))
+        img.save(buf, "JPEG", quality=q, subsampling=0 if q >= 90 else 2, icc_profile=icc, dpi=(300, 300), **(keep or {}))
         if buf.tell() <= max_mb * 1024 * 1024 or q == 80:
             path.write_bytes(buf.getvalue())
             return q, buf.tell()
@@ -108,12 +111,13 @@ def main():
         big = big.resize((round(big.width * scale), round(big.height * scale)), Image.LANCZOS)
     out = pathlib.Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    keep = pass_on(args.src, "PNG" if out.suffix.lower() == ".png" else "JPEG")   # the mark of a wall photograph, if it has one
     if out.suffix.lower() == ".png":  # a slot that asks for PNG: lossless, sRGB tagged, no size limit
         icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
-        big.save(out, "PNG", icc_profile=icc, dpi=(300, 300))
+        big.save(out, "PNG", icc_profile=icc, dpi=(300, 300), **keep)
         kind, size = "PNG", out.stat().st_size
     else:
-        q, size = save_jpeg(big, out, args.max_mb)
+        q, size = save_jpeg(big, out, args.max_mb, keep)
         kind = f"JPEG q{q}"
     print(f"{out.name}: {img.size[0]}x{img.size[1]} -> {big.size[0]}x{big.size[1]}, {kind} {size / 1e6:.1f} MB, {device}, {time.time() - t0:.0f} s", flush=True)
 
