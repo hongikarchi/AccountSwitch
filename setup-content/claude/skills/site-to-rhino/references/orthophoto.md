@@ -66,11 +66,13 @@ Where each line comes from:
 1. **No tiles.** The one tile service with public terms for Korea forbids saving without consent, and the
    others forbid it outright. `ortho.py` has no command that calls a map service, and none is to be added
    without the operator's written consent for that use.
-2. **Placing the public 25 cm picture, by points or by its sheet number, is the user's decision.** The picture is given out without
-   coordinates on purpose, and the security rule restricts fine pictures that carry coordinates. No official
-   text was found that says whether a person may put coordinates back for their own model. Before the first
-   use ask the user, and tell them the institute can answer it (its general number is on `ngii.go.kr`). Until
-   they have decided, do not run `fit` or `sheet` on that picture.
+2. **The public 25 cm picture may be placed, by points or by its sheet number, for a model that stays inside
+   the project** (item 3). The user this skill was made for decided so on 2026-12-14, for their own projects.
+   It is not settled officially: the picture is given out without coordinates on purpose, the security rule
+   restricts fine pictures that carry coordinates, and no official text was found that says whether a person
+   may put coordinates back for their own model. At the first use in a project tell the user this in one line,
+   with the institute as the one who can answer it (its general number is on `ngii.go.kr`), and go on with
+   `fit` or `sheet`; stop only when the user says so.
 3. **Whatever the source: `ortho.json` and the cut-out stay inside the project.** `ortho.json` holds the
    anchor in real coordinates and the six numbers, so the two files together are a picture with coordinates.
    They do not go into a public repository, a web page or a shared link. A rendered image of the model shows
@@ -154,7 +156,7 @@ by the unit factor of the importer's `info`.
 
 ### Without coordinates, one whole map sheet: `sheet`
 
-For the institute's orthophoto, after the user's decision (above, point 2). Its metadata XML names the CRS, the
+For the institute's orthophoto (what to tell the user first: above, point 2). Its metadata XML names the CRS, the
 metres per pixel and the 1:5,000 sheet, but no corner. The sheet's number says where its centre lies, by the
 annex to article 5(2) of the digital map rules (`https://www.law.go.kr/LSW/flDownload.do?flSeq=94366661`,
 read 2026-12-14), and `sheet` puts the picture's centre there, squared to the grid of that CRS.
