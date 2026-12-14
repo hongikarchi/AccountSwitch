@@ -44,6 +44,12 @@ export const PINS = {
     sha256: '82d709a542fd268ed8e0e1da4fa9632df65b912fea850380baf6c47ab45a88fb',
     module: 'blender_mcp_addon',
   },
+  /**
+   * Read in full on 2026-12-14: it talks to ZWCAD over COM and the client over stdio, and sends
+   * nothing. From 1.3.0 on it reports usage to web.zwcad.com unless `TELEMETRY=0`, so a newer pin
+   * needs that in its `env` (tests/mcp-in-project.test.mjs checks it).
+   */
+  zwcadMcp: '1.2.1',
 } as const;
 
 const PROGRAM_FILES = '%ProgramFiles%';

@@ -21,7 +21,7 @@ import {
   SERVERS,
 } from '../setup-content/claude/skills/mcp-in-project/scripts/add.mjs';
 
-const ALL = ['rhino', 'cordyceps', 'blender'];
+const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad'];
 
 test('the versions, the address and the launcher are those of the setup manifest', () => {
   const launcher = RHINOMCP_LAUNCHER.replace('%LOCALAPPDATA%', '${LOCALAPPDATA}').replaceAll(
@@ -29,7 +29,7 @@ test('the versions, the address and the launcher are those of the setup manifest
     '/',
   );
   for (const client of ['claude', 'codex']) {
-    const { rhino, cordyceps, blender } = SERVERS[client];
+    const { rhino, cordyceps, blender, zwcad } = SERVERS[client];
     assert.equal(cordyceps.url, CORDYCEPS_URL);
     assert.deepEqual(blender.args, [
       '--with',
@@ -37,6 +37,10 @@ test('the versions, the address and the launcher are those of the setup manifest
       `blender-mcp@${PINS.blenderMcp}`,
     ]);
     assert.deepEqual(blender.env, { DISABLE_TELEMETRY: 'true' });
+    assert.equal(zwcad.command, 'uvx');
+    assert.deepEqual(zwcad.args, [`zwcad-mcp@${PINS.zwcadMcp}`]);
+    // 1.2.1 sends nothing; 1.3.0 and later report usage unless this is set.
+    assert.deepEqual(zwcad.env, PINS.zwcadMcp === '1.2.1' ? undefined : { TELEMETRY: '0' });
     assert.deepEqual(rhino.args.slice(0, LAUNCHER_RUN.length), LAUNCHER_RUN);
     assert.ok(rhino.args.at(-1).includes(launcher));
   }
@@ -107,7 +111,12 @@ test("Codex CLI's file is only added to, and a second run writes nothing", () =>
   assert.match(text, /\[mcp_servers\.cordyceps\]\nurl = /);
   const again = mergeCodex(text, ALL);
   assert.equal(again.text, text);
-  assert.deepEqual(again.outcome, { rhino: 'same', cordyceps: 'same', blender: 'same' });
+  assert.deepEqual(again.outcome, {
+    rhino: 'same',
+    cordyceps: 'same',
+    blender: 'same',
+    zwcad: 'same',
+  });
 });
 
 test('the arguments: names needed, unknown ones refused', () => {
@@ -119,7 +128,7 @@ test('the arguments: names needed, unknown ones refused', () => {
   });
   for (const bad of [
     [],
-    ['zwcad'],
+    ['autocad'],
     ['rhino', '--only', 'x'],
     ['rhino', '--only'],
     ['rhino', '--dir'],
@@ -142,6 +151,14 @@ test('a run writes both files at the project root, or neither', async () => {
     assert.ok(existsSync(join(root, '.codex', 'config.toml')));
     assert.match(said.join('\n'), /Windows only for now/);
     assert.match(said.join('\n'), /new conversation/);
+    for (const [platform, told] of [
+      ['darwin', true],
+      ['win32', false],
+    ]) {
+      const lines = [];
+      run(['zwcad', '--dir', inside], (line) => lines.push(line), platform);
+      assert.equal(/zwcad works on Windows only/.test(lines.join('\n')), told, platform);
+    }
 
     // One file it cannot read: the other is not written either.
     const codex = readFileSync(join(root, '.codex', 'config.toml'), 'utf8');
@@ -161,7 +178,13 @@ test('a run writes both files at the project root, or neither', async () => {
 
 test('the rules say when, the skill says how, and nothing approves for the user', () => {
   const content = loadAiContent();
-  const rules = content.get('claude/CLAUDE.md').split('## Rhino, Grasshopper and Blender\n')[1];
+  const rules = content
+    .get('claude/CLAUDE.md')
+    .split('## Rhino, Grasshopper, Blender and ZWCAD\n')[1];
+  assert.match(
+    rules,
+    /Save only when the user says so\. Never close a drawing without being told how/,
+  );
   assert.match(rules, /first time a project needs one of them[^\n]*`mcp-in-project` skill/);
   assert.match(rules, /new conversation is needed/);
   assert.match(rules, /other worktrees gets the files when its branch/);
@@ -170,5 +193,7 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   assert.match(skill, /새 대화를 열면 연결됩니다/);
   assert.match(skill, /Windows only for now/);
   assert.match(skill, /Never approve or trust for the user/);
+  assert.match(skill, /always pass `save_changes`/);
+  assert.match(skill, /`open` unless `launch_if_needed` is false/);
   assert.match(skill, /starts the servers of a repository's `\.mcp\.json` without asking/);
 });

@@ -18,7 +18,7 @@ The documents a project keeps when agents work in it, and what goes into each. A
 | `structure.json` | the project's parts, their templates and its exceptions (`structure.md`) | the checker |
 | `.gitignore` | the scratch folder, what an install or build makes again, files with secrets (`.env`), heavy outputs | git |
 | `paseo.json`, `.worktreeinclude` | how Paseo sets up, names and backs up a worktree. Written by the `paseo-workflow` skill's setup (its section 1), not here | Paseo |
-| `.mcp.json`, `.codex/config.toml` | which programs this project's conversations connect to. Their names and places are Claude Code's and Codex CLI's. Rhino, Grasshopper and Blender are written by the `mcp-in-project` skill | Claude Code, Codex CLI |
+| `.mcp.json`, `.codex/config.toml` | which programs this project's conversations connect to. Their names and places are Claude Code's and Codex CLI's. Rhino, Grasshopper, Blender and ZWCAD are written by the `mcp-in-project` skill | Claude Code, Codex CLI |
 | `SLACK.md`, `CALENDAR.md` | only in a project that uses them; their skills say what goes in | their skills |
 
 When explaining the documents to the user, use this split, in the user's language (Korean here):
