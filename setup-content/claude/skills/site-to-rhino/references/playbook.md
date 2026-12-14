@@ -68,7 +68,11 @@ laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's 
 
 > **[check]** Exit code 0 and no `!! 실패` in `site.txt`. 1: the files are there, a check failed: read it. 2: nothing
 > was written; the message says why (a term that matches several parcels stops here, instead of a guess).
-> Then show the user the model once: the checks cannot see whether the right place was asked for.
+> Then show the user the model once: the checks cannot see whether the right place was asked for. `--views` (with
+> `--with numpy --with pillow`) writes two pictures for this, without a Rhino window: `site-top.png`, from above with north
+> up, over the orthophoto when there is one, and `site-axo.png`, from the south-east. The colours are the model's own:
+> darker is a height from the register, orange a height in doubt, red the site. Give the user the files. An agent that
+> opens them sends them to its model's provider: first `references/download.md`, its last section.
 
 **Heights from the building register**: add `--heights`, with `DATA_GO_KR_KEY` in the `secret.mjs run` in front (and
 `VWORLD_KEY VWORLD_DOMAIN` when the parcels come from the API too). The cadastral folder must hold the neighbours'
