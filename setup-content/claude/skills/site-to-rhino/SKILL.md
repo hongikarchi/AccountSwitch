@@ -47,6 +47,8 @@ a script that imports another sets `sys.dont_write_bytecode` before it, so the c
 2. `references/playbook.md`: the steps, and how each one is checked.
 3. `components/io.json`: the inputs and outputs, to be set exactly.
 4. `references/orthophoto.md` before any picture is put on a terrain.
+5. `references/download.md` when the map has to be fetched from 국토정보플랫폼 first. The agent does the steps; the
+   application form (birth date, purpose, consent) stays the user's.
 
 ## Six rules
 
@@ -202,7 +204,7 @@ what turns up to `references/traps.md`.
 ## What the project provides
 
 A project that uses this skill lists it in its `SKILLS.md` (at the project's root, or where its CLAUDE.md
-says): the folders of the topographic and the cadastral download, the site's lot or PNU, the work folder for
+says): the folder downloads go to, the folders of the topographic and the cadastral map in it, the site's lot or PNU, the work folder for
 the built importer and the picture, and the picture's source and credit line. Read that file first. When a
 value is missing, ask once and write it there. Paths that must stay off a shared repository go into a local
 file that `SKILLS.md` names. The download itself stays out of git.
