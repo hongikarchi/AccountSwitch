@@ -216,6 +216,14 @@ def terrain_checks(A, S, facts, work):
     inside = all(want[0] - 1e-3 <= v.X / US <= want[2] + 1e-3 and want[1] - 1e-3 <= v.Y / US <= want[3] + 1e-3
                  for v in T2["mesh"].Vertices)
     check("and the mesh stays inside it", inside and 0 < T2["mesh"].Vertices.Count < m.Vertices.Count)
+
+    def ground(radius):
+        t = run(TERRAIN, topo=A["geo"], topo_attr=A["attr"], site=S["site"], radius=radius, step=10.0)
+        return {(round(v.X / US, 3), round(v.Y / US, 3)): v.Z / US for v in t["mesh"].Vertices}, t
+    (small, _), (wide, t150) = ground(60.0), ground(150.0)
+    both = [abs(small[p] - wide[p]) for p in small if p in wide and not (p[0] % 10.0 or p[1] % 10.0)]
+    check("the same place has the same height at any radius", len(both) > 100 and max(both) < 0.01 and "격자" in t150["report"],
+          "%d places, at most %.4f m" % (len(both), max(both)))
     only_g, only_a = gh_stubs._DataTree(), gh_stubs._DataTree()      # a download without the two terrain layers
     for pth, name in zip(A["geo"].Paths, A["layer"]):
         if name.startswith("건물"):

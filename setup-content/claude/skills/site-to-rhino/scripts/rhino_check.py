@@ -17,6 +17,7 @@ references/traps.md C1 to C4), and the Value List that make_list builds. Only a 
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -104,14 +105,19 @@ def main(argv=None):
         x, y = mesh.Vertices[i].X / us, mesh.Vertices[i].Y / us
         return extent[0] + 1e-3 < x < extent[2] - 1e-3 and extent[1] + 1e-3 < y < extent[3] - 1e-3
 
-    worst = max(abs(z - fixtures.hill_z(mesh.Vertices[i].X / us - facts["offset"][0],
-                                        mesh.Vertices[i].Y / us - facts["offset"][1]))
-                for i, z in enumerate(zs) if inner(i))
+    def on_grid(i):                                      # read from the surface between the contours
+        return all(abs(v / us - round(v / us / 10.0) * 10.0) < 1e-3 for v in (mesh.Vertices[i].X, mesh.Vertices[i].Y))
+
+    off = [(on_grid(i), abs(z - fixtures.hill_z(mesh.Vertices[i].X / us - facts["offset"][0],
+                                                mesh.Vertices[i].Y / us - facts["offset"][1])))
+           for i, z in enumerate(zs) if inner(i)]
+    worst, between = (max(d for g, d in off if g == k) for k in (False, True))
     box = mesh.GetBoundingBox(True)
     check("the mesh fills the whole extent", abs(box.Min.X / us - extent[0]) < 1e-3
           and abs(box.Max.X / us - extent[2]) < 1e-3 and abs(box.Min.Y / us - extent[1]) < 1e-3
           and abs(box.Max.Y / us - extent[3]) < 1e-3)
-    check("every vertex has the hill's own height", worst < 0.1 and "되돌리지 못했습니다" not in T["report"],
+    check("the grid between the contours stays within half their spacing of the hill", between < 2.5, "worst %.2f m" % between)
+    check("every vertex of the map's own points has the hill's height", worst < 0.1 and "되돌리지 못했습니다" not in T["report"],
           "worst %.4f m (points added between a contour's vertices lie on its chords)" % worst)
 
     print("\n[5] the picture")
@@ -244,7 +250,8 @@ def main(argv=None):
           "%.2f m, the hill %.2f m" % (z0, low))
     check("map attributes travel as user text", tall.Attributes.GetUserString("층수") == "12"
           and tall.Attributes.GetUserString("_높이출처") == "추정: 층수 x 층고", tall.Attributes.GetUserString("_높이"))
-    check("CRS and anchor are in the file", back.Strings.GetValue("site-to-rhino\\crs") == "EPSG:5179",
+    check("the CRS is the belt the map lies in, and is in the file with the anchor",
+          back.Strings.GetValue("site-to-rhino\\crs") == "EPSG:5186",
           back.Strings.GetValue("site-to-rhino\\anchor"))
 
     def stopped(word, **kw):
@@ -255,6 +262,23 @@ def main(argv=None):
         return False
 
     check("a model that is there is not replaced without force", stopped("--force"))
+    import shutil
+    import subprocess
+    if shutil.which("git"):
+        repo = os.path.join(out, "저장소 repo")
+        os.makedirs(os.path.join(repo, "대지 out"), exist_ok=True)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        files = [os.path.join(repo, "대지 out", f) for f in ("site.3dm", "register.json")]
+        open_ = site_model.not_ignored(files)
+        with open(os.path.join(repo, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("/대지 out/\n")
+        check("an output folder that git would take in is named, an ignored one is not",
+              open_ == files and site_model.not_ignored(files) == [], open_)
+        os.remove(os.path.join(repo, ".gitignore"))
+    check("an anchor without its CRS is refused", stopped("needs --crs", name="none", anchor=facts["anchor"]))
+    surface, (x0, y0) = site_model.Ground(host, T["mesh"]), (math.ceil(T["extent"][k] / 10.0) * 10.0 for k in (0, 1))
+    lost = [(i, j) for i in range(10, 200, 10) for j in range(10, 200, 10) if surface.z((x0 + i) * us, (y0 + j) * us) is None]
+    check("the ground is found exactly at the mesh's own vertices too", not lost, lost[:5])
     check("an unknown lot writes nothing", stopped("no parcel", q=["99999-1"], name="none")
           and stopped("no parcel for: 99999-1", q=[facts["lot"], "99999-1"], name="none")
           and not os.path.exists(os.path.join(one, "none.3dm")))
@@ -279,7 +303,7 @@ def main(argv=None):
     im.save(os.path.join(photo, "photo.tif"))
     with open(os.path.join(photo, "photo.xml"), "w", encoding="utf-8") as f:
         f.write(fixtures.ORTHO_XML.replace(">0.25<", ">2.0<").replace(fixtures.ORTHO_SHEET, sheet))
-    asked = dict(cadastral=paths["cadastral"], around=100.0, force=True, picture=os.path.join(photo, "photo.tif"))
+    asked = dict(cadastral=paths["cadastral"], around=100.0, crs="5179", force=True, picture=os.path.join(photo, "photo.tif"))
     bare = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", **asked)
     laid = site_model.make(host, paths["topo"], [facts["lot"]], one, name="picture", picture_check=points, picture_shift=True,
                            **asked)
