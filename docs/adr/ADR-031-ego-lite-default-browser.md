@@ -31,6 +31,8 @@ Status: accepted, 2026-12-14 (#200, SPEC 3.3, 3.11 Browser, 3.12, 8.4). Replaces
 - Whether a silent winget install opens that window, ego's per-user install place, and everything on macOS are **verify** (#200).
 - `ego-fill.mjs` itself ran once on this PC (2026-12-14, 국토정보플랫폼, ego lite 0.6.5.30): Claude Code's automatic safety check let it run, the fields held exactly the stored values, and the sign-in succeeded. The first two presses, sent before the page had settled, were answered "회원정보를 찾을 수 없습니다"; the skill says to wait, check the fields, and stop after two refusals. During #200 a prototype of the same idea passed the check for ego and the check stopped it for Aside. Whether the check always lets it through is not known (**verify**).
 
+- In a later sign-in there the id field held another value right after it was filled (#234). Since then `ego-fill.mjs` fills, waits, compares and presses in one function of its own (`egoFill`) and refuses a script that does these steps itself: a check that the agent has to remember can be left out, and repeated wrong sign-ins lock an account. Run in ego lite on 2026-12-14 on a local page with made-up values: a field that kept changing was not sent.
+
 ## Rejected
 
 - **Keep Paseo's browser as the default** (the report's recommendation): separate from the user's data, but the user wants every site open to the AI with their own sign-ins.

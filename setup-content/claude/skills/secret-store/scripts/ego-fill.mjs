@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Types a site login stored in AccountSwitch's 키 tab into that site's sign-in form in ego lite,
-// without the agent seeing it (SPEC 8.4, ADR-031). The agent writes an ego-browser script in which
-// __ID__ and __PASSWORD__ stand for the values and which calls `await egoFillCheck(page)` on the
-// page with the form before filling it. This reads the login with secret.mjs, refuses a sign-in
-// host that is not the stored site's, puts the values in as string literals, runs
-// `ego-browser nodejs` with the script on standard input, and prints ego's output with both values
-// masked. Nothing goes into a file or onto a command line.
+// without the agent seeing it (SPEC 8.4, ADR-031). The agent writes an ego-browser script that calls
+// `await egoFill(page, { id, password, press })` with the CSS selectors of the two fields and of the
+// sign-in button. This reads the login with secret.mjs, refuses a sign-in host that is not the
+// stored site's, puts egoFill with the values in front of the script, runs `ego-browser nodejs` with
+// it on standard input, and prints ego's output with both values masked. Nothing goes into a file or
+// onto a command line.
+//
+// egoFill stops unless the page is on --host, and presses only when both fields still hold the
+// values after a pause: a site or an autofill can change a field right after it was filled (#234),
+// and a few wrong sign-ins lock an account. It compares inside the page and says true or false only.
 //
 //   node ego-fill.mjs <NAME> --host <sign-in host> <script file> [--ego <program>] [--ego-arg <arg>]...
 //
@@ -114,6 +118,59 @@ export function findEgo() {
   return '';
 }
 
+/**
+ * The code put in front of the agent's script: `egoFill`, with the values inside. `pause` is how
+ * long a changed field gets to show, in milliseconds.
+ */
+export function fillCode(host, id, password, pause = 1500) {
+  return `const egoFill = (() => {
+  const HOST = ${JSON.stringify(host.toLowerCase())};
+  const VALUES = { id: ${JSON.stringify(id)}, password: ${JSON.stringify(password)} };
+  const NAMES = { id: "the id field", password: "the password field" };
+  const fail = (text) => { throw new Error("ego-fill: " + text); };
+  const onHost = async (p) => {
+    const h = new URL(await p.url()).host.toLowerCase();
+    if (h !== HOST) fail("the page is on " + h + ", not " + HOST);
+  };
+  return async (page, form = {}) => {
+    const keys = Object.keys(VALUES).filter((k) => form[k]);
+    if (!keys.length) fail("give the CSS selector of the id field, the password field, or both");
+    // The fields that do not hold their value now; the comparison stays in the page.
+    const changed = async () => {
+      const out = [];
+      for (const k of keys) {
+        const same = await page.evaluate(
+          ({ selector, value }) => {
+            const field = document.querySelector(selector);
+            return field ? field.value === value : null;
+          },
+          { selector: form[k], value: VALUES[k] },
+        );
+        if (same === null) fail(NAMES[k] + " was not found; give a CSS selector");
+        if (same !== true) out.push(k);
+      }
+      return out;
+    };
+    await onHost(page);
+    await page.waitForLoadState("networkidle").catch(() => {}); // a page that never rests
+    let wrong = keys;
+    for (let round = 1; round <= 2 && wrong.length; round += 1) {
+      if (round > 1) console.log("ego-fill: " + wrong.map((k) => NAMES[k]).join(" and ") + " changed after filling; filling once more");
+      await onHost(page);
+      for (const k of keys) await page.fill(form[k], VALUES[k]);
+      await page.waitForTimeout(${JSON.stringify(pause)});
+      wrong = await changed();
+    }
+    if (wrong.length) fail(wrong.map((k) => NAMES[k]).join(" and ") + " did not keep the stored value, so nothing was pressed. The site or an autofill changes it: tell the user");
+    console.log("ego-fill: the fields hold the stored values");
+    if (!form.press) return undefined;
+    await onHost(page);
+    return page.click(form.press);
+  };
+})();
+`;
+}
+
 /** Run as a program, also through a linked skills folder (Node resolves links for the main file). */
 const real = (file) => {
   try {
@@ -134,10 +191,11 @@ if (isMain) {
   } catch {
     fail(2, `cannot read ${args.file}`);
   }
-  if (!script.includes('__ID__') || !script.includes('__PASSWORD__'))
-    fail(2, 'the script must use __ID__ and __PASSWORD__ where the values go');
-  if (!script.includes('egoFillCheck('))
-    fail(2, 'the script must call await egoFillCheck(page) on the sign-in page before filling it');
+  if (/__ID__|__PASSWORD__|egoFillCheck/.test(script) || !script.includes('egoFill('))
+    fail(
+      2,
+      'the script must sign in with await egoFill(page, { id, password, press }), CSS selectors; __ID__, __PASSWORD__ and egoFillCheck are gone (#234)',
+    );
 
   let siteHost = '';
   try {
@@ -154,17 +212,7 @@ if (isMain) {
 
   const id = read(args.name, 'id');
   const password = read(args.name, 'password');
-  const check =
-    `const EGO_FILL_HOST = ${JSON.stringify(args.host.toLowerCase())};\n` +
-    'async function egoFillCheck(p) {\n' +
-    '  const h = new URL(await p.url()).host.toLowerCase();\n' +
-    '  if (h !== EGO_FILL_HOST) throw new Error("ego-fill: the page is on " + h + ", not " + EGO_FILL_HOST);\n' +
-    '}\n';
-  const code =
-    check +
-    script
-      .replaceAll('__ID__', JSON.stringify(id))
-      .replaceAll('__PASSWORD__', JSON.stringify(password));
+  const code = fillCode(args.host, id, password) + script;
 
   // Each value as it is and as it stands in the script (an error may echo a line of it).
   const forms = (value) => [JSON.stringify(value).slice(1, -1), value].filter(Boolean);
