@@ -271,7 +271,7 @@ uv run --no-project --with pillow python -X utf8 "S/scripts/ortho.py" crop "<pic
 
 `--crs` is needed when the picture does not name its CRS (a world file never does).
 
-**A picture of one whole 1:5,000 sheet without coordinates** (the institute's orthophoto, once the user has decided):
+**A picture of one whole 1:5,000 sheet without coordinates** (the institute's orthophoto; first tell the user what `references/orthophoto.md`, What follows for this skill, point 2 says):
 `ortho.py sheet` places it by its sheet number; `references/orthophoto.md` has the command.
 
 **Any other picture without coordinates**: pick two or more points, far apart, that can be found in the picture and in

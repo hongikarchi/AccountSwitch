@@ -31,7 +31,7 @@ fit   a picture WITHOUT coordinates: two or more points picked in the picture (p
 sheet a picture of ONE 1:5,000 map sheet without coordinates (the institute's 25 cm orthophoto): the sheet's number
       says where its centre lies, the metadata gives the CRS and the metres per pixel. What is not found in the
       metadata is given by hand. --check compares points picked in both and changes nothing.
-      references/orthophoto.md says what the user must decide before this is run on the institute's picture.
+      references/orthophoto.md says what to tell the user before this is run on the institute's picture.
 sheets the numbers of the 1:5,000 sheets an extent lies on: what to download.
 
 --model-crs and --anchor are the importer's `epsg` and `origin` outputs; --extent is 4_terrain's `extent` output
