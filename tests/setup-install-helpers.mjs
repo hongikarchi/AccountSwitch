@@ -171,6 +171,7 @@ export function fakePc({
   machinePath = 'C:\\Windows\\System32',
   pythonUtf8 = '1',
   blenderInstalls = [],
+  zwcadInstalls = [],
   running = [],
   pip = [],
   exclusive,
@@ -268,6 +269,7 @@ export function fakePc({
           documents: `${HOME}\\Documents`,
           executionPolicy: pc.policy,
           blenderInstalls,
+          zwcadInstalls,
         }),
       );
     }

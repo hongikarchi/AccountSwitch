@@ -381,6 +381,12 @@
   outline: 2px solid var(--line-strong);
   outline-offset: 2px;
 }
+/* ZWCAD's release stands beside the check. */
+.program-card small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .program-name {
   font-size: 15px;
   line-height: 22px;

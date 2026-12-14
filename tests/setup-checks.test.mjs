@@ -40,6 +40,8 @@ const snapshot = (over = {}) => ({
     UserPolicy: 'Undefined',
     CurrentUser: 'RemoteSigned',
   },
+  zwcadInstalls: [],
+  zwcadCom: null,
   ...over,
 });
 
@@ -425,6 +427,8 @@ test('only an entry that is wholly what a released version wrote counts', async 
     { cordyceps: http('http://127.0.0.1:26929/mcp') },
     { cordyceps: { type: 'http', url: 'http://127.0.0.1:1/mcp' } },
     { zwcad: RHINO() },
+    // No released version wrote this one: the user registered it (#8), so 정리 leaves it.
+    { zwcad: { type: 'stdio', command: 'uvx', args: ['zwcad-mcp@1.2.1'], env: {} } },
   ])
     assert.equal(await status(servers), 'installed', JSON.stringify(servers));
   // Another scope, no file, and a file nobody can read.
@@ -451,7 +455,7 @@ test("Codex CLI's tables are read the same way, in both string forms, and never 
     `${rhino(`'${LAUNCHER}'`)}[mcp_servers.rhino.tools.run_command]\napproval_mode = "approve"\n`,
     rhino(`'${LAUNCHER}'`).replace('"127.0.0.1"', '"10.0.0.5"'),
     '[mcp_servers.cordyceps]\nurl = "http://127.0.0.1:1/mcp"\n',
-    '[mcp_servers.zwcad]\ncommand = "cad"\n',
+    '[mcp_servers.zwcad]\ncommand = "uvx"\nargs = ["zwcad-mcp@1.2.1"]\n',
     '[[mcp_servers.rhino]]\ncommand = "uv"\n',
     'not toml at all',
   ])
@@ -761,4 +765,56 @@ test('pathHasFolder ignores letter case and a trailing backslash', () => {
   assert.equal(pathHasFolder('C:\\A;C:\\B\\', 'c:\\b'), true);
   assert.equal(pathHasFolder('C:\\A', 'C:\\A\\sub'), false);
   assert.equal(pathHasFolder(null, 'C:\\A'), false);
+});
+
+const ZWCAD = (version) => `${PROGRAMS}\\ZWSOFT\\ZWCAD ${version}\\`;
+const zwcad = async (
+  installs,
+  com,
+  files = installs?.map(({ location }) => `${location}ZWCAD.exe`),
+) => {
+  const pc = fakePc({ files, snap: snapshot({ zwcadInstalls: installs, zwcadCom: com }) });
+  const report = await runChecks(pc.deps);
+  // Read from the registry answer alone: nothing is started, ZWCAD least of all.
+  assert.deepEqual(
+    pc.calls.filter((call) => /zwcad/i.test(win32.basename(call.program))),
+    [],
+  );
+  return statusOf(report, 'zwcad');
+};
+const BACKUP = '저장할 때 백업(.bak)을 만들어요.';
+const release = (version, backup = '1') => ({ version, location: ZWCAD(version), backup });
+const starts = (version) => `${ZWCAD(version).toUpperCase()}ZWCAD.exe /Automation`;
+
+test('ZWCAD: the release that COM starts is the one found', async () => {
+  const found = await zwcad([release('2023')], starts('2023'));
+  assert.deepEqual(
+    [found.status, found.foundVersion, found.message],
+    ['installed', '2023', BACKUP],
+  );
+  const two = await zwcad([release('2026', '0'), release('2023')], starts('2023'));
+  assert.deepEqual([two.status, two.foundVersion, two.message], ['installed', '2023', BACKUP]);
+});
+
+test('ZWCAD: none, a leftover key, no COM, and an answer that cannot be read', async () => {
+  assert.equal((await zwcad([], null)).status, 'missing');
+  assert.equal((await zwcad([release('2023')], starts('2023'), [])).status, 'missing');
+  const noCom = await zwcad([release('2023'), release('2026')], null);
+  assert.deepEqual([noCom.status, noCom.foundVersion], ['version-mismatch', '2026']);
+  assert.match(noCom.message, /Professional/);
+  assert.equal((await zwcad(null, null, [])).status, 'error');
+  const { deps } = fakePc({ snap: null });
+  assert.equal(statusOf(await runChecks(deps), 'zwcad').status, 'error');
+});
+
+test('ZWCAD: a backup that is off in any profile, or not saved yet, is said and not changed', async () => {
+  for (const [saved, said] of [
+    ['0', /ISAVEBAK/],
+    ['1,0', /ISAVEBAK/],
+    ['', /읽지 못했어요/],
+  ]) {
+    const found = await zwcad([release('2023', saved)], starts('2023'));
+    assert.equal(found.status, 'installed', saved);
+    assert.match(found.message, said, saved);
+  }
 });

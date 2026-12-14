@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalog } from '../src/core/setup/manifest.ts';
 import {
+  cardFound,
   cardGroups,
   ELEVATION_NOTE,
   actionFor,
@@ -325,7 +326,7 @@ test('a run item the catalog does not know still gets a row', () => {
 test('counts', () => {
   // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '24개 중 22개 완료');
+  assert.equal(checkSummary(catalog, state, none), '25개 중 23개 완료');
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
   assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
@@ -432,7 +433,7 @@ test('the cards are the optional groups in order, and the base group comes along
   // The AI work settings are optional too, but a panel of their own, not a card (SPEC 3.11).
   assert.deepEqual(
     cardGroups(catalog).map((group) => group.label),
-    ['Claude Code', 'Codex CLI', 'Paseo', 'ego lite', 'Rhino', 'Blender', 'Slack'],
+    ['Claude Code', 'Codex CLI', 'Paseo', 'ego lite', 'Rhino', 'Blender', 'Slack', 'ZWCAD'],
   );
   assert.equal(catalog.items.find((item) => item.id === 'py-packages').group, 'base');
   const state = report({
@@ -783,4 +784,38 @@ test('a group’s 설치 brings what its items miss outside the group (#63)', ()
     'check',
   );
   assert.deepEqual(step.install, ['uv', 'rhinomcp-launcher']);
+});
+
+test('ZWCAD: an installed program with a line of its own shows unfolded; without one it folds', () => {
+  const group = catalog.groups.find((entry) => entry.id === 'zwcad');
+  const step = (more) =>
+    stepFromGroup(
+      catalog,
+      group,
+      report({ zwcad: { status: 'installed', foundVersion: '2023', ...more } }),
+      new Map(),
+      'check',
+    );
+  assert.equal(step({}).attention, false);
+  const off = step({ message: 'ISAVEBAK' });
+  assert.deepEqual([off.attention, off.view.node, off.install], [true, 'done', []]);
+  // The card: the release, or what is missing when the one found cannot be connected.
+  const card = (over) => cardFound(catalog, report({ zwcad: over }), 'zwcad');
+  assert.deepEqual(card({ status: 'installed', foundVersion: '2023' }), {
+    text: '2023',
+    usable: true,
+  });
+  const other = { status: 'version-mismatch', foundVersion: '2026' };
+  assert.deepEqual(card(other), { text: '전문가판 필요', usable: false });
+  assert.equal(cardFound(catalog, report({}), 'rhino'), undefined);
+  const row = stepFromCheck(
+    catalog,
+    catalog.items.find((entry) => entry.id === 'zwcad'),
+    { id: 'zwcad', pinnedVersion: null, ...other },
+  );
+  assert.deepEqual([row.meta, row.state], ['전문가판 필요 · 2026', '전문가판 필요']);
+  // Nothing installs it: the row of a PC without ZWCAD has a link and no button.
+  const none = stepFromGroup(catalog, group, report({ zwcad: missing }), new Map(), 'check');
+  assert.deepEqual([none.install, none.view.node], [[], 'needs-user']);
+  assert.match(none.view.manual.url, /^https:\/\/www\.zwsoft\.com\//);
 });

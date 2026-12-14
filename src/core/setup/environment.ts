@@ -59,6 +59,21 @@ const snapshotSchema = z.object({
       }),
     )
     .catch([]),
+  /** ZWCAD's installs (SPEC 3.3). Null: they could not be read, which is not the same as none. */
+  zwcadInstalls: z
+    .array(
+      z.object({
+        /** The release, such as `2023`. */
+        version: z.string(),
+        location: z.string(),
+        /** Every saved `ISAVEBAK` of this user's profiles, as `1,0`; empty when none is saved. */
+        backup: z.string(),
+      }),
+    )
+    .nullable()
+    .catch(null),
+  /** What starts for `ZWCAD.Application`, the COM name the connection uses. */
+  zwcadCom: z.string().nullable().catch(null),
 });
 export type WindowsSnapshot = z.infer<typeof snapshotSchema>;
 
@@ -72,6 +87,7 @@ const UNINSTALL_KEYS = [
   `'HKLM:\\${UNINSTALL_KEY.replace('SOFTWARE\\', 'SOFTWARE\\WOW6432Node\\')}'`,
   `'HKCU:\\${UNINSTALL_KEY}'`,
 ].join(',');
+const ZWCAD_KEY = 'HKLM:\\SOFTWARE\\ZWSOFT\\ZWCAD';
 const SNAPSHOT_SCRIPT = [
   "$ErrorActionPreference='Stop'",
   '[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)',
@@ -81,11 +97,22 @@ const SNAPSHOT_SCRIPT = [
   `try{$blender=@(Get-ItemProperty -ErrorAction SilentlyContinue -Path ${UNINSTALL_KEYS}|` +
     "Where-Object{$_.DisplayName -like 'Blender*'}|" +
     'ForEach-Object{@{name=[string]$_.DisplayName;version=[string]$_.DisplayVersion;location=[string]$_.InstallLocation}})}catch{}',
+  // Nothing here goes through COM, which could start ZWCAD. A release's languages are subkeys, and
+  // a key that is not a release (ZRX) has no Location below it.
+  '$zwcad=@();$zwcadCom=$null',
+  `try{if(Test-Path '${ZWCAD_KEY}'){` +
+    `$zwcad=@(Get-ChildItem '${ZWCAD_KEY}'|ForEach-Object{$release=$_.PSChildName;` +
+    "Get-ChildItem $_.PSPath|ForEach-Object{$place=[string]$_.GetValue('Location');if($place){" +
+    `$saved=@(Get-ItemProperty -ErrorAction SilentlyContinue -Path ('${ZWCAD_KEY.replace('HKLM:', 'HKCU:')}\\'+$release+'\\'+$_.PSChildName+'\\Profiles\\*\\Config')|` +
+    'Where-Object{$null -ne $_.ISAVEBAK}|ForEach-Object{[string]$_.ISAVEBAK});' +
+    "@{version=$release;location=$place;backup=($saved -join ',')}}}})}}catch{$zwcad=$null}",
+  "try{$id=(Get-Item 'Registry::HKEY_CLASSES_ROOT\\ZWCAD.Application\\CLSID').GetValue('');" +
+    "$zwcadCom=[string](Get-Item ('Registry::HKEY_CLASSES_ROOT\\CLSID\\'+$id+'\\LocalServer32')).GetValue('')}catch{}",
   "@{machinePath=[Environment]::GetEnvironmentVariable('Path','Machine');" +
     "userPath=[Environment]::GetEnvironmentVariable('Path','User');" +
     "pythonUtf8=[Environment]::GetEnvironmentVariable('PYTHONUTF8','User');" +
     "documents=[Environment]::GetFolderPath('MyDocuments');" +
-    'executionPolicy=$policy;blenderInstalls=$blender}|ConvertTo-Json -Compress',
+    'executionPolicy=$policy;blenderInstalls=$blender;zwcadInstalls=$zwcad;zwcadCom=$zwcadCom}|ConvertTo-Json -Compress',
 ].join(';');
 const SNAPSHOT_TIMEOUT_MS = 15000;
 

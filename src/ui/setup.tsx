@@ -12,6 +12,7 @@ import {
   autoOpens,
   canStart,
   cardDone,
+  cardFound,
   cardGroups,
   checkSummary,
   confirmationsFor,
@@ -211,12 +212,18 @@ function ProgramScreen({
     >
       <PageHead title="어떤 프로그램을 쓰세요?" back={back} />
       <div className="program-cards">
-        {cardGroups(overview.catalog).map((group) =>
-          cardDone(overview.catalog, report, group.id, picked) ? (
+        {cardGroups(overview.catalog).map((group) => {
+          const found = cardFound(overview.catalog, report, group.id);
+          return cardDone(overview.catalog, report, group.id, picked) ? (
             <ProgramCard
               key={group.id}
               name={group.label}
-              note={<Mark name="check" label="설치됨" />}
+              note={
+                <>
+                  {found?.usable === false ? null : <Mark name="check" label="설치됨" />}
+                  {found?.text}
+                </>
+              }
             />
           ) : (
             <ProgramCard
@@ -230,9 +237,8 @@ function ProgramScreen({
                 setPicked(after);
               }}
             />
-          ),
-        )}
-        <ProgramCard name="ZWCAD" note="준비 중" />
+          );
+        })}
       </div>
     </SetupScreen>
   );

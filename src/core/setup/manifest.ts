@@ -258,6 +258,13 @@ const groups: SetupGroup[] = [
     optional: true,
   },
   {
+    id: 'zwcad',
+    label: 'ZWCAD',
+    description:
+      'Claude Code나 Codex CLI가 ZWCAD를 다룰 수 있는지 확인해요. 쓰는 프로젝트에서 "캐드 연결해줘"라고 하면 AI가 연결을 추가해요.',
+    optional: true,
+  },
+  {
     id: 'ai',
     label: 'AI 작업 설정',
     description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
@@ -840,6 +847,28 @@ const items: SetupItem[] = [
     pinnedVersion: 'latest',
     mayElevate: false,
     platforms: ['win32', 'darwin'],
+  },
+  {
+    // SPEC 3.3, ADR-004: nothing to install beside uv; the connection is each project's (ADR-033).
+    id: 'zwcad',
+    label: 'ZWCAD Professional',
+    description: 'CAD 프로그램이에요. 이미 있으면 그대로 둬요.',
+    group: 'zwcad',
+    dependsOn: [],
+    check: { kind: 'zwcad', program: 'ZWCAD.exe' },
+    install: {
+      summary: '자동으로 설치할 수 없어요. 직접 설치해 주세요.',
+      automatic: false,
+      steps: [
+        {
+          kind: 'manual',
+          message: 'ZWCAD 전문가판(Professional)을 먼저 설치하세요',
+          url: 'https://www.zwsoft.com/kr/product/zwcad',
+        },
+      ],
+    },
+    pinnedVersion: null,
+    mayElevate: false,
   },
   {
     // SPEC 3.11: the content of setup-content/. One press, one way (ADR-024).
