@@ -170,6 +170,8 @@ def component_checks(importer, topo, cadastral, query, facts=None, radius=30.0):
     check("wall-less buildings kept apart (traps B3)", tree_count(M["canopy"]) > 0, "%d" % tree_count(M["canopy"]))
     check("layers that are no buildings left out (traps B2)", "건너뜀" in M["report"])
     check("nothing failed", len(M["bad"]) == 0, str(M["bad"][:2]))
+    check("mass / mass_attr and canopy / canopy_attr aligned 1:1 (traps C2)", aligned(M["mass"], M["mass_attr"])
+          and aligned(M["canopy"], M["canopy_attr"]))
     heights = set(h for p in M["height"].Paths for h in M["height"].Branch(p))
     check("heights follow the storeys (all equal means the attributes were not read)", len(heights) > 3,
           len(heights))

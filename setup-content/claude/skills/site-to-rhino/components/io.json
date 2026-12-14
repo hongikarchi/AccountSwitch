@@ -86,6 +86,8 @@
       {"name": "canopy", "access": "tree", "doc": "Wall-less buildings (BDK005): parking canopies, pilotis; not counted as floor area"},
       {"name": "height", "access": "tree", "typeHint": "double"},
       {"name": "bad",    "access": "list", "typeHint": "string", "doc": "What could not be lifted, and why"},
+      {"name": "mass_attr",   "access": "tree", "typeHint": "string", "doc": "1:1 with mass: the map's attributes, _높이 in m and _높이출처 (how the height was found)"},
+      {"name": "canopy_attr", "access": "tree", "typeHint": "string", "doc": "1:1 with canopy, the same"},
       {"name": "report", "access": "item"}
     ]
   },

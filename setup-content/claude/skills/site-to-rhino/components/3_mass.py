@@ -6,7 +6,8 @@
 #   and use (BDS) codes.  The ground is the plane Z = 0; 4_terrain.py makes the terrain.
 #
 #   mass  = solids of ordinary buildings,  canopy = wall-less buildings (parking canopies,
-#   pilotis) apart,  rules = "BDS002=3.6" to set a code's storey height by hand
+#   pilotis) apart,  mass_attr / canopy_attr = their attributes with _높이 (m) and _높이출처,
+#   rules = "BDS002=3.6" to set a code's storey height by hand
 # =============================================================================
 import json, re, math
 
@@ -82,6 +83,8 @@ for r in (rules or []):
 
 mass = DataTree[object]()
 canopy = DataTree[object]()
+mass_attr = DataTree[object]()      # 1:1 with mass: the map's attributes, the height and where it came from
+canopy_attr = DataTree[object]()    # 1:1 with canopy
 height = DataTree[object]()
 bad = []
 lines = []
@@ -170,6 +173,9 @@ for path in (bldg.Paths if HAVE else []):
 
         is_open = (kind == "BDK005")            # 무벽건물 (wall-less building)
         (canopy if is_open else mass).Add(brep, path)
+        (canopy_attr if is_open else mass_attr).Add(json.dumps(
+            dict(d, _높이=round(h, 2), _높이출처="추정: 층수 x 층고" if nfl > 0 else "추정: 층수 모름"),
+            ensure_ascii=False), path)
         height.Add(h * M, path)
         if is_open:
             n_open += 1
