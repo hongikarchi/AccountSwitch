@@ -30,7 +30,7 @@ Each item, in order:
 
 1. The check runs again. A program that is not installed, or whose version cannot be read, ends `failed` (`CHECK_FAILED`); one that is not ours ends `needs-user` (`OTHER_INSTALL`).
 2. The newest version is looked up again. With nothing newer the item is `done`, "이미 최신 버전이에요."
-3. **In use.** When a program runs that the update would replace, the item ends `needs-user` (`IN_USE`): "지금 쓰이고 있어서 업데이트하지 않았어요. 다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널." The names are the outermost programs a person knows among those that started it (Paseo, Claude Code, Codex CLI, VS Code, Rhino and the like; a terminal only when there is none of them), else the program's own name. When Windows does not answer, the item ends `needs-user` (`IN_USE_UNKNOWN`) and nothing is updated. AccountSwitch closes nothing.
+3. **In use.** When a program runs that the update would replace, the item ends `needs-user` (`IN_USE`): "지금 쓰이고 있어서 업데이트하지 않았어요. 다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널." The names are the outermost programs a person knows among those that started it (Paseo, Claude Code, Codex CLI, VS Code, Rhino and the like; a terminal only when there is none of them). Helpers nobody can close by hand (`bash`, `node`, `gh` and the like) are never named: beside a known program they are left out, since they usually end with it, and with helpers alone the row says "뒤에서 일하는 프로그램이 아직 쓰고 있어서 업데이트하지 않았어요. 잠시 후 다시 누르거나, 안 되면 PC를 다시 시작한 뒤 눌러 주세요." They stop the update all the same, and the log names them. When Windows does not answer, the item ends `needs-user` (`IN_USE_UNKNOWN`) and nothing is updated. AccountSwitch closes nothing.
 4. Its steps:
 
 | id | Update | In use means |

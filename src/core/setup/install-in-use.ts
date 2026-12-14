@@ -52,16 +52,34 @@ const KNOWN: Record<string, string> = {
 const TERMINALS = ['windowsterminal.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'mintty.exe'];
 const MAX_NAMES = 5;
 
-/** What to close, from the lines of programs: the outermost known one of each. */
+/**
+ * What to close, from the lines of programs: the outermost known one of each, a terminal last.
+ * `helpers` are the programs of lines without one (bash, node, gh), which nobody can close by hand.
+ */
 export function whatToClose(lines: string[][]) {
-  const names = lines.map((line) => {
+  const known = new Set<string>();
+  const helpers = new Set<string>();
+  let terminal = false;
+  for (const line of lines) {
     const lower = line.map((name) => name.toLowerCase());
-    const known = [...lower].reverse().find((name) => Object.hasOwn(KNOWN, name));
-    if (known) return KNOWN[known];
-    if (lower.some((name) => TERMINALS.includes(name))) return '터미널';
-    return line[0].replace(/\.exe$/i, '');
-  });
-  return [...new Set(names)];
+    const outermost = [...lower].reverse().find((name) => Object.hasOwn(KNOWN, name));
+    if (outermost) known.add(KNOWN[outermost]);
+    else if (lower.some((name) => TERMINALS.includes(name))) terminal = true;
+    else helpers.add(line[0].replace(/\.exe$/i, ''));
+  }
+  return { names: [...known, ...(terminal ? ['터미널'] : [])], helpers: [...helpers] };
+}
+
+/** The row's sentence: programs a person can close; helpers usually end with them (SPEC 3.13). */
+export function inUseMessage(names: string[]) {
+  if (!names.length)
+    return '뒤에서 일하는 프로그램이 아직 쓰고 있어서 업데이트하지 않았어요. 잠시 후 다시 누르거나, 안 되면 PC를 다시 시작한 뒤 눌러 주세요.';
+  const shown = names.slice(0, MAX_NAMES).join(', ');
+  const more = names.length > MAX_NAMES ? ` 외 ${names.length - MAX_NAMES}개` : '';
+  return (
+    `지금 쓰이고 있어서 업데이트하지 않았어요. 다음을 끈 뒤 다시 눌러 주세요: ${shown}${more}.` +
+    (names.includes(KNOWN['paseo.exe']) ? ' Paseo는 창만 닫지 말고 완전히 꺼 주세요.' : '')
+  );
 }
 
 const notKnown = () =>
@@ -94,14 +112,7 @@ export async function stopIfInUse(context: StepContext, spec: UpdateSpec) {
     throw notKnown();
   }
   if (!lines.length) return;
-  const names = whatToClose(lines);
-  const shown = names.slice(0, MAX_NAMES).join(', ');
-  const more = names.length > MAX_NAMES ? ` 외 ${names.length - MAX_NAMES}개` : '';
-  context.log.line(`${context.item.id}: 쓰는 프로그램 ${names.join(', ')}`);
-  throw new StepStop(
-    'needs-user',
-    'IN_USE',
-    `지금 쓰이고 있어서 업데이트하지 않았어요. 다음을 끈 뒤 다시 눌러 주세요: ${shown}${more}.` +
-      (names.includes(KNOWN['paseo.exe']) ? ' Paseo는 창만 닫지 말고 완전히 꺼 주세요.' : ''),
-  );
+  const { names, helpers } = whatToClose(lines);
+  context.log.line(`${context.item.id}: 쓰는 프로그램 ${[...names, ...helpers].join(', ')}`);
+  throw new StepStop('needs-user', 'IN_USE', inUseMessage(names));
 }

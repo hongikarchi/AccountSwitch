@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { whatToClose } from '../src/core/setup/install-in-use.ts';
+import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
 import { SetupService } from '../src/core/setup/service.ts';
 import { isInside, isNewer, plainVersion } from '../src/core/setup/updates.ts';
 import {
@@ -411,7 +411,10 @@ test('a program in use: nothing is downloaded or run, the row says what to close
       const run = await update(service, 'node', 'uv');
       const node = itemOf(run, 'node');
       assert.deepEqual([node.status, node.reason], ['needs-user', 'IN_USE']);
-      assert.match(node.message, /다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널, node\./);
+      assert.match(node.message, /다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널\./);
+      // The helper is left out of the sentence, and is in the log.
+      assert.doesNotMatch(node.message, /node/);
+      assert.match(pc.log(), /쓰는 프로그램 Paseo, 터미널, node/);
       assert.match(node.message, /Paseo는 창만 닫지 말고/);
       assert.equal(itemOf(run, 'uv').status, 'done');
       assert.equal(pc.named('msiexec').length, 0);
@@ -508,19 +511,33 @@ test('AccountSwitch’s own engine is in no folder an update replaces', () => {
   }
 });
 
-test('what to close: the outermost program a person knows, a terminal, or the program itself', () => {
-  assert.deepEqual(
-    whatToClose([
-      ['codex.exe', 'node.exe', 'cmd.exe', 'Paseo.exe'],
-      ['codex.exe', 'node.exe', 'cmd.exe', 'WindowsTerminal.exe'],
-      ['bash.exe', 'claude.exe', 'Code.exe'],
-      ['gh.exe', 'cmd.exe'],
-      ['workerd.exe'],
-      ['workerd.exe'],
-    ]),
-    ['Paseo', 'Codex CLI', 'VS Code', '터미널', 'workerd'],
-  );
+test('what to close: programs a person knows, the terminal last, helpers apart', () => {
+  const helpers = [['tail.exe'], ['bash.exe', 'bash.exe'], ['timeout.exe'], ['grep.exe']];
+  const known = [
+    ['gh.exe', 'cmd.exe'],
+    ['codex.exe', 'node.exe', 'cmd.exe', 'Paseo.exe'],
+    ['codex.exe', 'node.exe', 'cmd.exe', 'WindowsTerminal.exe'],
+    ['bash.exe', 'claude.exe', 'Code.exe'],
+  ];
+  const names = ['Paseo', 'Codex CLI', 'VS Code', '터미널'];
+  assert.deepEqual(whatToClose(known), { names, helpers: [] });
+  assert.deepEqual(whatToClose([...helpers, ...known]), {
+    names,
+    helpers: ['tail', 'bash', 'timeout', 'grep'],
+  });
+  assert.equal(inUseMessage(whatToClose([...helpers, ...known]).names), inUseMessage(names));
+  assert.deepEqual(whatToClose(helpers).names, []);
 });
+
+test('only helpers in use: the update still stops, and the row asks for no program by name', () =>
+  withUpdates({ inUse: () => [['uvx.exe'], ['bash.exe']] }, async ({ service, pc }) => {
+    const uv = itemOf(await update(service, 'uv'), 'uv');
+    assert.deepEqual([uv.status, uv.reason], ['needs-user', 'IN_USE']);
+    assert.match(uv.message, /뒤에서 일하는 프로그램이 아직 쓰고 있어서/);
+    assert.doesNotMatch(uv.message, /uvx|bash/);
+    assert.match(pc.log(), /쓰는 프로그램 uvx, bash/);
+    assert.deepEqual(started(pc), []);
+  }));
 
 test('the page: 모두 업데이트 takes only our own rows, and an update’s end stays on its row', () => {
   const map = new Map([
