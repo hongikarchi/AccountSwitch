@@ -10,7 +10,9 @@ const host = JSON.parse(/const EGO_SAVE_HOST = ("[^"]*");/.exec(script)?.[1] ?? 
 const value = process.env.FAKE_EGO_VALUE ?? '';
 const times = Number(process.env.FAKE_EGO_TIMES ?? 1);
 process.stdout.write(`host:${host}\n`);
-for (let i = 0; i < times; i++) process.stdout.write(mark + JSON.stringify(value) + '\n');
+// FAKE_EGO_STDERR=1: the mark on standard error, as ego lite 0.6 prints console.log there.
+const markOut = process.env.FAKE_EGO_STDERR ? process.stderr : process.stdout;
+for (let i = 0; i < times; i++) markOut.write(mark + JSON.stringify(value) + '\n');
 // The page's value reaches the output only after egoSave found it.
 if (times) {
   process.stdout.write(`page says ${value}\n`);

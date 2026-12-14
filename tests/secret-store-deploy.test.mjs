@@ -246,8 +246,16 @@ test('ego-save moves the one value the page script hands over into the store, un
     assertNoValue(saved.out + saved.err, 'output');
     assert.equal(node(READER, directory, ['get', 'CLOUDFLARE_API_TOKEN']).out, TOKEN);
 
-    // Not exactly one value, or ego failing: nothing is saved.
+    // ego lite 0.6 prints console.log on standard error: the mark is found and dropped there too.
     const secrets = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
+    await secrets.remove('CLOUDFLARE_API_TOKEN');
+    const onStderr = await run({ FAKE_EGO_STDERR: '1' });
+    assert.equal(onStderr.code, 0, onStderr.err);
+    assert.doesNotMatch(onStderr.out + onStderr.err, /EGO_SAVE_/);
+    assertNoValue(onStderr.out + onStderr.err, 'output with the mark on standard error');
+    assert.equal(node(READER, directory, ['get', 'CLOUDFLARE_API_TOKEN']).out, TOKEN);
+
+    // Not exactly one value, or ego failing: nothing is saved.
     await secrets.remove('CLOUDFLARE_API_TOKEN');
     for (const env of [{ FAKE_EGO_TIMES: '0' }, { FAKE_EGO_TIMES: '2' }, { FAKE_EGO_EXIT: '3' }]) {
       const result = await run(env);

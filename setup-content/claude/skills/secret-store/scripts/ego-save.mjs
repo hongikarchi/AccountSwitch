@@ -108,17 +108,24 @@ if (isMain) {
   child.stderr.on('data', (chunk) => err.push(chunk));
   child.on('error', () => fail(1, `could not start ${ego}`));
   child.on('close', (status) => {
-    const lines = Buffer.concat(out).toString('utf8').split(/\r?\n/);
+    // ego lite 0.6 prints the script's console.log on standard error, so the mark is looked for,
+    // and its line dropped, on both outputs (#202, the first real run).
     const values = [];
-    for (const line of lines) {
-      const at = line.indexOf(mark);
-      if (at < 0) continue;
-      try {
-        const value = JSON.parse(line.slice(at + mark.length));
-        if (typeof value === 'string') values.push(value);
-      } catch {}
-    }
-    const kept = lines.filter((line) => !line.includes(mark)).join('\n');
+    const withoutMarks = (text) =>
+      text
+        .split(/\r?\n/)
+        .filter((line) => {
+          const at = line.indexOf(mark);
+          if (at < 0) return true;
+          try {
+            const value = JSON.parse(line.slice(at + mark.length));
+            if (typeof value === 'string') values.push(value);
+          } catch {}
+          return false;
+        })
+        .join('\n');
+    const kept = withoutMarks(Buffer.concat(out).toString('utf8'));
+    const keptErr = withoutMarks(Buffer.concat(err).toString('utf8'));
     const mask = (text) => {
       let result = text;
       for (const value of values)
@@ -127,7 +134,7 @@ if (isMain) {
       return result;
     };
     process.stdout.write(mask(kept));
-    process.stderr.write(mask(Buffer.concat(err).toString('utf8')));
+    process.stderr.write(mask(keptErr));
     if (status !== 0) fail(status ?? 1, 'ego ended with an error; nothing was saved');
     if (values.length !== 1)
       fail(1, `the script handed ${values.length} values, not one; nothing was saved`);
