@@ -10,6 +10,7 @@ import type {
   SetupItem,
   SetupMode,
   SetupOverview,
+  UpdateNews,
 } from '../../core/setup/types.ts';
 
 // The rules of the 설치 tab with no React in them, so they can be tested without a page: what gets
@@ -71,6 +72,8 @@ export interface StepView {
   manual?: { message: string; url?: string };
   /** The elevation sentence of SPEC 3.6 is showing. */
   elevating: boolean;
+  /** A newer version is there, so the row does not fold (SPEC 3.13). */
+  hasNews?: boolean;
 }
 
 type InstallAction =
@@ -525,6 +528,21 @@ function checkMeta(item: SetupItem, result: CheckResult) {
   }
 }
 
+const OTHER_INSTALL = '다른 방법으로 설치되어 있어요. 설치한 방법으로 업데이트해 주세요.';
+
+/**
+ * The news that still holds for this report (SPEC 3.13): the lookup comes after the check, and the
+ * program may have changed since.
+ */
+export function newsById(report: CheckReport | null | undefined, updates: UpdateNews[]) {
+  const results = resultsById(report);
+  return new Map(
+    updates
+      .filter((news) => results.get(news.id)?.status === 'installed')
+      .map((news) => [news.id, news]),
+  );
+}
+
 /** A row from the check results, with what the last run said about it while it is not installed. */
 export function stepFromCheck(
   catalog: SetupCatalog,
@@ -535,6 +553,8 @@ export function stepFromCheck(
     /** What the row's 설치 would run, when it has one (`installPlan`). */
     plan?: Pick<InstallPlan, 'extra' | 'blockedBy'>;
     lastRun?: RunItemProgress;
+    /** Its newer version (`newsById`). */
+    news?: UpdateNews;
   } = {},
 ): StepView {
   const base = { id: item.id, label: item.label, description: item.description, elevating: false };
@@ -569,6 +589,8 @@ export function stepFromCheck(
       tone: 'muted',
       ...(result.detail && !finished ? { more: result.detail } : {}),
     });
+  const { news } = options;
+  if (news && !news.ours) notes.push({ text: OTHER_INSTALL, tone: 'muted' });
   if (result.notOnPath) hints.push('설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있어요.');
   if (result.status !== 'installed') {
     if (result.missingPackages?.length)
@@ -605,8 +627,9 @@ export function stepFromCheck(
   }
   return {
     ...base,
+    ...(news ? { hasNews: true } : {}),
     node,
-    meta: checkMeta(item, result),
+    meta: news ? line(news.installed, `새 버전 ${news.latest}`) : checkMeta(item, result),
     state:
       node === 'mismatch' && isCleanUp(item)
         ? '정리할 수 있음'
@@ -700,6 +723,7 @@ export function stepFromRun(item: SetupItem | undefined, progress: RunItemProgre
 export function isSettled(view: StepView) {
   return (
     view.node === 'done' &&
+    !view.hasNews &&
     !view.notes.length &&
     !view.hints.length &&
     !view.parts.length &&
@@ -841,6 +865,17 @@ export function parseOverview(value: unknown): SetupOverview {
 export function parseReport(value: unknown): CheckReport {
   if (!isRecord(value) || !Array.isArray(value.results)) throw new Error(REQUEST_FAILED_MESSAGE);
   return value as unknown as CheckReport;
+}
+/** Anything unexpected is no news: a lookup never shows an error (SPEC 3.13). */
+export function parseUpdates(value: unknown): UpdateNews[] {
+  const updates = isRecord(value) ? value.updates : undefined;
+  return Array.isArray(updates)
+    ? updates.filter(
+        (news): news is UpdateNews =>
+          isRecord(news) &&
+          [news.id, news.installed, news.latest].every((v) => typeof v === 'string'),
+      )
+    : [];
 }
 export function parseRun(value: unknown): RunProgress | null {
   const run = isRecord(value) ? value.run : undefined;

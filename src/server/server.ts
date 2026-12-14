@@ -513,6 +513,12 @@ export async function startServer({
         send(200, await setup.check(input));
         return;
       }
+      if (url.pathname === '/api/v1/setup/updates' && request.method === 'GET') {
+        send(200, {
+          updates: await setup.updates({ fresh: url.searchParams.get('fresh') === '1' }),
+        });
+        return;
+      }
       if (url.pathname === '/api/v1/setup/run' && request.method === 'GET') {
         send(200, { run: setup.runProgress() });
         return;

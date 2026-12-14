@@ -19,11 +19,14 @@ const ALLOWED: Record<string, (path: string) => boolean> = {
   'www.python.org': (path) => path.startsWith('/ftp/python/'),
   'github.com': (path) =>
     /^\/(git-for-windows\/git|cli\/cli|getpaseo\/paseo|astral-sh\/uv)\/releases\//.test(path),
-  // The three release lookups of the latest installers (SPEC 3.3), nothing else of the API.
+  // The release lookups of the latest installers (SPEC 3.3) and of uv (3.13), nothing else of the API.
   'api.github.com': (path) =>
     path === '/repos/git-for-windows/git/releases/latest' ||
     path === '/repos/cli/cli/releases/latest' ||
-    path === '/repos/getpaseo/paseo/releases/latest',
+    path === '/repos/getpaseo/paseo/releases/latest' ||
+    path === '/repos/astral-sh/uv/releases/latest',
+  // The newest version of a program npm installs, a number only (SPEC 3.13).
+  'registry.npmjs.org': (path) => /^\/(@openai\/codex|wrangler|vercel)\/latest$/.test(path),
   'release-assets.githubusercontent.com': anyPath,
   'download.blender.org': (path) => path.startsWith('/release/'),
   // `/install.sh` is the macOS script (SPEC 3.12).

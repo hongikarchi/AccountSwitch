@@ -5,6 +5,7 @@ import type {
   SetupItem,
   SetupMode,
   SetupOverview,
+  UpdateNews,
 } from '../../core/setup/types.ts';
 import { api } from '../shared/gateway.ts';
 import {
@@ -31,6 +32,7 @@ import {
   foldSettled,
   foldView,
   isSettled,
+  newsById,
   type Confirmation,
 } from './setup-logic.ts';
 import { ConfirmPanel, GroupLabel, StepRow, SummaryBar } from './setup-stepper.tsx';
@@ -40,6 +42,7 @@ import { PageHead, SetupScreen } from './setup-screens.tsx';
 interface ChecklistProps {
   overview: SetupOverview;
   report: CheckReport | null;
+  updates: UpdateNews[];
   mode: SetupMode | null;
   run: RunProgress | null;
   lastRun: RunProgress | null;
@@ -57,7 +60,7 @@ interface ChecklistProps {
   logButton: ReactNode;
   logPanel: ReactNode;
   act: (send: () => Promise<unknown>) => Promise<void>;
-  runCheck: () => Promise<void>;
+  runCheck: (record?: boolean, again?: boolean) => Promise<void>;
   choose: (mode: SetupMode) => void;
   backToFirst: () => void;
   requestRun: (items: string[], mode: SetupMode) => void;
@@ -73,6 +76,7 @@ interface ChecklistProps {
 export function checklist({
   overview,
   report,
+  updates,
   mode,
   run,
   lastRun,
@@ -99,6 +103,7 @@ export function checklist({
 }: ChecklistProps) {
   const { catalog } = overview;
   const results = resultsById(report);
+  const news = newsById(report, updates);
   const lastItems = new Map((lastRun?.items ?? []).map((entry) => [entry.id, entry]));
   // A catalog with nothing to pick: 점검만, no 처음으로, and the panel is the screen (SPEC 3.11).
   const picks = hasPrograms(catalog);
@@ -153,10 +158,12 @@ export function checklist({
     const canInstall = action.kind === 'install' || action.kind === 'clean-up';
     const plan = canInstall ? installPlan(catalog, report, [item.id]) : undefined;
     const last = lastItems.get(item.id);
+    const fresh = news.get(item.id);
     const view = stepFromCheck(catalog, item, result, {
       mode: listMode,
       ...(plan ? { plan } : {}),
       ...(last ? { lastRun: last } : {}),
+      ...(fresh ? { news: fresh } : {}),
     });
     const verb = action.kind === 'clean-up' ? '정리' : '설치';
     const control = plan ? (
@@ -192,6 +199,7 @@ export function checklist({
     !inRun.has(item.id) &&
     !lastItems.has(item.id) &&
     !hasOwnRow(item) &&
+    !news.has(item.id) &&
     isSettled(stepFromCheck(catalog, item, results.get(item.id), { mode: listMode }));
   const groupStep = (group: (typeof programs)[number]) =>
     stepFromGroup(catalog, group, report, lastByItem, listMode, openGroups);
@@ -313,7 +321,7 @@ export function checklist({
         label="다시 확인"
         busy={checking}
         disabled={checking}
-        onClick={() => void runCheck()}
+        onClick={() => void runCheck(false, true)}
       />
       {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
       {picks ? (

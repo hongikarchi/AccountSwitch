@@ -20,6 +20,7 @@ This file is the index: the text is in `docs/spec/`, one file per chapter, and o
 | 3.10 | A Claude Code update that stopped midway (#22) | [03-10-stopped-claude-update.md](spec/03-10-stopped-claude-update.md) |
 | 3.11 | AI work settings (#30) | [03-11-ai-settings.md](spec/03-11-ai-settings.md) |
 | 3.12 | Programs on macOS (#31) | [03-12-macos-programs.md](spec/03-12-macos-programs.md) |
+| 3.13 | Updates of installed programs (#27) | [03-13-updates.md](spec/03-13-updates.md) |
 | 4, 4.1 | Launcher: Paseo 열기 (#45) | [04-launcher.md](spec/04-launcher.md) |
 | 5 | Redesign | [05-redesign.md](spec/05-redesign.md) |
 | 6 | Logo and icons | [06-logo-and-icons.md](spec/06-logo-and-icons.md) |
