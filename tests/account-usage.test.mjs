@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AccountProfiles } from '../src/core/account-profiles.ts';
-import { AccountUsageService } from '../src/core/account-usage.ts';
-import { LoginExpired } from '../src/core/token-refresh.ts';
+import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
+import { AccountUsageService } from '../src/core/accounts/account-usage.ts';
+import { LoginExpired } from '../src/core/accounts/token-refresh.ts';
 
 const jwt = (payload) =>
   ['e30', Buffer.from(JSON.stringify(payload)).toString('base64url'), 'sig'].join('.');

@@ -13,10 +13,10 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { DomainError } from './errors.ts';
+import { DomainError } from '../errors.ts';
 import { claudeKeychainService, macKeychain, type Keychain } from './keychain.ts';
 import { expiresAt, refreshClaude, refreshCodex } from './token-refresh.ts';
-import type { Provider } from './providers.ts';
+import type { Provider } from '../providers.ts';
 
 // The default login is what a plain `claude` / `codex` (terminal, VS Code) uses: ~/.claude and
 // ~/.codex. Choosing an account moves its login there. Refresh tokens rotate, so one login may

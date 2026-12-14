@@ -9,7 +9,7 @@ import {
   desktopEnvironment,
   paseoEnvironment,
   paseoJson,
-} from '../src/core/launcher-paseo.ts';
+} from '../src/core/launcher/launcher-paseo.ts';
 
 // SPEC 4.1. Paseo's CLI is a fake here: the real Paseo is never touched by these tests.
 

@@ -13,7 +13,7 @@ import {
   folderProblem,
   launchEnvironment,
   launchTitle,
-} from '../src/core/launcher.ts';
+} from '../src/core/launcher/launcher.ts';
 
 const windowsOnly = { skip: process.platform !== 'win32' };
 // Every character a Windows folder may have that cmd treats specially, with Korean and a space.

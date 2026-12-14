@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from './gateway.ts';
+import { api } from '../shared/gateway.ts';
 import {
   REPAIR_FAILED,
   REPAIR_REQUEST,
@@ -7,7 +7,7 @@ import {
   startFailure,
   STUCK_NOTICE,
 } from './claude-repair-logic.ts';
-import { parseRun } from './setup-logic.ts';
+import { parseRun } from '../setup/setup-logic.ts';
 
 // SPEC 3.10, DESIGN 5.3: above the Claude accounts while a stopped update left no claude.exe.
 // Nothing runs until 고치기 is pressed.

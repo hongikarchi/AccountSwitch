@@ -7,7 +7,7 @@ import {
   REPAIR_REQUEST,
   repairOutcome,
   startFailure,
-} from '../src/ui/claude-repair-logic.ts';
+} from '../src/ui/accounts/claude-repair-logic.ts';
 
 const run = (phase, status) => ({
   phase,

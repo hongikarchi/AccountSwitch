@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, errors } from './gateway.ts';
-import { CopyButton } from './copy-button.tsx';
-import { Hint } from './hint.tsx';
-import { IconLink, Mark } from './icon.tsx';
-import { failureMessage } from './setup-logic.ts';
+import { api, errors } from '../shared/gateway.ts';
+import { CopyButton } from '../shared/copy-button.tsx';
+import { Hint } from '../shared/hint.tsx';
+import { IconLink, Mark } from '../shared/icon.tsx';
+import { failureMessage } from '../setup/setup-logic.ts';
 import {
   SERVICES,
   action,

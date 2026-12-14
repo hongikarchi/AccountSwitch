@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RESERVED_NAME_MESSAGE } from './secrets-logic.ts';
+import { RESERVED_NAME_MESSAGE } from '../keys/secrets-logic.ts';
 
 // The local server answers errors as {code}; the page shows them in Korean.
 export const errors: Record<string, string> = {

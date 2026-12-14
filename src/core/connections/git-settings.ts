@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { z } from 'zod';
-import { killOwnedProcess } from './cli.ts';
-import { DomainError } from './errors.ts';
+import { killOwnedProcess } from '../cli.ts';
+import { DomainError } from '../errors.ts';
 
 // git's settings after GitHub 연결 (SPEC 8.6, ADR-030): the global user.name and user.email, only
 // when empty, from the GitHub account gh names; on Windows core.longpaths. git's output is read

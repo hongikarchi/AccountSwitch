@@ -3,10 +3,10 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { DomainError } from './errors.ts';
+import { DomainError } from '../errors.ts';
 import { folderProblem } from './launcher.ts';
-import { runCommand, type CommandRunner } from './setup/commands.ts';
-import { paseoCli, type PaseoCli } from './setup/ai-settings-pc.ts';
+import { runCommand, type CommandRunner } from '../setup/commands.ts';
+import { paseoCli, type PaseoCli } from '../setup/ai-settings-pc.ts';
 
 // "Paseo 열기" (SPEC 4.1, ADR-012): the folder's Paseo workspace, registered if needed, and the
 // Paseo window brought to it. No agent is made and no message is sent; the desktop shell only

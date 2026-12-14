@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { macKeychain } from '../src/core/keychain.ts';
+import { macKeychain } from '../src/core/accounts/keychain.ts';
 
 // The real login keychain through /usr/bin/security, with a throwaway item (macOS only).
 test(

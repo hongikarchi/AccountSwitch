@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { providers, type Provider } from '../core/providers.ts';
+import { providers, type Provider } from '../../core/providers.ts';
 
 // The parts of the launch buttons (SPEC 4) with no page around them: what the engine and the shell
 // answer, how a typed path is read, and what each failure says to the person.

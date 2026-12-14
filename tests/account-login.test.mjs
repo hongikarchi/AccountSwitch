@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { AccountLogin } from '../src/core/account-login.ts';
+import { AccountLogin } from '../src/core/accounts/account-login.ts';
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function fixture(options = {}) {
   const children = [],

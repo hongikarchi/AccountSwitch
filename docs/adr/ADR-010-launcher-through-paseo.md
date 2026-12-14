@@ -8,7 +8,7 @@ The user wants one install of AccountSwitch to leave a PC ready to work the Pase
 
 ## Decision
 
-- **The engine talks to Paseo; the shell only picks the folder.** The Paseo calls (models, status, workspace lookup, `run`, the deep link) live once, in TypeScript with tests (`src/core/launcher-paseo.ts`). The C# shell gains one message, `launcher.pick`, which shows the folder dialog it already has and hands the folder back to the page. Writing the Paseo calls in C# as well would have made two copies to keep in step, as the terminal launch already is.
+- **The engine talks to Paseo; the shell only picks the folder.** The Paseo calls (models, status, workspace lookup, `run`, the deep link) live once, in TypeScript with tests (`src/core/launcher/launcher-paseo.ts`). The C# shell gains one message, `launcher.pick`, which shows the folder dialog it already has and hands the folder back to the page. Writing the Paseo calls in C# as well would have made two copies to keep in step, as the terminal launch already is.
 - **The shell grants the foreground before answering** (`AllowSetForegroundWindow(ASFW_ANY)`). The engine is a background process; without the grant Windows keeps the Paseo window behind the one the user is looking at.
 - **The Paseo window is opened with its deep link** `paseo://h/<serverId>/agent/<agentId>` passed to `Paseo.exe`, the way Paseo's own `open` command does. `paseo agent open` itself only looks under `%LOCALAPPDATA%` on Windows and failed here. No `paseo:` URL handler is registered on Windows, so the link cannot go through the shell's "open URL".
 - **An existing local workspace for the folder is reused.** `paseo run --cwd` alone made a new workspace on every press.

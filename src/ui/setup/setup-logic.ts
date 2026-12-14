@@ -10,7 +10,7 @@ import type {
   SetupItem,
   SetupMode,
   SetupOverview,
-} from '../core/setup/types.ts';
+} from '../../core/setup/types.ts';
 
 // The rules of the 설치 tab with no React in them, so they can be tested without a page: what gets
 // checked, what may be installed, what a row says. Everything is derived from the catalog; no item

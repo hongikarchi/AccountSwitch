@@ -1,15 +1,15 @@
-import './zod-config.ts';
+import './shared/zod-config.ts';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { z } from 'zod';
-import { AccountSettings, ServiceHead } from './account-settings.tsx';
-import { ClaudeRepairNotice } from './claude-repair.tsx';
-import { EmptyState, UsageToolbar, useUsage } from './usage.tsx';
-import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher.tsx';
-import { SecretsTab } from './secrets.tsx';
-import { SetupTab, showSetupItem, useSetupAutoOpen } from './setup.tsx';
-import { followScrollbarWidth, TabScreen } from './tab-screen.tsx';
-import { api, connect } from './gateway.ts';
+import { AccountSettings, ServiceHead } from './accounts/account-settings.tsx';
+import { ClaudeRepairNotice } from './accounts/claude-repair.tsx';
+import { EmptyState, UsageToolbar, useUsage } from './accounts/usage.tsx';
+import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher/launcher.tsx';
+import { SecretsTab } from './keys/secrets.tsx';
+import { SetupTab, showSetupItem, useSetupAutoOpen } from './setup/setup.tsx';
+import { followScrollbarWidth, TabScreen } from './shared/tab-screen.tsx';
+import { api, connect } from './shared/gateway.ts';
 import { providers, type Provider } from '../core/providers.ts';
 
 // One page with two tabs. 계정: each service's accounts (add, sign in, rename, choose, remove) and

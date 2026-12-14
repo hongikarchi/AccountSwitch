@@ -15,7 +15,7 @@ import {
   readVercel,
   vercelDevice,
   vercelEnvironment,
-} from '../src/core/deploy-login.ts';
+} from '../src/core/connections/deploy-login.ts';
 
 // Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here.
 const FAKE = {
@@ -355,8 +355,9 @@ test('wrangler and vercel run without token variables, redirects or CI', () => {
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {
-  const { action, parseService, stateText, SERVICES } = await import('../src/ui/service-logic.ts');
-  const { errors } = await import('../src/ui/gateway.ts');
+  const { action, parseService, stateText, SERVICES } =
+    await import('../src/ui/keys/service-logic.ts');
+  const { errors } = await import('../src/ui/shared/gateway.ts');
   assert.equal(action(parseService({ state: 'expired' })), 'connect');
   assert.equal(action(parseService({ state: 'expired', login: 'a' })), 'disconnect');
   assert.equal(stateText(parseService({ state: 'connected' }), 'x'), '연결됨');

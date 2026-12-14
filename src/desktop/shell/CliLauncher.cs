@@ -9,7 +9,7 @@ namespace AccountSwitch.Desktop
 {
     /// <summary>
     /// "Claude 열기" and "GPT 열기" (SPEC 4): a cmd.exe /K terminal in a folder, running the CLI.
-    /// The same launch as src/core/launcher.ts, which has the tests and the browser fallback; change both.
+    /// The same launch as src/core/launcher/launcher.ts, which has the tests and the browser fallback; change both.
     /// </summary>
     internal static class CliLauncher
     {
@@ -20,7 +20,7 @@ namespace AccountSwitch.Desktop
 
         /// <summary>
         /// The whole command line, one fixed string, so nothing a folder is called can reach cmd's
-        /// parser as a command. See LAUNCH_ARGUMENTS in src/core/launcher.ts for how it reads.
+        /// parser as a command. See LAUNCH_ARGUMENTS in src/core/launcher/launcher.ts for how it reads.
         /// </summary>
         internal const string Arguments =
             "/D /S /V:OFF /C \"start \"%" + TitleVariable + "%\" \"%ComSpec%\" /D /S /V:OFF /K ^\"^\"%^" + ProgramVariable + "%^\"^\"\"";
@@ -35,7 +35,7 @@ namespace AccountSwitch.Desktop
         private static readonly Regex NotInheritedByCodex = new Regex(
             "^(OPENAI_|CODEX_API_KEY$|CODEX_ACCESS_TOKEN$|CODEX_AUTH_|CODEX_THREAD_ID$|CODEX_INTERNAL_|CODEX_HOME$|CODEX_CONFIG_|CLAUDECODE$)",
             RegexOptions.IgnoreCase);
-        // codexPackageRoot in src/core/launcher.ts.
+        // codexPackageRoot in src/core/launcher/launcher.ts.
         private static readonly Regex CodexPackage = new Regex(
             @"^(.*[\\/]node_modules[\\/]@openai[\\/]codex)[\\/]node_modules[\\/]",
             RegexOptions.IgnoreCase);

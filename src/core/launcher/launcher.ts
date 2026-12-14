@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, resolve, win32 } from 'node:path';
-import { codexEnvironment, executable, subscriptionEnvironment } from './cli.ts';
-import { DomainError } from './errors.ts';
-import { providers, type Provider } from './providers.ts';
+import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts';
+import { DomainError } from '../errors.ts';
+import { providers, type Provider } from '../providers.ts';
 
 // "터미널 열기" (SPEC 4): the browser fallback that opens the terminal when
 // there is no desktop window. src/desktop/shell/CliLauncher.cs is the same launch for the window;

@@ -1,4 +1,4 @@
-import type { RunProgress } from '../core/setup/types.ts';
+import type { RunProgress } from '../../core/setup/types.ts';
 
 // SPEC 3.10: the 계정 tab's 고치기 starts the setup run of the `claude` item and follows it.
 

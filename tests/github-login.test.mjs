@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/server/server.ts';
-import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/github-login.ts';
-import { incomplete, plan, readAccount, readValue } from '../src/core/git-settings.ts';
+import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/connections/github-login.ts';
+import { incomplete, plan, readAccount, readValue } from '../src/core/connections/git-settings.ts';
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here.
 const FAKE_GH = fileURLToPath(new URL('./fake-gh.mjs', import.meta.url));
@@ -244,8 +244,9 @@ test('gh runs without token variables and never prompts', () => {
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {
-  const { action, parseGitHub, remaining, stateText } = await import('../src/ui/github-logic.ts');
-  const { errors } = await import('../src/ui/gateway.ts');
+  const { action, parseGitHub, remaining, stateText } =
+    await import('../src/ui/keys/github-logic.ts');
+  const { errors } = await import('../src/ui/shared/gateway.ts');
   assert.equal(action(parseGitHub({ state: 'disconnected' })), 'connect');
   assert.equal(action(parseGitHub({ state: 'connected', login: 'a' })), 'disconnect');
   assert.equal(action(parseGitHub({ state: 'expired', login: 'a' })), 'disconnect');
@@ -427,8 +428,8 @@ test('git settings: only empty values are filled; long paths on Windows only', (
 });
 
 test('the GitHub row links to sign-up and names the git errors in plain Korean', async () => {
-  const { SERVICES, SIGNUP_URL, parseService } = await import('../src/ui/service-logic.ts');
-  const { errors } = await import('../src/ui/gateway.ts');
+  const { SERVICES, SIGNUP_URL, parseService } = await import('../src/ui/keys/service-logic.ts');
+  const { errors } = await import('../src/ui/shared/gateway.ts');
   assert.equal(SIGNUP_URL, 'https://github.com/signup');
   assert.equal(SERVICES.find((view) => view.id === 'github').signup, SIGNUP_URL);
   assert.ok(SERVICES.filter((view) => view.id !== 'github').every((view) => !view.signup));

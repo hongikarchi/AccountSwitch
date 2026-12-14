@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runChecks } from '../src/core/setup/checks.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { stepFromRun } from '../src/ui/setup-logic.ts';
+import { stepFromRun } from '../src/ui/setup/setup-logic.ts';
 import { exit as pcExit, itemOf, LOCAL, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
 import { APPS, fakeMac } from './setup-mac-helpers.mjs';
 

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Provider } from './providers.ts';
+import type { Provider } from '../providers.ts';
 import { accountIds, type AccountProfiles } from './account-profiles.ts';
 import { LoginExpired } from './token-refresh.ts';
 
