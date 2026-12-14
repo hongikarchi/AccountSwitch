@@ -196,22 +196,29 @@ const NOT_SIGNED = '내려받은 설치 파일이 만든 곳의 서명과 맞지
 /**
  * In place of a hash, for a publisher that states none (SPEC 3.12, ADR-020): the saved image must
  * be signed as `requirement` says. The signature seals the whole file, so a changed byte fails it.
+ * `--strict` is for the image only: ego's own released app fails it, over Finder attributes its
+ * publisher left in a framework (measured 2026-12-14), and the image seals those bytes already.
  */
-async function verifySignature(context: StepContext, file: string, requirement: string) {
+async function verifySignature(
+  context: StepContext,
+  path: string,
+  requirement: string,
+  strict = true,
+) {
   const result = await context.exec({
     program: CODESIGN,
-    args: ['--verify', '--strict', `-R=${requirement}`, file],
+    args: ['--verify', ...(strict ? ['--strict'] : []), `-R=${requirement}`, path],
   });
   if (result.spawnError || result.code !== 0)
     throw new StepStop('failed', 'SIGNATURE_MISMATCH', NOT_SIGNED);
 }
 
-/** The Slack app: as Paseo's image, with its signature checked where a hash would be. */
-export function installSignedMacApp(
+/** The Slack app and ego lite: as Paseo's image, with its signature checked where a hash would be. */
+export async function installSignedMacApp(
   context: StepContext,
   step: Step<'mac-signed-app'>,
 ): Promise<StepResult> {
-  return placeMacApp(context, step, async () => {
+  const placed = await placeMacApp(context, step, async () => {
     const { fetch: fetcher, files, directory } = context.deps;
     const options = () => ({
       fetcher,
@@ -219,14 +226,29 @@ export function installSignedMacApp(
       timeoutMs: context.remainingMs(),
     });
     const latest = await findSigned(step.release, (url) => fetchBytes(url, options()));
-    context.log.line(`${context.item.id}: 최신 ${latest.version} (${latest.url})`);
+    context.log.line(`${context.item.id}: 최신 ${latest.version ?? '버전'} (${latest.url})`);
     const file = await saveDownload(latest.url, directory, files, options());
-    return { file, verify: () => verifySignature(context, file, latest.requirement) };
+    const { requirement } = latest;
+    const { bundleId } = step;
+    return {
+      file,
+      verify: () => verifySignature(context, file, requirement),
+      verifyApp: bundleId
+        ? (app) =>
+            verifySignature(context, app, `${requirement} and identifier "${bundleId}"`, false)
+        : undefined,
+    };
   });
+  return placed.failure || !step.note ? placed : { ...placed, note: step.note };
 }
 
 /** A saved disk image and the check it must pass before anything of it is used. */
-type SavedImage = { file: string; verify: () => Promise<void> };
+type SavedImage = {
+  file: string;
+  verify: () => Promise<void>;
+  /** What the app inside must pass too, before it is copied. */
+  verifyApp?: (app: string) => Promise<void>;
+};
 
 async function placeMacApp(
   context: StepContext,
@@ -240,7 +262,7 @@ async function placeMacApp(
   const id = randomUUID().slice(0, 8);
   const mount = join(downloadsFolder(directory), `${context.item.id}-mount-${id}`);
   const temporary = `${target}.installing-${id}`;
-  const { file, verify } = await download();
+  const { file, verify, verifyApp } = await download();
   let attachTried = false;
   try {
     await verify();
@@ -255,6 +277,7 @@ async function placeMacApp(
     if (attached.failure) return attached;
     const source = posix.join(mount, step.app);
     if (!check.exists(source)) throw unexpected();
+    await verifyApp?.(source);
     files.makeFolder(folder);
     const copied = judge(await context.exec({ program: DITTO, args: [source, temporary] }));
     if (copied.failure) return copied;

@@ -208,9 +208,17 @@ export type InstallStep =
   | { kind: 'mac-app'; source: LatestSource; app: string; folder: string }
   /**
    * macOS: the newest disk image of `release`, which has no hash from its publisher. Its signature
-   * is checked in place of one before it is attached, then as `mac-app` (SPEC 3.12, ADR-020).
+   * is checked in place of one before it is attached, then as `mac-app` (SPEC 3.12, ADR-020). With
+   * `bundleId`, `app` must also be that bundle of the same signer. `note` is said once it is there.
    */
-  | { kind: 'mac-signed-app'; release: SignedRelease; app: string; folder: string }
+  | {
+      kind: 'mac-signed-app';
+      release: SignedRelease;
+      app: string;
+      folder: string;
+      bundleId?: string;
+      note?: string;
+    }
   /**
    * Ends the item `needs-user` with `message` while `image` runs: the name `tasklist` shows on
    * Windows, the process name `pgrep -x` takes on macOS. Nothing is stopped (SPEC 3.3, Slack app).
@@ -276,7 +284,7 @@ export type LatestSource =
   | 'paseo-mac';
 
 /** Whose disk image `mac-signed-app` looks up (SPEC 3.12). */
-export type SignedRelease = 'slack-mac';
+export type SignedRelease = 'slack-mac' | 'ego-mac';
 
 interface InstallSpec {
   /** One Korean line on how this gets installed. */
