@@ -192,6 +192,8 @@ test('the bundled content has the rules, settings, twenty-four skills and Paseo,
     /ego lite first, Paseo's browser as the fallback/,
   );
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-fill.mjs'));
+  assert.ok(real.has('claude/skills/secret-store/scripts/ego-save.mjs'));
+  assert.ok(real.has('claude/skills/secret-store/references/cloudflare.md'));
   assert.match(slack, /Enable Slack MCP Server/);
   assert.doesNotMatch(slack, /\d{10,}\.\d{10,}/); // no real Slack client id
   assert.match(slack, /Show before posting what Claude proposes/);

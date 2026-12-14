@@ -43,12 +43,14 @@ const RESERVED = [
   'VERCEL_',
   'ACCOUNTSWITCH_',
 ];
+/** Allowed despite the prefix: `ALLOWED_RESERVED_NAMES` in src/core/secret-store.ts (#202). */
+const ALLOWED = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'];
 
 /** Why a typed name cannot be used, in Korean; empty when it can. */
 export function nameProblem(name: string, taken: readonly string[]) {
   if (!name) return '';
   if (!NAME_PATTERN.test(name)) return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.';
-  if (RESERVED.some((prefix) => name.startsWith(prefix)))
+  if (!ALLOWED.includes(name) && RESERVED.some((prefix) => name.startsWith(prefix)))
     return 'Claude·ChatGPT·GitHub·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub은 위의 GitHub 연결로 로그인해요.';
   if (taken.includes(name)) return '같은 이름이 이미 있어요.';
   return '';

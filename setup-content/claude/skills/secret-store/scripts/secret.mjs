@@ -7,6 +7,11 @@
 //   node secret.mjs run <NAME>... -- <program> [args...]
 //                                                the program with each key as an environment
 //                                                variable of its name; nothing is printed
+//   node secret.mjs set <NAME>                   saves a key from standard input through the
+//                                                running AccountSwitch (it stays the one writer)
+//   node secret.mjs gh-secret <NAME>[=<SECRET>]... --repo <owner/repo>
+//                                                puts each key into that repository's GitHub
+//                                                Actions secrets through gh, on standard input
 //
 // Exit codes: 0 done, 1 not there (or refused), 2 usage, 3 the store cannot be read or unlocked.
 // Messages go to standard error and never hold a value. Node only, Windows and macOS.
@@ -15,8 +20,8 @@
 // sealed with AES-256-GCM under one key per store, the key protected for this user by the OS
 // (Windows DPAPI current-user, or the macOS login keychain). Format: AccountSwitch SPEC 8.2.
 //
-// Test stand-ins: ACCOUNTSWITCH_SECRET_POWERSHELL, ACCOUNTSWITCH_SECRET_SECURITY (a .mjs runs
-// through Node).
+// Test stand-ins: ACCOUNTSWITCH_SECRET_POWERSHELL, ACCOUNTSWITCH_SECRET_SECURITY,
+// ACCOUNTSWITCH_SECRET_GH (a .mjs runs through Node).
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createDecipheriv } from 'node:crypto';
@@ -130,8 +135,88 @@ function entryOf(data, name) {
 const usage = () =>
   fail(
     2,
-    'usage: secret.mjs get <NAME> [id|password|site] | list | run <NAME>... -- <program> [args...]',
+    'usage: secret.mjs get <NAME> [id|password|site] | list | run <NAME>... -- <program> [args...]' +
+      ' | set <NAME> (value on standard input) | gh-secret <NAME>[=<SECRET>]... --repo <owner/repo>',
   );
+
+/** A program's whole output with every form of each value replaced, so none is ever printed. */
+function masked(text, values) {
+  let out = text;
+  for (const value of values)
+    for (const form of [JSON.stringify(value).slice(1, -1), value])
+      if (form) out = out.split(form).join('***');
+  return out;
+}
+
+/** Plain lines for the engine's codes (SPEC 8.3); none holds a value. */
+const SAVE_ERRORS = {
+  SECRET_NAME_INVALID: 'that is not an entry name (A-Z, 0-9, _).',
+  SECRET_NAME_RESERVED: 'that name is kept for an account login and cannot be stored.',
+  SECRET_VALUE_INVALID: 'the value is empty, has a line break or is longer than 4096 characters.',
+  SECRET_KIND_FIXED: 'that name is a site login; only keys are saved this way.',
+  SECRET_STORE_UNREADABLE: `the store file cannot be read. Open ${WHERE}.`,
+  SECRET_STORE_LOCKED: `the store cannot be unlocked. In ${WHERE}, delete the entries and enter them again.`,
+  SECRET_STORE_UNAVAILABLE: 'there is no store on this platform.',
+};
+
+/**
+ * Saves a key through the running AccountSwitch, with the launch link it leaves in its data
+ * folder for a second start (readable by this user only, like the store). The engine stays the
+ * one writer of the store, so nothing here seals or writes it. Answers what went wrong, or
+ * nothing: exiting while fetch is open crashes Node on Windows, so the caller sets the code.
+ */
+async function saveKey(name, value) {
+  const notRunning = {
+    code: 1,
+    message: 'secret-store: AccountSwitch is not running. Ask the user to open it, then try again.',
+  };
+  let link;
+  try {
+    link = new URL(JSON.parse(readFileSync(join(dataFolder(), 'launch.json'), 'utf8')).url);
+  } catch {
+    return notRunning;
+  }
+  const token = link.hash.slice(1);
+  if (link.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(link.hostname) || !token)
+    return notRunning;
+  const origin = link.origin;
+  const post = (path, data, cookie) =>
+    fetch(new URL(path, origin), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        ...(cookie ? { Cookie: cookie } : {}),
+      },
+      body: JSON.stringify(data),
+      redirect: 'error',
+    });
+  let answer;
+  try {
+    const session = await post('/api/v1/session', { token });
+    await session.text();
+    const cookie = (session.headers.get('set-cookie') ?? '').split(';')[0];
+    if (!session.ok || !cookie) return notRunning;
+    answer = await post('/api/v1/secrets', { name, kind: 'key', value }, cookie);
+  } catch {
+    return notRunning;
+  }
+  const code = (await answer.json().catch(() => ({})))?.code;
+  if (answer.ok) return undefined;
+  return {
+    code: code === 'INVALID_INPUT' ? 2 : 1,
+    message: `secret-store: ${name} was not saved: ${SAVE_ERRORS[code] ?? code ?? 'AccountSwitch refused it.'}`,
+  };
+}
+
+/** Standard input, with one line ending taken off. */
+function readInput() {
+  try {
+    return readFileSync(0, 'utf8').replace(/\r?\n$/, '');
+  } catch {
+    return '';
+  }
+}
 
 const [command, ...rest] = process.argv.slice(2);
 
@@ -182,4 +267,60 @@ if (command === 'list') {
     fail(2, `secret-store: cannot start ${program}. On Windows use an .exe.`),
   );
   child.on('close', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+} else if (command === 'set') {
+  const [name, extra] = rest;
+  if (!name || extra !== undefined) usage();
+  const value = readInput();
+  if (!value) fail(2, 'secret-store: give the value on standard input, never as an argument.');
+  // Checked here so a value given as the name by mistake is never sent or printed.
+  if (!NAME.test(name)) fail(2, 'secret-store: that is not an entry name (A-Z, 0-9, _).');
+  const problem = await saveKey(name, value);
+  if (problem) {
+    process.stderr.write(problem.message + '\n');
+    process.exitCode = problem.code;
+  } else process.stdout.write(`saved ${name}\n`);
+} else if (command === 'gh-secret') {
+  const at = rest.indexOf('--repo');
+  const repo = at < 0 ? '' : (rest[at + 1] ?? '');
+  const pairs = at < 0 ? rest : [...rest.slice(0, at), ...rest.slice(at + 2)];
+  if (!pairs.length || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) usage();
+  const targets = pairs.map((pair) => {
+    const [name, secret = name, more] = pair.split('=');
+    if (
+      more !== undefined ||
+      !/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(secret) ||
+      /^GITHUB_/i.test(secret)
+    )
+      fail(
+        2,
+        'secret-store: a GitHub secret name has letters, digits and _, and does not start with GITHUB_.',
+      );
+    return { name, secret };
+  });
+  const data = readStore();
+  const entries = targets.map(({ name }) => entryOf(data, name));
+  for (const entry of entries)
+    if (entry.kind !== 'key')
+      fail(2, `secret-store: ${entry.name} is a site login; logins are only typed into the site.`);
+  const key = storeKey(data.key);
+  const values = entries.map((entry) => open(key, entry.name, 'value', entry.fields.value));
+  const gh = process.env.ACCOUNTSWITCH_SECRET_GH || 'gh';
+  const viaNode = /\.m?js$/i.test(gh);
+  for (const [index, { name, secret }] of targets.entries()) {
+    // The value only on gh's standard input, which gh reads when --body is not given.
+    const result = spawnSync(
+      viaNode ? process.execPath : gh,
+      [...(viaNode ? [gh] : []), 'secret', 'set', secret, '--app', 'actions', '--repo', repo],
+      { input: values[index], encoding: 'utf8', windowsHide: true, timeout: 60_000 },
+    );
+    if (result.error)
+      fail(
+        1,
+        'secret-store: cannot start gh. Install it from the 설치 tab and sign in with GitHub 연결.',
+      );
+    process.stderr.write(masked(String(result.stdout ?? '') + String(result.stderr ?? ''), values));
+    if (result.status !== 0)
+      fail(1, `secret-store: ${secret} was not set in ${repo} (gh ended with ${result.status}).`);
+    process.stdout.write(`set ${secret} in ${repo} from ${name}\n`);
+  }
 } else usage();

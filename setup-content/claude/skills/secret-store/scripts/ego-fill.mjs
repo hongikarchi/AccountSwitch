@@ -91,7 +91,7 @@ function read(name, field) {
 }
 
 /** ego-browser where its first run puts it, when it is not given. */
-function findEgo() {
+export function findEgo() {
   const names = process.platform === 'win32' ? ['ego-browser.exe'] : ['ego-browser'];
   const folders = (process.env.PATH ?? '').split(path.delimiter);
   if (process.platform === 'win32')
