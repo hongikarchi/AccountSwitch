@@ -27,6 +27,8 @@ namespace AccountSwitch.Desktop
         private string opened;
         private bool ready;
         private bool launching;
+        private bool starting;
+        private MissingWebView missing;
 
         public ShellForm(ShellContext context)
         {
@@ -55,6 +57,8 @@ namespace AccountSwitch.Desktop
 
         private async System.Threading.Tasks.Task Initialize()
         {
+            if (starting || ready) return;
+            starting = true;
             try
             {
                 // Browser data (the page's session cookie) lives with the user data, not the
@@ -64,8 +68,21 @@ namespace AccountSwitch.Desktop
             }
             catch (Exception error)
             {
-                ShowProblem("창을 표시하지 못했습니다. Microsoft Edge WebView2 런타임을 확인하세요. (" + error.Message + ")");
+                // What Windows says is English and for whoever looks into it; the window says what to do.
+                Log.Write(Log.Shell, "WebView2: " + error);
+                if (error is WebView2RuntimeNotFoundException) ShowMissing();
+                else ShowProblem("창을 표시하지 못했어요. AccountSwitch를 종료한 뒤 다시 실행해 주세요.");
                 return;
+            }
+            finally
+            {
+                starting = false;
+            }
+            if (missing != null)
+            {
+                missing.Dispose();
+                missing = null;
+                problem.Visible = opened == null;
             }
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
@@ -270,8 +287,25 @@ namespace AccountSwitch.Desktop
                 view.CoreWebView2.Navigate(url);
         }
 
+        /// <summary>No WebView2 runtime on this PC (SPEC 2.5).</summary>
+        private void ShowMissing()
+        {
+            if (missing != null)
+            {
+                missing.StillMissing();
+                return;
+            }
+            missing = new MissingWebView(() => _ = Initialize());
+            Controls.Add(missing);
+            problem.Visible = false;
+            view.Visible = false;
+            if (!Visible && !context.Quitting) Show();
+        }
+
         public void ShowProblem(string text)
         {
+            // Without WebView2 nothing can be shown anyway, so that stays the one thing to solve.
+            if (missing != null) return;
             problem.Text = text;
             problem.Visible = true;
             view.Visible = false;
