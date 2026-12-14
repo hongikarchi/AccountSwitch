@@ -78,6 +78,8 @@ Where each line comes from:
    They do not go into a public repository, a web page or a shared link. A rendered image of the model shows
    no coordinates and is another matter: for that, the source's line on published images applies, with its
    credit.
+   **Abroad is a question of its own**, a private place included: `references/download.md`, the section on taking maps
+   out of the country, has what to ask the user, once for a project.
 4. **The credit travels with the picture.** Give `--credit "<source line>"`; it is kept in `ortho.json`. For
    the institute's picture the line names 국토지리정보원 and the year.
 5. **Heights are restricted too.** The 1:5,000 contours and spot heights the terrain is built from are public

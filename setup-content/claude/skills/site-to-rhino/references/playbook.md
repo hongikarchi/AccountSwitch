@@ -53,6 +53,14 @@ One `--query` for each parcel of the site. Without `--cadastral` the parcels com
 rest (`--around`, `--units`, `--anchor` to match an earlier model, `--flat`, `--ortho`, `--rules`) is in the script's
 docstring.
 
+**Keep the output folder out of git.** It receives the model, the parcels, the register's rows of a whole neighbourhood and
+the picture with its coordinates. Add the folder to the project's `.gitignore` before the first run; the run checks this
+and says so when the folder is open (`GIT does not ignore ...`, and `[git]` at the top of `site.txt`).
+
+**The CRS** is the belt the map lies in (5185 to 5188) when `--crs` is left out: the system that drawings and the cadastral
+map of the place are in. The topographic map's own, EPSG:5179, makes areas up to 0.08 % too small. Models made before
+2026-12-14 without `--crs` are in 5179: match one with its `--crs` and `--anchor` together.
+
 It writes `site.3dm`, `site.txt` (the reports and checks in Korean, for the person) and `site.json` (the same as
 numbers). Each building stands on the lowest ground under its footprint; roads and a second copy of the parcels are
 laid on the terrain, the first copy stays flat on Z = 0 for areas. A building's user text holds its map attributes,

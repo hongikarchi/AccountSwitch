@@ -206,9 +206,12 @@ class _Vertices(_Rows):
         return True
 
 
+MeshFace = collections.namedtuple("MeshFace", "A B C D")
+
+
 class _Faces(_Rows):
     def AddFace(self, a, b, c):
-        self.append((a, b, c))
+        self.append(MeshFace(a, b, c, c))                # D equal to C: a triangle, as in Rhino
         return len(self) - 1
 
 

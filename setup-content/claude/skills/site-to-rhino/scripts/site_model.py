@@ -31,6 +31,12 @@ the same run (ortho.py sheet, whose result goes to <out>/ortho; references/ortho
 command. --picture-check and --picture-shift are that command's --check and --shift: without them the picture can lie a
 metre off, and the run says so. A picture placed before, or of another kind, goes in with --ortho.
 
+The model's CRS is the belt the map's data lies in (EPSG:5185 to 5188), the one drawings and the cadastral map of the
+place use, not the topographic map's own UTM-K, whose areas come out up to 0.08 % smaller. --crs takes another. To match a
+model made before, give its --crs with its --anchor.
+
+What lands in --out is map data and stays out of git: the run says so when a repository does not ignore the folder.
+
 An existing <name>.3dm is not replaced without --force: somebody may have worked in it.
 Exit code 0: written and every check passed; the last line then says whether buildings are left to look at. 1: a check
 failed (the files are there to look at). 2: nothing written.
@@ -41,6 +47,8 @@ import json
 import math
 import os
 import re
+import struct
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,6 +77,39 @@ class Stop(Exception):
 def box_of(points):
     xs, ys = [p.X for p in points], [p.Y for p in points]
     return min(xs), min(ys), max(xs), max(ys)
+
+
+def belt_of_map(folder):
+    """The belt (5185 to 5188) the middle of the topographic map's data lies in. None: no .prj that says where."""
+    for code in PICK:
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if code not in name.upper() or not name.lower().endswith(".shp"):
+                continue
+            try:
+                with open(os.path.join(folder, name[:-4] + ".prj"), encoding="utf-8", errors="replace") as f:
+                    said = {k.lower(): float(v) for k, v in re.findall(r'PARAMETER\["(\w+)",\s*([-\d.eE+]+)', f.read())}
+                with open(os.path.join(folder, name), "rb") as f:
+                    x0, y0, x1, y1 = struct.unpack_from("<4d", f.read(100), 36)
+            except (OSError, struct.error):
+                continue
+            crs = [k for k, t in ortho_tool.TM.items() if abs(said.get("central_meridian", 0.0) - t["lon0"]) < 1e-9
+                   and said.get("false_northing") == t["fn"] and x1 > x0]
+            if crs:
+                return parcels.belt_of(ortho_tool.to_lonlat(crs[0], (x0 + x1) / 2.0, (y0 + y1) / 2.0)[0])
+    return None
+
+
+def not_ignored(paths):
+    """Those of the paths that a git repository would take in. [] outside a repository, or without git."""
+    try:                                                 # -z and bytes: no line ends and no quoting of Korean paths
+        done = subprocess.run(["git", "-C", os.path.dirname(paths[0]), "check-ignore", "-z", "--stdin"],
+                              input="\0".join(paths).encode("utf-8"), capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if done.returncode not in (0, 1):                    # 128: no repository
+        return []
+    hidden = set(done.stdout.decode("utf-8", "replace").split("\0"))
+    return [p for p in paths if p not in hidden]
 
 
 def item_of(text):
@@ -204,8 +245,12 @@ class Ground:
 
     def z(self, x, y):
         down = self.rg.Vector3d(0.0, 0.0, -1.0)
-        t = self.ray(self.mesh, self.rg.Ray3d(self.rg.Point3d(x, y, self.top), down))
-        return self.top - t if t >= 0.0 else None        # None: off the terrain
+        for off in (0.0, 1e-6, -1e-6):                   # a ray exactly through a vertex or an edge can miss
+            d = off * (self.box.Max.X - self.box.Min.X)
+            t = self.ray(self.mesh, self.rg.Ray3d(self.rg.Point3d(x + d, y + 0.7 * d, self.top), down))
+            if t >= 0.0:
+                return self.top - t
+        return None                                      # off the terrain
 
     def drape(self, curve, step):
         """The curve laid on the ground, a point at least every step; what lies off the terrain is left out."""
@@ -249,6 +294,8 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         raise Stop("%s is there already; --force replaces it, --name writes another" % model)
     if picture and ortho:
         raise Stop("--picture places a picture, --ortho takes one that is placed: give one of them")
+    if anchor and not crs and not ortho:
+        raise Stop("--anchor needs --crs: the CRS of the model it was taken from (in that model's document text, or its .json)")
     if picture and not os.path.exists(picture):
         raise Stop("no such picture: %s" % picture)
     os.makedirs(out, exist_ok=True)
@@ -265,6 +312,14 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         if not ok:
             record["failed"].append(label)
 
+    if crs:
+        why = "지정한 좌표계"
+    elif ortho:
+        with open(ortho, encoding="utf-8") as f:
+            crs, why = json.load(f)["model"]["crs"], "정사영상(ortho.json)과 같은 좌표계"
+    else:
+        crs = belt_of_map(topo)
+        why = "지도 자료가 놓인 원점의 좌표계" if crs else "지형도의 좌표계 그대로"
     importer = build.build(os.path.join(out, "built"))[0]
     A = host.run(importer, folder=topo, pick=PICK, crs=crs, anchor=anchor)
     if not cadastral:
@@ -273,6 +328,8 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
     B = host.run(importer, folder=cadastral, crs=A["epsg"], anchor=A["origin"])
     S = host.run(os.path.join(COMP, "2_site.py"), parcel=B["geo"], parcel_attr=B["attr"], topo=A["geo"],
                  topo_attr=A["attr"], query=list(queries), radius=around)
+    text += ["[좌표계]", "EPSG:%s  (%s)" % (A["epsg"], why), "면적과 거리는 이 좌표계의 평면에서 잰 값입니다. 다른 좌표계(특히 "
+             "EPSG:5179)로 만든 모델과는 최대 0.1 %쯤 다를 수 있습니다.", ""]
     text += ["[지도]", A["info"], "", "[지적도]", B["info"], "", "[대지]", S["report"]]
     if not len(S["site"]):
         raise Stop("no parcel was found:\n" + S["report"])
@@ -435,6 +492,12 @@ def make(host, topo, queries, out, name="site", cadastral=None, around=150.0, st
         check("지형도와 지적도가 맞는다 (건물이 대지 밖으로 %.1f m 안)" % S["FIT_M"],
               record["map_fit_m"] <= S["FIT_M"], "%.2f m" % record["map_fit_m"])
 
+    made = [model, os.path.join(out, name + ".json"), os.path.join(out, "parcels", "parcels.geojson"),
+            os.path.join(out, "register.json"), os.path.join(out, "ortho", "ortho.json")]
+    record["not_ignored"] = open_ = [os.path.relpath(p, out) for p in not_ignored(made)]
+    if open_:
+        text = ["[git]", "!! 이 폴더는 git에서 빠져 있지 않습니다: %s" % ", ".join(open_),
+                "   필지, 대장, 좌표가 있는 사진이 저장소에 올라가지 않게 .gitignore 에 이 폴더를 적으세요.", ""] + text
     text = ["만든 때  %s    Rhino %s" % (record["made"], host.version), "모델     %s" % os.path.basename(model), ""] \
         + look_text(look, year) + text
     text += ["", "[확인]"] + ["  %s  %s  %s" % ("통과" if c["ok"] else "!! 실패", c["label"], c["detail"])
@@ -456,8 +519,8 @@ def main(argv=None):
     ap.add_argument("--around", type=float, default=150.0, help="metres around the site (default 150)")
     ap.add_argument("--step", type=float, default=5.0, help="metres between points along a contour (default 5)")
     ap.add_argument("--units", choices=sorted(rhino_host.UNITS), default="mm", help="the model's unit (default mm)")
-    ap.add_argument("--crs", help="the model's CRS; left out, the topographic map's own")
-    ap.add_argument("--anchor", type=float, nargs=2, metavar=("E", "N"), help="to match a model made before")
+    ap.add_argument("--crs", help="the model's CRS; left out, the belt the map lies in (5185 to 5188)")
+    ap.add_argument("--anchor", type=float, nargs=2, metavar=("E", "N"), help="to match a model made before; with --crs")
     ap.add_argument("--flat", action="store_true", help="leave buildings and roads on Z = 0")
     ap.add_argument("--ortho", help="ortho.json of ortho.py, made for the same CRS and anchor")
     ap.add_argument("--picture", help="an orthophoto of one 1:5,000 sheet without coordinates, placed in this run")
@@ -486,6 +549,9 @@ def main(argv=None):
         print("LOOK AT %d buildings before the model is used: the register states another height, up to %.1f m against "
               "%.1f m in the model. They are listed first in the .txt and orange in the model."
               % (len(r["look_at"]), r["look_at"][0]["register_m"], r["look_at"][0]["model_m"]))
+    if r["not_ignored"]:
+        print("GIT does not ignore the output folder: add it to .gitignore before anything is committed. It holds parcels, "
+              "register rows and coordinates (%s)." % ", ".join(r["not_ignored"]))
     if r["picture_to_check"]:
         print("LOOK AT the picture before the model is used: it is not known to lie within %.1f m of the map ([정사영상] in "
               "the .txt)." % ortho_tool.SHIFT_WARN_M)

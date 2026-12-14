@@ -111,7 +111,8 @@ Tell the user; do not hide them.
   site office the map holds. With `--heights` such buildings are listed first in `site.txt` and orange in the model
   (playbook): "every check passed" does not mean that the list is empty. Without `--heights` nothing tells.
 - **The terrain is as coarse as the map**: contours every 5 m and a few spot heights on a 1:5,000 map. It
-  shows the slope of the land, not kerbs, walls or cuts. `3_mass` leaves the masses on Z = 0; `site_model.py`
+  shows the slope of the land, not kerbs, walls or cuts. Its height at one place hardly depends on the radius any more (traps
+  F4), except where the map's data ends inside it. `3_mass` leaves the masses on Z = 0; `site_model.py`
   moves each up to the lowest ground under its footprint, which is an estimate from that coarse terrain.
 - **Old Bessel systems (EPSG:5174 and its kin) are detected and warned about, not shifted.** Get the data
   again in a Korea 2000 system.
@@ -156,6 +157,10 @@ Tell the user; do not hide them.
   exist. Never replace them with a project's real ones.
 - **Coordinates with heights or with a fine picture stay inside the project**: `references/orthophoto.md`,
   What follows for this skill.
+- **Off servers abroad unless the user decides otherwise for the project.** Original map files, aerial picture files and
+  pictures with coordinates stay off them (a share page, cloud storage, a repository host); for models made from them the
+  user is asked. Once for a project, with the answer in its working notes: the last section of `references/download.md`,
+  with the law's text.
 - **A key never goes into a file, a chat line or a log.** The `secret-store` skill says how a key is read;
   `parcels.py` takes it from the environment only and leaves the request address out of every message.
 
@@ -206,7 +211,7 @@ second way.
 | `rhino_check.py` | The same sources on the real RhinoCommon (Rhino.Inside, no window): real extrusions and solids, Rhino's triangulation, a baked mesh with material in a `.3dm` | Passed on Rhino 8 |
 | `blender_check.py` | The picture in Blender: by the mesh's texture coordinates, and from the sidecar alone on bare vertices and faces | Passed on Blender 5 without a window |
 | `ortho.py sheet` | The institute's 25 cm orthophoto of one sheet, by its own metadata, against four points of a 1:1,000 drawing (2026-12-14) | 0.86 to 1.23 m off by the sheet's number alone; 0.14 to 0.26 m after `--shift`. One sheet only |
-| `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. **Not yet run on a real download** |
+| `site_model.py` | From the two map folders to a `.3dm` that is read back and checked, as `rhino_check.py` section 7 and from the command line | Passed on Rhino 8 on 2026-12-14, on made-up data: 8 s, and 18 s for a sheet of 20,000 buildings. The same day on a real download of a dense city block (2 lots, 150 m around, 258 buildings, 111 roads): 35 s with every fetch, 10 s from what was kept. Parcel corners within 1.8 mm of the cadastral drawing; every building outline and road on the map's own |
 | `register.py` | The matching on made-up buildings, and through `site_model.py` on Rhino 8; then a real map of a dense city block (2026-12-14, 258 buildings, 85 of them wall-less) | Passed. On the real map 62 of 173 buildings with walls took the register's height, every one of 10 storeys and more among them; all 53 that an earlier model of the place could be compared with agree with it within 0.5 m. 30 have no height in the register, 21 no row, 57 a row that does not fit. 6 were listed to look at |
 | A live Grasshopper canvas | How values are passed into a script component (traps C1 to C4), the Value List of `make_list`, the wires | Components 1 to 3: proven by the source set. **`4_terrain`, the `_xyz` attribute of points, and `bake` on a live document were not run on a canvas** |
 
@@ -236,6 +241,8 @@ file that `SKILLS.md` names. The download itself stays out of git.
 - Never write into the skill folder, and never paste the unbuilt importer.
 - Never fetch tiles or pictures from a map service, capture its screen, or use a key that is not the user's.
   (The parcels of V-World's data API are no picture: Data and licences.)
+- Never send map files, aerial pictures or models made from them to a server abroad without the user's decision for that
+  project (Data and licences).
 - Never put real map data, a real lot or address of a project, `ortho.json`, or a terrain in real
   coordinates into a public repository or page.
 - Never leave diagnostic components on the user's canvas.

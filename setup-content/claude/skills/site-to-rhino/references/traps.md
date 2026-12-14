@@ -340,9 +340,15 @@ again. (Measured offline and on the real RhinoCommon; **not yet seen on a live c
 ### F4. The terrain is only as fine as the map
 
 The mesh joins the map's contours (5 m apart on the 1:5,000 map) and spot heights with flat triangles. Between
-two contours it is a straight slope; a flat lot, a retaining wall or a cut is not in it. The points along the
-extent's edge are filled in from the nearest known heights. It is a setting for the buildings, not a survey.
-Say so when the terrain matters for the design.
+two contours it is a straight slope; a flat lot, a retaining wall or a cut is not in it. It is a setting for the
+buildings, not a survey. Say so when the terrain matters for the design.
+
+On flat land with few contours the triangles are long, and the same place used to change its height with the radius: up to
+0.88 m between radius 150 and 200 in a real city block, because the points along the edge were guessed from the nearest
+heights (2026-12-14). Since then the surface is made once from everything within 500 m of the extent, and the edge and a
+10 m grid read their heights from it: at most 0.04 m on the same block, at radii from 100 to 300. What is left: where the
+map's data ends inside the extent (a coast, the edge of the download) the edge is still filled from the nearest heights,
+and the report counts those points. A download cut close around the site has nothing to read beyond it.
 
 ---
 
