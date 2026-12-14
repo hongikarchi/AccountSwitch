@@ -171,6 +171,15 @@ def register_rows():
     }
 
 
+# Metadata of a made-up orthophoto: what the real file was reported to hold (CRS, pixel size, sheet number and no
+# corner coordinates). Its tag names are invented: the reader goes by the values. The sheet is the rule's own example.
+ORTHO_SHEET = "36715098"
+ORTHO_XML = """<?xml version="1.0"?>
+<metadata><fileIdentifier>ORTHO_%s</fileIdentifier><dateStamp>37605012</dateStamp>
+<referenceSystem>GRS80 중부원점</referenceSystem><지상표본거리>0.25</지상표본거리><도엽번호>%s</도엽번호></metadata>
+""" % (ORTHO_SHEET, ORTHO_SHEET)
+
+
 def write_bessel(folder):
     """One layer in an old Bessel system: the importer must warn and must not shift it (TRAPS A2)."""
     layer(folder, "N3A_B0010000", 5, [[[(200000.0 + x, 450000.0 + y) for x, y in rect_cw(0, 0, 10, 10)]]],

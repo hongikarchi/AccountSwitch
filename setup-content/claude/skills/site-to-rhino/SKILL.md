@@ -26,7 +26,7 @@ Both run the same component sources.
 | `scripts/build.py` | Packs the dictionary into the importer |
 | `scripts/parcels.py` | The site's parcels from V-World's data API, asked for in a plane CRS, as GeoJSON and as SHP for the importer; also converts an answer saved earlier |
 | `scripts/shp_write.py` | Writes a shapefile set; used by `parcels.py` and `fixtures.py` |
-| `scripts/ortho.py` | A picture of the site to `ortho.jpg` and `ortho.json` for 4_terrain |
+| `scripts/ortho.py` | A picture of the site to `ortho.jpg` and `ortho.json` for 4_terrain: by its own coordinates, its map sheet's number, or picked points |
 | `scripts/selftest.py`, `gh_stubs.py`, `fixtures.py` | The checks without Rhino, on made-up map data |
 | `scripts/rhino_check.py`, `blender_check.py` | The same sources on the real Rhino without a window, and the terrain's picture in Blender |
 | `scripts/parse_spec.py` | The dictionary again from the specification PDF |
