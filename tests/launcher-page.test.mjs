@@ -8,8 +8,8 @@ import {
   shellReplySchema,
   statusSchema,
   typedFolder,
-} from '../src/ui/launcher-logic.ts';
-import { showsSession, windowLabel } from '../src/ui/usage-logic.ts';
+} from '../src/ui/launcher/launcher-logic.ts';
+import { showsSession, windowLabel } from '../src/ui/accounts/usage-logic.ts';
 
 test('a typed path loses the spaces and quotes that copying leaves around it', () => {
   assert.equal(typedFolder('  "C:\\작업\\모델링"  '), 'C:\\작업\\모델링');

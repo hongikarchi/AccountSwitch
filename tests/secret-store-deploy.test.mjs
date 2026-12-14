@@ -14,7 +14,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
 import { startServer } from '../src/server/server.ts';
-import { cloudflareLabel, cloudflareLabelProblem, nameProblem } from '../src/ui/secrets-logic.ts';
+import {
+  cloudflareLabel,
+  cloudflareLabelProblem,
+  nameProblem,
+} from '../src/ui/keys/secrets-logic.ts';
 
 const SCRIPTS = new URL('../setup-content/claude/skills/secret-store/scripts/', import.meta.url);
 const READER = fileURLToPath(new URL('secret.mjs', SCRIPTS));

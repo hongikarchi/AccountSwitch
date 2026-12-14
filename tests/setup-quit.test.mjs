@@ -286,7 +286,11 @@ test('a state file that says running does not make a run active', () =>
 
 test('the page takes its running items from the run, never from the state file', () => {
   const folder = new URL('../src/ui/', import.meta.url);
-  for (const file of readdirSync(folder).filter((name) => /\.tsx?$/.test(name)))
+  const files = readdirSync(folder, { recursive: true })
+    .map((name) => name.replaceAll('\\', '/'))
+    .filter((name) => /\.tsx?$/.test(name));
+  assert.ok(files.includes('setup/setup.tsx'));
+  for (const file of files)
     assert.doesNotMatch(
       readFileSync(new URL(file, folder), 'utf8'),
       /\.state\??\.items/,

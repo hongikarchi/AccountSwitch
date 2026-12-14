@@ -37,7 +37,7 @@ import {
   usingGroups,
   stepFromRun,
   visibleItems,
-} from '../src/ui/setup-logic.ts';
+} from '../src/ui/setup/setup-logic.ts';
 
 const item = (id) => catalog.items.find((entry) => entry.id === id);
 /** A check report where everything is installed, except what `overrides` says. */

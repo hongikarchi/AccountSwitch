@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
-import { actionFor, confirmationsFor, runRequest } from '../src/ui/setup-logic.ts';
+import { actionFor, confirmationsFor, runRequest } from '../src/ui/setup/setup-logic.ts';
 import { itemOf, ok, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
 
 const BLENDER_FOLDER = `${PROGRAMS}\\Blender Foundation`;

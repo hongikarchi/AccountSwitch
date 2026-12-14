@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { api } from './gateway.ts';
+import { api } from '../shared/gateway.ts';
 import { AccountUsageLines, EmptyState, type AccountUsage } from './usage.tsx';
 import { AccountConfirm } from './account-confirm.tsx';
-import { CopyButton } from './copy-button.tsx';
-import { Icon } from './icon.tsx';
-import { Hint } from './hint.tsx';
-import { providers } from '../core/providers.ts';
-import type { Provider } from '../core/providers.ts';
+import { CopyButton } from '../shared/copy-button.tsx';
+import { Icon } from '../shared/icon.tsx';
+import { Hint } from '../shared/hint.tsx';
+import { providers } from '../../core/providers.ts';
+import type { Provider } from '../../core/providers.ts';
 const schema = z.object({
   profiles: z.array(z.object({ id: z.string(), provider: z.enum(providers), label: z.string() })),
   active: z.record(z.string(), z.string()),

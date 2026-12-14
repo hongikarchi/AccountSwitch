@@ -355,8 +355,9 @@ test('wrangler and vercel run without token variables, redirects or CI', () => {
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {
-  const { action, parseService, stateText, SERVICES } = await import('../src/ui/service-logic.ts');
-  const { errors } = await import('../src/ui/gateway.ts');
+  const { action, parseService, stateText, SERVICES } =
+    await import('../src/ui/keys/service-logic.ts');
+  const { errors } = await import('../src/ui/shared/gateway.ts');
   assert.equal(action(parseService({ state: 'expired' })), 'connect');
   assert.equal(action(parseService({ state: 'expired', login: 'a' })), 'disconnect');
   assert.equal(stateText(parseService({ state: 'connected' }), 'x'), '연결됨');

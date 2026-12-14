@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { api, errors } from './gateway.ts';
-import { IconButton } from './icon.tsx';
+import { api, errors } from '../shared/gateway.ts';
+import { IconButton } from '../shared/icon.tsx';
 import { showsSession, windowLabel } from './usage-logic.ts';
 
 const tileIcons = {

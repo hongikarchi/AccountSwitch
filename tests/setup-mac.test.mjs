@@ -14,7 +14,12 @@ import {
   profileFolders,
   profileLine,
 } from '../src/core/setup/shell-profile.ts';
-import { cardGroups, hasPrograms, initialPicks, missingItems } from '../src/ui/setup-logic.ts';
+import {
+  cardGroups,
+  hasPrograms,
+  initialPicks,
+  missingItems,
+} from '../src/ui/setup/setup-logic.ts';
 import {
   APPS,
   BIN,

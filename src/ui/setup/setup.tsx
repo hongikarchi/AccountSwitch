@@ -5,8 +5,8 @@ import type {
   SetupItem,
   SetupMode,
   SetupOverview,
-} from '../core/setup/types.ts';
-import { api, errors } from './gateway.ts';
+} from '../../core/setup/types.ts';
+import { api, errors } from '../shared/gateway.ts';
 import {
   actionFor,
   autoOpens,
@@ -57,9 +57,9 @@ import {
   SummaryBar,
   WarningDialog,
 } from './setup-stepper.tsx';
-import { IconButton, Mark } from './icon.tsx';
-import { TabScreen } from './tab-screen.tsx';
-import { EmptyState } from './usage.tsx';
+import { IconButton, Mark } from '../shared/icon.tsx';
+import { TabScreen } from '../shared/tab-screen.tsx';
+import { EmptyState } from '../accounts/usage.tsx';
 import './setup.css';
 
 // The 설치 tab (SPEC 3): the first screen, the checklist of the two modes, and the run screen. The

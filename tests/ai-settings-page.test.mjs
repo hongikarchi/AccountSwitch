@@ -16,7 +16,7 @@ import {
   isListed,
   isOwnRowGroup,
   stepFromCheck,
-} from '../src/ui/setup-logic.ts';
+} from '../src/ui/setup/setup-logic.ts';
 
 // The catalog as the engine sends it on each platform (SPEC 1, 3.11). The item is added here while
 // the manifest does not have it yet, so these tests hold before and after it does.
@@ -209,8 +209,9 @@ test('a finished run’s line shows on any installed row, and never on one that 
 
 test('the page has no panel, no mode and no plan route left', () => {
   for (const gone of ['ai-settings.tsx', 'ai-settings-logic.ts'])
-    assert.equal(existsSync(new URL(`../src/ui/${gone}`, import.meta.url)), false, gone);
-  const page = readFileSync(new URL('../src/ui/setup.tsx', import.meta.url), 'utf8');
+    for (const folder of ['', 'setup/'])
+      assert.equal(existsSync(new URL(`../src/ui/${folder}${gone}`, import.meta.url)), false, gone);
+  const page = readFileSync(new URL('../src/ui/setup/setup.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(
     page,
     /setup\/ai-settings|AiSettingsPanel|채워 넣기|바꾸기|내 것 유지|설정 보기/,

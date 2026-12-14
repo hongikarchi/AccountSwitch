@@ -9,8 +9,8 @@ import {
   type RefObject,
 } from 'react';
 import type { z } from 'zod';
-import { api, errors } from './gateway.ts';
-import { providers, type Provider } from '../core/providers.ts';
+import { api, errors } from '../shared/gateway.ts';
+import { providers, type Provider } from '../../core/providers.ts';
 import {
   cliNames,
   failureMessage,
