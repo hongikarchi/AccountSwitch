@@ -51,4 +51,4 @@ Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decide
 - Posts made by a webhook cannot be edited or deleted by anyone's tool; that is unchanged.
 - While a connected project is moved, its sign-in stops working when its parts leave the app, before the bot is installed; the move no longer has a point up to which the old way still works.
 - The web-app recipe shrinks to channels the bot did not create, leftover apps, and the one-time deletion of Claude's earlier posts.
-- After two real runs the install page, the page script that finds the token, the look of a bot's post and the move of earlier posts are measured. A project with no app at all, a second PC and Windows from end to end are not, and neither is any of it in a workspace whose paid trial has ended. SPEC 3.11 lists both.
+- After two real runs the install page, the page script that finds the token, the look of a bot's post and the move of earlier posts are measured. A project with no app at all, a second PC and Windows from end to end are not, and neither is any of it in a workspace whose paid trial has ended. The `slack-in-project` skill lists both (`references/bot.md`).
