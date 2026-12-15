@@ -173,7 +173,12 @@ export function checklist({
       ...(last ? { lastRun: last, updated: lastRun?.update } : {}),
       ...(fresh ? { news: fresh } : {}),
     });
-    const verb = action.kind === 'clean-up' ? '정리' : '설치';
+    const verb =
+      action.kind === 'clean-up'
+        ? item.check.kind === 'window-control'
+          ? '제거'
+          : '정리'
+        : '설치';
     const control = plan ? (
       <button
         type="button"

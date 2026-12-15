@@ -75,7 +75,18 @@ function validated(request: RunRequest, own = catalog) {
   if (!request.items.length || request.items.some((id) => !byId.has(id)))
     throw new DomainError('INVALID_INPUT');
   const replace = request.replace ?? [];
-  if (replace.some((id) => byId.get(id)?.check.kind !== 'shared-mcp'))
+  if (
+    request.items.some((id) => byId.get(id)?.check.kind === 'window-control') &&
+    request.items.length !== 1
+  )
+    throw new DomainError('INVALID_INPUT');
+  if (
+    replace.some(
+      (id) =>
+        !request.items.includes(id) ||
+        !['shared-mcp', 'window-control'].includes(byId.get(id)?.check.kind ?? ''),
+    )
+  )
     throw new DomainError('INVALID_INPUT');
   // An update is for what has one, and replaces no connections (SPEC 3.13).
   if (request.update && (replace.length || request.items.some((id) => !byId.get(id)?.update)))
@@ -431,6 +442,11 @@ export class SetupRunner {
     const { result: precheck, outside } = await this.checkFor(run, item);
     if (precheck.foundVersion) progress.foundVersion = precheck.foundVersion;
     const context = this.contextFor(run, item, precheck);
+    if (item.check.kind === 'window-control' && context.replace) {
+      if (precheck.status !== 'installed')
+        return { status: 'failed', reason: 'CHECK_FAILED', message: CHECK_FAILED };
+      return this.runSteps(run, context, item, progress);
+    }
     if (precheck.status === 'installed') {
       this.unconfirmed.delete(item.id);
       await this.fixPath(context, item);
@@ -506,6 +522,18 @@ export class SetupRunner {
         if (after.foundVersion) progress.foundVersion = after.foundVersion;
         // What a project leans on was left on purpose: the row says what to do there (SPEC 3.3).
         const left = after.projectsFirst ? after.message : '';
+        if (item.check.kind === 'window-control' && context.replace) {
+          if (after.status === 'missing')
+            return {
+              status: 'done',
+              message: '빠른 연결을 제거했습니다. 이미 열린 창에는 종료할 때까지 남습니다.',
+            };
+          return {
+            status: 'failed',
+            reason: 'CONTROL_REMOVE',
+            message: '빠른 연결 제거를 확인하지 못했습니다.',
+          };
+        }
         if (after.status === 'installed' || left) {
           this.unconfirmed.delete(item.id);
           await this.fixPath(context, item);

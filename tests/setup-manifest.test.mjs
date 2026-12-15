@@ -34,6 +34,9 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'blender-mcp-start',
       'slack-app',
       'zwcad',
+      'rhino-control',
+      'blender-control',
+      'zwcad-control',
       'ai-settings',
     ],
   );

@@ -113,6 +113,8 @@ export function actionFor(
   result: CheckResult | undefined,
   mode: SetupMode = 'check',
 ): InstallAction {
+  if (item.check.kind === 'window-control' && result?.status === 'installed')
+    return { kind: 'clean-up' };
   if (result?.status === 'missing') {
     if (item.install.automatic) return { kind: 'install' };
     const step = manualStep(item);
@@ -201,6 +203,7 @@ export function missingItems(
   const using = usingGroups(catalog, report, openGroups);
   const programs = visibleItems(catalog, openGroups).filter(
     (item) =>
+      item.check.kind !== 'window-control' &&
       !hasOwnRow(item) &&
       results.get(item.id)?.status === 'missing' &&
       !needsClosedGroup(catalog, item, using),
@@ -251,7 +254,9 @@ export function cardDone(
   if (!report) return false;
   const results = resultsById(report);
   const using = usingGroups(catalog, report, picked);
-  return groupItems(catalog, group, using).every((item) => isThere(results.get(item.id)?.status));
+  return groupItems(catalog, group, using).every(
+    (item) => item.check.kind === 'window-control' || isThere(results.get(item.id)?.status),
+  );
 }
 
 /** ZWCAD that is there but cannot be connected is another edition, not another version (SPEC 3.3). */
@@ -284,7 +289,9 @@ export function stepFromGroup(
   const results = resultsById(report);
   const items = groupItems(catalog, group.id, usingGroups(catalog, report, picked));
   const status = (item: SetupItem) => results.get(item.id)?.status;
-  const missing = items.filter((item) => status(item) === 'missing');
+  const missing = items.filter(
+    (item) => item.check.kind !== 'window-control' && status(item) === 'missing',
+  );
   const failed = items.some(
     (item) => lastRun.get(item.id)?.status === 'failed' && status(item) !== 'installed',
   );
@@ -307,7 +314,7 @@ export function stepFromGroup(
           ? 'unknown'
           : manual
             ? 'needs-user'
-            : missing.length
+            : items.some((item) => status(item) === 'missing')
               ? 'pending'
               : 'mismatch';
   const view: StepView = {
@@ -389,6 +396,17 @@ export function installPlan(
   const take = new Set(ids);
   const blocked = new Set<string>();
   const find = (id: string) => catalog.items.find((entry) => entry.id === id);
+  const single = ids.length === 1 ? find(ids[0]) : undefined;
+  if (single?.check.kind === 'window-control') {
+    const removing = results.get(single.id)?.status === 'installed';
+    return {
+      items: [single.id],
+      extra: [],
+      blockedBy: removing
+        ? []
+        : single.dependsOn.filter((id) => results.get(id)?.status !== 'installed'),
+    };
+  }
   const visit = (id: string) => {
     for (const dep of find(id)?.dependsOn ?? []) {
       if (take.has(dep) || blocked.has(dep)) continue;
@@ -464,6 +482,15 @@ export function confirmationsFor(
   return catalog.items.flatMap((item): Confirmation[] => {
     if (!ids.includes(item.id)) return [];
     const action = actionFor(item, results.get(item.id), mode);
+    if (action.kind === 'clean-up' && item.check.kind === 'window-control')
+      return [
+        {
+          id: item.id,
+          label: item.label,
+          text: '이 프로그램의 빠른 연결만 제거합니다. 기존 연결은 유지됩니다.',
+          replace: true,
+        },
+      ];
     if (action.kind === 'clean-up') {
       const what = results.get(item.id)?.message ?? '';
       const text = `${what} 그 프로젝트의 대화에서 AI에게 연결 파일을 먼저 넣어 달라고 하세요.`;
@@ -587,7 +614,8 @@ export function stepFromCheck(
   // What the last run said when it finished this item stays until the next run (SPEC 3.2): the
   // result of AI 작업 설정 is read after the run, not during it. It replaces the check's line.
   const finished =
-    options.lastRun?.status === 'done' && result.status === 'installed'
+    options.lastRun?.status === 'done' &&
+    (result.status === 'installed' || item.check.kind === 'window-control')
       ? options.lastRun.message
       : undefined;
   if (finished ?? result.message)
@@ -797,7 +825,11 @@ export function checkSummary(
       ? !isOptional(catalog.groups, item.group) || hasOwnRow(item) || using.has(item.group)
       : isListed(catalog, item.group, openGroups);
   const items = catalog.items.filter(
-    (item) => counted(item) && !isCleanUp(item) && !needsClosedGroup(catalog, item, using),
+    (item) =>
+      counted(item) &&
+      item.check.kind !== 'window-control' &&
+      !isCleanUp(item) &&
+      !needsClosedGroup(catalog, item, using),
   );
   const done = items.filter((item) => results.get(item.id)?.status === 'installed').length;
   return summaryLine(items.length, done);

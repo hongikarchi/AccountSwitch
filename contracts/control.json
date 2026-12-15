@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Version 1. One request per local pipe connection. Each direction starts with a little-endian uint32 byte count. UTF-8 request: language (python or csharp), LF, source (8 MiB frame limit). Reply: JSON. The sender may replace a successful long reply with a file reference.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["program", "pid", "pipe", "version"],
+      "properties": {
+        "program": { "enum": ["rhino", "zwcad", "blender"] },
+        "pid": { "type": "integer", "minimum": 1 },
+        "pipe": { "pattern": "^AccountSwitch-control-(rhino|zwcad|blender)-[1-9][0-9]*$" },
+        "version": { "const": 1 }
+      }
+    },
+    {
+      "type": "object",
+      "required": ["ok", "result"],
+      "properties": { "ok": { "const": true }, "result": { "type": "string" } }
+    },
+    {
+      "type": "object",
+      "required": ["ok", "file"],
+      "properties": { "ok": { "const": true }, "file": { "type": "string" } }
+    },
+    {
+      "type": "object",
+      "required": ["ok", "error"],
+      "properties": { "ok": { "const": false }, "error": { "type": "string" } }
+    }
+  ]
+}

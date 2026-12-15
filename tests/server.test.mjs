@@ -315,7 +315,7 @@ test('GET /api/v1/setup gives the catalog, the state, and whether the wizard ope
       stateFileExists: false,
       claudeInstalled: false,
     });
-    assert.equal(setup.catalog.items.length, 26);
+    assert.equal(setup.catalog.items.length, 29);
     assert.equal(setup.catalog.groups.length, 10);
     assert.equal(setup.catalog.items[0].id, 'git');
     // Asking must not create the file that decides the rule.
@@ -369,13 +369,13 @@ test('POST /api/v1/setup/check runs the checks, with or without a body, and writ
       const report = await response.json();
       assert.equal(report.supported, true);
       assert.equal(report.pathSource, 'registry');
-      assert.equal(report.results.length, 26);
+      assert.equal(report.results.length, 29);
       assert.equal(report.results.find((result) => result.id === 'git').status, 'missing');
     }
     assert.ok(server.calls.length >= 2);
     assert.equal(existsSync(join(server.directory, 'setup-state.json')), false);
     const setup = await (await server.get()).json();
-    assert.equal(setup.lastCheck.results.length, 26);
+    assert.equal(setup.lastCheck.results.length, 29);
   } finally {
     await server.close();
   }
@@ -551,6 +551,7 @@ test('POST /api/v1/setup/run refuses what it cannot run', async () => {
       { items: ['git'], mode: 'auto', extra: 1 },
       { items: ['git'], mode: 'auto', replace: ['git'] },
       { items: ['git'], mode: 'auto', replace: ['nope'] },
+      { items: ['rhino', 'rhino-control'], mode: 'auto' },
     ]) {
       const response = await server.post('/run', data);
       assert.deepEqual(

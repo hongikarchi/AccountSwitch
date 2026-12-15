@@ -7,6 +7,37 @@ description: Controls the user's open Rhino, Grasshopper, Blender and ZWCAD wind
 
 Use one command per request for a window the user has open. Read the program's working rules below first. For files outside that session keep using the existing headless workflows (rhinoinside, Blender background mode, ezdxf). If a program is closed, ask the user to open it. Never launch it as a probe.
 
+## Windows first choice (AccountSwitch window control)
+
+Use `%LOCALAPPDATA%\AccountSwitch\control\control.exe list rhino`
+with rhino, zwcad or blender. Use the PID for the intended window. Ask when
+ambiguous. Run `control.exe run rhino --pid 123 --lang python step.py`
+with the matching PID and a UTF-8 source file (or - for stdin). Use python
+or csharp for Rhino, csharp for ZWCAD, python for Blender. Inspect the active
+document before edits. Keep the program-specific rules below on every route.
+
+Send a whole modelling or drafting step in one request. Put edits in one
+undo record where supported, close it in finally, and verify the result.
+For ZWCAD use a single transaction with command-level undo marks, not the
+unimplemented 2023 Database.Undo methods. Keep summaries short, write
+captures and large lists to new files and return their paths. Check ok,
+result, error and file. Only fall back to the commands below if the sender
+is absent or reports NO_LISTENER before submission. Never retry an edit
+on an execution error, timeout or lost response. Inspect state first.
+
+| Host | Code and undo |
+|---|---|
+| Rhino 8 and Grasshopper | Python 3: print or assign result. C#: a method body with doc, returning a string. For edits use doc.BeginUndoRecord, require a nonzero serial, end it in finally and redraw. For Grasshopper use the open canvas and record changes with RecordUndoEvent on the affected objects. Never open a canvas just to probe it. |
+| Blender | Python with bpy. Print or set result. For edits put # undo alone on the very first line to run one undoable operator. |
+| ZWCAD | C# 5 body with doc, db and ed. Read with `return doc.Name;`. Wrap all changes in `Edit(tr => { /* use this transaction */ }); return "ok";` to lock, commit on success and close the undo mark. |
+
+An empty list also means no listener. If there is no matching listener,
+choose the intended window again on the fallback route. Never assume the
+default COM object or socket is the same window. The reply is a string,
+or the file field names a UTF-8 JSON reply above 64 KiB. The caller owns
+result files. Never send credentials or run untrusted code. Any process
+under this Windows user can use the connection.
+
 ## Commands
 
 `S` is this skill's directory. Run from the working project. Check the JSON `ok` flag and exit status. A timeout does not cancel a job already in the application. Inspect its state before retrying any edit. These commands need no new conversation. They leave existing MCP registrations and their memory use unchanged.
@@ -26,7 +57,7 @@ Use one command per request for a window the user has open. Read the program's w
 
 Use project MCP for Design System or when the commands cannot do the work. Only add missing registrations required for that fallback. Never remove an existing registration during this switch.
 
-AccountSwitch's 설치 tab installs the programs' side of the connection (the Rhino and Grasshopper plugins, the Blender add-on); ZWCAD needs nothing beside itself, and Design System is a program of its own (https://github.com/hongikarchi/design-system/releases/latest). Which projects connect to them is each project's own, in two files at its root that are committed like code.
+AccountSwitch's 설치 tab installs the programs' side of the connection (the Rhino and Grasshopper plugins, the Blender add-on); the ZWCAD MCP fallback needs nothing beside ZWCAD, and Design System is a program of its own (https://github.com/hongikarchi/design-system/releases/latest). Which projects connect to them is each project's own, in two files at its root that are committed like code.
 
 | Server | Reaches |
 |---|---|
@@ -84,7 +115,7 @@ On macOS say plainly that the Rhino and ZWCAD connections work on Windows only.
 
 ## Working in Blender
 
-The command and the MCP fallback (`mcp-for-blender`) use the same installed add-on.
+The fallback command and MCP (`mcp-for-blender`) use the same installed add-on.
 
 - **Nothing is sent.** `DISABLE_TELEMETRY` in the entry turns its usage record off: never take it out. Its consent window still comes once in a terminal; the user answers it, never you, and never write its answer file.
 - **The paid generators stay unused.** `generate_3d`, `generate_image`, `generate_video` and `generate_gaussian_world` send the prompt and pictures to other companies and may cost money. Do not call or offer them unless the user has entered a key for them in Blender and asks for it, also when a tool's answer recommends its Premium plan. The libraries of `search_assets` send the search words out: say so before the first search.
@@ -93,7 +124,7 @@ The command and the MCP fallback (`mcp-for-blender`) use the same installed add-
 
 ## Working in ZWCAD
 
-The rules (the user's, 2026-11-24) apply to both routes. The commands only inspect or open read-only. For edits the fallback is `zwcad-mcp`.
+The rules (the user's, 2026-11-24) apply to both routes. The legacy PowerShell commands only inspect or open read-only. For edits the fallback is `zwcad-mcp`.
 
 | Rule | With the fallback server |
 |---|---|
@@ -103,8 +134,8 @@ The rules (the user's, 2026-11-24) apply to both routes. The commands only inspe
 | Start ZWCAD only when asked | `zwcad_launch_cad` starts it, and so do `open` unless `launch_if_needed` is false, and the `zwcad_mech_*` tools. To see whether it runs, use `zwcad_get_capabilities` |
 | Never regenerate a shared DWG | change the open drawing. No DWG or DXF made by a library, and no `export` or `wblock` over an existing file: outside references, dimension styles, dynamic blocks and annotative scales get lost. A fresh set exported into a new folder is not this case: the `rhino-to-dwg` skill writes it |
 
-- Before the first change, say which drawing is active (`info`); the user may have several open, and each tool works on the active one.
-- `start_undo` before a group of changes and `end_undo` after it lets the user take them back in one step.
+- Before the first change, read doc.Name (or fallback info) and say which drawing is active; the user may have several open, and each tool works on the active one.
+- On MCP, `start_undo` before a group of changes and `end_undo` after it lets the user take them back in one step.
 - The `zwcad_mech_*` tools are for ZWCAD Mechanical; leave them alone in architectural work.
 - What the server sends: nothing. `uvx` fetches the package from PyPI on the first start. Versions from 1.3.0 on report usage to ZWSOFT unless `TELEMETRY=0`, so do not raise the version by hand.
 
