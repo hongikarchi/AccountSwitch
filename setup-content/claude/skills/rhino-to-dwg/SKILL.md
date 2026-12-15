@@ -1,6 +1,6 @@
 ---
 name: rhino-to-dwg
-description: Writes a project's drawing set, cut from its Rhino models, as office-standard DWG. Use to hand over CAD. Triggers - CAD로 변환해줘, DWG로 내보내기, 캐드 파일로 줘, 계획도면 DWG, xref로 나눠줘. One main file with every sheet and an xref folder of X files, on the office's own layers, styles, blocks and CTB, with attributes, leader objects and editable text, then read back and counted. Reading a DWG into Figma is dwg-to-figma; changing an open drawing is mcp-in-project; SketchUp is rhino-to-sketchup.
+description: Writes a project's Rhino drawing set as office DWG files. Use to hand over CAD. Triggers - CAD로 변환해줘, DWG로 내보내기, 캐드 파일로 줘, 계획도면 DWG, xref로 나눠줘. One main file with every sheet and an xref folder of X files, on the office's own layers, styles, blocks and CTB, with attributes, leader objects and editable text, then read back and counted. Reading a DWG into Figma is dwg-to-figma; changing an open drawing is mcp-in-project; SketchUp is rhino-to-sketchup.
 ---
 
 # Rhino to DWG

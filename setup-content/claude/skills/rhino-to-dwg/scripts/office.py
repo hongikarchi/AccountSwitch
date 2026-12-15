@@ -26,7 +26,6 @@ PARTS = {
     "hatch": lambda r: ("material", {}),
 }
 LINES = ("path", "lines", "circle", "arc")
-PAPER = {"height": 297.0, "field": [20, 10, 360, 287], "leader_line": 2.7}
 PEN_WHITE = ["#fff", "#ffffff", "none"]
 
 
@@ -43,7 +42,7 @@ class Office:
             raise Missing("cad.json asks for %s files; this skill writes AC1027 (AutoCAD 2013)" % self.standard["version"])
         self.project = p
         self.cell, self.style = self.standard["cell"], self.standard["textStyle"]
-        self.paper = dict(PAPER, **p.get("paper", {}))
+        self.paper = p["paper"]
         self.elements, self.details = p["elements"], p.get("detail_elements", {})
         self.pens, self.groups = p.get("pens", {}), p.get("groups", {})
         self.fills = dict({"skip": [], "black": ["key"]}, **p.get("fills", {}))
@@ -53,7 +52,7 @@ class Office:
         self.dash = p.get("dash_linetype")
         self.plan_origin = p.get("plan_origin", [0, 0])
         self.larger = p.get("annotation_scale", {})
-        self.pitch = p.get("sheet_pitch", self.cell[0] + 2000)
+        self.pitch = p["sheet_pitch"]
         order = self.standard["delivery"]["files"]
         unknown = set(p["files"]) - set(order)
         if unknown:

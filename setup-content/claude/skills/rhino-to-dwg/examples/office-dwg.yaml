@@ -13,7 +13,8 @@ files: # which sheets each X file holds; a file the project has no drawing for i
     zero: 0 # the model's height that is the details' 0
 
 plan_origin: [-1000, 9000] # the model point at the upper left corner of a plan's field, for a sheet of several plans
-paper: { height: 297, field: [20, 10, 360, 287], leader_line: 2.7 } # paper mm: the drawing's part of the sheet, the pitch of a note's lines
+sheet_pitch: 45000 # from one sheet to the next in the main file, model mm
+paper: { height: 297, field: [18, 12, 350, 284], leader_line: 3 } # paper mm: the drawing's part of the sheet, the pitch of a note's lines
 
 layers: { cell: G-CELL, key: G-MARK, xref: '0' } # the cells' frames (not plotted), a filled key map, the references
 

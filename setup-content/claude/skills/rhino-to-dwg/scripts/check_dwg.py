@@ -113,7 +113,7 @@ def check(name, doc, lists, office, general, fonts):
     bubbles = [e for e in msp.query("INSERT") if e.dxf.name == one("grid-bubble")]
     for e in bubbles:
         (a,) = e.attribs
-        assert (a.dxf.halign, a.dxf.valign) == (1, 2) and a.dxf.align_point.distance(e.dxf.insert) < 0.01, a.dxf.text
+        assert a.dxf.tag == office.record("grid-bubble")["attributes"][0]["tag"] and (a.dxf.halign, a.dxf.valign) == (1, 2) and a.dxf.align_point.distance(e.dxf.insert) < 0.01, a.dxf.text
     assert Counter(e.attribs[0].dxf.text for e in bubbles) == Counter(names), "axis names"
     if "cells" in spec:
         w, h = office.cell
