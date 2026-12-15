@@ -46,8 +46,8 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 ## Secrets
 Never ask for, print, or paste secret values (keys, passwords, tokens) in chat, docs, issues, commits, or logs.
 - Keys and data-site logins that skills need are entered by the user in AccountSwitch's 키 tab and read only through the `secret-store` skill, which says how. When one is missing, tell the user to enter it there; never ask for the value.
-- One exception (user, 2026-12-11; 2026-12-14): a site login the user stored there may be typed into that site's sign-in form in the default browser (Browser), with the `secret-store` skill's `ego-fill.mjs`. Its id and password are never written into chat, issues, documents, commits, or logs, and a stored password is never used anywhere else.
-- Never stored there, because what Claude reads goes to the model provider: accounts for Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking, and AccountSwitch itself. They stay a person's own sign-in (GitHub, Cloudflare and Vercel through the 키 tab's 연결 rows). A Cloudflare deploy token (`CLOUDFLARE_API_TOKEN_<ACCOUNT>`) is not an account and may be stored (user, 2026-12-14); the `secret-store` skill has the details.
+- One exception (user, 2026-12-11; 2026-12-14): a site login the user stored there may be typed into that site's sign-in form in the default browser (Browser), with the `secret-store` skill's `ego-fill.mjs` (or the skill's Paseo-browser fallback). Its id and password are never written into chat, issues, documents, commits, or logs, and a stored password is never used anywhere else.
+- Never stored there, because what Claude reads goes to the model provider: accounts for Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking, and AccountSwitch itself. They stay a person's own sign-in (GitHub, Cloudflare and Vercel through the 키 tab's 연결 rows). A Cloudflare deploy token (`CLOUDFLARE_API_TOKEN_<ACCOUNT>`) is not an account and may be stored (user, 2026-12-14); the `secret-store` skill has the details. A key goes into a repository's GitHub Actions secrets only when the user asks.
 
 ## Docs
 One fact, one place.

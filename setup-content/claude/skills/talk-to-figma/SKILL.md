@@ -1,6 +1,6 @@
 ---
 name: talk-to-figma
-description: Turns a spoken review into notes above Figma pages. Triggers - 녹음본 정리, 크리틱 정리, 회의 내용 정리, 코멘트 정리해서 피그마에, 리뷰 정리. Use after a critique, review or meeting. Joins the transcript with the memos made during it (marked-up PDFs, sketches, photos), ties each remark to its page and spot, and sorts it; the user hands over a recording or transcript with the marked-up material.
+description: Turns a spoken review into notes above Figma pages. Use after a review. Triggers - 녹음본 정리, 크리틱 정리, 회의 내용 정리, 코멘트 정리해서 피그마에, 리뷰 정리. For a critique, design review or meeting: joins the transcript with the memos made during it (marked-up PDFs, sketches, photos), ties each remark to its page and spot, and sorts it.
 ---
 
 # Talk to Figma

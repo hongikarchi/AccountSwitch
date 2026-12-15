@@ -1,6 +1,6 @@
 ---
 name: link-to-figma
-description: Relinks uploaded pictures and PDF drawings into Figma, like InDesign links. Triggers - 링크 업데이트, 이미지 교체, 도면 교체, 서버에 올린 것 반영, 링크 상태, 되돌리기. Use when files people upload to a shared folder under fixed file names (slots) must replace pictures in Figma; only the picture changes, the layer's size and crop stay. Not for built HTML screens (html-to-figma).
+description: Relinks uploaded pictures and PDFs into Figma. Use when uploads replace pictures. Triggers - 링크 업데이트, 이미지 교체, 도면 교체, 서버에 올린 것 반영, 링크 상태, 되돌리기. Like InDesign links: files people upload to a shared folder under fixed file names (slots) replace pictures; only the picture changes, the layer's size and crop stay. Not for built HTML screens (html-to-figma).
 ---
 
 # Link to Figma

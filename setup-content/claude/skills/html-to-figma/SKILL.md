@@ -1,6 +1,6 @@
 ---
 name: html-to-figma
-description: Puts built HTML screens on the Figma canvas. Triggers - HTML을 피그마로, 만든 화면 피그마에 올려줘, 반응형 화면 피그마에 놓기, 코드에서 피그마로. Use when built HTML (a page, or app screens at phone, pad and PC widths) must go into Figma to be seen or edited; relinking uploaded pictures is link-to-figma, a two-way sync is link-figma-and-html. Layers get role names, alt text and prototype links, checked by a read-back, so figma-to-html can read them.
+description: Puts built HTML screens on the Figma canvas. Use to see or edit them there. Triggers - HTML을 피그마로, 만든 화면 피그마에 올려줘, 반응형 화면 피그마에 놓기, 코드에서 피그마로. Takes a page, or app screens at phone, pad and PC widths; relinking uploaded pictures is link-to-figma, a two-way sync is link-figma-and-html. Layers get role names, alt text and prototype links, checked by a read-back, so figma-to-html can read them.
 ---
 
 # HTML to Figma
