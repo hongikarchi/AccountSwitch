@@ -32,6 +32,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 - [`html-to-figma`](../../setup-content/claude/skills/html-to-figma/SKILL.md): puts built HTML screens on the Figma canvas with role-named layers, alt text and prototype links.
 - [`code-manager`](../../setup-content/claude/skills/code-manager/SKILL.md): sets up and keeps the folder tree, documents and language choice of any code project, and checks its structure.
 - [`rhino-to-render`](../../setup-content/claude/skills/rhino-to-render/SKILL.md): turns the named views of a Rhino model into photographic stills through Blender and one image-generator pass.
+- [`rhino-to-sketchup`](../../setup-content/claude/skills/rhino-to-sketchup/SKILL.md): hands a Rhino model to a partner office as a SketchUp file with components, named groups, tags and saved scenes.
 - [`site-to-rhino`](../../setup-content/claude/skills/site-to-rhino/SKILL.md): brings a Korean site from the national map data into Rhino 8 and Grasshopper.
 - [`photo-to-rhino`](../../setup-content/claude/skills/photo-to-rhino/SKILL.md): turns the plain masses around a site into detailed fronts and street things read from photographs, in Rhino 8.
 - [`photo-to-object`](../../setup-content/claude/skills/photo-to-object/SKILL.md): models furniture and equipment as Rhino 8 blocks from photographs or a drawing with known sizes.
