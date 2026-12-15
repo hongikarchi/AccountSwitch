@@ -22,7 +22,8 @@ interface FolderReader {
 const LEFTOVER = /^claude\.exe\.(new|old)\./i;
 // Only a finished build is named by its version alone.
 const BUILD = /^\d+\.\d+\.\d+$/;
-const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
+/** Newest first, comparing the numbers in version names. */
+export const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
 
 /** The native installer's folders, on Windows. */
 export function claudeFolders(home: string) {

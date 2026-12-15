@@ -5,10 +5,9 @@
 // resets `keepRunningAfterQuit` to its default whenever `migrations.daemonStopOnQuitDefaultApplied`
 // is not true. A file without that flag would undo the change, so it is never written.
 
-type Json = Record<string, unknown>;
+import { isObject } from './ai-settings.ts';
 
-const isObject = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+type Json = Record<string, unknown>;
 
 /**
  * - `on`: the setting is on.

@@ -18,7 +18,7 @@ import {
 } from './environment.ts';
 import { blenderPaths, findBlender, isOlderAddon, isOlderVersion } from './blender-place.ts';
 import { hasBlenderStartupScript } from './blender-startup.ts';
-import { stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
+import { newestFirst, stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
 import {
@@ -170,9 +170,6 @@ const packageKey = (name: string) =>
     .trim()
     .toLowerCase()
     .replace(/[-_.]+/g, '-');
-
-/** Newest first, comparing the numbers in version names. */
-const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
 
 /** The newest version folder under `root`, the folders a Yak package installs into. */
 function newestVersionFolder(listFolders: (path: string) => string[], root: string) {

@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 import type { AiContent } from './ai-content.ts';
+import { sha256Hex } from './install-download.ts';
 import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC, and applying it. The plan only
@@ -107,11 +107,10 @@ type AiApply =
 
 export type PlannedRow = AiSettingsRow & { apply?: AiApply };
 
-const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 const normal = (text: string) => text.replace(/\r\n/g, '\n');
 /** A rule file without AccountSwitch's own blocks, so a block another item adds or removes is no change. */
 export const ruleHash = (text: string) =>
-  sha256(normal(text).replace(OWN_BLOCK, '').replace(/\s+$/, ''));
+  sha256Hex(normal(text).replace(OWN_BLOCK, '').replace(/\s+$/, ''));
 /** The content, then the blocks of the file it replaces, in their order, without retired ones. */
 export function composeRules(content: string, current: string | undefined) {
   const blocks = (current ? (normal(current).match(OWN_BLOCK) ?? []) : []).filter(
@@ -120,7 +119,7 @@ export function composeRules(content: string, current: string | undefined) {
   return content.replace(/\s+$/, '') + '\n' + blocks.map((block) => `\n${block}\n`).join('');
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** `ours` merged into `current`: what is missing is added, and what is there stays. */
@@ -301,7 +300,7 @@ function staleFiles(
     .map(([relative, hashes]) => ({ relative, hashes }))
     .filter(({ relative, hashes }) => {
       const bytes = read(relative);
-      return !!bytes && hashes.includes(sha256(bytes));
+      return !!bytes && hashes.includes(sha256Hex(bytes));
     });
 }
 
@@ -333,7 +332,7 @@ function skillRow(
     !!manifest &&
     Object.entries(manifest).every(([relative, hash]) => {
       const bytes = reader.read(at(relative));
-      return !!bytes && sha256(bytes) === hash;
+      return !!bytes && sha256Hex(bytes) === hash;
     });
   if (ours) {
     const same = files.every(
@@ -577,7 +576,7 @@ function removeStale(folder: string, stale: StaleFile[], writer: AiWriter, place
     const path = places.join(folder, ...parts);
     // Read again: the plan may be older than a change someone made meanwhile.
     const bytes = writer.read(path);
-    if (!bytes || !hashes.includes(sha256(bytes))) continue;
+    if (!bytes || !hashes.includes(sha256Hex(bytes))) continue;
     writer.remove(path);
     writer.log(`지움: ${places.show(path)}`);
     for (let depth = parts.length - 1; depth > 0; depth--)
@@ -617,7 +616,7 @@ export async function applyAiSettings(
         const hashes: Record<string, string> = {};
         for (const [relative, text] of apply.files) {
           writer.write(places.join(apply.folder, ...relative.split('/')), text);
-          hashes[relative] = sha256(text);
+          hashes[relative] = sha256Hex(text);
         }
         // Before the manifest, so one that fails is still named there and tried again.
         removeStale(apply.folder, apply.stale, writer, places);

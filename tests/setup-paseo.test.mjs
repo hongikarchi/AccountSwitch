@@ -185,7 +185,7 @@ test('Claude Code installed while Paseo runs says Paseo has to start again', () 
       await runner.settled();
       const item = itemOf(runner.progress(), 'claude');
       assert.equal(item.status, 'done');
-      assert.match(item.message, /Paseo를 완전히 끄고 다시 켜야/);
+      assert.match(item.message, /Paseo를 완전히 껐다 켜야/);
     },
   ));
 

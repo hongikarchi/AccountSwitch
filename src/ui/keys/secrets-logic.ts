@@ -52,11 +52,12 @@ export const CLOUDFLARE_TOKEN_PREFIX = 'CLOUDFLARE_API_TOKEN_';
 export const isCloudflareToken = (name: string) => CLOUDFLARE_TOKEN_NAME.test(name);
 
 /**
- * The refusal of a reserved name, the same on the page and from the engine (`SECRET_NAME_RESERVED`
- * in gateway.ts). It replaces the standing warning the tab once had (SPEC 8.5, #206).
+ * The refusal of a reserved name or site, the same on the page and from the engine
+ * (`SECRET_NAME_RESERVED`, `SECRET_SITE_RESERVED` in gateway.ts). It replaces the standing warning
+ * the tab once had (SPEC 8.5, #206).
  */
 export const RESERVED_NAME_MESSAGE =
-  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정에 쓰는 이름은 넣을 수 없어요. GitHub·Cloudflare·Vercel은 위의 연결에서 로그인해요.';
+  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정은 여기에 넣지 않아요. GitHub·Cloudflare·Vercel은 위의 연결을 쓰세요.';
 
 /** Why a typed name cannot be used, in Korean; empty when it can. */
 export function nameProblem(name: string, taken: readonly string[]) {

@@ -6,6 +6,7 @@ import { AccountConfirm } from './account-confirm.tsx';
 import { CopyButton } from '../shared/copy-button.tsx';
 import { Icon } from '../shared/icon.tsx';
 import { Hint } from '../shared/hint.tsx';
+import { remaining } from '../keys/service-logic.ts';
 import { providers } from '../../core/providers.ts';
 import type { Provider } from '../../core/providers.ts';
 const schema = z.object({
@@ -43,12 +44,6 @@ const failures: Record<string, string> = {
   LOGIN_FAILED: '로그인을 확인하지 못했어요.',
 };
 const service = { 'claude-cli': 'Claude', 'codex-cli': 'ChatGPT' } as const;
-
-function remaining(expiresAt?: string) {
-  if (!expiresAt) return '';
-  const seconds = Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 /** The steps to finish a login in a browser of the user's choice (address mode). */
 function LoginPanel({

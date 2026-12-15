@@ -54,7 +54,7 @@ export function isAllowedDownload(address: string) {
   return !!allowed && allowed(url.pathname);
 }
 
-export function sha256Hex(bytes: Uint8Array) {
+export function sha256Hex(bytes: string | Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 

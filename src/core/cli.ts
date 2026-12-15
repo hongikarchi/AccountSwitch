@@ -52,10 +52,11 @@ export function killOwnedProcess(child: ChildProcess): Promise<boolean> {
   });
 }
 
-function onPath(name: string) {
+/** The first `name` in a PATH folder, leaving out the files in `skip`. */
+export function onPath(name: string, skip: string[] = []) {
   for (const folder of (process.env.PATH ?? '').split(delimiter)) {
     const file = folder && join(folder, name);
-    if (file && existsSync(file)) return file;
+    if (file && !skip.includes(file) && existsSync(file)) return file;
   }
   return undefined;
 }

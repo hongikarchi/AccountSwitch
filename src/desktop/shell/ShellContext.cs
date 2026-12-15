@@ -114,7 +114,7 @@ namespace AccountSwitch.Desktop
             }
             catch (Exception error)
             {
-                form.ShowProblem("AccountSwitch 서버를 시작하지 못했습니다: " + error.Message);
+                form.ShowProblem("AccountSwitch 서버를 시작하지 못했어요: " + error.Message);
             }
         }
 
@@ -124,11 +124,11 @@ namespace AccountSwitch.Desktop
             // Restart a crashed server a few times; accounts and settings are on disk.
             if (++restarts <= 3)
             {
-                form.ShowProblem("AccountSwitch 서버가 종료되어 다시 시작하는 중입니다…");
+                form.ShowProblem("AccountSwitch 서버가 꺼져서 다시 켜는 중이에요…");
                 _ = StartEngine();
                 return;
             }
-            form.ShowProblem("AccountSwitch 서버가 계속 종료됩니다 (코드 " + code + "). 프로그램을 다시 실행하세요.");
+            form.ShowProblem("AccountSwitch 서버가 계속 꺼져요(코드 " + code + "). 프로그램을 다시 실행하세요.");
         }
 
         public void ShowWindow()
@@ -147,7 +147,7 @@ namespace AccountSwitch.Desktop
             if (Settings.TrayHintShown) return;
             Settings.TrayHintShown = true;
             Settings.Save();
-            tray.ShowBalloonTip(5000, "AccountSwitch", "창을 닫아도 트레이에서 계속 실행됩니다. 끝내려면 트레이 메뉴의 종료를 누르세요.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(5000, "AccountSwitch", "창을 닫아도 트레이에서 계속 실행돼요. 끝내려면 트레이 메뉴에서 종료를 누르세요.", ToolTipIcon.Info);
         }
 
         private void SetOption(bool? autostart = null, bool? background = null)
@@ -161,7 +161,7 @@ namespace AccountSwitch.Desktop
             }
             catch (Exception error)
             {
-                tray.ShowBalloonTip(5000, "AccountSwitch", "설정을 저장하지 못했습니다: " + error.Message, ToolTipIcon.Warning);
+                tray.ShowBalloonTip(5000, "AccountSwitch", "설정을 저장하지 못했어요: " + error.Message, ToolTipIcon.Warning);
             }
             ShowOptions();
         }
@@ -233,7 +233,7 @@ namespace AccountSwitch.Desktop
                 case "ready":
                     updateItem.Text = "재시작하여 업데이트 (" + Updater.Available + ")";
                     updateItem.Enabled = true;
-                    tray.ShowBalloonTip(5000, "AccountSwitch 업데이트 준비됨", Updater.Available + " 버전을 설치할 수 있습니다. 종료하면 적용됩니다.", ToolTipIcon.Info);
+                    tray.ShowBalloonTip(5000, "AccountSwitch 업데이트 준비됨", Updater.Available + " 버전을 설치할 수 있어요. 종료하면 적용돼요.", ToolTipIcon.Info);
                     break;
                 case "checking": updateItem.Text = "업데이트 확인 중…"; updateItem.Enabled = false; break;
                 case "downloading": updateItem.Text = "업데이트 내려받는 중 (" + Updater.Available + ")…"; updateItem.Enabled = false; break;
