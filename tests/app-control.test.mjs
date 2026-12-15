@@ -85,6 +85,27 @@ test(
   },
 );
 
+test('Rhino retries a transient Post error while listing live pipes', () => {
+  const mock = `
+    import cp from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    const replies = ['Error 12:00 [rhinocode] Post error timeout', '[{"pipeId":"a"}]'];
+    cp.execFile = (_, args, options, done) => {
+      if (args.join(' ') !== 'list --json' || !replies.length) throw Error('unexpected call');
+      done(null, replies.shift(), '');
+    };
+    syncBuiltinESMExports();
+  `;
+  const cli = 'setup-content/claude/skills/app-control/scripts/rhino/rhino.mjs';
+  const run = spawnSync(
+    process.execPath,
+    ['--import', 'data:text/javascript,' + encodeURIComponent(mock), cli, 'list'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.deepEqual(JSON.parse(run.stdout), { ok: true, instances: [{ pipeId: 'a' }] });
+});
+
 test('Rhino scripts require an unambiguous live pipe', () => {
   const cli = 'setup-content/claude/skills/app-control/scripts/rhino/rhino.mjs';
   function invoke(ids, ...args) {
