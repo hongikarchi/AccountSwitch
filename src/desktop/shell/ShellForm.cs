@@ -108,96 +108,55 @@ namespace AccountSwitch.Desktop
         }
 
         /// <summary>A message from the page: only the app's own page, only what SPEC 4 names.</summary>
-        private async void OnPageMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        private void OnPageMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
         {
             if (!IsOwnPage(e.Source)) return;
             Dictionary<string, object> message;
-            // An exception out of async void would end the program, so none may leave this method.
+            // An exception out of an event handler would end the program, so none may leave this method.
             try { message = new JavaScriptSerializer().DeserializeObject(e.WebMessageAsJson) as Dictionary<string, object>; }
             catch (Exception) { return; }
             if (message == null || !message.TryGetValue("type", out object type)) return;
-            // launcher.open: the folder dialog, then the terminal (SPEC 4). launcher.pick: only the
-            // folder dialog; the page has the engine open it in Paseo (SPEC 4.1). launcher.show-paseo:
-            // the Paseo window to the front, when the engine had no agent to send it to.
+            // launcher.pick: only the folder dialog; the page has the engine open the folder in a
+            // terminal (SPEC 4) or in Paseo (SPEC 4.1). launcher.show-paseo: the Paseo window to the
+            // front, when the engine had no agent to send it to.
             if ("launcher.show-paseo".Equals(type))
             {
                 try { ShowPaseo(); } catch (Exception) { }
                 return;
             }
-            bool pick = "launcher.pick".Equals(type);
-            if (!pick && !"launcher.open".Equals(type)) return;
+            if (!"launcher.pick".Equals(type)) return;
             string provider = message.TryGetValue("provider", out object named) ? named as string : null;
-            if (!pick && !CliLauncher.Knows(provider)) return;
-            void Failed(string why)
-            {
-                var failed = new Dictionary<string, object> { ["type"] = "launcher.failed", ["reason"] = why };
-                if (!pick) failed["provider"] = provider;
-                PostToPage(failed);
-            }
+            string title =
+                provider == null ? "Paseo로 열 폴더 선택"
+                : provider == "claude-cli" ? "Claude Code를 열 폴더 선택"
+                : provider == "codex-cli" ? "Codex를 열 폴더 선택"
+                : null;
+            if (title == null) return;
             if (launching)
             {
-                Failed("BUSY");
+                PostToPage(new Dictionary<string, object> { ["type"] = "launcher.failed", ["reason"] = "BUSY" });
                 return;
             }
             launching = true;
             try
             {
-                string reason = pick ? PickForPaseo() : await OpenTerminal(provider);
-                if (reason != null) Failed(reason);
+                string folder = FolderPicker.Pick(Handle, title, "이 폴더 열기");
+                if (folder == null) return;
+                // This window holds the foreground right after the user's choice; let the terminal or
+                // Paseo window the engine is about to show take it, or Windows keeps it behind.
+                AllowSetForegroundWindow(AnyProcess);
+                var picked = new Dictionary<string, object> { ["type"] = "launcher.picked", ["folder"] = folder };
+                if (provider != null) picked["provider"] = provider;
+                PostToPage(picked);
             }
             catch (Exception)
             {
-                Failed("LAUNCH_FAILED");
+                PostToPage(new Dictionary<string, object> { ["type"] = "launcher.failed", ["reason"] = "DIALOG_FAILED" });
             }
             finally
             {
                 launching = false;
             }
-        }
-
-        /// <summary>The folder dialog, then the terminal. The failure reason, or null when it opened or was cancelled.</summary>
-        private async System.Threading.Tasks.Task<string> OpenTerminal(string provider)
-        {
-            // Nothing to choose a folder for when it could not open anyway.
-            if (CliLauncher.Find(provider, CliLauncher.CurrentPath()) == null) return "CLI_UNAVAILABLE";
-            string folder;
-            try
-            {
-                folder = FolderPicker.Pick(Handle, CliLauncher.Name(provider) + "를 열 폴더 선택", "이 폴더 열기");
-            }
-            catch (Exception)
-            {
-                return "DIALOG_FAILED";
-            }
-            if (folder == null) return null;
-            return await System.Threading.Tasks.Task.Run(() => CliLauncher.Open(provider, folder));
-        }
-
-        /// <summary>
-        /// The folder dialog for Paseo (SPEC 4.1): answers launcher.picked with the folder. The failure
-        /// reason, or null when it answered or was cancelled.
-        /// </summary>
-        private string PickForPaseo()
-        {
-            string folder;
-            try
-            {
-                folder = FolderPicker.Pick(Handle, "Paseo로 열 폴더 선택", "이 폴더 열기");
-            }
-            catch (Exception)
-            {
-                return "DIALOG_FAILED";
-            }
-            if (folder == null) return null;
-            // This window holds the foreground right after the user's choice; let the Paseo window
-            // the engine is about to show take it, or Windows keeps it behind.
-            AllowSetForegroundWindow(AnyProcess);
-            PostToPage(new Dictionary<string, object>
-            {
-                ["type"] = "launcher.picked",
-                ["folder"] = folder,
-            });
-            return null;
         }
 
         /// <summary>

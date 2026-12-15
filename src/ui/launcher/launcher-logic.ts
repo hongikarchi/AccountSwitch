@@ -25,8 +25,8 @@ export const installedPrograms = (status: z.infer<typeof statusSchema> | undefin
 export const paseoAnswerSchema = z.object({ shown: z.enum(['agent', 'window']) }).loose();
 
 /**
- * The desktop window answers `launcher.open` (a terminal) only when it failed, and
- * `launcher.pick` (Paseo 열기, no program) with the folder chosen or a failure.
+ * The desktop window answers `launcher.pick` with the folder chosen and the program it was for
+ * (none for Paseo 열기), or with a failure of the dialog itself (SPEC 4).
  */
 export const shellReplySchema = z.discriminatedUnion('type', [
   z.object({
@@ -34,7 +34,11 @@ export const shellReplySchema = z.discriminatedUnion('type', [
     provider: provider.optional(),
     reason: z.string(),
   }),
-  z.object({ type: z.literal('launcher.picked'), folder: z.string() }),
+  z.object({
+    type: z.literal('launcher.picked'),
+    folder: z.string(),
+    provider: provider.optional(),
+  }),
 ]);
 
 /** What each button opens, in the words of the rest of the page. */

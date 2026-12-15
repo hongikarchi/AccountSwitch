@@ -5,9 +5,8 @@ import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts
 import { DomainError } from '../errors.ts';
 import { providers, type Provider } from '../providers.ts';
 
-// "터미널 열기" (SPEC 4): the browser fallback that opens the terminal when
-// there is no desktop window. src/desktop/shell/CliLauncher.cs is the same launch for the window;
-// change both together.
+// "터미널 열기" (SPEC 4): the only place that opens the terminal. The desktop window only picks the
+// folder (ADR-037).
 
 const TITLE_VARIABLE = 'ACCOUNTSWITCH_LAUNCH_TITLE';
 const PROGRAM_VARIABLE = 'ACCOUNTSWITCH_LAUNCH_PROGRAM';
@@ -114,7 +113,7 @@ export class Launcher {
     };
   }
 
-  /** Open the terminal in a folder (browser fallback; the desktop window does this itself). */
+  /** Open the terminal in a folder, chosen in the desktop window's dialog or typed in a browser. */
   async open(provider: Provider, folder: string) {
     if (this.platform() !== 'win32') throw new DomainError('UNSUPPORTED_PLATFORM');
     const problem = folderProblem(folder);
