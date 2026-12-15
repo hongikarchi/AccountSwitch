@@ -1,0 +1,62 @@
+{
+  "models": {
+    "site": "site.3dm",
+    "building": "building.3dm"
+  },
+  "skip_layers": ["*::grid*", "*::notes*"],
+  "rules": [
+    {
+      "model": "site",
+      "layer": "site::terrain*",
+      "group": ["Site", "Ground"],
+      "tag": "Site",
+      "textures": false
+    },
+    { "model": "site", "layer": "site::*", "group": ["Site", "{layer:1}"], "tag": "Site" },
+    {
+      "layer": "existing::*::removed",
+      "group": ["Demolished", "{floor}", "{layer:1}"],
+      "tag": "Demolition"
+    },
+    {
+      "layer": "existing::*",
+      "group": ["Existing kept", "{floor}", "{layer:1}"],
+      "tag": "Existing",
+      "assembly": "user:opening"
+    },
+    { "layer": "new::*", "group": ["New envelope", "{layer:1}"], "tag": "New" },
+    { "layer": "interior::people*", "group": ["Floors", "{floor}", "Interior"], "tag": "People" },
+    { "layer": "interior::*", "group": ["Floors", "{floor}", "Interior"], "tag": "Interior" }
+  ],
+  "top_group_tags": {
+    "Site": "Site",
+    "Existing kept": "Existing",
+    "Demolished": "Demolition",
+    "New envelope": "New"
+  },
+  "hidden_tags": ["Demolition"],
+  "floors": {
+    "levels_mm": { "1F": 0, "2F": 3600, "3F": 7200, "Roof": 10800 },
+    "below_mm": 300,
+    "cut_above_mm": 1200,
+    "plans": ["1F", "2F", "3F"],
+    "plan_target_mm": [6000, 4000, 0],
+    "plan_height_mm": 30000
+  },
+  "views": [
+    { "name": "Front", "eye": [6000, -24000, 1600], "target": [6000, 4000, 4000], "lens": 35 },
+    { "name": "Aerial", "eye": [-18000, -26000, 22000], "target": [6000, 4000, 3000], "lens": 28 }
+  ],
+  "heavy_mb": 80,
+  "readme": {
+    "title": "예시 건물 | 협력사 편집용 SketchUp 2021 모델",
+    "tags": {
+      "Site": "대지와 주변 건물",
+      "Existing": "남기는 기존 구조와 외피",
+      "Demolition": "철거할 기존 부재",
+      "New": "새 외피와 지붕",
+      "Interior": "층별 실내 마감, 가구, 설비",
+      "People": "규모를 보여 주는 사람"
+    }
+  }
+}
