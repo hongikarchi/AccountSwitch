@@ -237,8 +237,8 @@ test('a lookup that fails shows nothing, is logged, and is not repeated at once'
     async ({ service, asked, pc, wait, answers }) => {
       await service.check();
       assert.deepEqual(await service.updates(), []);
-      assert.match(pc.log(), /codex: 새 버전을 알아보지 못했어요 \(DOWNLOAD_FAILED\)/);
-      assert.match(pc.log(), /uv: 새 버전을 알아보지 못했어요/);
+      assert.match(pc.log(), /codex: 새 버전 확인 실패 \(DOWNLOAD_FAILED\)/);
+      assert.match(pc.log(), /uv: 새 버전 확인 실패/);
       const once = asked.length;
       await service.updates({ fresh: true });
       assert.equal(asked.length, once);
@@ -291,7 +291,7 @@ test('a row with news says both versions, stays installed, and does not fold', (
   assert.deepEqual(view.notes, []);
   assert.equal(isSettled(view), false);
   const other = stepFromCheck(catalog, git, installed, { news: { ...news, ours: false } });
-  assert.match(other.notes[0].text, /다른 방법으로 설치되어 있어요/);
+  assert.match(other.notes[0].text, /다른 방법으로 설치되어 있습니다/);
   // News changes no count: 완료 still means installed.
   assert.equal(
     checkSummary(catalog, { results: [installed] }, new Set()),
@@ -341,7 +341,7 @@ test('Node: the newest of its major version, told to close nothing, after two lo
       const item = itemOf(run, 'node');
       assert.equal(run.update, true);
       assert.deepEqual([item.status, item.foundVersion], ['done', '24.22.3']);
-      assert.equal(item.message, '업데이트했어요. 전 버전: 24.22.1');
+      assert.equal(item.message, '업데이트했습니다. 전 버전: 24.22.1');
       const [msi] = started(pc);
       assert.match(msi.args[1], /node-v24\.22\.3-x64\.msi$/);
       assert.deepEqual(msi.args.slice(2), ['/passive', '/norestart', 'MSIRMSHUTDOWN=2']);
@@ -374,7 +374,7 @@ test('each program by its own way, and nothing but the newest installer with its
       const run = await update(service, 'git', 'gh', 'vercel', 'uv', 'codex', 'wrangler');
       assert.equal(run.phase, 'finished', JSON.stringify(run.items));
       assert.ok(run.items.every((item) => item.status === 'done'));
-      assert.equal(itemOf(run, 'wrangler').message, '이미 최신 버전이에요.');
+      assert.equal(itemOf(run, 'wrangler').message, '이미 최신 버전');
       const [git, gh, vercel, uv, codex, ...rest] = started(pc);
       assert.deepEqual(rest, []);
       assert.match(git.program, /Git-.*-64-bit\.exe$/);
@@ -411,7 +411,7 @@ test('a program in use: nothing is downloaded or run, the row says what to close
       const run = await update(service, 'node', 'uv');
       const node = itemOf(run, 'node');
       assert.deepEqual([node.status, node.reason], ['needs-user', 'IN_USE']);
-      assert.match(node.message, /다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널\./);
+      assert.match(node.message, /다음을 끈 뒤 다시 누르세요: Paseo, 터미널\./);
       // The helper is left out of the sentence, and is in the log.
       assert.doesNotMatch(node.message, /node/);
       assert.match(pc.log(), /쓰는 프로그램 Paseo, 터미널, node/);
@@ -484,7 +484,7 @@ test('a hash that differs, 아니요 in the permission window and a cancel end a
     service.startRun({ items: ['gh', 'uv'], mode: 'check', update: true });
     service.cancelRun();
     await until(() => service.runProgress().phase === 'cancelled');
-    assert.match(itemOf(service.runProgress(), 'uv').message, /업데이트하지 않았어요/);
+    assert.match(itemOf(service.runProgress(), 'uv').message, /업데이트하지 않았습니다/);
   });
 });
 
@@ -559,9 +559,9 @@ test('the page: 모두 업데이트 takes only our own rows, and an update’s e
   // An install's old end is still not said of what is installed now.
   assert.deepEqual(stepFromCheck(catalog, git, installed, { lastRun: last }).notes, []);
   const progress = { id: 'git', status: 'running' };
-  assert.match(stepFromRun(git, progress, true).meta, /^업데이트하는 중/);
-  assert.match(stepFromRun(git, progress).meta, /^설치하는 중/);
+  assert.match(stepFromRun(git, progress, true).meta, /^업데이트 중/);
+  assert.match(stepFromRun(git, progress).meta, /^설치 중/);
   const run = { phase: 'finished', items: [] };
-  assert.equal(runOutcome({ ...run, update: true }).title, '업데이트를 마쳤어요');
-  assert.equal(runOutcome({ ...run, phase: 'cancelled' }).title, '설치를 취소했어요');
+  assert.equal(runOutcome({ ...run, update: true }).title, '업데이트 완료');
+  assert.equal(runOutcome({ ...run, phase: 'cancelled' }).title, '설치 취소됨');
 });

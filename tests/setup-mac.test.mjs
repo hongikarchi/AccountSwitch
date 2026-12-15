@@ -918,7 +918,7 @@ test('the Mac window asks before quitting during a run, and not when macOS itsel
   const guard = read('QuitGuard.swift');
   assert.match(guard, /"setup-running"/);
   assert.match(guard, /markerExists && ownEngineRunning && !systemQuit/);
-  assert.match(guard, /설치가 아직 진행 중이에요/);
+  assert.match(guard, /설치가 아직 진행 중입니다/);
   for (const reason of ['kAELogOut', 'kAEReallyLogOut', 'kAERestart', 'kAEShutDown'])
     assert.match(guard, new RegExp(reason));
   const delegate = read('AppDelegate.swift');

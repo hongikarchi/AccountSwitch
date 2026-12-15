@@ -39,7 +39,7 @@ export const COPY_PREVIOUS_EXPRESSION = 'import bpy\nbpy.ops.preferences.copy_pr
 
 const COPY_PREVIOUS_MAX_MS = 5 * 60 * 1000;
 const PREVIOUS_NOT_COPIED =
-  '이전 버전 Blender의 설정을 가져오지 못했어요. 이전 설정은 그대로 남아 있고, 애드온 설치는 계속했어요.';
+  '이전 버전 Blender의 설정을 가져오지 못했습니다. 이전 설정은 그대로 남아 있고, 애드온 설치는 계속했습니다.';
 
 /** Whether a version folder such as `5.1` is older than the series, comparing numbers. */
 export const isOlderSeries = (folder: string, series: string) =>
@@ -74,7 +74,7 @@ async function copyPreviousSettings(
   } catch (error) {
     if (!(error instanceof StepStop) || error.reason !== 'TIMEOUT') throw error;
   }
-  context.log.line('이전 버전 Blender 설정을 가져오지 못했어요.');
+  context.log.line('이전 버전 Blender 설정을 가져오지 못했습니다.');
   return PREVIOUS_NOT_COPIED;
 }
 
@@ -88,7 +88,7 @@ export async function installBlenderAddon(
     throw new StepStop(
       'needs-user',
       'BLENDER_NOT_FOUND',
-      '애드온은 C:\\Program Files\\Blender Foundation에 설치된 Blender에 넣어요. 거기에 Blender를 먼저 설치한 뒤 다시 시도하세요.',
+      '애드온은 C:\\Program Files\\Blender Foundation에 설치된 Blender에 넣습니다. 거기에 Blender를 먼저 설치한 뒤 다시 시도하세요.',
     );
   const running = await isProgramRunning(context, 'blender.exe');
   // Blender saves its preferences on exit, which would undo the change. Not knowing counts as yes.
@@ -109,7 +109,7 @@ export async function installBlenderAddon(
     throw new StepStop(
       'failed',
       'HASH_MISMATCH',
-      '내려받은 애드온이 기대한 파일과 달라서 설치하지 않았어요.',
+      '내려받은 애드온이 기대한 파일과 달라서 설치하지 않았습니다.',
     );
 
   if (!/^[\w.-]+\.py$/.test(step.saveAs)) throw new Error('INVALID_ADDON_FILE_NAME');
@@ -136,7 +136,7 @@ export async function installBlenderAddon(
           ran: !result.spawnError,
           failure: {
             reason: 'INSTALL_FAILED',
-            message: 'Blender에 애드온을 설치하지 못했어요. 로그를 확인해 보세요.',
+            message: 'Blender에 애드온을 설치하지 못했습니다. 로그를 확인해 보세요.',
           },
         };
   } finally {
@@ -144,7 +144,7 @@ export async function installBlenderAddon(
   }
 }
 
-const RESTART_NOTE = '지금 열려 있는 Blender는 한 번 닫았다 다시 켜면 바로 연결돼요.';
+const RESTART_NOTE = '지금 열려 있는 Blender는 한 번 닫았다 다시 켜면 바로 연결됩니다.';
 
 /** SPEC 3.3 `blender-mcp-start`: AccountSwitch's own file, so it is replaced whole. */
 export async function writeBlenderStartup(
@@ -153,7 +153,7 @@ export async function writeBlenderStartup(
 ): Promise<StepResult> {
   const path = blenderPaths(step.place, context.deps.check, context.path);
   context.deps.files.write(path(step.file), blenderStartupScript(step.module));
-  context.log.line('Blender 시작 스크립트를 넣었어요.');
+  context.log.line('Blender 시작 스크립트 넣음');
   // A Blender already open read the startup folder before the file was there.
   const running = await isProgramRunning(context, 'blender.exe');
   return running === false ? { ran: true } : { ran: true, note: RESTART_NOTE };

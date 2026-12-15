@@ -150,7 +150,7 @@ function ServiceRow({
                   설치 탭에서 설치
                 </button>
               ) : waiting ? (
-                <span className="secret-state">연결하는 중…</span>
+                <span className="secret-state">연결 중…</span>
               ) : status.state === 'connected' ? (
                 <span className="secret-state secret-connected">
                   <Mark name="check" label={stateText(status, view.missingState)} />
@@ -213,7 +213,7 @@ function ServiceRow({
                   </a>
                 ) : null}
               </div>
-              <small role="status">{job.copied ? '클립보드에 복사해 두었어요.' : ''}</small>
+              <small role="status">{job.copied ? '클립보드에 복사됨' : ''}</small>
             </>
           ) : (
             <small role="status">{view.waitNote}</small>
@@ -230,7 +230,7 @@ function ServiceRow({
           >
             {busy ? '채우는 중…' : 'git 설정 채우기'}
           </button>
-          <Hint label="git 설정">이 PC의 git 설정 일부가 비어 있어요.</Hint>
+          <Hint label="git 설정">이 PC의 git 설정 일부가 비어 있습니다.</Hint>
         </p>
       ) : null}
       {status.state === 'unknown' && reason ? <p className="secret-error">{reason}</p> : null}

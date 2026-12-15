@@ -196,7 +196,7 @@ export class SetupService {
       fresh,
       failed: (id, error) =>
         log.line(
-          `${id}: 새 버전을 알아보지 못했어요 (${(error as { reason?: string }).reason ?? 'LATEST_UNKNOWN'})`,
+          `${id}: 새 버전 확인 실패 (${(error as { reason?: string }).reason ?? 'LATEST_UNKNOWN'})`,
         ),
     });
   }

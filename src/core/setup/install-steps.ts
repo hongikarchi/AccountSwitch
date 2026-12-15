@@ -33,12 +33,12 @@ import { plainVersion } from './updates.ts';
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
 // its full path whenever it can be known.
 
-export const INSTALL_FAILED = '설치하지 못했어요. 로그를 확인해 보세요.';
-const DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀어요";
+export const INSTALL_FAILED = '설치하지 못했습니다. 로그를 확인해 보세요.';
+const DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀습니다.";
 export const ELEVATION_HINT =
   "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.";
-export const CANCELLED_MESSAGE = '취소했어요.';
-const TIMEOUT_MESSAGE = '시간이 너무 오래 걸려서 멈췄어요.';
+export const CANCELLED_MESSAGE = '취소됨';
+const TIMEOUT_MESSAGE = '시간이 너무 오래 걸려서 멈췄습니다.';
 
 export interface StepFailure {
   reason: string;
@@ -173,9 +173,9 @@ export function createStepContext(
   };
 }
 
-const REBOOT_NOTE = 'PC를 다시 시작해야 설치가 마무리돼요.';
+const REBOOT_NOTE = 'PC를 다시 시작해야 설치가 마무리됩니다.';
 const REBOOT_RETRY = 'PC를 다시 시작한 뒤 다시 시도하세요.';
-const REBOOT_SOON = 'PC가 곧 다시 시작될 수 있어요. 열어 둔 파일을 저장하세요.';
+const REBOOT_SOON = 'PC가 곧 다시 시작될 수 있습니다. 열어 둔 파일을 저장하세요.';
 /** ERROR_SUCCESS_REBOOT_REQUIRED and ERROR_SUCCESS_REBOOT_INITIATED, from any installer. */
 const REBOOT_PENDING: Record<number, string> = { 3010: REBOOT_RETRY, 1641: REBOOT_SOON };
 
@@ -203,17 +203,17 @@ type WingetStop = NonNullable<StepResult['stop']> & { note?: string };
 const WINGET_ALREADY: WingetStop = {
   status: 'failed',
   reason: 'WINGET_ALREADY_INSTALLED',
-  message: '이미 설치되어 있다고 나오는데 여기서는 제대로 잡히지 않아요. 로그를 확인해 보세요.',
+  message: '이미 설치되어 있다고 나오는데 여기서는 제대로 잡히지 않습니다. 로그를 확인해 보세요.',
 };
 const WINGET_POLICY: WingetStop = {
   status: 'needs-user',
   reason: 'WINGET_BLOCKED_BY_POLICY',
-  message: '회사나 학교의 정책이 설치를 막고 있어요. 관리자에게 문의하세요.',
+  message: '회사나 학교의 정책이 설치를 막고 있습니다. 관리자에게 문의하세요.',
 };
 const WINGET_IN_USE: WingetStop = {
   status: 'failed',
   reason: 'WINGET_APP_IN_USE',
-  message: '설치할 프로그램이 지금 쓰이고 있어요. 닫은 뒤 다시 시도해 보세요.',
+  message: '설치할 프로그램이 지금 쓰이고 있습니다. 닫은 뒤 다시 시도해 보세요.',
 };
 const WINGET_REBOOT = (message: string, note?: string): WingetStop => ({
   status: 'needs-user',
@@ -237,7 +237,7 @@ const WINGET_STOPS = new Map<number, WingetStop>([
     {
       status: 'needs-user',
       reason: 'WINGET_NEWER_INSTALLED',
-      message: '이미 더 높은 버전이 있어서 그대로 뒀어요.',
+      message: '이미 더 높은 버전이 있어서 그대로 뒀습니다.',
     },
   ],
   [0x8a15010f, WINGET_POLICY], // INSTALL_BLOCKED_BY_POLICY
@@ -247,7 +247,7 @@ const WINGET_STOPS = new Map<number, WingetStop>([
     {
       status: 'failed',
       reason: 'WINGET_INSTALL_IN_PROGRESS',
-      message: '다른 설치가 진행 중이에요. 끝난 뒤 다시 시도해 보세요.',
+      message: '다른 설치가 진행 중입니다. 끝난 뒤 다시 시도해 보세요.',
     },
   ],
   [0x8a150101, WINGET_IN_USE], // INSTALL_PACKAGE_IN_USE
@@ -258,7 +258,7 @@ const WINGET_STOPS = new Map<number, WingetStop>([
     {
       status: 'failed',
       reason: 'WINGET_DISK_FULL',
-      message: '디스크 공간이 모자라요. 공간을 비운 뒤 다시 시도해 보세요.',
+      message: '디스크 공간이 모자랍니다. 공간을 비운 뒤 다시 시도해 보세요.',
     },
   ],
   [0x8a150109, WINGET_REBOOT(REBOOT_RETRY, REBOOT_NOTE)], // INSTALL_REBOOT_REQUIRED_TO_FINISH
@@ -276,7 +276,7 @@ function judgeWinget(result: CommandResult, declined: number[]): StepResult {
 
 const RESTORE_FAILED: StepFailure = {
   reason: 'RESTORE_FAILED',
-  message: '받아 둔 새 버전으로 고치지 못했어요. 로그를 확인해 보세요.',
+  message: '받아 둔 새 버전으로 고치지 못했습니다. 로그를 확인해 보세요.',
 };
 
 /**
@@ -289,7 +289,7 @@ async function runClaudeRestore(context: StepContext): Promise<StepResult> {
   if (!stuck) return { ran: false };
   const { log } = context;
   log.line(
-    `claude: 업데이트가 중간에 멈췄어요. 받아 둔 새 버전(${stuck.version})을 제자리에 넣어요.`,
+    `claude: 업데이트가 중간에 멈췄습니다. 받아 둔 새 버전(${stuck.version})을 제자리에 넣습니다.`,
   );
   const copy = `${stuck.target}.restore-${randomUUID().slice(0, 8)}`;
   try {
@@ -301,7 +301,7 @@ async function runClaudeRestore(context: StepContext): Promise<StepResult> {
     }
     files.rename(copy, stuck.target);
   } catch (error) {
-    log.line(`claude: 넣지 못했어요 (${(error as NodeJS.ErrnoException).code ?? 'error'})`);
+    log.line(`claude: 넣기 실패 (${(error as NodeJS.ErrnoException).code ?? 'error'})`);
     cleanUp(files, log, copy);
     return { ran: false, failure: RESTORE_FAILED };
   }
@@ -312,7 +312,7 @@ async function runClaudeRestore(context: StepContext): Promise<StepResult> {
   }
   // A running Claude Code holds its own .old file; that one cannot go and stays, logged.
   for (const leftover of stuck.leftovers) cleanUp(files, log, leftover);
-  return { ran: true, note: `받아 둔 새 버전(${stuck.version})으로 고쳤어요.` };
+  return { ran: true, note: `받아 둔 새 버전(${stuck.version})으로 고쳤습니다.` };
 }
 
 /** Save the install script through the host list, then run what was saved (SPEC 3.3). */
@@ -362,14 +362,14 @@ export async function verifyInstaller(context: StepContext, file: string, sha256
     throw new StepStop(
       'failed',
       'HASH_MISMATCH',
-      '내려받은 설치 파일을 확인하지 못해서 실행하지 않았어요.',
+      '내려받은 설치 파일을 확인하지 못해서 실행하지 않았습니다.',
     );
   }
   if (actual !== sha256.toLowerCase())
     throw new StepStop(
       'failed',
       'HASH_MISMATCH',
-      '내려받은 설치 파일이 기대한 파일과 달라서 실행하지 않았어요.',
+      '내려받은 설치 파일이 기대한 파일과 달라서 실행하지 않았습니다.',
     );
   if (context.cancelSignal.aborted) throw new StepStop('failed', 'CANCELLED', CANCELLED_MESSAGE);
 }
@@ -438,7 +438,7 @@ async function runNpm(context: StepContext, step: Extract<InstallStep, { kind: '
       ? win32.join(win32.dirname(node), 'node_modules', 'npm', 'bin', 'npm-cli.js')
       : posix.join(posix.dirname(node), '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'));
   if (!node || !script || !check.exists(script))
-    throw new StepStop('failed', 'NODE_MISSING', 'Node.js를 찾지 못했어요. 먼저 설치해 주세요.');
+    throw new StepStop('failed', 'NODE_MISSING', 'Node.js를 찾지 못했습니다. 먼저 설치하세요.');
   return judge(
     await context.exec({
       program: node,
@@ -460,7 +460,7 @@ async function runPip(context: StepContext, step: Extract<InstallStep, { kind: '
   const folders = context.item.check.kind === 'pip' ? context.item.check.knownFolders : [];
   const launcher = findProgram(step.launcher, folders.map(context.path), check.env, check.exists);
   if (!launcher)
-    throw new StepStop('failed', 'PYTHON_MISSING', 'Python을 찾지 못했어요. 먼저 설치해 주세요.');
+    throw new StepStop('failed', 'PYTHON_MISSING', 'Python을 찾지 못했습니다. 먼저 설치하세요.');
   // Only what the check found missing, so nothing the user has gets upgraded.
   const packages = context.precheck.missingPackages?.length
     ? context.precheck.missingPackages
@@ -488,7 +488,7 @@ async function runUvSelfUpdate(
 ) {
   const { check } = context.deps;
   const program = findProgram('uv', step.folders.map(context.path), check.env, check.exists);
-  if (!program) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했어요.');
+  if (!program) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했습니다.');
   return judge(await context.exec({ program, args: ['self', 'update'] }));
 }
 
@@ -498,7 +498,7 @@ async function runYak(context: StepContext, step: Extract<InstallStep, { kind: '
     throw new StepStop(
       'failed',
       'YAK_MISSING',
-      'Rhino 패키지 관리자를 찾지 못했어요. Rhino 8이 제대로 설치되어 있는지 확인해 주세요.',
+      'Rhino 패키지 관리자를 찾지 못했습니다. Rhino 8이 제대로 설치되어 있는지 확인하세요.',
     );
   const version = step.version ? [step.version] : [];
   return judge(await context.exec({ program, args: ['install', step.package, ...version] }));
@@ -562,7 +562,7 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return applyAiSettingsStep(context);
     case 'launcher':
       context.deps.files.write(context.path(step.file), rhinomcpLauncher());
-      context.log.line('rhinomcp 실행기를 넣었어요.');
+      context.log.line('rhinomcp 실행기 넣음');
       return { ran: true };
     case 'rhino-settings':
       return applyRhinoSettings(context);

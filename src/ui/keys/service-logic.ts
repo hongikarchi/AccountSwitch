@@ -39,9 +39,9 @@ export function stateText(value: ServiceStatus, missing: string) {
     case 'connected':
       return '연결됨';
     case 'expired':
-      return named ? '다시 연결해야 해요: ' : '다시 연결해야 해요';
+      return named ? '다시 연결 필요: ' : '다시 연결 필요';
     default:
-      return '확인하지 못했어요';
+      return '확인 실패';
   }
 }
 
@@ -97,7 +97,7 @@ export const SERVICES: ServiceView[] = [
     waitTitle: '브라우저에 이 코드를 붙여 넣고 승인하세요',
     waitNote: '코드를 받는 중…',
     confirmNote:
-      '이 PC의 GitHub 로그인만 지워요. GitHub 사이트의 승인까지 거두려면 GitHub 설정의 Applications에서 GitHub CLI를 지우세요.',
+      '이 PC의 GitHub 로그인만 지웁니다. GitHub 사이트의 승인까지 거두려면 GitHub 설정의 Applications에서 GitHub CLI를 지우세요.',
   },
   {
     id: 'cloudflare',
@@ -106,7 +106,7 @@ export const SERVICES: ServiceView[] = [
     setupItem: 'wrangler',
     waitTitle: '열린 브라우저에서 Cloudflare에 로그인하고 허용을 누르세요',
     waitNote: '브라우저를 여는 중…',
-    confirmNote: '이 PC의 Cloudflare 로그인을 지워요. 다시 쓰려면 연결을 한 번 더 누르면 돼요.',
+    confirmNote: '이 PC의 Cloudflare 로그인을 지웁니다. 다시 쓰려면 연결을 한 번 더 누르세요.',
   },
   {
     id: 'vercel',
@@ -115,6 +115,6 @@ export const SERVICES: ServiceView[] = [
     setupItem: 'vercel',
     waitTitle: '열린 브라우저에 이 코드가 보이면 승인하세요',
     waitNote: '브라우저를 여는 중…',
-    confirmNote: '이 PC의 Vercel 로그인을 지워요. 다시 쓰려면 연결을 한 번 더 누르면 돼요.',
+    confirmNote: '이 PC의 Vercel 로그인을 지웁니다. 다시 쓰려면 연결을 한 번 더 누르세요.',
   },
 ];

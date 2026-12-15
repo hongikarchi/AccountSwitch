@@ -14,7 +14,7 @@ interface LatestInstaller {
 /** Reads one small document through the download host list. */
 export type ReadText = (url: string) => Promise<Buffer>;
 
-const UNKNOWN = '최신 설치 파일을 찾지 못했어요. 인터넷 연결을 확인하고 다시 시도해 보세요.';
+const UNKNOWN = '최신 설치 파일을 찾지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 보세요.';
 const unknown = () => new StepStop('failed', 'LATEST_UNKNOWN', UNKNOWN);
 const VERSION = /^\d+\.\d+\.\d+$/;
 const HASH = /^[0-9a-f]{64}$/;

@@ -58,8 +58,8 @@ export function sha256Hex(bytes: string | Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-const FAILED = '내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 보세요.';
-const BLOCKED = '허용되지 않은 주소로 연결되어서 내려받지 않았어요.';
+const FAILED = '내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 보세요.';
+const BLOCKED = '허용되지 않은 주소로 연결되어서 내려받지 않았습니다.';
 
 /** Follow redirects by hand until an answer with a body; every address must pass the list. */
 async function open(fetcher: Fetcher, address: string, signal: AbortSignal) {
@@ -85,9 +85,9 @@ async function open(fetcher: Fetcher, address: string, signal: AbortSignal) {
 /** Say what stopped a download: cancel and timeout end the item, anything else may fall back. */
 function explain(error: unknown, cancel: AbortSignal, timedOut: AbortSignal) {
   if (error instanceof StepStop) return error;
-  if (cancel.aborted) return new StepStop('failed', 'CANCELLED', '취소했어요.');
+  if (cancel.aborted) return new StepStop('failed', 'CANCELLED', '취소됨');
   if (timedOut.aborted)
-    return new StepStop('failed', 'TIMEOUT', '시간이 너무 오래 걸려서 멈췄어요.');
+    return new StepStop('failed', 'TIMEOUT', '시간이 너무 오래 걸려서 멈췄습니다.');
   return new StepStop('failed', 'DOWNLOAD_FAILED', FAILED, true);
 }
 

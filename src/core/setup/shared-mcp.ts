@@ -327,5 +327,5 @@ export function leaningMessage(projects: LeaningProject[], hasClaude: boolean) {
   const what = hasClaude
     ? `그 프로젝트의 Claude Code에서 "${programs} 연결해줘"라고 하세요.`
     : `다른 폴더의 Codex에서 폴더 이름과 함께 "${programs} 연결해줘"라고 하세요.`;
-  return `공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있어요: ${list}. ${what}`;
+  return `공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있습니다: ${list}. ${what}`;
 }

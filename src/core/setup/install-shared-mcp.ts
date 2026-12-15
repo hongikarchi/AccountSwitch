@@ -9,8 +9,8 @@ import { codexCleanUp, programNames, sharedClaudeServers } from './shared-mcp.ts
 // the step reads them, each file's saved before the first one goes. An entry of Codex CLI that a
 // project leans on stays.
 
-const FAILED = '공통 연결을 다 지우지 못했어요. 로그를 확인해 보세요.';
-const UNREADABLE = 'Claude Code 설정 파일을 읽지 못해서 그대로 뒀어요. 다시 시도해 보세요.';
+const FAILED = '공통 연결을 다 지우지 못했습니다. 로그를 확인해 보세요.';
+const UNREADABLE = 'Claude Code 설정 파일을 읽지 못해서 그대로 뒀습니다. 다시 시도해 보세요.';
 
 export async function removeSharedMcp(context: StepContext): Promise<StepResult> {
   const { check, files, now } = context.deps;
@@ -64,6 +64,6 @@ export async function removeSharedMcp(context: StepContext): Promise<StepResult>
   if (!removed.length) return { ran: true };
   return {
     ran: true,
-    note: `${programNames(removed)} 공통 연결을 지웠어요. 백업은 ${places.show(folder)} 에 있어요.`,
+    note: `${programNames(removed)} 공통 연결을 지웠습니다. 백업은 ${places.show(folder)} 에 있습니다.`,
   };
 }

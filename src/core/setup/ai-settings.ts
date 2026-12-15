@@ -213,7 +213,7 @@ function rulesRow(
     return { ...base, action: 'add', apply: { kind: 'file', path, text, hash: ruleHash(text) } };
   }
   if (!plainText(bytes))
-    return { ...base, action: 'skip', detail: `${label}이 UTF-8 파일이 아니라서 그대로 둬요.` };
+    return { ...base, action: 'skip', detail: `${label}이 UTF-8 파일이 아니라서 그대로 둡니다.` };
   const current = bytes.toString('utf8');
   const text = composeRules(content, current);
   if (normal(current) === text) return { ...base, action: 'same' };
@@ -226,7 +226,7 @@ function rulesRow(
   return {
     ...base,
     action: 'replace',
-    detail: recorded ? '고쳐져 있어서 백업한 뒤 바꿔요.' : '원래 파일은 백업한 뒤 바꿔요.',
+    detail: recorded ? '고쳐져 있어서 백업한 뒤 바꿉니다.' : '원래 파일은 백업한 뒤 바꿉니다.',
     apply,
   };
 }
@@ -252,7 +252,7 @@ function settingsRow(reader: AiReader, places: Places, content: string) {
     return {
       ...base,
       action: 'skip',
-      detail: 'JSON으로 읽을 수 없는 파일이라 그대로 둬요.',
+      detail: 'JSON으로 읽을 수 없는 파일이라 그대로 둡니다.',
     } satisfies PlannedRow;
   const { result, changed } = mergeSettings(current, ours);
   const removed = Object.entries(RETIRED_SETTINGS)
@@ -344,7 +344,7 @@ function skillRow(
   }
   // A folder with a shipped skill's name that AccountSwitch did not write, or one changed since:
   // replaced, the folder found backed up first. A folder of any other name is never planned.
-  return { ...base, action: 'replace', detail: '고쳐져 있어서 백업한 뒤 바꿔요.', apply };
+  return { ...base, action: 'replace', detail: '고쳐져 있어서 백업한 뒤 바꿉니다.', apply };
 }
 
 function paseoRow(reader: AiReader, places: Places, content: string) {
@@ -353,13 +353,13 @@ function paseoRow(reader: AiReader, places: Places, content: string) {
     return {
       ...base,
       action: 'skip',
-      detail: 'Paseo가 없어서 건너뛰어요.',
+      detail: 'Paseo가 없어서 건너뜁니다.',
     } satisfies PlannedRow;
   if (reader.paseo.kind === 'unreadable')
     return {
       ...base,
       action: 'skip',
-      detail: 'Paseo 설정을 읽지 못해서 그대로 둬요.',
+      detail: 'Paseo 설정을 읽지 못해서 그대로 둡니다.',
     } satisfies PlannedRow;
   const { config } = reader.paseo;
   const ours = JSON.parse(content) as Record<string, unknown>;
@@ -433,7 +433,7 @@ export function planAiSettings(
           part: 'rules',
           target: places.show(places.agentsRules),
           action: 'skip',
-          detail: 'Codex CLI가 없어서 건너뛰어요.',
+          detail: 'Codex CLI가 없어서 건너뜁니다.',
         },
   );
   rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}'));
@@ -460,7 +460,7 @@ export function planAiSettings(
       part: 'skill',
       target: places.show(places.agentsSkills),
       action: 'skip',
-      detail: 'Codex CLI가 없어서 건너뛰어요.',
+      detail: 'Codex CLI가 없어서 건너뜁니다.',
     });
   rows.push(paseoRow(reader, places, content.get('paseo/config.json') ?? '{}'));
   return rows;
@@ -517,14 +517,16 @@ const sentence = (text: string) => (text ? `${text}.` : undefined);
 export function planSummary(rows: AiSettingsRow[]) {
   const pending = pendingRows(rows);
   if (!pending.length) return undefined;
-  return [sentence(doing(pending, false)), changedLine(pending, '바꿔요')]
+  return [sentence(doing(pending, false)), changedLine(pending, '바꿉니다')]
     .filter(Boolean)
     .join(' ');
 }
 
 /** The tooltip of that line: where what it replaces is kept. */
 export function planDetail(rows: AiSettingsRow[]) {
-  return backsUp(pendingRows(rows)) ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업해요.` : undefined;
+  return backsUp(pendingRows(rows))
+    ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업합니다.`
+    : undefined;
 }
 
 /** What the row says after the run: what was put in, what was found changed and replaced, where the backup is. */
@@ -532,8 +534,8 @@ export function resultSummary(rows: AiSettingsRow[], done: string[], backup: str
   const written = rows.filter((row) => done.includes(row.id));
   return [
     sentence(doing(written)),
-    changedLine(written, '바꿨어요'),
-    backup ? `백업은 ${backup} 에 있어요.` : undefined,
+    changedLine(written, '바꿨습니다'),
+    backup ? `백업은 ${backup} 에 있습니다.` : undefined,
   ]
     .filter(Boolean)
     .join(' ');
@@ -638,12 +640,12 @@ export async function applyAiSettings(
         }
         // A daemon that is not running reads the file when it starts; that is no failure.
         const reloaded = await writer.paseo(['reload']);
-        if (reloaded.code !== 0) writer.log('Paseo가 켜져 있지 않아서 다음에 켤 때 적용돼요.');
+        if (reloaded.code !== 0) writer.log('Paseo가 켜져 있지 않아서 다음에 켤 때 적용됩니다.');
       }
       outcome.done.push(row.id);
       writer.log(`${rowLabel(row)}: ${row.action} (${row.target})`);
     } catch (error) {
-      const message = `${rowLabel(row)}을(를) 넣지 못했어요.`;
+      const message = `${rowLabel(row)}을(를) 넣지 못했습니다.`;
       writer.log(`${message} ${(error as Error).message}`);
       outcome.failed.push({ id: row.id, message });
     }

@@ -221,7 +221,7 @@ export function SecretsTab({
           disabled={busy || !canSave(kind, draft, !entry, taken)}
           onClick={() => void save(kind, entry)}
         >
-          {busy ? '저장하는 중…' : '저장'}
+          {busy ? '저장 중…' : '저장'}
         </button>
         <button type="button" className="text-button" disabled={busy} onClick={close}>
           취소
@@ -389,7 +389,7 @@ export function SecretsTab({
                   })
                 }
               >
-                {busy ? '저장하는 중…' : '저장'}
+                {busy ? '저장 중…' : '저장'}
               </button>
               <button type="button" className="text-button" disabled={busy} onClick={close}>
                 취소
@@ -421,23 +421,23 @@ export function SecretsTab({
       </div>
       <ServiceConnections active={active} openSetup={openSetup} />
       {loadError ? (
-        <EmptyState kind="error" title="불러오지 못했어요" detail={loadError}>
+        <EmptyState kind="error" title="불러오기 실패" detail={loadError}>
           <button type="button" onClick={() => void load()}>
             다시 시도
           </button>
         </EmptyState>
       ) : !data ? (
-        <p className="setup-loading">불러오는 중이에요</p>
+        <p className="setup-loading">불러오는 중…</p>
       ) : (
         <>
           {!data.supported ? (
             <EmptyState
               kind="error"
-              title="이 시스템에서는 쓸 수 없어요"
-              detail="키와 로그인은 Windows와 macOS에서만 잠가 저장할 수 있어요."
+              title="이 시스템에서는 쓸 수 없음"
+              detail="키와 로그인은 Windows와 macOS에서만 잠가 저장할 수 있습니다."
             />
           ) : storeError ? (
-            <EmptyState kind="error" title="저장된 값을 열지 못했어요" detail={storeError} />
+            <EmptyState kind="error" title="저장된 값 열기 실패" detail={storeError} />
           ) : null}
           {part('key')}
           {cloudflarePart()}

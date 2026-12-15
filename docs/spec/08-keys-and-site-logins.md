@@ -19,15 +19,15 @@ Each person enters, in AccountSwitch, the API keys their skills need and the id 
 
 | Name | Kind | Title | Address (열기) | Says |
 |---|---|---|---|---|
-| `VWORLD_KEY` | key | 브이월드 인증키 | `https://www.vworld.kr/mypo/mypo_apiKey_i001.do` | 브이월드에 로그인한 뒤 인증키 발급에서 받아요. |
-| `VWORLD_DOMAIN` | key | 브이월드 서비스 주소 | the same | 인증키를 받을 때 적은 주소예요. 키가 그 주소에 묶여 있을 때만 넣어요. |
-| `DATA_GO_KR_KEY` | key | 공공데이터포털 인증키 | `https://www.data.go.kr/iim/main/mypageMain.do` | 쓰려는 API를 활용 신청한 뒤 마이페이지에서 일반 인증키를 확인해요. |
-| `NGII_LOGIN` | login, `https://map.ngii.go.kr` | 국토정보플랫폼 로그인 | `https://map.ngii.go.kr` | 자료를 내려받을 때 에이전트가 이 아이디로 대신 로그인해요. |
-| `LAW_OC` | key | 법제처 오픈API 인증값(OC) | `https://open.law.go.kr` | 오픈API를 활용 신청한 아이디예요. 이메일이면 @ 앞부분만 넣어요. |
+| `VWORLD_KEY` | key | 브이월드 인증키 | `https://www.vworld.kr/mypo/mypo_apiKey_i001.do` | 브이월드에 로그인한 뒤 인증키 발급에서 받습니다. |
+| `VWORLD_DOMAIN` | key | 브이월드 서비스 주소 | the same | 인증키를 받을 때 적은 주소입니다. 키가 그 주소에 묶여 있을 때만 넣습니다. |
+| `DATA_GO_KR_KEY` | key | 공공데이터포털 인증키 | `https://www.data.go.kr/iim/main/mypageMain.do` | 쓰려는 API를 활용 신청한 뒤 마이페이지에서 일반 인증키를 확인합니다. |
+| `NGII_LOGIN` | login, `https://map.ngii.go.kr` | 국토정보플랫폼 로그인 | `https://map.ngii.go.kr` | 자료를 내려받을 때 에이전트가 이 아이디로 대신 로그인합니다. |
+| `LAW_OC` | key | 법제처 오픈API 인증값(OC) | `https://open.law.go.kr` | 오픈API를 활용 신청한 아이디입니다. 이메일이면 @ 앞부분만 넣습니다. |
 
 `LAW_OC` was added for the `law-db` skill (#159).
 
-**Cloudflare deploy tokens** (#202, #209) are not in this list: there is one per Cloudflare account, so the engine works out a row for every stored `CLOUDFLARE_API_TOKEN_<ACCOUNT>` from its name, like a known entry: title `Cloudflare 배포용 토큰 · <ACCOUNT>` (the 키 tab shows `<ACCOUNT>` alone under its part's title, #217), the line "그 Cloudflare 계정의 API 토큰이에요. 권한은 Workers 스크립트 편집과 R2 저장소 편집만 줘요.", the address `https://dash.cloudflare.com/?to=/:account/api-tokens`, `known: false`. Each is an account API token of that one account with Workers Scripts · Edit and Workers R2 Storage · Edit (the skill's `references/cloudflare.md`, measured on Cloudflare's real screens on 2026-12-14). `<ACCOUNT>` is a label the user confirms, by default the account's name upper-cased; which login (e-mail) owns the account does not matter to the token. The two deep pages ask for a sign-in first, and after it the site may not return to them (**verify** by hand).
+**Cloudflare deploy tokens** (#202, #209) are not in this list: there is one per Cloudflare account, so the engine works out a row for every stored `CLOUDFLARE_API_TOKEN_<ACCOUNT>` from its name, like a known entry: title `Cloudflare 배포용 토큰 · <ACCOUNT>` (the 키 tab shows `<ACCOUNT>` alone under its part's title, #217), the line "그 Cloudflare 계정의 API 토큰입니다. 권한은 Workers 스크립트 편집과 R2 저장소 편집만 줍니다.", the address `https://dash.cloudflare.com/?to=/:account/api-tokens`, `known: false`. Each is an account API token of that one account with Workers Scripts · Edit and Workers R2 Storage · Edit (the skill's `references/cloudflare.md`, measured on Cloudflare's real screens on 2026-12-14). `<ACCOUNT>` is a label the user confirms, by default the account's name upper-cased; which login (e-mail) owns the account does not matter to the token. The two deep pages ask for a sign-in first, and after it the site may not return to them (**verify** by hand).
 
 ### 8.2 The file
 
@@ -110,8 +110,8 @@ What gh does without a terminal (measured with gh 2.87 on macOS, 2026-12-13, wit
 | `missing` | gh not found | **설치 탭에서 설치**, to gh's row there; "gh 없음" as its tooltip |
 | `disconnected` | no `github.com` entry | nothing to see (연결 안 됨 for a screen reader) |
 | `connected` | the active entry's `state` is `success` | a check (연결됨) and `<login>` |
-| `expired` | the active entry's `state` is `error` (the token was revoked or ran out) | 다시 연결해야 해요: `<login>` |
-| `unknown` | the active entry's `state` is anything else (GitHub not reachable), or the command failed, timed out, or printed no JSON | 확인하지 못했어요, with the reason |
+| `expired` | the active entry's `state` is `error` (the token was revoked or ran out) | 다시 연결 필요: `<login>` |
+| `unknown` | the active entry's `state` is anything else (GitHub not reachable), or the command failed, timed out, or printed no JSON | 확인 실패, with the reason |
 
 An unknown state never reads as signed out: it keeps the login last known, and offers 연결 끊기 when there is one, else 연결. A gh that does not know `--json` or `--clipboard` (`unknown flag`) gives `GH_TOO_OLD`.
 
@@ -144,9 +144,9 @@ An unknown state never reads as signed out: it keeps the login last known, and o
 **Screen** (DESIGN 5.8). The first row of the part **연결**, first on the tab: **GitHub**, one line with its title, state and button and no explanation under it (user, 2026-12-14, #206).
 
 - **가입** (when the row offers 연결): an icon link right after the title to the fixed `https://github.com/signup` in the default browser. The user signs up there; nothing else happens.
-- **git 설정 채우기** (when `git: 'incomplete'`): the text button under the row, with "이 PC의 git 설정 일부가 비어 있어요." behind a "?" (values already set are never changed); it posts `/api/v1/github/git` and the row shows the answer. A failure shows its message under the row.
+- **git 설정 채우기** (when `git: 'incomplete'`): the text button under the row, with "이 PC의 git 설정 일부가 비어 있습니다." behind a "?" (values already set are never changed); it posts `/api/v1/github/git` and the row shows the answer. A failure shows its message under the row.
 - **연결** (when `disconnected` or `expired`): the page opens `https://github.com/login/device` in the default browser in the same click, before asking the engine (a new window from a click goes to the default browser in both shells; the address is fixed, never taken from gh's output), then starts the sign-in.
-- While it runs, a panel under the row: "브라우저에 이 코드를 붙여 넣고 승인하세요", the code large in mono, "클립보드에 복사해 두었어요." when gh copied it, **코드 복사**, a link "브라우저 다시 열기", the time left and 취소. Before the code arrives: "코드를 받는 중…". The page asks `GET /api/v1/github` every 0.3 s until the code is there, then every 1.5 s while the job runs and flips the row to 연결됨 by itself when it ends; no other press is needed.
+- While it runs, a panel under the row: "브라우저에 이 코드를 붙여 넣고 승인하세요", the code large in mono, "클립보드에 복사됨" when gh copied it, **코드 복사**, a link "브라우저 다시 열기", the time left and 취소. Before the code arrives: "코드를 받는 중…". The page asks `GET /api/v1/github` every 0.3 s until the code is there, then every 1.5 s while the job runs and flips the row to 연결됨 by itself when it ends; no other press is needed.
 - **연결 끊기** (when `connected` or `expired`) asks once in place, "연결을 끊을까요?", like 지우기. It signs gh out on this PC only; GitHub itself keeps the authorization until the user revokes it on GitHub, which the "?" beside the question says.
 - `missing`: one text button, **설치 탭에서 설치**, which opens the 설치 tab at gh's row (#217).
 - A failed job or request: its message under the row in `--danger`.

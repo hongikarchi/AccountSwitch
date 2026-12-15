@@ -20,7 +20,7 @@ No other item has news: not the programs that update themselves (Claude Code, Pa
 - A lookup that fails, for whatever reason, shows nothing. It is one line in the log of 3.4.
 - `ours` is false for a program found outside its folder of the table (scoop, Volta), and for a Node that nvm for Windows runs (`NVM_SYMLINK` is set).
 
-**On the row.** The version line says both: "2.54.0 · 새 버전 2.56.1.2". With `ours` true the row has an **업데이트** button, in the place and shape of 설치. With `ours` false it has none, and a line says "다른 방법으로 설치되어 있어요. 설치한 방법으로 업데이트해 주세요." A row with news does not fold into "설치된 항목 N개" (3.2). It stays 설치됨 and counts as 완료. The tab's name and the tray say nothing about updates (user, 2026-12-14).
+**On the row.** The version line says both: "2.54.0 · 새 버전 2.56.1.2". With `ours` true the row has an **업데이트** button, in the place and shape of 설치. With `ours` false it has none, and a line says "다른 방법으로 설치되어 있습니다. 설치한 방법으로 업데이트하세요." A row with news does not fold into "설치된 항목 N개" (3.2). It stays 설치됨 and counts as 완료. The tab's name and the tray say nothing about updates (user, 2026-12-14).
 
 **모두 업데이트** stands in the summary bar, left of 전체 설치, when two or more rows have the button, and runs them in catalog order. One in use ends as below and the others go on. 전체 설치 installs what is missing and updates nothing.
 
@@ -29,8 +29,8 @@ No other item has news: not the programs that update themselves (Claude Code, Pa
 Each item, in order:
 
 1. The check runs again. A program that is not installed, or whose version cannot be read, ends `failed` (`CHECK_FAILED`); one that is not ours ends `needs-user` (`OTHER_INSTALL`).
-2. The newest version is looked up again. With nothing newer the item is `done`, "이미 최신 버전이에요."
-3. **In use.** When a program runs that the update would replace, the item ends `needs-user` (`IN_USE`): "지금 쓰이고 있어서 업데이트하지 않았어요. 다음을 끈 뒤 다시 눌러 주세요: Paseo, 터미널." The names are the outermost programs a person knows among those that started it (Paseo, Claude Code, Codex CLI, VS Code, Rhino and the like; a terminal only when there is none of them). Helpers nobody can close by hand (`bash`, `node`, `gh` and the like) are never named: beside a known program they are left out, since they usually end with it, and with helpers alone the row says "뒤에서 일하는 프로그램이 아직 쓰고 있어서 업데이트하지 않았어요. 잠시 후 다시 누르거나, 안 되면 PC를 다시 시작한 뒤 눌러 주세요." They stop the update all the same, and the log names them. When Windows does not answer, the item ends `needs-user` (`IN_USE_UNKNOWN`) and nothing is updated. AccountSwitch closes nothing.
+2. The newest version is looked up again. With nothing newer the item is `done`, "이미 최신 버전"
+3. **In use.** When a program runs that the update would replace, the item ends `needs-user` (`IN_USE`): "지금 쓰이고 있어서 업데이트하지 않았습니다. 다음을 끈 뒤 다시 누르세요: Paseo, 터미널." The names are the outermost programs a person knows among those that started it (Paseo, Claude Code, Codex CLI, VS Code, Rhino and the like; a terminal only when there is none of them). Helpers nobody can close by hand (`bash`, `node`, `gh` and the like) are never named: beside a known program they are left out, since they usually end with it, and with helpers alone the row says "뒤에서 일하는 프로그램이 아직 쓰고 있어서 업데이트하지 않았습니다. 잠시 후 다시 누르거나, 안 되면 PC를 다시 시작한 뒤 누르세요." They stop the update all the same, and the log names them. When Windows does not answer, the item ends `needs-user` (`IN_USE_UNKNOWN`) and nothing is updated. AccountSwitch closes nothing.
 4. Its steps:
 
 | id | Update | In use means |
@@ -41,7 +41,7 @@ Each item, in order:
 | `uv` | `uv self update` | `uvx.exe` or `uvw.exe`; a running `uv.exe` alone is no obstacle (measured) |
 | `codex`, `wrangler`, `vercel` | `npm install -g <package>@latest` with the Node that is there | anything running from the package's folder, and a `node.exe` running a script of it |
 
-5. After a step the check runs once more. A higher version is `done`: "업데이트했어요. 전 버전: 2.54.0", beside the new version. The same version is `failed` (`NOT_UPDATED`), and a program that no longer answers is `failed` (`UPDATE_BROKE`), whose row has 설치 after the next check. There is no way back to the version before.
+5. After a step the check runs once more. A higher version is `done`: "업데이트했습니다. 전 버전: 2.54.0", beside the new version. The same version is `failed` (`NOT_UPDATED`), and a program that no longer answers is `failed` (`UPDATE_BROKE`), whose row has 설치 after the next check. There is no way back to the version before.
 
 Rules:
 

@@ -692,7 +692,7 @@ test('a rule file AccountSwitch wrote: same, a new version, or the user changed 
     const edited = pc({ files: { [RULES]: `${written}\n## Mine\n\n${RHINO_NOTE}\n` } });
     const row = rowOf(planOf(edited, { written: record }), 'rules:claude');
     assert.equal(row.action, 'replace');
-    assert.match(row.detail, /고쳐져 있어서 백업한 뒤 바꿔요/);
+    assert.match(row.detail, /고쳐져 있어서 백업한 뒤 바꿉니다/);
     assert.doesNotMatch(row.apply.text, /## Mine/);
     assert.doesNotMatch(row.apply.text, /Rhino tools/);
   }
@@ -798,7 +798,7 @@ test('a shipped skill that was changed, or one of its name from elsewhere, is ba
   for (const files of [edited, foreign]) {
     const row = rowOf(plan(pc({ files })), 'skill:demo');
     assert.equal(row.action, 'replace');
-    assert.match(row.detail, /백업한 뒤 바꿔요/);
+    assert.match(row.detail, /백업한 뒤 바꿉니다/);
     assert.deepEqual(
       row.apply.files.map(([relative]) => relative),
       ['SKILL.md', 'references/notes.md'],
@@ -1075,10 +1075,10 @@ test('what was changed is backed up and replaced, and the row says which before 
   assert.equal(
     planSummary(rows),
     '채워 넣기 1개. ' +
-      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿔요.',
+      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿉니다.',
   );
   // Where the backups go is the line's tooltip (#217).
-  assert.equal(planDetail(rows), '바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업해요.');
+  assert.equal(planDetail(rows), '바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업합니다.');
   const out = writer(machine);
   const outcome = await applyAiSettings(rows, out, placesOf('win32', HOME), HOME, record);
   assert.deepEqual(outcome.done, ['rules:claude', 'settings', 'skill:demo']);
@@ -1108,8 +1108,8 @@ test('what was changed is backed up and replaced, and the row says which before 
   assert.equal(
     resultSummary(rows, outcome.done, '~/.claude/backups/accountswitch-ai-settings-x'),
     '채워 넣기 1개(Claude 설정). ' +
-      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿨어요. ' +
-      '백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있어요.',
+      '고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 demo)는 백업한 뒤 새 버전으로 바꿨습니다. ' +
+      '백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있습니다.',
   );
   // Settled: nothing is left to press and nothing to say.
   const after = plan(machine, { written: outcome.written });
@@ -1129,7 +1129,7 @@ test('the summaries: a new PC names no file, a rule file of the user’s own is 
   const own = plan(pc({ files: { [RULES]: 'mine\n' } }));
   assert.equal(
     planSummary(own),
-    '새로 넣기 2개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요.',
+    '새로 넣기 2개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿉니다.',
   );
   assert.equal(planSummary(fresh.map((row) => ({ ...row, action: 'same' }))), undefined);
   assert.equal(resultSummary(fresh, [], undefined), '');
@@ -1204,11 +1204,11 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     // The result on the row: what went in, what was replaced, and where its backup is.
     assert.match(
       item.message,
-      /^새로 넣기 \d+개\. 고쳐져 있거나 따로 있던 1개\(전체 규칙\)는 백업한 뒤 새 버전으로 바꿨어요\. /,
+      /^새로 넣기 \d+개\. 고쳐져 있거나 따로 있던 1개\(전체 규칙\)는 백업한 뒤 새 버전으로 바꿨습니다\. /,
     );
     assert.match(
       item.message,
-      /백업은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 있어요\.$/,
+      /백업은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 있습니다\.$/,
     );
     const rules = pc.files.store.get(RULES).toString();
     assert.match(rules, /<prefix>_develop/);
@@ -1307,7 +1307,7 @@ test('a PC that saved a mode and kept rows runs like any other, and the saved ch
       );
       assert.match(
         item.message,
-        /고쳐져 있거나 따로 있던 2개\(전체 규칙, 스킬 paseo-workflow\)는 백업한 뒤 새 버전으로 바꿨어요\. 백업은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 있어요\.$/,
+        /고쳐져 있거나 따로 있던 2개\(전체 규칙, 스킬 paseo-workflow\)는 백업한 뒤 새 버전으로 바꿨습니다\. 백업은 ~\/\.claude\/backups\/accountswitch-ai-settings-\d{8}-\d{6} 에 있습니다\.$/,
       );
       const backups = [...pc.files.store.keys()].filter((path) =>
         path.includes('accountswitch-ai-settings-'),

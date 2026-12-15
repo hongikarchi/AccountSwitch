@@ -53,4 +53,4 @@ export function stuckClaudeUpdate(home: string, fs: FolderReader): StuckUpdate |
 }
 
 export const stuckMessage = (version: string) =>
-  `업데이트가 중간에 멈춰서 Claude Code가 빠졌어요. 받아 둔 새 버전(${version})으로 고칠 수 있어요. 계정은 그대로예요.`;
+  `업데이트가 중간에 멈춰서 Claude Code가 빠졌습니다. 받아 둔 새 버전(${version})으로 고칠 수 있습니다. 계정은 그대로입니다.`;

@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch result {
             case .success(let url): self.shell.open(url)
             case .failure(let error):
-                self.shell.showProblem("AccountSwitch 서버를 시작하지 못했어요: \(error.message)")
+                self.shell.showProblem("AccountSwitch 서버를 시작하지 못했습니다: \(error.message)")
                 self.shell.show()
             }
         }
@@ -116,10 +116,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Restart a crashed server a few times; accounts and settings are on disk.
         restarts += 1
         if restarts <= 3 {
-            shell.showProblem("AccountSwitch 서버가 꺼져서 다시 켜는 중이에요…")
+            shell.showProblem("AccountSwitch 서버 다시 켜는 중…")
             startEngine()
         } else {
-            shell.showProblem("AccountSwitch 서버가 계속 꺼져요(코드 \(code)). 프로그램을 다시 실행하세요.")
+            shell.showProblem("AccountSwitch 서버가 계속 꺼집니다(코드 \(code)). 프로그램을 다시 실행하세요.")
             shell.show()
         }
     }
@@ -137,7 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 try SMAppService.mainApp.register()
             }
         } catch {
-            alert("로그인 시 실행을 바꾸지 못했어요.", error.localizedDescription)
+            alert("로그인 시 실행을 바꾸지 못했습니다.", error.localizedDescription)
         }
     }
 
@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let confirm = NSAlert()
         confirm.messageText = "원래 로그인으로 되돌릴까요?"
-        confirm.informativeText = "다른 계정을 쓰는 서비스를 \"기본 계정\"으로 되돌려요. 추가한 계정은 남아요. 앱을 지우기 전에 누르세요."
+        confirm.informativeText = "다른 계정을 쓰는 서비스를 \"기본 계정\"으로 되돌립니다. 추가한 계정은 남습니다. 앱을 지우기 전에 누르세요."
         confirm.addButton(withTitle: "되돌리기")
         confirm.addButton(withTitle: "취소")
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
@@ -161,9 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let result = Engine.restoreDefaultLogin()
         if !wasAttached { startEngine() }
         if result.ok {
-            alert("되돌렸어요.", result.output.contains("restored: none") ? "되돌릴 로그인이 없었어요." : "")
+            alert("되돌림", result.output.contains("restored: none") ? "되돌릴 로그인이 없었습니다." : "")
         } else {
-            alert("되돌리지 못했어요.", result.output)
+            alert("되돌리기 실패", result.output)
         }
     }
 
@@ -181,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !settings.menuBarHintShown else { return }
         settings.menuBarHintShown = true
         settings.save()
-        alert("메뉴 막대에서 계속 실행돼요", "창을 닫아도 메뉴 막대 아이콘으로 남아요. 끝내려면 아이콘 메뉴에서 종료를 누르세요.")
+        alert("메뉴 막대에서 계속 실행", "창을 닫아도 메뉴 막대 아이콘으로 남습니다. 끝내려면 아이콘 메뉴에서 종료를 누르세요.")
     }
 
     private func alert(_ title: String, _ text: String) {

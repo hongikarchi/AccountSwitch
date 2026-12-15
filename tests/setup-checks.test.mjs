@@ -391,7 +391,7 @@ test('connections of an earlier version are found inside the lock; nothing start
   assert.equal(found.status, 'version-mismatch');
   assert.equal(
     found.message,
-    '지우면 연결 파일이 없는 프로젝트에서 Rhino·Grasshopper·Blender 연결이 끊겨요.',
+    '지우면 연결 파일이 없는 프로젝트에서 Rhino·Grasshopper·Blender 연결이 끊깁니다.',
   );
   assert.deepEqual(seenInLock, [1]);
   // `claude mcp get` would start the server, and uvx could download it.
@@ -494,7 +494,7 @@ test('a project that names a server without its command is named, entry there or
   // Rhino stays for that project, so only Grasshopper can go.
   assert.equal(
     there.message,
-    '공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있어요: D:\\a. 그 프로젝트의 Claude Code에서 "라이노 연결해줘"라고 하세요. 지우면 연결 파일이 없는 프로젝트에서 Grasshopper 연결이 끊겨요.',
+    '공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있습니다: D:\\a. 그 프로젝트의 Claude Code에서 "라이노 연결해줘"라고 하세요. 지우면 연결 파일이 없는 프로젝트에서 Grasshopper 연결이 끊깁니다.',
   );
   assert.equal(there.projectsFirst, undefined);
   for (const entry of [CODEX_RHINO, '']) {
@@ -547,7 +547,7 @@ test('several projects, in each spelling of a path; one gone or unreadable stops
     `[projects]\n${JSON.stringify(folders[2])} = { trust_level = "trusted" }\n`;
   const files = Object.fromEntries([...folders, HOME].map((folder) => [folder, ENV_ONLY]));
   const found = await leaning(codex, files);
-  assert.ok(found.message.includes(`있어요: ${folders.join(', ')}. 그`), found.message);
+  assert.ok(found.message.includes(`있습니다: ${folders.join(', ')}. 그`), found.message);
   assert.equal((await leaning(trust('D:\\gone'))).status, 'installed');
 
   const many = Array.from({ length: 7 }, (_, index) => `D:\\p${index}`);
@@ -571,14 +571,14 @@ test('a drive that never answers holds up neither the check nor the other drives
     };
   };
   const files = { 'D:\\a': ENV_ONLY };
-  assert.match((await leaning(codex, files, slow)).message, /있어요: D:\\a\. /);
+  assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
   // The second folder there is not asked, and neither is the drive in the next check.
-  assert.match((await leaning(codex, files, slow)).message, /있어요: D:\\a\. /);
+  assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
   assert.equal(asked.filter((path) => path.startsWith('Q:')).length, 1);
   answer(undefined);
   await new Promise((resolve) => setImmediate(resolve));
   const back = { ...files, 'Q:\\next': ENV_ONLY };
-  assert.match((await leaning(codex, back)).message, /있어요: Q:\\next, D:\\a\. /);
+  assert.match((await leaning(codex, back)).message, /있습니다: Q:\\next, D:\\a\. /);
 });
 
 test('without Claude Code and Codex CLI the files are not read and no lock is taken', async () => {
@@ -920,7 +920,7 @@ const zwcad = async (
   );
   return statusOf(report, 'zwcad');
 };
-const BACKUP = '저장할 때 백업(.bak)을 만들어요.';
+const BACKUP = '저장할 때 백업(.bak) 켜짐';
 const release = (version, backup = '1') => ({ version, location: ZWCAD(version), backup });
 const starts = (version) => `${ZWCAD(version).toUpperCase()}ZWCAD.exe /Automation`;
 
@@ -949,7 +949,7 @@ test('ZWCAD: a backup that is off in any profile, or not saved yet, is said and 
   for (const [saved, said] of [
     ['0', /ISAVEBAK/],
     ['1,0', /ISAVEBAK/],
-    ['', /읽지 못했어요/],
+    ['', /읽지 못했습니다/],
   ]) {
     const found = await zwcad([release('2023', saved)], starts('2023'));
     assert.equal(found.status, 'installed', saved);

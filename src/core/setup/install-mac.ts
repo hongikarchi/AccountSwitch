@@ -30,13 +30,13 @@ const PGREP = '/usr/bin/pgrep';
 const CODESIGN = '/usr/bin/codesign';
 const DETACH_TIMEOUT_MS = 30 * 1000;
 
-const UNEXPECTED = '받은 파일의 모양이 예상과 달라서 설치하지 않았어요.';
+const UNEXPECTED = '받은 파일의 모양이 예상과 달라서 설치하지 않았습니다.';
 const unexpected = () => new StepStop('failed', 'ARCHIVE_UNEXPECTED', UNEXPECTED);
 const targetExists = (target: string) =>
   new StepStop(
     'needs-user',
     'TARGET_EXISTS',
-    `${target}이(가) 이미 있어서 그대로 뒀어요. 그것을 옮기거나 지운 뒤 다시 시도하세요.`,
+    `${target}이(가) 이미 있어서 그대로 뒀습니다. 그것을 옮기거나 지운 뒤 다시 시도하세요.`,
   );
 
 /** True, false, or undefined when `pgrep` did not say. Looks only; nothing here ever stops one. */
@@ -68,7 +68,7 @@ export async function openDeveloperTools(
     needsUser: {
       reason: 'DEVELOPER_TOOLS_WINDOW',
       message:
-        "화면에 뜬 창에서 '설치'를 누르세요. 설치가 끝나면 아래 줄의 도는 화살표(다시 확인)를 눌러 주세요.",
+        "화면에 뜬 창에서 '설치'를 누르세요. 설치가 끝나면 아래 줄의 도는 화살표(다시 확인)를 누르세요.",
     },
   };
 }
@@ -191,7 +191,7 @@ export function installMacApp(context: StepContext, step: Step<'mac-app'>): Prom
   });
 }
 
-const NOT_SIGNED = '내려받은 설치 파일이 만든 곳의 서명과 맞지 않아서 열지 않았어요.';
+const NOT_SIGNED = '내려받은 설치 파일이 만든 곳의 서명과 맞지 않아서 열지 않았습니다.';
 
 /**
  * In place of a hash, for a publisher that states none (SPEC 3.12, ADR-020): the saved image must
@@ -295,7 +295,7 @@ async function placeMacApp(
 function findUv(context: StepContext, folders: string[]) {
   const { check } = context.deps;
   const uv = findProgram('uv', folders.map(context.path), check.env, check.exists, check.platform);
-  if (!uv) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했어요. 먼저 설치해 주세요.');
+  if (!uv) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했습니다. 먼저 설치하세요.');
   return uv;
 }
 
@@ -326,7 +326,7 @@ export async function runUvPip(context: StepContext, step: Step<'uv-pip'>) {
     check.platform,
   );
   if (!python)
-    throw new StepStop('failed', 'PYTHON_MISSING', 'Python을 찾지 못했어요. 먼저 설치해 주세요.');
+    throw new StepStop('failed', 'PYTHON_MISSING', 'Python을 찾지 못했습니다. 먼저 설치하세요.');
   const packages = context.precheck.missingPackages?.length
     ? context.precheck.missingPackages
     : step.packages;
@@ -339,7 +339,7 @@ export async function runUvPip(context: StepContext, step: Step<'uv-pip'>) {
   );
 }
 
-const PROFILE_LEFT = '터미널 설정 파일을 읽거나 쓰지 못해서 그대로 뒀어요.';
+const PROFILE_LEFT = '터미널 설정 파일을 읽거나 쓰지 못해서 그대로 뒀습니다.';
 const profileOpen = (message = PROFILE_LEFT) => new StepStop('needs-user', 'PROFILE_OPEN', message);
 
 /**
@@ -353,12 +353,12 @@ function addToTerminalPath(context: StepContext, folders: string[]) {
     throw new StepStop(
       'needs-user',
       'SHELL_UNKNOWN',
-      `쓰시는 셸의 설정 파일을 알 수 없어서 그대로 뒀어요. 터미널 설정에 ${folders.join(', ')} 경로를 직접 추가해 주세요.`,
+      `쓰시는 셸의 설정 파일을 알 수 없어서 그대로 뒀습니다. 터미널 설정에 ${folders.join(', ')} 경로를 직접 추가하세요.`,
     );
   const file = readForEdit(files, path);
   if (file.state === 'read-error') throw profileOpen();
   if (file.state === 'not-text')
-    throw profileOpen('터미널 설정 파일의 글자 형식이 달라서 그대로 뒀어요.');
+    throw profileOpen('터미널 설정 파일의 글자 형식이 달라서 그대로 뒀습니다.');
   const text = file.state === 'text' ? file.text : undefined;
   const missing = folders.filter(
     (folder) => !onTerminalPath(folder, check.startPath, text, check.home),
@@ -368,25 +368,25 @@ function addToTerminalPath(context: StepContext, folders: string[]) {
   try {
     line = profileLine([...profileFolders(text, check.home), ...missing], check.home);
   } catch {
-    throw profileOpen('경로에 쓸 수 없는 글자가 있어서 터미널 설정 파일을 그대로 뒀어요.');
+    throw profileOpen('경로에 쓸 수 없는 글자가 있어서 터미널 설정 파일을 그대로 뒀습니다.');
   }
   const next = applyMarkedBlock(text, PROFILE_START, PROFILE_END, line);
   if (next.problem)
-    throw profileOpen('터미널 설정 파일의 AccountSwitch 표시가 예상과 달라서 그대로 뒀어요.');
+    throw profileOpen('터미널 설정 파일의 AccountSwitch 표시가 예상과 달라서 그대로 뒀습니다.');
   try {
     if (text === undefined) files.write(path, next.text);
     else writeWithBackup(files, path, next.text);
   } catch {
     throw profileOpen();
   }
-  context.log.line(`터미널 경로에 추가했어요: ${missing.join(', ')} (${posix.basename(path)})`);
+  context.log.line(`터미널 경로에 추가함: ${missing.join(', ')} (${posix.basename(path)})`);
   return true;
 }
 
 /** The `env` item on macOS. */
 export function applyShellPath(context: StepContext, step: Step<'shell-path'>): StepResult {
   const changed = addToTerminalPath(context, step.folders.map(context.path));
-  return { ran: true, ...(changed ? { note: '새로 여는 터미널부터 적용돼요.' } : {}) };
+  return { ran: true, ...(changed ? { note: '새로 여는 터미널부터 적용됩니다.' } : {}) };
 }
 
 /** The item's program is there, but new terminals do not find its folder (SPEC 3.12). */

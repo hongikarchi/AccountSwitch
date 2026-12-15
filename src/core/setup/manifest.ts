@@ -76,7 +76,7 @@ export const PASEO_FOLDERS = ['%LOCALAPPDATA%\\Programs\\Paseo', `${PROGRAM_FILE
 const PASEO_EXE = PASEO_FOLDERS.map((folder) => `${folder}\\Paseo.exe`);
 /** Paseo on Windows keeps the PATH it started with (SPEC 3.3). */
 const PASEO_RESTART_MESSAGE =
-  'Paseo가 켜져 있어요. Paseo를 완전히 껐다 켜야 새로 설치한 프로그램을 찾아요.';
+  'Paseo가 켜져 있습니다. Paseo를 완전히 껐다 켜야 새로 설치한 프로그램을 찾습니다.';
 const PASEO_RESTART = { image: 'Paseo.exe', message: PASEO_RESTART_MESSAGE };
 /**
  * Where a Slack app can be seen without elevation (SPEC 3.3): the per-user installer, the
@@ -89,7 +89,7 @@ const SLACK_APP_PLACES = [
   '%LOCALAPPDATA%\\Packages\\com.tinyspeck.slackdesktop_8yrtsj140pw4g',
 ];
 const SLACK_RUNNING =
-  'Slack이 켜져 있어서 설치하지 않았어요. Slack을 완전히 끈 뒤 다시 시도하세요.';
+  'Slack이 켜져 있어서 설치하지 않았습니다. Slack을 완전히 끈 뒤 다시 시도하세요.';
 /**
  * Where ego lite's `ego.exe` is (SPEC 3.3): its installer's system-level folder (measured), then the
  * per-user folder a Chromium-based installer uses (verify).
@@ -101,9 +101,9 @@ const EGO_APP_PLACES = [
 /** The publisher's README, whose buttons are its official downloads; it states no hash (ADR-031). */
 const EGO_DOWNLOADS = 'https://github.com/citrolabs/ego-lite';
 /** macOS: nothing opens ego after the install, so the user does (SPEC 3.12). */
-const EGO_FIRST_RUN = 'ego lite를 한 번 열어 첫 설정을 끝까지 진행해 주세요.';
+const EGO_FIRST_RUN = 'ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const EGO_RUNNING =
-  'ego lite가 켜져 있어서 설치하지 않았어요. ego lite를 완전히 끈 뒤 다시 시도하세요.';
+  'ego lite가 켜져 있어서 설치하지 않았습니다. ego lite를 완전히 끈 뒤 다시 시도하세요.';
 const RHINO_PACKAGES = '%APPDATA%\\McNeel\\Rhinoceros\\packages\\8.0';
 const RHINOMCP_ROOT = `${RHINO_PACKAGES}\\rhinomcp`;
 /**
@@ -228,7 +228,7 @@ function pipItem(
       packages,
     },
     install: {
-      summary: 'pip으로 없는 패키지만 설치해요.',
+      summary: 'pip으로 없는 패키지만 설치합니다.',
       automatic: true,
       steps: [{ kind: 'pip', launcher: 'py', python: PINS.python, packages }],
     },
@@ -241,27 +241,27 @@ const groups: SetupGroup[] = [
   {
     id: 'base',
     label: '기본',
-    description: 'Claude Code와 Codex CLI로 작업하는 데 필요한 기본 프로그램이에요.',
+    description: 'Claude Code와 Codex CLI로 작업하는 데 필요한 기본 프로그램입니다.',
     optional: false,
   },
   {
     id: 'claude',
     label: 'Claude Code',
-    description: '터미널에서 Claude와 함께 작업하는 프로그램이에요.',
+    description: '터미널에서 Claude와 함께 작업하는 프로그램입니다.',
     optional: true,
     cli: true,
   },
   {
     id: 'codex',
     label: 'Codex CLI',
-    description: '터미널에서 ChatGPT 계정으로 작업하는 프로그램이에요.',
+    description: '터미널에서 ChatGPT 계정으로 작업하는 프로그램입니다.',
     optional: true,
     cli: true,
   },
   {
     id: 'paseo',
     label: 'Paseo',
-    description: 'Claude Code와 Codex CLI를 한 화면에서 여러 개 띄워 쓰는 프로그램이에요.',
+    description: 'Claude Code와 Codex CLI를 한 화면에서 여러 개 띄워 쓰는 프로그램입니다.',
     optional: true,
     defaultPicked: true,
   },
@@ -269,7 +269,7 @@ const groups: SetupGroup[] = [
     id: 'ego',
     label: 'ego lite',
     description:
-      'AI가 웹사이트를 열고 다루는 브라우저예요. Windows에서는 설치할 때 관리자 확인 창이 떠요.',
+      'AI가 웹사이트를 열고 다루는 브라우저입니다. Windows에서는 설치할 때 관리자 확인 창이 뜹니다.',
     optional: true,
     defaultPicked: true,
   },
@@ -277,33 +277,33 @@ const groups: SetupGroup[] = [
     id: 'rhino',
     label: 'Rhino',
     description:
-      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치해요. 연결은 프로젝트에서 AI가 추가해요.',
+      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치합니다. 연결은 프로젝트에서 AI가 추가합니다.',
     optional: true,
   },
   {
     id: 'blender',
     label: 'Blender',
     description:
-      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치해요. 연결은 프로젝트에서 AI가 추가해요.',
+      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치합니다. 연결은 프로젝트에서 AI가 추가합니다.',
     optional: true,
   },
   {
     id: 'slack',
     label: 'Slack',
-    description: '사람이 슬랙 대화를 보고 쓰는 프로그램을 설치해요.',
+    description: '사람이 슬랙 대화를 보고 쓰는 프로그램을 설치합니다.',
     optional: true,
   },
   {
     id: 'zwcad',
     label: 'ZWCAD',
     description:
-      'Claude Code나 Codex CLI가 ZWCAD를 다룰 수 있는지 확인해요. 연결은 프로젝트에서 "캐드 연결해줘"라고 하면 AI가 추가해요.',
+      'Claude Code나 Codex CLI가 ZWCAD를 다룰 수 있는지 확인합니다. 연결은 프로젝트에서 "캐드 연결해줘"라고 하면 AI가 추가합니다.',
     optional: true,
   },
   {
     id: 'ai',
     label: 'AI 작업 설정',
-    description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
+    description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣습니다.',
     optional: true,
   },
 ];
@@ -336,7 +336,7 @@ function npmCliItem(name: string, label: string, description: string): SetupItem
       knownFolders: [NPM_BIN],
     },
     install: {
-      summary: 'npm으로 설치해요. Node.js가 먼저 필요해요.',
+      summary: 'npm으로 설치합니다. Node.js가 먼저 필요합니다.',
       automatic: true,
       pathFolders: onPath(name, [NPM_BIN]),
       steps: [{ kind: 'npm-global', package: name }],
@@ -351,7 +351,7 @@ const items: SetupItem[] = [
   {
     id: 'git',
     label: 'Git',
-    description: '파일의 변경 기록을 관리하는 프로그램이에요.',
+    description: '파일의 변경 기록을 관리하는 프로그램입니다.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -361,7 +361,7 @@ const items: SetupItem[] = [
       orFilesExist: GIT_FOLDERS.map((folder) => `${folder}\\git.exe`),
     },
     install: {
-      summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받아요.',
+      summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
       pathFolders: onPath('git', GIT_FOLDERS),
       steps: [winget('Git.Git'), GIT_INSTALLER],
@@ -380,7 +380,7 @@ const items: SetupItem[] = [
   {
     id: 'gh',
     label: 'GitHub CLI',
-    description: '작업을 GitHub에 올리고 받는 프로그램이에요. 처음 한 번은 로그인해야 해요.',
+    description: '작업을 GitHub에 올리고 받는 프로그램입니다. 처음 한 번은 로그인해야 합니다.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -390,7 +390,7 @@ const items: SetupItem[] = [
       orFilesExist: GH_FOLDERS.map((folder) => `${folder}\\gh.exe`),
     },
     install: {
-      summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받아요.',
+      summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
       pathFolders: onPath('gh', GH_FOLDERS),
       steps: [winget('GitHub.cli'), latestMsi('gh')],
@@ -408,7 +408,7 @@ const items: SetupItem[] = [
   {
     id: 'node',
     label: 'Node.js',
-    description: 'Codex CLI와 배포 프로그램을 돌리는 데 필요한 실행 환경이에요.',
+    description: 'Codex CLI와 배포 프로그램을 돌리는 데 필요한 실행 환경입니다.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -418,7 +418,7 @@ const items: SetupItem[] = [
       acceptVersion: `>=${PINS.nodeMinimumMajor}`,
     },
     install: {
-      summary: 'winget으로 최신 LTS를 설치하고, 안 되면 공식 설치 파일을 받아요.',
+      summary: 'winget으로 최신 LTS를 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
       pathFolders: onPath('node', [`${PROGRAM_FILES}\\nodejs`]),
       // Without `--version` this id installs the newest LTS (SPEC 3.3).
@@ -438,17 +438,17 @@ const items: SetupItem[] = [
   npmCliItem(
     'wrangler',
     'Cloudflare 배포 프로그램 (wrangler)',
-    '웹페이지와 간단한 서버를 Cloudflare에 올리는 프로그램이에요. 처음 한 번은 키 탭에서 연결해야 해요.',
+    '웹페이지와 간단한 서버를 Cloudflare에 올리는 프로그램입니다. 처음 한 번은 키 탭에서 연결해야 합니다.',
   ),
   npmCliItem(
     'vercel',
     'Vercel 배포 프로그램 (vercel)',
-    '웹 앱을 Vercel에 올리는 프로그램이에요. 처음 한 번은 키 탭에서 연결해야 해요.',
+    '웹 앱을 Vercel에 올리는 프로그램입니다. 처음 한 번은 키 탭에서 연결해야 합니다.',
   ),
   {
     id: 'uv',
     label: 'uv',
-    description: 'Python 도구를 설치하고 실행해 주는 프로그램이에요.',
+    description: 'Python 도구를 설치하고 실행하는 프로그램입니다.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -460,7 +460,7 @@ const items: SetupItem[] = [
       knownFolders: [LOCAL_BIN],
     },
     install: {
-      summary: '공식 설치 스크립트로 내 계정에만 설치해요.',
+      summary: '공식 설치 스크립트로 내 계정에만 설치합니다.',
       automatic: true,
       pathFolders: [...onPath('uv', [LOCAL_BIN]), ...onPath('uvx', [LOCAL_BIN])],
       steps: [{ kind: 'powershell-script', url: 'https://astral.sh/uv/install.ps1' }],
@@ -481,7 +481,7 @@ const items: SetupItem[] = [
   {
     id: 'python',
     label: `Python ${PINS.python}`,
-    description: '모델링과 문서 작업 스크립트를 돌리는 언어예요.',
+    description: '모델링과 문서 작업 스크립트를 돌리는 언어입니다.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -496,7 +496,7 @@ const items: SetupItem[] = [
       knownFolders: PY_FOLDERS,
     },
     install: {
-      summary: 'winget으로 내 계정에만 설치하고, 안 되면 공식 설치 파일을 받아요.',
+      summary: 'winget으로 내 계정에만 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
       pathFolders: [
         ...onPath('py', ['%LOCALAPPDATA%\\Programs\\Python\\Launcher']),
@@ -521,7 +521,7 @@ const items: SetupItem[] = [
   {
     id: 'env',
     label: '터미널 기본 설정',
-    description: '스크립트 실행 허용, 프로그램 경로, 한글 깨짐 방지 설정을 맞춰요.',
+    description: '스크립트 실행 허용, 프로그램 경로, 한글 깨짐 방지 설정을 맞춥니다.',
     group: 'base',
     dependsOn: [],
     check: {
@@ -531,7 +531,7 @@ const items: SetupItem[] = [
       allowedPolicies: ['RemoteSigned', 'Unrestricted', 'Bypass'],
     },
     install: {
-      summary: '빠진 설정만 내 계정에 추가해요.',
+      summary: '빠진 설정만 내 계정에 추가합니다.',
       automatic: true,
       steps: [
         {
@@ -550,7 +550,7 @@ const items: SetupItem[] = [
     'py-packages',
     'base',
     'Python 패키지',
-    '엑셀·PDF·이미지, 지도(SHP·좌표계), Rhino 파일을 코드로 다루는 패키지예요.',
+    '엑셀·PDF·이미지, 지도(SHP·좌표계), Rhino 파일을 코드로 다루는 패키지입니다.',
     [
       // Documents, images and the web.
       'openpyxl',
@@ -577,12 +577,12 @@ const items: SetupItem[] = [
     // connections for every project are still there, and goes with them.
     id: 'shared-mcp',
     label: '모든 프로젝트에 켜진 Rhino·Blender 연결',
-    description: '예전 버전이 넣은 연결이에요. 대화마다 켜져서 메모리를 써요.',
+    description: '예전 버전이 넣은 연결입니다. 대화마다 켜져서 메모리를 씁니다.',
     group: 'base',
     dependsOn: [],
     check: { kind: 'shared-mcp' },
     install: {
-      summary: '백업한 뒤 지워요. 직접 넣거나 고친 연결은 그대로 둬요.',
+      summary: '백업한 뒤 지웁니다. 직접 넣거나 고친 연결은 그대로 둡니다.',
       automatic: true,
       steps: [{ kind: 'remove-shared-mcp' }],
     },
@@ -592,12 +592,12 @@ const items: SetupItem[] = [
   {
     id: 'claude',
     label: 'Claude Code',
-    description: '터미널에서 Claude와 함께 작업하는 프로그램이에요.',
+    description: '터미널에서 Claude와 함께 작업하는 프로그램입니다.',
     group: 'claude',
     dependsOn: [],
     check: { kind: 'cli', provider: 'claude-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
     install: {
-      summary: '공식 설치 스크립트로 설치해요.',
+      summary: '공식 설치 스크립트로 설치합니다.',
       automatic: true,
       pathFolders: onPath('claude', [LOCAL_BIN]),
       noteIfRunning: PASEO_RESTART,
@@ -614,12 +614,12 @@ const items: SetupItem[] = [
   {
     id: 'codex',
     label: 'Codex CLI',
-    description: '터미널에서 ChatGPT 계정으로 작업하는 프로그램이에요.',
+    description: '터미널에서 ChatGPT 계정으로 작업하는 프로그램입니다.',
     group: 'codex',
     dependsOn: ['node'],
     check: { kind: 'cli', provider: 'codex-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
     install: {
-      summary: 'npm으로 설치해요. Node.js가 먼저 필요해요.',
+      summary: 'npm으로 설치합니다. Node.js가 먼저 필요합니다.',
       automatic: true,
       pathFolders: onPath('codex', ['%APPDATA%\\npm']),
       noteIfRunning: PASEO_RESTART,
@@ -632,12 +632,12 @@ const items: SetupItem[] = [
   {
     id: 'paseo',
     label: 'Paseo',
-    description: 'Claude Code와 Codex CLI 대화를 한 화면에서 여러 개 열어 두고 쓰게 해 줘요.',
+    description: 'Claude Code와 Codex CLI 대화를 한 화면에서 여러 개 열어 두고 쓰게 합니다.',
     group: 'paseo',
     dependsOn: [],
     check: { kind: 'file', path: PASEO_EXE[0], orPaths: PASEO_EXE.slice(1) },
     install: {
-      summary: 'winget으로 내 계정에만 설치하고, 안 되면 공식 설치 파일을 받아요.',
+      summary: 'winget으로 내 계정에만 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
       steps: [
         winget('Paseo.Paseo', '--scope', 'user'),
@@ -657,12 +657,12 @@ const items: SetupItem[] = [
   {
     id: 'paseo-settings',
     label: 'Paseo 창을 닫아도 계속 실행',
-    description: 'Paseo 창을 닫아도 에이전트가 멈추지 않고 하던 일을 계속해요.',
+    description: 'Paseo 창을 닫아도 에이전트가 멈추지 않고 하던 일을 계속합니다.',
     group: 'paseo',
     dependsOn: ['paseo'],
     check: { kind: 'paseo-settings', file: '%APPDATA%\\Paseo\\desktop-settings.json' },
     install: {
-      summary: 'Paseo가 꺼져 있을 때 그 설정 하나만 켜요. 먼저 백업해요.',
+      summary: 'Paseo가 꺼져 있을 때 그 설정 하나만 켭니다. 먼저 백업합니다.',
       automatic: true,
       steps: [{ kind: 'paseo-settings' }],
     },
@@ -674,12 +674,12 @@ const items: SetupItem[] = [
     id: 'ego-lite',
     label: 'ego lite',
     description:
-      'AI가 웹사이트를 열고 다루는 브라우저예요. 설치한 뒤 ego가 여는 첫 설정 창을 끝까지 진행해 주세요.',
+      'AI가 웹사이트를 열고 다루는 브라우저입니다. 설치한 뒤 ego가 여는 첫 설정 창을 끝까지 진행하세요.',
     group: 'ego',
     dependsOn: [],
     check: { kind: 'file', path: EGO_APP_PLACES[0], orPaths: EGO_APP_PLACES.slice(1) },
     install: {
-      summary: 'winget으로 설치해요. 관리자 확인 창이 떠요.',
+      summary: 'winget으로 설치합니다. 관리자 확인 창이 뜹니다.',
       automatic: true,
       // Its first run puts ego-browser on the user PATH, which a running Paseo does not see.
       noteIfRunning: PASEO_RESTART,
@@ -690,7 +690,7 @@ const items: SetupItem[] = [
         {
           kind: 'manual',
           message:
-            'winget으로 설치하지 못했어요. ego lite 공식 페이지의 내려받기 버튼으로 직접 설치해 주세요.',
+            'winget으로 설치하지 못했습니다. ego lite 공식 페이지의 내려받기 버튼으로 직접 설치하세요.',
           url: EGO_DOWNLOADS,
         },
       ],
@@ -703,12 +703,12 @@ const items: SetupItem[] = [
   {
     id: 'rhino',
     label: `Rhino ${PINS.rhino}`,
-    description: '3D 모델링 프로그램이에요. 직접 설치해 주세요.',
+    description: '3D 모델링 프로그램입니다. 직접 설치하세요.',
     group: 'rhino',
     dependsOn: [],
     check: { kind: 'file', path: `${PROGRAM_FILES}\\Rhino 8\\System\\Rhino.exe` },
     install: {
-      summary: '자동으로 설치할 수 없어요. 직접 설치해 주세요.',
+      summary: '자동으로 설치할 수 없습니다. 직접 설치하세요.',
       automatic: false,
       steps: [
         {
@@ -724,12 +724,12 @@ const items: SetupItem[] = [
   {
     id: 'rhinomcp-plugin',
     label: 'rhinomcp 플러그인',
-    description: 'Claude Code나 Codex CLI가 Rhino 안에서 스크립트를 실행하게 해 줘요.',
+    description: 'Claude Code나 Codex CLI가 Rhino 안에서 스크립트를 실행하게 합니다.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: { kind: 'versioned-folder', root: RHINOMCP_ROOT },
     install: {
-      summary: 'Rhino 패키지 관리자로 최신 버전을 설치해요.',
+      summary: 'Rhino 패키지 관리자로 최신 버전을 설치합니다.',
       automatic: true,
       steps: [{ kind: 'yak', program: YAK, package: 'rhinomcp' }],
     },
@@ -739,12 +739,12 @@ const items: SetupItem[] = [
   {
     id: 'rhinomcp-launcher',
     label: 'rhinomcp 실행기',
-    description: 'rhinomcp가 켜질 때마다 Rhino 플러그인과 같은 버전으로 실행되게 해요.',
+    description: 'rhinomcp가 켜질 때마다 Rhino 플러그인과 같은 버전으로 실행되게 합니다.',
     group: 'rhino',
     dependsOn: ['uv'],
     check: { kind: 'launcher', file: RHINOMCP_LAUNCHER },
     install: {
-      summary: '작은 실행 파일을 하나 넣어요.',
+      summary: '작은 실행 파일을 하나 넣습니다.',
       automatic: true,
       steps: [{ kind: 'launcher', file: RHINOMCP_LAUNCHER }],
     },
@@ -754,7 +754,7 @@ const items: SetupItem[] = [
   {
     id: 'cordyceps-plugin',
     label: 'Cordyceps 플러그인',
-    description: 'Claude Code나 Codex CLI가 Grasshopper를 다루게 해 줘요.',
+    description: 'Claude Code나 Codex CLI가 Grasshopper를 다루게 합니다.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: {
@@ -763,7 +763,7 @@ const items: SetupItem[] = [
       marker: 'Cordyceps.gha',
     },
     install: {
-      summary: 'Rhino 패키지 관리자로 최신 버전을 설치해요.',
+      summary: 'Rhino 패키지 관리자로 최신 버전을 설치합니다.',
       automatic: true,
       steps: [{ kind: 'yak', program: YAK, package: 'cordyceps' }],
     },
@@ -774,7 +774,7 @@ const items: SetupItem[] = [
     id: 'rhino-settings',
     label: 'Rhino 설정',
     description:
-      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 해요.',
+      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 합니다.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: {
@@ -784,7 +784,7 @@ const items: SetupItem[] = [
       trayCloseCommand: CLOSE_TRAY_COMMAND,
     },
     install: {
-      summary: 'Rhino가 꺼져 있을 때 설정 파일을 바꿔요. 먼저 백업해요.',
+      summary: 'Rhino가 꺼져 있을 때 설정 파일을 바꿉니다. 먼저 백업합니다.',
       automatic: true,
       steps: [{ kind: 'rhino-settings' }],
     },
@@ -794,7 +794,7 @@ const items: SetupItem[] = [
   {
     id: 'blender',
     label: 'Blender',
-    description: '3D 모델링과 렌더링 프로그램이에요. 이미 있으면 그대로 둬요.',
+    description: '3D 모델링과 렌더링 프로그램입니다. 이미 있으면 그대로 둡니다.',
     group: 'blender',
     dependsOn: [],
     check: {
@@ -805,10 +805,10 @@ const items: SetupItem[] = [
       uninstallNamePattern: '^Blender(\\s+\\d+(\\.\\d+)*(\\s+LTS)?)?$',
     },
     install: {
-      summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받아요.',
+      summary: 'winget으로 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
       // The package declares UpgradeBehavior: uninstallPrevious (SPEC 3.3).
-      warnIfOtherVersion: '설치하면 지금 있는 다른 버전의 Blender가 지워질 수 있어요.',
+      warnIfOtherVersion: '설치하면 지금 있는 다른 버전의 Blender가 지워질 수 있습니다.',
       steps: [
         winget('BlenderFoundation.Blender', '--version', PINS.blender),
         msiFallback(
@@ -823,7 +823,7 @@ const items: SetupItem[] = [
   {
     id: 'blender-mcp-addon',
     label: 'MCP for Blender 애드온',
-    description: 'Blender가 Claude Code의 요청을 받을 수 있게 해 줘요.',
+    description: 'Blender가 Claude Code의 요청을 받을 수 있게 합니다.',
     group: 'blender',
     dependsOn: ['blender'],
     check: {
@@ -837,7 +837,7 @@ const items: SetupItem[] = [
     },
     install: {
       summary:
-        '고정된 버전의 애드온을 받아 지금 있는 Blender에 설치하고, 정보 수집은 끈 채로 켜요.',
+        '고정된 버전의 애드온을 받아 지금 있는 Blender에 설치하고, 정보 수집은 끈 채로 켭니다.',
       automatic: true,
       steps: [
         {
@@ -859,7 +859,7 @@ const items: SetupItem[] = [
     id: 'blender-mcp-start',
     label: 'Blender 켤 때 연결 시작',
     description:
-      'Blender를 켜면 Claude Code·Codex CLI와 바로 연결돼요. 애드온이 켤 때마다 GitHub에서 새 판을 찾는 것은 꺼 둬요.',
+      'Blender를 켜면 Claude Code·Codex CLI와 바로 연결됩니다. 애드온이 켤 때마다 GitHub에서 새 판을 찾는 것은 꺼 둡니다.',
     group: 'blender',
     dependsOn: ['blender-mcp-addon'],
     check: {
@@ -869,7 +869,7 @@ const items: SetupItem[] = [
       module: PINS.blenderAddon.module,
     },
     install: {
-      summary: 'Blender가 켜질 때마다 읽는 시작 스크립트를 넣어요. 지우면 꺼져요.',
+      summary: 'Blender가 켜질 때마다 읽는 시작 스크립트를 넣습니다. 지우면 꺼집니다.',
       automatic: true,
       steps: [
         {
@@ -887,12 +887,12 @@ const items: SetupItem[] = [
     // SPEC 3.3, ADR-020: the program a person reads Slack in. Claude Code does not need it.
     id: 'slack-app',
     label: 'Slack 프로그램',
-    description: '사람이 슬랙 대화를 보고 쓰는 프로그램이에요. 이미 있으면 그대로 둬요.',
+    description: '사람이 슬랙 대화를 보고 쓰는 프로그램입니다. 이미 있으면 그대로 둡니다.',
     group: 'slack',
     dependsOn: [],
     check: { kind: 'file', path: SLACK_APP_PLACES[0], orPaths: SLACK_APP_PLACES.slice(1) },
     install: {
-      summary: 'winget으로 내 계정에만 설치해요.',
+      summary: 'winget으로 내 계정에만 설치합니다.',
       automatic: true,
       steps: [
         { kind: 'stop-if-running', image: 'slack.exe', message: SLACK_RUNNING },
@@ -901,7 +901,7 @@ const items: SetupItem[] = [
         {
           kind: 'manual',
           message:
-            'winget으로 설치하지 못했어요. Slack 공식 내려받기 페이지에서 직접 설치해 주세요.',
+            'winget으로 설치하지 못했습니다. Slack 공식 내려받기 페이지에서 직접 설치하세요.',
           url: 'https://slack.com/downloads/windows',
         },
       ],
@@ -914,12 +914,12 @@ const items: SetupItem[] = [
     // SPEC 3.3, ADR-004: nothing to install beside uv; the connection is each project's (ADR-033).
     id: 'zwcad',
     label: 'ZWCAD Professional',
-    description: 'CAD 프로그램이에요. 이미 있으면 그대로 둬요.',
+    description: 'CAD 프로그램입니다. 이미 있으면 그대로 둡니다.',
     group: 'zwcad',
     dependsOn: [],
     check: { kind: 'zwcad', program: 'ZWCAD.exe' },
     install: {
-      summary: '자동으로 설치할 수 없어요. 직접 설치해 주세요.',
+      summary: '자동으로 설치할 수 없습니다. 직접 설치하세요.',
       automatic: false,
       steps: [
         {
@@ -936,13 +936,13 @@ const items: SetupItem[] = [
     // SPEC 3.11: the content of setup-content/. One press, one way (ADR-024).
     id: 'ai-settings',
     label: 'AI 작업 설정',
-    description: '전체 규칙, Claude 설정, 스킬, Paseo 설정을 넣어요.',
+    description: '전체 규칙, Claude 설정, 스킬, Paseo 설정을 넣습니다.',
     group: 'ai',
     dependsOn: [],
     check: { kind: 'ai-settings' },
     install: {
       summary:
-        '규칙과 스킬을 최신으로 맞추고, 설정은 없는 것만 채워요. 바꾸는 파일은 먼저 백업해요.',
+        '규칙과 스킬을 최신으로 맞추고, 설정은 없는 것만 채웁니다. 바꾸는 파일은 먼저 백업합니다.',
       automatic: true,
       steps: [{ kind: 'ai-settings' }],
     },
@@ -974,7 +974,7 @@ function macPackages(id: string): MacVariant {
     dependsOn: ['python', 'uv'],
     check: { kind: 'python-packages', program: MAC_PYTHON, knownFolders: MAC_FOLDERS, packages },
     install: {
-      summary: 'uv로 없는 패키지만 설치해요.',
+      summary: 'uv로 없는 패키지만 설치합니다.',
       automatic: true,
       steps: [{ kind: 'uv-pip', program: MAC_PYTHON, folders: MAC_FOLDERS, packages }],
     },
@@ -990,7 +990,7 @@ function macNpmCli(name: string): MacVariant {
       knownFolders: MAC_FOLDERS,
     },
     install: {
-      summary: 'npm으로 내 계정에만 설치해요. Node.js가 먼저 필요해요.',
+      summary: 'npm으로 내 계정에만 설치합니다. Node.js가 먼저 필요합니다.',
       automatic: true,
       pathFolders: onPath(name, [MAC_BIN]),
       steps: [{ kind: 'npm-global', package: name, prefix: '%HOME%/.local' }],
@@ -1013,7 +1013,7 @@ const mac: Record<string, MacVariant> = {
       },
     },
     install: {
-      summary: "Apple의 개발자 도구에 들어 있어요. 화면에 뜨는 창에서 '설치'를 눌러 주세요.",
+      summary: "Apple의 개발자 도구에 들어 있습니다. 화면에 뜨는 창에서 '설치'를 누르세요.",
       automatic: true,
       steps: [{ kind: 'developer-tools', program: '/usr/bin/xcode-select' }],
     },
@@ -1026,7 +1026,7 @@ const mac: Record<string, MacVariant> = {
       knownFolders: MAC_FOLDERS,
     },
     install: {
-      summary: '공식 파일을 받아 내 계정에만 설치해요.',
+      summary: '공식 파일을 받아 내 계정에만 설치합니다.',
       automatic: true,
       pathFolders: onPath('gh', [MAC_BIN]),
       steps: [
@@ -1043,7 +1043,7 @@ const mac: Record<string, MacVariant> = {
       acceptVersion: `>=${PINS.nodeMinimumMajor}`,
     },
     install: {
-      summary: '공식 최신 LTS를 받아 내 계정에만 설치해요.',
+      summary: '공식 최신 LTS를 받아 내 계정에만 설치합니다.',
       automatic: true,
       pathFolders: onPath('node', [MAC_NODE_BIN]),
       steps: [{ kind: 'unpack-latest', source: 'node-lts-mac', place: { folder: MAC_NODE } }],
@@ -1062,7 +1062,7 @@ const mac: Record<string, MacVariant> = {
       knownFolders: MAC_FOLDERS,
     },
     install: {
-      summary: '공식 설치 스크립트로 내 계정에만 설치해요.',
+      summary: '공식 설치 스크립트로 내 계정에만 설치합니다.',
       automatic: true,
       pathFolders: [...onPath('uv', [MAC_BIN]), ...onPath('uvx', [MAC_BIN])],
       steps: [
@@ -1084,17 +1084,17 @@ const mac: Record<string, MacVariant> = {
       knownFolders: MAC_FOLDERS,
     },
     install: {
-      summary: 'uv로 내 계정에만 설치해요. 원래 있던 python3는 그대로 둬요.',
+      summary: 'uv로 내 계정에만 설치합니다. 원래 있던 python3는 그대로 둡니다.',
       automatic: true,
       pathFolders: onPath(MAC_PYTHON, [MAC_BIN]),
       steps: [{ kind: 'uv-python', version: PINS.python, folders: MAC_FOLDERS }],
     },
   },
   env: {
-    description: '새로 여는 터미널이 설치한 프로그램을 찾도록 경로를 맞춰요.',
+    description: '새로 여는 터미널이 설치한 프로그램을 찾도록 경로를 맞춥니다.',
     check: { kind: 'shell-path', folders: [MAC_BIN] },
     install: {
-      summary: '터미널 설정 파일에 빠진 경로만 추가해요. 먼저 백업해요.',
+      summary: '터미널 설정 파일에 빠진 경로만 추가합니다. 먼저 백업합니다.',
       automatic: true,
       steps: [{ kind: 'shell-path', folders: [MAC_BIN] }],
     },
@@ -1103,7 +1103,7 @@ const mac: Record<string, MacVariant> = {
   claude: {
     check: { kind: 'cli', provider: 'claude-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
     install: {
-      summary: '공식 설치 스크립트로 설치해요.',
+      summary: '공식 설치 스크립트로 설치합니다.',
       automatic: true,
       pathFolders: onPath('claude', [MAC_BIN]),
       noteIfRunning: MAC_PASEO_RESTART,
@@ -1121,7 +1121,7 @@ const mac: Record<string, MacVariant> = {
   codex: {
     check: { kind: 'cli', provider: 'codex-cli', versionPattern: '(\\d+\\.\\d+\\.\\S+)' },
     install: {
-      summary: 'npm으로 내 계정에만 설치해요. Node.js가 먼저 필요해요.',
+      summary: 'npm으로 내 계정에만 설치합니다. Node.js가 먼저 필요합니다.',
       automatic: true,
       pathFolders: onPath('codex', [MAC_BIN]),
       noteIfRunning: MAC_PASEO_RESTART,
@@ -1136,7 +1136,7 @@ const mac: Record<string, MacVariant> = {
       orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/Paseo.app`),
     },
     install: {
-      summary: '공식 설치 파일을 받아 내 계정의 응용 프로그램 폴더에 넣어요.',
+      summary: '공식 설치 파일을 받아 내 계정의 응용 프로그램 폴더에 넣습니다.',
       automatic: true,
       steps: [
         { kind: 'mac-app', source: 'paseo-mac', app: 'Paseo.app', folder: MAC_APP_FOLDERS[0] },
@@ -1151,7 +1151,7 @@ const mac: Record<string, MacVariant> = {
     },
     install: {
       summary:
-        'Slack 공식 설치 파일을 받아 서명을 확인한 뒤 내 계정의 응용 프로그램 폴더에 넣어요.',
+        'Slack 공식 설치 파일을 받아 서명을 확인한 뒤 내 계정의 응용 프로그램 폴더에 넣습니다.',
       automatic: true,
       steps: [
         { kind: 'stop-if-running', image: 'Slack', message: SLACK_RUNNING },
@@ -1166,14 +1166,14 @@ const mac: Record<string, MacVariant> = {
   },
   // No hash from its publisher, so its signature is checked, as Slack's is (SPEC 3.12, ADR-031).
   'ego-lite': {
-    description: `AI가 웹사이트를 열고 다루는 브라우저예요. 설치한 뒤 ${EGO_FIRST_RUN}`,
+    description: `AI가 웹사이트를 열고 다루는 브라우저입니다. 설치한 뒤 ${EGO_FIRST_RUN}`,
     check: {
       kind: 'file',
       path: `${MAC_APP_FOLDERS[0]}/ego lite.app`,
       orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/ego lite.app`),
     },
     install: {
-      summary: '공식 설치 파일을 받아 서명을 확인한 뒤 내 계정의 응용 프로그램 폴더에 넣어요.',
+      summary: '공식 설치 파일을 받아 서명을 확인한 뒤 내 계정의 응용 프로그램 폴더에 넣습니다.',
       automatic: true,
       steps: [
         { kind: 'stop-if-running', image: 'ego lite', message: EGO_RUNNING },
@@ -1195,7 +1195,7 @@ const mac: Record<string, MacVariant> = {
       file: '%HOME%/Library/Application Support/Paseo/desktop-settings.json',
     },
     install: {
-      summary: 'Paseo가 꺼져 있을 때 그 설정 하나만 켜요. 먼저 백업해요.',
+      summary: 'Paseo가 꺼져 있을 때 그 설정 하나만 켭니다. 먼저 백업합니다.',
       automatic: true,
       steps: [{ kind: 'paseo-settings' }],
     },

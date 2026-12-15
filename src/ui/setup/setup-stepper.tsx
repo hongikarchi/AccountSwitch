@@ -227,7 +227,7 @@ export function SummaryBar({
     <div className="setup-summary">
       <div className="summary-text" role="status" aria-live="polite">
         {line ? <span className="summary-line">{line}</span> : null}
-        {checking ? <span className="sr-only">지금 상태를 확인하는 중이에요.</span> : null}
+        {checking ? <span className="sr-only">지금 상태를 확인하는 중입니다.</span> : null}
         {detail ? <small className="summary-detail">{detail}</small> : null}
         {error ? (
           <small className="summary-detail" data-tone="danger">
@@ -278,8 +278,8 @@ export function ConfirmPanel({
     >
       <h2 id="setup-confirm-title" className="confirm-title">
         {entries.every((entry) => entry.replace)
-          ? '연결을 지워요. 진행할까요?'
-          : '이미 있는 것을 바꿔요. 진행할까요?'}
+          ? '연결을 지웁니다. 진행할까요?'
+          : '이미 있는 것을 바꿉니다. 진행할까요?'}
       </h2>
       <ul className="confirm-list">
         {entries.map((entry) => (
@@ -337,7 +337,7 @@ export function LogPanel({
         <p className="log-error">{error}</p>
       ) : (
         <pre ref={body} className="log-body" tabIndex={0}>
-          {text === undefined ? '불러오는 중이에요.' : text || '아직 기록이 없어요.'}
+          {text === undefined ? '불러오는 중…' : text || '아직 기록 없음'}
         </pre>
       )}
     </section>

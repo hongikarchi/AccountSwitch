@@ -52,7 +52,7 @@ The Sandbox cannot prove these; they need the user on a real PC:
 
 The steps of SPEC 3.12; what has run and what has not is in the issue. No install is ever started on a development Mac by an agent: the user runs this, on a Mac (or a fresh user account on it) where the programs are missing.
 
-1. `npm run build:mac`, then open `release/mac/AccountSwitch.app` with a scratch `ACCOUNTSWITCH_DATA`. The 설치 tab shows the first screen ("이 Mac을 준비할게요"), then the cards Claude Code, Codex CLI and Paseo; Rhino and Blender are not there.
+1. `npm run build:mac`, then open `release/mac/AccountSwitch.app` with a scratch `ACCOUNTSWITCH_DATA`. The 설치 tab shows the first screen ("이 Mac 준비"), then the cards Claude Code, Codex CLI and Paseo; Rhino and Blender are not there.
 2. 점검만: what is already on the Mac reads 설치됨 with its version, wherever it came from (Homebrew, nvm). No window from Apple opens during a check.
 3. Git on a Mac without the Command Line Tools: the check says missing, 설치 opens Apple's window, the row says to press 설치 there, and 다시 확인 afterwards reads 설치됨.
 4. `gh`, `node`, `uv`: each lands in `~/.local/bin` or `~/.local/node`, passes its hash check on the real file, and no password is asked. Downloads pass the host list on the real redirects (github.com to release-assets, claude.ai to downloads.claude.ai, astral.sh).

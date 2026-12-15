@@ -28,21 +28,21 @@ export function FirstScreen({
   return (
     <div className="setup-first">
       <h1 className="setup-display" tabIndex={-1}>
-        {platform === 'darwin' ? '이 Mac을 준비할게요' : '이 PC를 준비할게요'}
+        {platform === 'darwin' ? '이 Mac 준비' : '이 PC 준비'}
       </h1>
       <div className="choice-list">
         <button type="button" className="choice-row" onClick={() => choose('check')}>
           <span className="choice-text">
-            <span className="choice-title">이미 세팅했어요 (점검만)</span>
-            <span className="choice-detail">확인만 하고 설치하지 않아요.</span>
+            <span className="choice-title">이미 세팅됨 (점검만)</span>
+            <span className="choice-detail">확인만 하고 설치하지 않습니다.</span>
           </span>
           <Chevron />
         </button>
         <button type="button" className="choice-row" onClick={() => choose('auto')}>
           <span className="choice-text">
-            <span className="choice-title">자동으로 설정해 주세요</span>
+            <span className="choice-title">자동 설정</span>
             <span className="choice-detail">
-              쓰는 프로그램을 고르면 필요한 것과 AI 작업 설정을 차례대로 설치해요.
+              쓰는 프로그램을 고르면 필요한 것과 AI 작업 설정을 차례대로 설치합니다.
             </span>
           </span>
           <Chevron />
@@ -111,7 +111,7 @@ export function ProgramScreen({
   return (
     <SetupScreen
       foot={
-        <SummaryBar {...(checking ? { line: '확인하는 중이에요' } : {})} error={error}>
+        <SummaryBar {...(checking ? { line: '확인 중…' } : {})} error={error}>
           <button
             type="button"
             className="primary-button"
@@ -123,7 +123,7 @@ export function ProgramScreen({
         </SummaryBar>
       }
     >
-      <PageHead title="어떤 프로그램을 쓰세요?" back={back} />
+      <PageHead title="쓰는 프로그램 고르기" back={back} />
       <div className="program-cards">
         {cardGroups(overview.catalog).map((group) => {
           const found = cardFound(overview.catalog, report, group.id);

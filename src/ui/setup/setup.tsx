@@ -372,20 +372,20 @@ export function SetupTab({ active }: { active: boolean }) {
   const content = () => {
     if (loadError)
       return plain(
-        <EmptyState size="large" kind="error" title="설치 화면을 열지 못했어요" detail={loadError}>
+        <EmptyState size="large" kind="error" title="설치 화면 열기 실패" detail={loadError}>
           <button type="button" onClick={() => void load()}>
             다시 시도
           </button>
         </EmptyState>,
       );
-    if (!overview) return plain(<p className="setup-loading">불러오는 중이에요.</p>);
+    if (!overview) return plain(<p className="setup-loading">불러오는 중…</p>);
     if (!overview.supported || report?.supported === false)
       return plain(
         <EmptyState
           size="large"
           kind="install"
-          title="이 컴퓨터에서는 쓸 수 없어요"
-          detail="설치 화면은 Windows와 macOS에서 쓸 수 있어요. 계정 화면은 그대로 쓸 수 있어요."
+          title="이 컴퓨터에서는 쓸 수 없음"
+          detail="설치 화면은 Windows와 macOS에서 쓸 수 있습니다. 계정 화면은 그대로 쓸 수 있습니다."
         />,
       );
     const picks = hasPrograms(overview.catalog);
@@ -394,7 +394,7 @@ export function SetupTab({ active }: { active: boolean }) {
         <EmptyState
           size="large"
           kind="install"
-          title="설치할 항목이 없어요"
+          title="설치할 항목 없음"
           detail="AccountSwitch를 새 버전으로 바꾼 뒤 다시 확인해 보세요."
         >
           <button type="button" onClick={() => void load()}>
@@ -407,7 +407,7 @@ export function SetupTab({ active }: { active: boolean }) {
     if (!mode && picks) return plain(<FirstScreen choose={choose} platform={overview.platform} />);
     if (checkError && !report)
       return plain(
-        <EmptyState size="large" kind="error" title="점검하지 못했어요" detail={checkError}>
+        <EmptyState size="large" kind="error" title="점검 실패" detail={checkError}>
           <button
             type="button"
             onClick={() => void runCheck(mode === 'check' && !lastRun && picks)}
@@ -432,7 +432,7 @@ export function SetupTab({ active }: { active: boolean }) {
           />
           {warning ? (
             <WarningDialog
-              title="Claude Code나 Codex CLI 중 하나는 골라 주세요"
+              title="Claude Code나 Codex CLI 중 하나는 고르세요"
               close={() => setWarning(false)}
             />
           ) : null}
