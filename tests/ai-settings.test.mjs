@@ -149,6 +149,7 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   // ships no project's scheme of channels.
   assert.match(real.get('claude/CLAUDE.md'), /## Slack\n[^#]*`slack-in-project` skill/);
   const slack = real.get('claude/skills/slack-in-project/SKILL.md');
+  const signIn = real.get('claude/skills/slack-in-project/references/sign-in.md');
   assert.match(
     slack,
     /Never ask for, print, read or store a Slack token, cookie, password or Client Secret/,
@@ -156,20 +157,30 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   // A repository's own connection: the secret goes from Slack's page to Claude Code through the
   // skill's own relay (tests/slack-secret-relay.test.mjs) and shows nowhere; when that cannot be
   // made sure, the user types it themselves.
-  assert.match(slack, /--client-id <Client ID> --client-secret --callback-port <callback port>/);
+  assert.match(signIn, /--client-id <Client ID> --client-secret --callback-port <callback port>/);
   assert.match(
-    slack,
+    signIn,
     /node "<skill dir>\/scripts\/secret-relay\.mjs" --to connection --name <connection name>/,
   );
   assert.match(slack, /do not rewrite it, and do not make another carrier/);
-  assert.match(slack, /take no snapshot and no screenshot and read no page text/);
-  assert.match(slack, /Never try to look at the value/);
-  assert.match(slack, /stop and let the user paste the secret into the terminal prompt themselves/);
+  assert.match(signIn, /take no snapshot and no screenshot and read no page text/);
+  assert.match(signIn, /Never try to look at the value/);
+  assert.match(
+    signIn,
+    /stop and let the user paste the secret into the terminal prompt themselves/,
+  );
   // The user signs in to Slack and gives one go-ahead, themselves, in the tab that does the work.
-  assert.match(slack, /The user signs in to Slack once and gives one go-ahead/);
-  assert.match(slack, /Whose yes counts is a rule of its own \(Whose go-ahead counts, below\)/);
-  assert.match(slack, /Slack then asks for more permissions than the app's own list/);
-  assert.match(slack, /script -q -F "<log file>" claude mcp login <connection name>/);
+  assert.match(signIn, /The user signs in to Slack once and gives one go-ahead/);
+  assert.match(
+    signIn,
+    /Whose yes counts is a rule of its own \(SKILL\.md, Whose go-ahead counts\)/,
+  );
+  assert.match(signIn, /Slack then asks for more permissions than the app's own list/);
+  assert.match(signIn, /script -q -F "<log file>" claude mcp login <connection name>/);
+  // The sign-in way lives in its reference, linked once; its browser is the global rules' (#292).
+  assert.equal(slack.split('`references/sign-in.md`').length, 2);
+  assert.match(signIn, /open the address from the temporary file in the browser the global rules/);
+  assert.doesNotMatch(signIn, /in Paseo's tab|Outside Paseo, use the browser tool there is/);
   // Browser work goes through ego lite, Paseo's browser as the fallback (#200, ADR-031; #90 before).
   const rules = real.get('claude/CLAUDE.md');
   const browser = /## Browser\n[^#]*/.exec(rules)[0];
@@ -195,7 +206,8 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
     browser,
     /Use Paseo's browser \(`mcp__paseo__browser_\*`\) only when ego lite is missing[^.]*, and say why before switching/,
   );
-  assert.match(browser, /`window\.open` \(a sign-in popup\) does not show/);
+  assert.match(browser, /its limits are in the `paseo-workflow` skill/);
+  assert.match(workflow, /`window\.open` \(a sign-in popup\) does not show/);
   assert.match(rules, /## Secrets\n[^#]*in the default browser \(Browser\)[^#]*`ego-fill\.mjs`/);
   assert.match(
     real.get('claude/skills/ui-review/SKILL.md'),
@@ -208,8 +220,8 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-fill.mjs'));
   assert.ok(real.has('claude/skills/secret-store/scripts/ego-save.mjs'));
   assert.ok(real.has('claude/skills/secret-store/references/cloudflare.md'));
-  assert.match(slack, /Enable Slack MCP Server/);
-  assert.doesNotMatch(slack, /\d{10,}\.\d{10,}/); // no real Slack client id
+  assert.match(signIn, /Enable Slack MCP Server/);
+  assert.doesNotMatch(slack + signIn, /\d{10,}\.\d{10,}/); // no real Slack client id
   assert.match(slack, /Show before posting what Claude proposes/);
   assert.match(slack, /the user's own request is the go-ahead/);
   assert.match(slack, /Read and post only where the project names/);
@@ -221,7 +233,7 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   assert.match(slack, /Public repository, summary only/);
   assert.match(slack, /Nothing lives in memory/);
   // #113: Slack's plugin is no way the skill offers; it only says how to remove one that is there.
-  assert.doesNotMatch(slack, /way B|Never post before this passes|\/plugin install/);
+  assert.doesNotMatch(slack + signIn, /way B|Never post before this passes|\/plugin install/);
   assert.match(slack, /Slack's official plugin for Claude Code is not used with this skill/);
   assert.match(slack, /claude plugin uninstall slack@claude-plugins-official/);
   // Defaults live in the skill, project details in a file only the skill reads, and nothing is
@@ -243,10 +255,10 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   assert.match(rules, /a project's CLAUDE\.md holds one pointer line to it and no Slack details/);
   // After connecting, the channels are tidied without being asked, inside fixed limits (#96).
   assert.match(slack, /### Tidy the channels/);
-  assert.match(slack, /\*\*9\. Tidy the channels\*\*, without being asked again/);
+  assert.match(signIn, /\*\*9\. Tidy the channels\*\*, without being asked again/);
   assert.match(
-    slack,
-    /the channels will be tidied afterwards \(Tidy the channels, below\), each action named/,
+    signIn,
+    /the channels will be tidied afterwards \(SKILL\.md, Tidy the channels\), each action named/,
   );
   assert.match(slack, /Never invent a channel scheme/);
   assert.match(slack, /Never invite anyone new/);
@@ -352,11 +364,11 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
     slack,
     /one of the kinds the project's Slack file names as going out without asking/,
   );
-  assert.match(slack, /"Agents", not "MCP Servers"/);
-  assert.match(slack, /Then check that it took/);
-  assert.match(slack, /claude -p "<task>" --allowedTools "mcp__<connection name>"/);
+  assert.match(signIn, /"Agents", not "MCP Servers"/);
+  assert.match(signIn, /Then check that it took/);
+  assert.match(signIn, /claude -p "<task>" --allowedTools "mcp__<connection name>"/);
   assert.match(slack, /never assume a scheme/);
-  assert.doesNotMatch(slack, /#일반|#개발|#운영|#알림/);
+  assert.doesNotMatch(slack + signIn, /#일반|#개발|#운영|#알림/);
   // The project's bot (#102, ADR-021): Claude writes under the bot's name through the skill's own
   // tool (tests/slack-bot.test.mjs), and the bot's token shows nowhere.
   const bot = real.get('claude/skills/slack-in-project/references/bot.md');
@@ -399,7 +411,7 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   assert.match(bot, /secret-relay\.mjs" --to bot-token --name <bot name>/);
   assert.match(bot, /It answers only `sent`, `not found`[^\n]*or `blocked`/);
   assert.match(bot, /slack-bot\.mjs" store --bot <bot name>/);
-  assert.doesNotMatch(slack + bot, /xox[a-z]-[A-Za-z0-9]{4,}/); // no token, real or pretend
+  assert.doesNotMatch(slack + signIn + bot, /xox[a-z]-[A-Za-z0-9]{4,}/); // no token, real or pretend
   // The bot gets only what it needs: no direct messages, no e-mail, no rotation that cannot be undone.
   const scopes = bot.slice(bot.indexOf('```yaml'), bot.indexOf('```', bot.indexOf('```yaml') + 7));
   assert.deepEqual(
@@ -491,7 +503,7 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   // The status board was withdrawn before release (#105, ADR-022): creating a canvas is paid, so
   // nothing of it ships, and a project that added its scopes during the test can take them out.
   assert.ok(!real.has('claude/skills/slack-in-project/references/board.md'));
-  assert.doesNotMatch(slack, /status board|board-|현황판/);
+  assert.doesNotMatch(slack + signIn, /status board|board-|현황판/);
   assert.doesNotMatch(real.get('claude/skills/slack-in-project/scripts/slack-bot.mjs'), /canvas/i);
   assert.match(bot, /## Taking the canvas scopes out again/);
   assert.match(bot, /There is no way to remove scopes from an existing token without revoking it/);
@@ -507,7 +519,10 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
     slack,
     /\*\*verified during a workspace's paid trial, and to be re-checked after the trial\*\*/,
   );
-  assert.doesNotMatch(slack + bot + webApp, /(on|in) a (real )?free workspace|free workspaces,/);
+  assert.doesNotMatch(
+    slack + signIn + bot + webApp,
+    /(on|in) a (real )?free workspace|free workspaces,/,
+  );
   // What the third run taught: cards on an edit, one post by its timestamp, picking not typing.
   assert.match(slack, /\*\*An edit neither makes a preview card nor takes one away\*\*/);
   assert.match(slack, /give both and `--inclusive true`/);
@@ -537,7 +552,7 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   assert.match(webApp, /after taking all whitespace out of both/);
   assert.match(webApp, /and later for deleting 32/);
   // No date line on a re-created post (user, 2026-12-10).
-  assert.doesNotMatch(slack + bot, /원래 작성/);
+  assert.doesNotMatch(slack + signIn + bot, /원래 작성/);
   assert.match(
     bot,
     /\*\*no date line\.\*\* A re-created post carries no note of when the original was written/,
@@ -579,7 +594,7 @@ test('the bundled content has the rules, settings, twenty-eight skills and Paseo
   assert.match(slack, /Yes, with an issue: `#120 예약 취소 버튼 - 찾기 쉬운 위치로`/);
   assert.match(slack, /\*\*With the bot, bold is safe\*\*/);
   assert.match(slack, /Workflow Builder\) are not part of the free plan/);
-  assert.doesNotMatch(slack + bot, /GitHub app|reminder|Slack AI/i);
+  assert.doesNotMatch(slack + signIn + bot, /GitHub app|reminder|Slack AI/i);
   assert.match(webApp, /`browser_stale_ref`/);
   assert.match(webApp, /take a new snapshot each time/);
   assert.match(webApp, /"메시지 삭제\.\.\." \(with the dots\)/);

@@ -1,6 +1,6 @@
 ---
 name: figma-to-html
-description: Turns Figma frames into plain HTML+CSS or TypeScript components without guessing - checks the Figma side first and lists what to fix, converts fixed-size documents element by element, adapts screens to the project's tokens, then checks the built page in a real browser at 390, 820 and 1440 px. Use to build a page or screen from Figma. Triggers - 피그마를 HTML로, 피그마 코드로, 디자인 구현, 웹페이지로 만들어줘, 반응형, 피그마 변환 전 점검.
+description: Builds HTML+CSS or TypeScript from Figma frames. Use to code a Figma design. Triggers - 피그마를 HTML로, 피그마 코드로, 디자인 구현, 웹페이지로 만들어줘, 반응형, 피그마 변환 전 점검. Works without guessing - checks the Figma side first and lists what to fix, converts fixed-size documents element by element, adapts screens to the project's tokens, then checks the built page in a real browser at 390, 820 and 1440 px.
 ---
 
 # Figma to HTML

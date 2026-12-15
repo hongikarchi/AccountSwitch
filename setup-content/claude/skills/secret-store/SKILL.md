@@ -39,7 +39,7 @@ Exit codes: 0 done; 1 not stored, or refused; 2 a usage mistake; 3 the store can
 Hand the key to the program that needs it as an **environment variable**, the usual way. With `run` the value never passes through the shell or the conversation:
 
 ```sh
-node ~/.claude/skills/secret-store/scripts/secret.mjs run VWORLD_KEY VWORLD_DOMAIN -- uv run fetch_parcels.py
+node ~/.claude/skills/secret-store/scripts/secret.mjs run VWORLD_KEY VWORLD_DOMAIN -- python -B -X utf8 "<site-to-rhino>/scripts/parcels.py" fetch --lot "<address>" --out parcels
 ```
 
 The program reads `os.environ["VWORLD_KEY"]` (Python) or `process.env.VWORLD_KEY` (Node). `run` starts the program without a shell, so on Windows it must be an `.exe` (`uv`, `py`, `node`, `python`), not a `.cmd` or `.bat` such as `npm` or `npx`; start those through `node` with the script's path instead.

@@ -1,6 +1,6 @@
 ---
 name: photo-to-object
-description: Models furniture, shelves, appliances and equipment as Rhino 8 blocks from photographs or a drawing with known outer sizes, places them in a copy of a room model, and says when a ready-made model is better. Use when an object is modelled from a photo or drawing, or a room furnished; building fronts and street things are photo-to-rhino. Triggers - 가구 모델링, 장비 모델링, 사진 보고 가구 만들어줘, 가구 배치해줘, 가구 라이선스.
+description: Models furniture and equipment as Rhino 8 blocks from photos or a drawing. Use to furnish a room. Triggers - 가구 모델링, 가구 배치해줘, 장비 모델링, 사진 보고 가구 만들어줘, 가구 라이선스. Shelves and appliances too, from known outer sizes, placed in a copy of a room model; says when a ready-made model is better. Building fronts and street things are photo-to-rhino.
 ---
 
 # Photo to Object
@@ -71,26 +71,9 @@ Tell the user; do not hide them.
 - Two objects that run into each other are reported. Running into a wall of the room is not checked.
 - The floor's height is given by hand in `at_m`.
 - A ready-made model is put in by hand in Rhino (insert as a block); this script builds only from its own files.
+- It has been run on made-up objects only, not yet on a real object from real photographs.
 
-## What was run
-
-| Run, on Rhino 8 without a window, 2026-12-14 | Result |
-|---|---|
-| Three made-up objects, shown alone in millimetres | every check passed |
-| The same placed 15 times, ten of them one shelf, in a made-up room in metres turned against the axes | every check passed; the file as large as with three |
-| `rhino-to-render`, review size, of that room | materials, colours and places arrived |
-| A real object from real photographs | **no** |
-
-Tests without Rhino: the first lines of `scripts/tests/test_parts.py`.
-
-## Languages
-
-`code-manager`'s `references/languages.md` asks for the record when a part is Python.
-
-| Part | Language | Why |
-|---|---|---|
-| `objects.py` with `parts.py` | Python 3 | Host: a script run inside Rhino 8, with no plugin to install. Rhino makes the solids, rounds their edges and holds the blocks; `parts.py` is kept apart only so that it can be tested without Rhino |
-| `make_example.py`, the tests | Python 3 | Tools of the same part |
+Tests without Rhino: the first lines of `scripts/tests/test_parts.py`. Past runs and trials, and why the parts are Python: `references/trials.md`.
 
 ## What the project provides
 

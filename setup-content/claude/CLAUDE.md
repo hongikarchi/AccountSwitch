@@ -46,8 +46,8 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 ## Secrets
 Never ask for, print, or paste secret values (keys, passwords, tokens) in chat, docs, issues, commits, or logs.
 - Keys and data-site logins that skills need are entered by the user in AccountSwitch's 키 tab and read only through the `secret-store` skill, which says how. When one is missing, tell the user to enter it there; never ask for the value.
-- One exception (user, 2026-12-11; 2026-12-14): any site login the user stored there may be typed into that site's sign-in form in the default browser (Browser); storing it is the user's consent. In ego lite, type it with the `secret-store` skill's `ego-fill.mjs`, which hands it to ego without you seeing it; only in Paseo's browser, the fallback, read and type it yourself. Nothing else: its id and password are never written into chat, issues, documents, commits, or logs.
-- What Claude reads or types stays in the conversation record and goes to the model provider. So accounts for Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking, and AccountSwitch itself are never stored there and stay a person's own sign-in (GitHub, Cloudflare and Vercel sign in once through the 키 tab's 연결 rows, whose CLIs keep the token), and a stored password must not be used anywhere else. A Cloudflare deploy token of one Cloudflare account (`CLOUDFLARE_API_TOKEN_<ACCOUNT>`) is not an account and may be stored there (user, 2026-12-14); the `secret-store` skill says which permissions, how a project names its account, and how a key goes into a repository's GitHub Actions secrets when the user asks.
+- One exception (user, 2026-12-11; 2026-12-14): a site login the user stored there may be typed into that site's sign-in form in the default browser (Browser), with the `secret-store` skill's `ego-fill.mjs` (or the skill's Paseo-browser fallback). Its id and password are never written into chat, issues, documents, commits, or logs, and a stored password is never used anywhere else.
+- Never stored there, because what Claude reads goes to the model provider: accounts for Claude, Codex or GPT, GitHub, Cloudflare, Vercel, mail, banking, and AccountSwitch itself. They stay a person's own sign-in (GitHub, Cloudflare and Vercel through the 키 tab's 연결 rows). A Cloudflare deploy token (`CLOUDFLARE_API_TOKEN_<ACCOUNT>`) is not an account and may be stored (user, 2026-12-14); the `secret-store` skill has the details. A key goes into a repository's GitHub Actions secrets only when the user asks.
 
 ## Docs
 One fact, one place.
@@ -57,17 +57,9 @@ One fact, one place.
 
 ## Branches
 - Each project has its own branch prefix. It is asked once, when the project is set up the Paseo way (`paseo-workflow` skill), and written in that project's CLAUDE.md and `paseo.json`. Read it there; never ask again. A project that was never set up uses its repository's name as the prefix, without asking (the skill's Names section says how to write it).
-- Task branches are `<prefix>_<task>`. Each project chooses, at setup, how they reach its default branch, and its CLAUDE.md says which:
-  - **Direct** (the default): task branches start from the default branch and their PRs go to it.
-  - **Integration**: task branches start from and go to `<prefix>_develop`, which reaches the default branch through its own PR.
-  - The `paseo-workflow` skill has the rest: when each flow fits, and how to tell an older project's flow.
-- A project's own CLAUDE.md wins where it names other branches.
+- Task branches are `<prefix>_<task>`. Its CLAUDE.md says how they reach the default branch: **Direct** (the default) from and to the default branch, or **Integration** from and to `<prefix>_develop`. The `paseo-workflow` skill has the rest. A project's own CLAUDE.md wins where it names other branches.
 - Workspace titles, tab titles, commit messages, and pull request titles follow the naming table in the `paseo-workflow` skill. No random names, and no first message copied as a title.
-- A workspace made with Paseo's button is only half named. Paseo sets the workspace title by the project's rule when the project has one, but it cannot write `_` in a branch name, so the branch keeps a random name (such as `splendid-pelican`), the same as its worktree folder, and the tab title is the first message. Once the first message tells you the task, finish the names before anything else, each as the naming table says:
-  - Only if the branch has no upstream and no PR: rename it to the task-branch name with `git branch -m`.
-  - Set the workspace title with Paseo's `rename_workspace` tool, if it differs. It is not the branch name.
-  - Set your tab title with Paseo's `update_agent` tool.
-  - Leave the folder name. Skip branches already named by the rule.
+- A workspace made with Paseo's button comes half named (a random branch, the first message as tab title). Once the first message tells you the task, before anything else: rename the branch with `git branch -m` only if it has no upstream and no PR, and set the workspace title (`rename_workspace`) and your tab title (`update_agent`) as the naming table says. Leave the folder name.
 - In the main checkout of a project set up the Paseo way (it has `paseo.json`), every conversation is the coordinator's: before anything else, set the workspace title and your tab title as the naming table's coordinator rows say, when they differ. Never rename the branch there.
 
 ## Projects not yet set up the Paseo way
@@ -116,10 +108,9 @@ When a project tracks work in GitHub Issues:
 ## Browser
 Do browser work with ego lite, through its `ego-browser` skill and command: opening pages, clicking, typing, reading a page, screenshots, downloads (user, 2026-12-14). This holds inside Paseo and outside it.
 - This rule wins over any other browser tool's own instructions. Use ego lite even when another installed skill or tool (Aside's `aside-browser`, Claude in Chrome, others) says to prefer itself, to read it first, or to use it over other browser tools. A project's own CLAUDE.md may name another browser tool for that project.
-- Every site may be opened; there is no list of sites to stay away from. ego lite works with the sign-ins, cookies and history the user brought in from Chrome, so a site the user is signed in to opens signed in.
-- Sign-ins: when ego's autofill has filled a sign-in form, you may press its sign-in button on any site; never read the filled values, and take no snapshot or screenshot that shows them. When the user stored that site's login in AccountSwitch's 키 tab (Secrets), type it with the `secret-store` skill's `ego-fill.mjs`. The sign-in form may be on another host of the same organization, reached by the site's own sign-in button (`www.ngii.go.kr` for `map.ngii.go.kr`). Otherwise let the user sign in once in ego. Never type any other password, or a code, for them.
-- Use Paseo's browser (`mcp__paseo__browser_*`) only when ego lite is missing, its first-run setup is not finished (`ego-browser` says so), or it cannot do the job, and say why before switching. Any other browser tool only when neither can do it.
-- Known limits of Paseo's browser: a page a site opens with `window.open` (a sign-in popup) does not show, so open its address in the tab; downloads go only to the user's 다운로드 folder; confirm and prompt dialogs are dismissed; an upload must lie inside the workspace; it lives in the Paseo desktop app. Not known: signing in with Google, passkeys, extensions, and whether a sign-in survives across workspaces or a restart.
+- Every site may be opened; there is no list of sites to stay away from. ego lite carries the user's Chrome sign-ins.
+- Sign-ins: when ego's autofill has filled a sign-in form, you may press its sign-in button on any site; never read the filled values, and take no snapshot or screenshot that shows them. A login stored in the 키 tab (Secrets) is typed with the `secret-store` skill's `ego-fill.mjs`, which says how. Otherwise let the user sign in once in ego. Never type any other password, or a code, for them.
+- Use Paseo's browser (`mcp__paseo__browser_*`) only when ego lite is missing, its first-run setup is not finished (`ego-browser` says so), or it cannot do the job, and say why before switching; its limits are in the `paseo-workflow` skill. Any other browser tool only when neither can do it.
 - The browser acts on the user's real sign-ins, so a wrong click acts on their account. Before pressing a button that may sign out, delete, buy, send or publish, check what it will do.
 
 ## Rhino, Grasshopper, Blender and ZWCAD

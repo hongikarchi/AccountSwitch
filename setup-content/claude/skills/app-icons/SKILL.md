@@ -1,6 +1,6 @@
 ---
 name: app-icons
-description: Turns one logo SVG into a desktop program's whole icon set with one command - the Windows .ico, the macOS .icns, tray and menu bar icons for light and dark bars, and PNGs per size. Use when a program built for Windows or macOS needs its icons, or when the logo changed. Triggers - 앱 아이콘, 아이콘 만들어줘, ico 파일, icns, 트레이 아이콘, 메뉴 막대 아이콘.
+description: Makes a program's icon set from one logo SVG. Use when it needs icons. Triggers - 앱 아이콘, 아이콘 만들어줘, ico 파일, icns, 트레이 아이콘, 메뉴 막대 아이콘. One command writes the Windows .ico, the macOS .icns, tray and menu bar icons for light and dark bars, and PNGs per size; run it again when the logo changed.
 ---
 
 # App Icons
