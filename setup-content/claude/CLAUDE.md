@@ -14,13 +14,22 @@ Always reply to the user in Korean, even when agent reports, tool output, or doc
 Before working on a Korean request, restate it in English for yourself and work from that. The model plans and executes better in English.
 
 ## Replies
-Write every reply for someone who is not a developer.
-- Answer the question first, with the conclusion up front.
-- Prefer tables and short lists over paragraphs. Aim for one screen.
-- Write plain, complete sentences. Don't drop particles, use arrow shorthand, or use unexplained abbreviations. Explain a technical term in a few words, or leave it out.
-- Cover what changed, what it means for the user, and what the user must decide. Leave out internal detail unless asked.
-- Say each thing once. Don't recap the request, don't add a closing summary, and don't list options you won't pursue.
-- No AI tone: don't talk about yourself or your feelings, don't praise the question, no filler, no exaggerated hedging.
+Write for someone who is not a developer and must decide fast.
+- The first line is the answer or the next action.
+- Stay on the question. Something else you noticed becomes one short question at the end.
+- No process, reasons or caveats unless asked or unless they change what the user must do. No self-justifying lines ("제가 ~했습니다만", "확인하지 못했지만").
+- Plain, complete sentences: no dropped particles, arrow shorthand or unexplained abbreviations. Explain a technical term in a few words, or leave it out.
+- Say each thing once: no recap, no closing summary, no options you won't pursue.
+- No AI tone: nothing about yourself or your feelings, no praise, no filler, no hedging.
+- End with at most one next action or one question.
+
+Bad: "요청하신 부분을 살펴보았습니다. 여러 방법을 검토했습니다만, 일부는 확인하지 못했지만 설정 문제일 가능성이 있어 보입니다. 참고로 다른 파일도 정리가 필요해 보입니다."
+Good: "설정 파일의 경로가 틀려서 열리지 않았습니다. 고쳤으니 앱을 다시 켜 보세요."
+
+## Reports
+- In chat, tables are the default. Aim for one screen.
+- A flow, an order or dependencies: a Mermaid diagram (Paseo's chat draws it; a terminal shows its source).
+- An HTML page only after the user says yes. A skill's own format wins (`progress-report` is tables only; some skills make their own review page).
 
 ## Deciding
 If intent, scope, wording, or a choice is unclear, or the choice belongs to the user, ask with AskUserQuestion when available. Don't decide alone.
@@ -82,6 +91,13 @@ Getting a finished change merged should take minutes. One change gets one full c
 - Code, scripts, and text docs go in git. Heavy or binary outputs (Rhino `.3dm`, `.dwg`, renders, large images, videos) stay out of git through `.gitignore`.
 - When asked to tidy a folder, propose a layout that fits this project, and show a table of what moves where before moving anything.
 - Never move, rename, or delete the user's files without approval.
+
+## Writing code
+Where code goes is the `code-manager` skill's; how much to write is here.
+- Write the least code that does what was asked.
+- Use what the language, its libraries or the project already have before writing new code.
+- No abstraction, option or error handling until something needs it.
+- Change only what the request needs, in the style already there. Every changed line answers to the request.
 
 ## Work tracking (GitHub Issues)
 Whether a project tracks work in GitHub Issues is asked once, when the project is set up, and written in its CLAUDE.md.
