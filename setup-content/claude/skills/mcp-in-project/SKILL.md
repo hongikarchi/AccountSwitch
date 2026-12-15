@@ -80,7 +80,7 @@ The server, `zwcad-mcp`, works on the drawing that is open, through the running 
 | Never close a drawing without being told how | `close` **saves by default**. Ask whether to save, and always pass `save_changes` |
 | Check the backup once per conversation, before the first change | `zwcad_get_variable` `ISAVEBAK` is 1: ZWCAD keeps a `.bak` at each save. When it is 0, tell the user and let them decide; do not turn it on or off yourself |
 | Start ZWCAD only when asked | `zwcad_launch_cad` starts it, and so do `open` unless `launch_if_needed` is false, and the `zwcad_mech_*` tools. To see whether it runs, use `zwcad_get_capabilities` |
-| Never regenerate a shared DWG | change the open drawing. No DWG or DXF made by a library, and no `export` or `wblock` over an existing file: outside references, dimension styles, dynamic blocks and annotative scales get lost |
+| Never regenerate a shared DWG | change the open drawing. No DWG or DXF made by a library, and no `export` or `wblock` over an existing file: outside references, dimension styles, dynamic blocks and annotative scales get lost. A fresh set exported into a new folder is not this case: the `rhino-to-dwg` skill writes it |
 
 - Before the first change, say which drawing is active (`info`); the user may have several open, and each tool works on the active one.
 - `start_undo` before a group of changes and `end_undo` after it lets the user take them back in one step.
