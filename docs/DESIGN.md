@@ -27,7 +27,12 @@ Avoid (the "AI-made" look): gradients, glass blur, glow, colored shadows, emoji,
 4. One primary action per area, in solid black (white in dark mode).
 5. Everything aligns to a 4 px grid and one left edge per column.
 6. Room first (user, 2026-11-06: the first build felt cramped and its big type too big). When a screen feels full, remove or fold something before shrinking anything. A one-off action stays folded until asked for. Each account is one outlined box (5.3), and so is each card on the program screen (5.6); elsewhere a hairline only separates two things and never closes a list.
-7. Every UI string is 해요체 ("확인했어요", "다시 시도하세요"), on every tab, errors included (user, 2026-12-11, #155). Programs go by their official names, Claude Code and Codex CLI; the account services are Claude and ChatGPT (#155).
+7. Two tones for every UI string, on every tab and in the Windows and Mac shells, engine messages included (user, 2026-12-15, #296; replaces the 해요체 rule of #155):
+   - **Short text** (buttons, labels, states, tooltips, headings, short status lines) is a noun form with no sentence ending: "저장됨", "연결 안 됨", "다시 연결 필요", "확인 실패", "설치 중…", "다른 탭을 봐도 설치 계속". No final period.
+   - **Longer text** (explanations, notices, errors that are a full sentence, confirm dialogs) is 합쇼체 with a period: "설정 파일을 찾지 못했습니다.", "다시 시작하세요." A request stays "~하세요"; "~해 주세요" only where "~하세요" would sound like an order to someone being helped.
+   - **Questions** in confirms are "~할까요?" ("연결을 끊을까요?", "지울까요?"), the one pattern everywhere: 합쇼체 has no natural form for offering an action ("끊습니까?" asks a fact, "끊겠습니까?" is stiff).
+   - Usual conversions: 했어요 → 했습니다 (long) or 됨/완료 (short); 해야 해요 → 필요; 하지 못했어요 → 실패 (short) or 하지 못했습니다 (long); 중이에요 → 중…; 없어요 → 없음 (short) or 없습니다 (long). Keep the meaning, and cut words the screen does not need.
+   - Programs go by their official names, Claude Code and Codex CLI; the account services are Claude and ChatGPT (#155).
 8. No text that the screen already says (user, 2026-12-14, #217, the whole proposal). A state shown by a mark or by the button beside it has no word; a word repeated on every row is an icon (5.9); advice only some need is a "?" (5.5). Never taken away: the only way to learn of an error, of why a button is off, or of what to do next.
 
 ## 3. Tokens
