@@ -1,6 +1,6 @@
 ---
 name: code-to-kakao
-description: Turns what changed in a git repository (a commit range, the commits since a ref, or the last few) into a short Korean KakaoTalk note for people who do not read code, saves it, copies it to the clipboard and shows it. Use for a note of what a push or a set of commits changed. Triggers - 카톡 메모, 카카오톡 노트, 변경 내용 공유, 이번에 뭐 바뀌었는지 정리, push 메모.
+description: Turns what a push or commits changed into a short Korean KakaoTalk note. Triggers - 카톡 메모, 카카오톡 노트, 변경 내용 공유, 이번에 뭐 바뀌었는지 정리, push 메모. Use for a note of what changed. Takes a commit range, the commits since a ref, or the last few; writes for people who do not read code, saves the note, copies it to the clipboard and shows it.
 ---
 
 # Code to Kakao

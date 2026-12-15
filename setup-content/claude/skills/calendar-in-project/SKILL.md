@@ -1,6 +1,6 @@
 ---
 name: calendar-in-project
-description: Puts events into Google Calendar and reads it, through the calendar connector of the user's Claude account, with the rules for every project (a preview and a yes first, nobody invited, only Claude's own events changed); the calendar is named in the project's `CALENDAR.md`. Use to add, change, delete or read events. Triggers - 캘린더에 넣어줘, 일정 잡아줘, 일정 옮겨줘, 일정 지워줘, 그날 비어 있어?, 캘린더 연결해줘.
+description: Adds events to Google Calendar, and changes, deletes or reads them. Triggers - 캘린더에 넣어줘, 일정 잡아줘, 일정 옮겨줘, 일정 지워줘, 그날 비어 있어?, 캘린더 연결해줘. Use for any calendar work. Goes through the Claude account's calendar connector, with the rules for every project (a preview and a yes first, nobody invited, only Claude's own events changed); the calendar is named in the project's `CALENDAR.md`.
 ---
 
 # Calendar in Project
