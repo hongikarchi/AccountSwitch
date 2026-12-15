@@ -729,6 +729,7 @@ test('settings: a retired key still at its shipped value is removed, one set oth
 test('the shipped settings turn the advisor off, keep the workflow warning and compact at 300k', () => {
   const real = JSON.parse(loadAiContent().get('claude/settings.json'));
   assert.equal(real.autoCompactWindow, 300000);
+  assert.equal(real.syncClaudeAiPlugins, false);
   for (const key of Object.keys(RETIRED_SETTINGS)) assert.equal(key in real, false, key);
 });
 

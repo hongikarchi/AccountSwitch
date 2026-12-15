@@ -20,6 +20,7 @@
   },
   "effortLevel": "high",
   "autoCompactWindow": 300000,
+  "syncClaudeAiPlugins": false,
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "medium"
