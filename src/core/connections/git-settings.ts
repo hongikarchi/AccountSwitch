@@ -1,9 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { z } from 'zod';
-import { killOwnedProcess } from '../cli.ts';
+import { onPath } from '../cli.ts';
+import { runCommand } from '../setup/commands.ts';
 import { DomainError } from '../errors.ts';
 
 // git's settings after GitHub 연결 (SPEC 8.6, ADR-030): the global user.name and user.email, only
@@ -35,57 +35,21 @@ interface GitSettingsOptions {
 
 const TIMEOUT_MS = 10_000;
 
-/** Runs a program without a shell, hidden, no input; its output stays here. */
-function runQuiet(
-  file: string,
+/** Runs a program hidden, without a shell or input, outside any project; its output stays here. */
+async function runQuiet(
+  program: string,
   args: string[],
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
 ): Promise<Run> {
-  return new Promise((resolve) => {
-    let child: ChildProcess;
-    try {
-      child = spawn(file, args, {
-        env,
-        cwd: tmpdir(),
-        shell: false,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-    } catch {
-      resolve({ code: null, out: '', err: '' });
-      return;
-    }
-    let out = '';
-    let err = '';
-    let settled = false;
-    const finish = (code: number | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ code, out, err });
-    };
-    const timer = setTimeout(() => {
-      void killOwnedProcess(child).catch(() => false);
-      finish(null);
-    }, timeoutMs);
-    child.stdout?.on('data', (part: Buffer) => {
-      if (out.length < 65536) out += part.toString('utf8');
-    });
-    child.stderr?.on('data', (part: Buffer) => {
-      if (err.length < 65536) err += part.toString('utf8');
-    });
-    child.once('error', () => finish(null));
-    child.once('close', (code) => finish(code));
+  const { code, stdout, stderr } = await runCommand({
+    program,
+    args,
+    env,
+    cwd: tmpdir(),
+    timeoutMs,
   });
-}
-
-function onPath(name: string, skip: string[] = []) {
-  for (const folder of (process.env.PATH ?? '').split(delimiter)) {
-    const file = folder && join(folder, name);
-    if (file && !skip.includes(file) && existsSync(file)) return file;
-  }
-  return undefined;
+  return { code, out: stdout, err: stderr };
 }
 
 /**

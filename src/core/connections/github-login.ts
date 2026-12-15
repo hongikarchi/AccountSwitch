@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { z } from 'zod';
+import { onPath } from '../cli.ts';
 import { DomainError } from '../errors.ts';
 import { GitSettings, readAccount } from './git-settings.ts';
 import {
@@ -39,14 +40,6 @@ const DROPPED = [
 ];
 const CODE = /\b[0-9A-Z]{4}-[0-9A-Z]{4}\b/;
 const TOO_OLD = /unknown flag/i;
-
-function onPath(name: string) {
-  for (const folder of (process.env.PATH ?? '').split(delimiter)) {
-    const file = folder && join(folder, name);
-    if (file && existsSync(file)) return file;
-  }
-  return undefined;
-}
 
 /** gh, where the setup wizard installs it (SPEC 3.3, 3.12), then PATH; undefined when missing. */
 function ghExecutable() {

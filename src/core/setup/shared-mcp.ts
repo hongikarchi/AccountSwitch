@@ -1,4 +1,5 @@
 import { win32 } from 'node:path';
+import { isObject } from './ai-settings.ts';
 import { RHINOMCP_LAUNCHER } from './manifest.ts';
 import { LAUNCHER_RUN } from './rhinomcp-launcher.ts';
 
@@ -76,19 +77,16 @@ function isWritten(name: string, server: Server, path: (template: string) => str
   );
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
-
 const isText = (value: unknown) => typeof value === 'string';
 
 /** An entry of `mcpServers` when it holds only what the forms hold, in the types they have. */
 function claudeServer(value: unknown): Server | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isObject(value)) return undefined;
   const { type, command, args, env, url, ...more } = value;
   if (Object.keys(more).length) return undefined;
   if (type !== undefined && type !== (url === undefined ? 'stdio' : 'http')) return undefined;
   if (args !== undefined && !(Array.isArray(args) && args.every(isText))) return undefined;
-  if (env !== undefined && !(isRecord(env) && Object.values(env).every(isText))) return undefined;
+  if (env !== undefined && !(isObject(env) && Object.values(env).every(isText))) return undefined;
   return { command, args, env, url } as Server;
 }
 
@@ -106,8 +104,8 @@ export function sharedClaudeServers(
   } catch {
     return null;
   }
-  if (!isRecord(parsed)) return null;
-  const servers = isRecord(parsed.mcpServers) ? parsed.mcpServers : {};
+  if (!isObject(parsed)) return null;
+  const servers = isObject(parsed.mcpServers) ? parsed.mcpServers : {};
   return Object.fromEntries(
     Object.keys(WRITTEN).flatMap((name) => {
       const entry = Object.hasOwn(servers, name) ? claudeServer(servers[name]) : undefined;
