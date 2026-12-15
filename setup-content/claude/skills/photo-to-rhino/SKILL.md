@@ -1,6 +1,6 @@
 ---
 name: photo-to-rhino
-description: Turns the plain masses of buildings around a site into detailed fronts read from photographs (storeys, windows, signs, canopies, roofs, colours) and adds street things (trees, lamps, benches) in Rhino 8; can lay a photograph on a wall. Use when neighbouring buildings or a street are modelled from photos; furniture and equipment are photo-to-object. Triggers - 사진 보고 모델링, 주변 건물 자세히, 입면 만들어줘, 간판 넣어줘, 벽에 사진 입혀줘, 가로수 넣어줘.
+description: Turns building masses into fronts read from photos in Rhino 8. Use for neighbours and streets. Triggers - 사진 보고 모델링, 입면 만들어줘, 주변 건물 자세히, 간판 넣어줘, 벽에 사진 입혀줘, 가로수 넣어줘. Storeys, windows, signs, canopies, roofs and colours, street things (trees, lamps, benches), and a photograph laid on a wall. Furniture and equipment are photo-to-object.
 ---
 
 # Photo to Rhino
@@ -82,30 +82,9 @@ Tell the user; do not hide them.
 - It brings its own light and shadows with it, and a strip beside every sign, canopy and balcony keeps the plain colour, because the photograph shows the sign there and not the wall.
 - Whether a covered patch covers everything is the agent's eye, not a detector's. The user looks too before a picture goes out of the office.
 - What stands out from a wall is displaced in the flat picture. The lens's bending is not taken out.
+- It has been run on made-up streets only, not yet on a real street with real photographs.
 
-## What was run
-
-| Run, on Rhino 8 without a window, 2026-12-14 | Result |
-|---|---|
-| The made-up street: five buildings, a slope, a street turned against the axes, in millimetres | every check passed, 8 s |
-| A made-up `site-to-rhino` model in metres, one building on a hill | every check passed; the source file unchanged |
-| A round tower, two stacked boxes with a hipped roof, a courtyard block given as a mesh | every check passed |
-| `rhino-to-render`, review size, of the street | colours, glass and depth arrived |
-| A drawn photograph through `measure.py` | points within 2 cm, the colour exact |
-| A drawn photograph laid on the street's corner building, then `rhino-to-render` final (2026-12-14) | the picture on its wall only, signs and windows in depth, the passer-by gone from the file; the picture for a generator without it |
-| Ten kinds of things along the made-up street, 24 in all, with the fronts and alone, then `rhino-to-render` (2026-12-14) | every check passed; each on the sloping ground, leaves and colours arrived |
-| A real street with real photographs | **no** |
-
-Tests without Rhino: the first lines of `scripts/tests/test_fronts.py`.
-
-## Languages
-
-`code-manager`'s `references/languages.md` asks for the record when a part is Python.
-
-| Part | Language | Why |
-|---|---|---|
-| `fronts.py` with `shapes.py` and `readings.py` | Python 3 | Host: a script run inside Rhino 8, with no plugin to install. Rhino cuts the masses and makes and checks the solids; the arithmetic beside it belongs to that script and is kept apart only so that it can be tested without Rhino (user, 2026-12-14) |
-| `measure.py`, `make_example.py`, the tests | Python 3 | Tools of the same part: they use its reading of the files and its arithmetic. Pillow warps and samples the picture |
+Tests without Rhino: the first lines of `scripts/tests/test_fronts.py`. Past runs and trials, and why the parts are Python: `references/notes.md`.
 
 ## What the project provides
 
