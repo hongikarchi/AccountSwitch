@@ -43,8 +43,13 @@ function rhinocode(args, timeoutMs) {
   });
 }
 
-async function instances() {
+async function instances(retries = 2) {
   const { error, stdout, stderr } = await rhinocode(['list', '--json'], 10_000);
+  // Concurrent list calls can return a plain-text pipe error even with exit code 0.
+  if (retries && /^Error .*\[rhinocode\] Post error/.test(stdout)) {
+    await new Promise((resolve) => setTimeout(resolve, 150 + Math.random() * 350));
+    return instances(retries - 1);
+  }
   if (error) throw new Error(`RhinoCode list failed: ${stderr || error.message}`);
   return JSON.parse(stdout || '[]');
 }
