@@ -183,7 +183,9 @@ Limits of Paseo's teardown (measured with Paseo 0.18.1 on Windows):
 
 ## Notes
 
-- When sending a prompt to, or creating an agent in, another project's tab (`send_agent_prompt`, `create_agent`), set `notifyOnFinish: false`: otherwise Paseo reports every later finish of that tab to you, not just this task's.
+- When sending work or a note to another project's coordinator or any other agent (`send_agent_prompt`, `create_agent`), set `notifyOnFinish: false`. Otherwise Paseo reports every later finish and question from that tab. You cannot answer those questions because Paseo refuses `respond_to_permission` for agents you did not create.
+  The receiver replies only if the sender requested a reply, using its own `send_agent_prompt` with `notifyOnFinish: false`.
+  Keep `notifyOnFinish: true` for your own task tabs because you verify and merge their work.
 - The coordinator's branch is the base branch work starts from. In the integration flow that is not the production branch: production-only hotfixes get their own workspace branched from the production branch. In the direct flow every task, a hotfix included, starts from the default branch.
 - Paseo tab names are Paseo's own: `/rename` does not change them. Use `mcp__paseo__update_agent` with `name`.
 - Paseo's browser (`mcp__paseo__browser_*`) is the fallback browser of the global rules (Browser). Known limits: a page a site opens with `window.open` (a sign-in popup) does not show, so open its address in the tab; downloads go only to the user's 다운로드 folder; confirm and prompt dialogs are dismissed; an upload must lie inside the workspace; it lives in the Paseo desktop app. Not known: signing in with Google, passkeys, extensions, and whether a sign-in survives across workspaces or a restart.
