@@ -75,3 +75,10 @@ Who releases, when, and what is asked first: CLAUDE.md, "Merging and releasing".
 5. Wait for both jobs. The macOS job opens the app once and keeps a picture of its window (artifact `macos-window`): look at it. A change of the macOS build can be tried before the tag by running the workflow by hand, which builds the same files and releases nothing.
 6. Installed copies update by themselves within about six hours (SPEC 2.4), so a faulty release reaches everyone: a fix is a new version, never a moved tag.
 7. Tell the user what changed and what to do.
+
+## 4. Removing cleanup code
+
+Cleanup code removes or rewrites what an earlier AccountSwitch version left on a PC: settings, files or connections the current version no longer writes (for example `src/core/setup/shared-mcp.ts`, `retired-skill-files.ts`, the `RETIRED_*` values in `ai-settings.ts`). Code that tidies another program's own leftovers is not.
+
+- Each such file, or block in a larger file, starts with one line: `Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD`. `vA.B.C` is the first release tag that holds it (`git tag --contains <commit> --sort=creatordate`), its date is that tag's, and the removal date is six months later.
+- After that date, delete the code with its uses, tests and SPEC text in a pull request of its own. A PC that skipped every update for those six months keeps the leftovers.
