@@ -1,11 +1,11 @@
 ---
 name: link-to-figma
-description: Link to Figma. Relinks pictures and drawings (PDF) that other people upload to a shared folder under fixed file names ("slots") into a Figma document, like InDesign links - the layer's size, scale mode and crop stay, only the picture changes. Covers reading Figma, status with checks (shape, resolution, files still copying, broken files, paper size of drawings), apply (the replaced version kept in an old folder, a swap script for use_figma), post, verify against a read-back with a before/after review page, revert, tying a hand-placed layer to a slot, adding a slot, and the uploaders' guide. Each project gives a YAML config (Figma files, slots, upload folder, checks). Use when uploaded files must replace pictures in Figma, or for 링크 업데이트, 이미지 교체, 도면 교체, 서버에 올린 것 반영, relink, 링크 상태, 되돌리기.
+description: Relinks pictures and PDF drawings that people upload to a shared folder under fixed file names (slots) into a Figma document, like InDesign links - only the picture changes, the layer's size and crop stay. Use when uploaded files must replace pictures in Figma; not for putting built HTML screens into Figma (html-to-figma). Triggers - 링크 업데이트, 이미지 교체, 도면 교체, 서버에 올린 것 반영, 링크 상태, 되돌리기.
 ---
 
 # Link to Figma
 
-People put final pictures and drawings into an upload folder under fixed names. This skill puts each one into its places in Figma without touching anything else: text, layout and other layers stay as they are. Drawings (one-page PDFs) go in as checked vectors, or as a 300 dpi picture when the vector fails its check.
+People put final pictures and drawings into an upload folder under fixed names. This skill puts each one into its places in Figma without touching anything else, like InDesign links: the layer's size, scale mode and crop stay, only the picture changes; text, layout and other layers stay as they are. Drawings (one-page PDFs) go in as checked vectors, or as a 300 dpi picture when the vector fails its check.
 
 The tool is `scripts/link_to_figma.py` (its docstring lists the commands); `scripts/pdf_drawing.py` converts and checks a drawing. Load `figma:figma-use` before any `use_figma` call. Run:
 

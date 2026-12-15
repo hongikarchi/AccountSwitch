@@ -1,6 +1,6 @@
 ---
 name: link-figma-and-html
-description: Link Figma and HTML. Keeps one document in two media, Figma frames for print and an HTML page for the screen, with a switch that says which side leads now. While Figma leads, an edit goes straight into the named Figma layers in one use_figma call and is written to a change log; the HTML follows later at a catch-up that lists the open rows by frame and marks them done. While HTML leads, Figma edits are read and compared with the last record, the source is changed, the page is rebuilt by the project's own build and the frames are exported and checked. The skill holds the switch, the change log, the edit and read scripts for Figma and the comparison; each project supplies its config and, for a full two-way sync, its HTML build and element-to-layer map. Use when a document lives both in Figma and as HTML, or for 피그마 반영, 피그마에만, 피그마 우선, 웹은 나중에, 웹 따라잡기, 피그마에서 가져오기, HTML과 맞추기.
+description: Keeps one document in two media, Figma frames for print and an HTML page for the screen, with a switch saying which side leads, a change log of edits made in Figma, and a catch-up that brings the HTML up to date. Use when a document lives both in Figma and as HTML; a one-way push of built screens into Figma is html-to-figma. Triggers - 피그마 반영, 피그마에만, 피그마 우선, 웹은 나중에, 웹 따라잡기, HTML과 맞추기.
 ---
 
 # Link Figma and HTML

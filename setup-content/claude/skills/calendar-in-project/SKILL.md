@@ -1,6 +1,6 @@
 ---
 name: calendar-in-project
-description: Calendar in Project. How to put events into Google Calendar and read it from a project, through the Google Calendar connection of the user's Claude account (a claude.ai connector, which Claude Code picks up by itself) - what it can do (list calendars, read and search events, create, change and delete an event, find a free time), and the rules that hold in every project - show the event and the calendar it goes into and get a yes first, never invite or notify other people unless asked, never touch an event Claude did not create unless the user names it, check for a clash, state the date, the time zone and all-day or timed, read only what the task needs, nothing kept in memory. Which calendar a project's events go into comes from the project's own calendar file (`CALENDAR.md`). Use when the user asks to put something on the calendar, to change or remove an event, or to read the calendar (캘린더에 넣어줘, 일정 넣어줘, 일정 잡아줘, 일정 옮겨줘, 일정 지워줘, 일정 확인해줘, 그날 비어 있어?, 캘린더 연결해줘), when an event comes out of a Slack discussion, or when a project's CLAUDE.md says it uses a calendar through this skill.
+description: Puts events into Google Calendar and reads it, through the calendar connector of the user's Claude account, with the rules for every project (a preview and a yes first, nobody invited, only Claude's own events changed); the calendar is named in the project's `CALENDAR.md`. Use to add, change, delete or read events. Triggers - 캘린더에 넣어줘, 일정 잡아줘, 일정 옮겨줘, 일정 지워줘, 그날 비어 있어?, 캘린더 연결해줘.
 ---
 
 # Calendar in Project

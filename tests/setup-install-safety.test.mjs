@@ -49,32 +49,7 @@ const XML = (value) =>
 const NOTE_BACKUP = `${NOTE}.accountswitch-bak`;
 const SETTINGS_BACKUP = `${SETTINGS}.accountswitch-bak`;
 
-const noteCases = {
-  'UTF-16 with its byte order mark, as PowerShell 5.1 > writes': Buffer.concat([
-    Buffer.from([0xff, 0xfe]),
-    Buffer.from('# 내 메모\r\n', 'utf16le'),
-  ]),
-  'UTF-16 without one, plain letters only': Buffer.from('# my notes\r\n', 'utf16le'),
-  'CP949 Korean': Buffer.from([0xc7, 0xd1, 0xb1, 0xdb, 0x0d, 0x0a]),
-};
-
-for (const [name, bytes] of Object.entries(noteCases))
-  test(`a note file in ${name} keeps every byte and says so`, () =>
-    withRunner(
-      { present: [RHINO, CLAUDE], files: { [SETTINGS]: XML('False'), [NOTE]: bytes } },
-      async ({ runner, pc }) => {
-        runner.start(auto('rhino', 'rhino-settings'));
-        await runner.settled();
-        const item = itemOf(runner.progress(), 'rhino-settings');
-        assert.equal(item.status, 'needs-user');
-        assert.match(item.message, /CLAUDE\.md/);
-        assert.match(item.message, /UTF-8/);
-        assert.deepEqual(pc.files.read(NOTE), bytes);
-        assert.equal(pc.files.read(NOTE_BACKUP), undefined);
-      },
-    ));
-
-/** A note file that exists, whose read fails with this error. */
+/** A file that exists, whose read fails with this error. */
 const failingRead = (pc, path, code) => {
   const read = pc.files.read;
   pc.files.read = (file) => {
@@ -82,85 +57,6 @@ const failingRead = (pc, path, code) => {
     return read(file);
   };
 };
-
-test('a read error is not an empty file: the note is not replaced by the block', () =>
-  withRunner(
-    { present: [RHINO, CLAUDE], files: { [SETTINGS]: XML('False'), [NOTE]: '# Mine\n' } },
-    async ({ runner, pc }) => {
-      failingRead(pc, NOTE, 'EBUSY');
-      const writes = [];
-      const write = pc.files.write;
-      pc.files.write = (path, data) => {
-        writes.push(path);
-        write(path, data);
-      };
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      const item = itemOf(runner.progress(), 'rhino-settings');
-      assert.equal(item.status, 'needs-user');
-      assert.match(item.message, /읽지 못해서/);
-      assert.equal(writes.includes(NOTE), false);
-      assert.equal(pc.files.store.get(NOTE).toString(), '# Mine\n');
-      assert.equal(pc.files.store.has(NOTE_BACKUP), false);
-    },
-  ));
-
-test('only a file that does not exist counts as missing, and then it is created with no backup', () =>
-  withRunner(
-    { present: [RHINO, CLAUDE], files: { [SETTINGS]: XML('True') } },
-    async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      assert.ok(pc.files.read(NOTE).toString().startsWith('<!-- accountswitch:start -->'));
-      assert.equal(pc.files.read(NOTE_BACKUP), undefined);
-    },
-  ));
-
-test('the note gets a backup before its first change, and later changes keep that first one', () =>
-  withRunner(
-    { present: [RHINO, CLAUDE], files: { [SETTINGS]: XML('True'), [NOTE]: '# Mine\n' } },
-    async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      assert.equal(pc.files.read(NOTE_BACKUP).toString(), '# Mine\n');
-      const first = pc.files.read(NOTE).toString();
-      assert.ok(first.startsWith('# Mine\n'));
-      pc.files.write(
-        NOTE,
-        first.replace(
-          /start -->[^]*<!-- accountswitch:end/,
-          'start -->\nold\n<!-- accountswitch:end',
-        ),
-      );
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      assert.equal(pc.files.read(NOTE_BACKUP).toString(), '# Mine\n');
-      assert.equal(pc.files.read(NOTE).toString(), first);
-    },
-  ));
-
-test('a backup that cannot be looked at or written stops the write', async () => {
-  for (const breakIt of [
-    (pc) => failingRead(pc, NOTE_BACKUP, 'EACCES'),
-    (pc) => {
-      pc.files.copy = () => {
-        throw errno('ENOSPC');
-      };
-    },
-  ])
-    await withRunner(
-      { present: [RHINO, CLAUDE], files: { [SETTINGS]: XML('True'), [NOTE]: '# Mine\n' } },
-      async ({ runner, pc }) => {
-        breakIt(pc);
-        runner.start(auto('rhino', 'rhino-settings'));
-        await runner.settled();
-        const item = itemOf(runner.progress(), 'rhino-settings');
-        assert.equal(item.status, 'needs-user');
-        assert.match(item.message, /바꾸지 못해서/);
-        assert.equal(pc.files.store.get(NOTE).toString(), '# Mine\n');
-      },
-    );
-});
 
 test('a Rhino settings file that cannot be read is not called missing, and nothing changes', () =>
   withRunner(
@@ -1021,51 +917,24 @@ test('the other checks are not affected by the bar set after an install', async 
 
 const CODEX = `${APPDATA}\\npm\\codex.cmd`;
 
-// --- The tool-role note, one file for each terminal program (SPEC 3.8)
+// --- The tool-role note is retired (SPEC 3.8 part 4, #288)
 
 const AGENTS = `${HOME}\\.codex\\AGENTS.md`;
-const CLOSED_RHINO = { [SETTINGS]: XML('True') };
 
-test('the note goes to both files when both programs are there, keeping what is in them', () =>
-  withRunner(
-    {
-      present: [RHINO, CLAUDE, CODEX],
-      files: { ...CLOSED_RHINO, [NOTE]: '# Mine\n', [AGENTS]: '# My agents\n' },
-    },
-    async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      for (const [file, mine] of [
-        [NOTE, '# Mine'],
-        [AGENTS, '# My agents'],
-      ]) {
-        const text = pc.files.read(file).toString();
-        assert.ok(text.startsWith(mine));
-        assert.ok(text.includes('<!-- accountswitch:start -->'));
-        assert.ok(text.includes('Never kill Rhino by process name'));
-        assert.equal(pc.files.read(`${file}.accountswitch-bak`).toString(), `${mine}\n`);
-      }
-    },
-  ));
-
-test('a program that is not there gets no file', () =>
-  withRunner({ present: [RHINO, CODEX], files: CLOSED_RHINO }, async ({ runner, pc }) => {
-    runner.start(auto('rhino', 'rhino-settings'));
-    await runner.settled();
-    assert.ok(pc.files.read(AGENTS).toString().includes('<!-- accountswitch:start -->'));
-    assert.equal(pc.files.read(NOTE), undefined);
-  }));
-
-test('an AGENTS.md that is not UTF-8 keeps every byte and names itself', () => {
+test('rhino-settings writes neither rule file, whatever they hold', () => {
   const bytes = Buffer.from([0xc7, 0xd1, 0xb1, 0xdb, 0x0d, 0x0a]);
   return withRunner(
-    { present: [RHINO, CODEX], files: { ...CLOSED_RHINO, [AGENTS]: bytes } },
+    {
+      present: [RHINO, CLAUDE, CODEX],
+      files: { [SETTINGS]: XML('True'), [NOTE]: bytes },
+    },
     async ({ runner, pc }) => {
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
-      const item = itemOf(runner.progress(), 'rhino-settings');
-      assert.match(item.message, /AGENTS\.md/);
-      assert.deepEqual(pc.files.read(AGENTS), bytes);
+      assert.equal(itemOf(runner.progress(), 'rhino-settings').status, 'done');
+      assert.deepEqual(pc.files.read(NOTE), bytes);
+      assert.equal(pc.files.read(NOTE_BACKUP), undefined);
+      assert.equal(pc.files.read(AGENTS), undefined);
     },
   );
 });

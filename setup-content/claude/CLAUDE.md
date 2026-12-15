@@ -111,7 +111,7 @@ Their connections (MCP servers `rhino`, `cordyceps`, `blender`, `zwcad`) belong 
 - The first time a project needs one of them and its `.mcp.json` does not name it, add it with the `mcp-in-project` skill, only the programs this work needs. Do it even when the tools are there: an older AccountSwitch registered them for every project, and those go away.
 - Then tell the user that a new conversation is needed. The skill has the words, and what a terminal session asks.
 - Work already running in other worktrees gets the files when its branch takes in the commit.
-- ZWCAD (user, 2026-11-24): work on the drawing that is open, and never regenerate a shared DWG. Save only when the user says so. Never close a drawing without being told how: the server's close tool saves by default. Start ZWCAD only when asked. Read "Working in ZWCAD" in the `mcp-in-project` skill before the first change.
+- Read that skill before the first work in Rhino, Grasshopper or an open ZWCAD drawing, and when a server does not answer. It holds how they start and the rules for working in them (never kill Rhino by process name; in ZWCAD save only when the user says so).
 
 ## Slack
 How to work in Slack, and what must never be done there, is in the `slack-in-project` skill. Use it before reading or posting; do not copy its rules here.

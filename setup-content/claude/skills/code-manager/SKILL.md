@@ -1,6 +1,6 @@
 ---
 name: code-manager
-description: Code Manager. Sets up and keeps the folder tree and the documents of any code project (web, Rust, Python, C#, mixed), says which language each part is written in, checks them and tidies. General rules for every code project - a git-ignored scratch folder for throwaway files, a fixed list of files at the root, no file in two places, file names in lowercase and hyphens with each language's own exceptions, scripts only for tools used again, tests beside the code or under tests, heavy outputs out of git - and the document set an AI-run project keeps (working notes read by Claude Code and Codex from one file, README, SPEC, DESIGN, PLAN, ADRs, SKILLS, and a PRD for a product people use). Its tool scaffolds a project from a template (web - Vite, React, TypeScript strict, with tokens, components, pages, lib), checks the rules so they run before a pull request and in CI, lists for an untidy repository what would move where and moves only what is approved, never deleting, and brings a design system's tokens and components into a web project and updates them. Use when starting a project, before a pull request, when a repository has grown untidy, or for 웹 프로젝트 시작해줘, 프로젝트 틀 잡아줘, 폴더 정리해줘, 폴더 구조 점검, 문서 틀 만들어줘, 코드 정리.
+description: Sets up and keeps the folder tree and documents of any code project (web, Rust, Python, C#, mixed) - chooses each part's language, scaffolds from a template, checks the structure rules, tidies only as approved, and brings a design system into a web project. Use when starting a project, before a pull request, or when a repository has grown untidy. Triggers - 웹 프로젝트 시작해줘, 프로젝트 틀 잡아줘, 폴더 정리해줘, 폴더 구조 점검, 문서 틀 만들어줘, 코드 정리.
 ---
 
 # Code Manager
@@ -14,6 +14,8 @@ Projects whose folders are made up as the work goes end with loose files at the 
 | How app-level work runs in stages (promise, behaviour, order, screens, features) and who checks each | `references/stages.md` |
 | Which language a part is written in, how the choice is recorded, how parts in different languages meet | `references/languages.md` |
 | How a program the office builds lets Claude control it: API, MCP, skill, CLI | `references/ai-access.md` |
+
+The general rules in brief: a git-ignored `.scratch/` for throwaway files, a fixed list of files at the root, no file in two places, names in lowercase and hyphens with each language's own exceptions, `scripts/` only for tools used again, tests beside the code or under `tests/`, heavy outputs out of git. The document set of an AI-run project: working notes read by Claude Code and Codex from one file, README, SPEC, DESIGN, PLAN, ADRs, SKILLS, and a PRD for a product people use.
 
 The tool is `scripts/code-manager.mjs` in this skill folder (Node 22 or newer and git; nothing to install). `<skill dir>` is the folder holding this file:
 

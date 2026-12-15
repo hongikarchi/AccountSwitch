@@ -32,7 +32,6 @@ import { catalogFor } from './manifest.ts';
 import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
 import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
 import { keepRunningState } from './paseo-desktop.ts';
-import { hasRoleNote } from './role-note.ts';
 import {
   codexCleanUp,
   leaningMessage,
@@ -685,16 +684,6 @@ function checkRhinoSettings(
       label: 'Rhino 켤 때 저장을 막는 아이콘 닫기',
       ok: hasStartupCommand(settings, spec.trayCloseCommand, spec.startupCommand),
     },
-    ...spec.roleNotes
-      .filter((note) => context.deps.executable(note.provider))
-      .map((note) => {
-        const text = context.deps.readFile(context.path(note.file))?.toString('utf8') ?? '';
-        return {
-          id: note.id,
-          label: `${note.name} 도구 안내`,
-          ok: hasRoleNote(text, spec.roleNoteStart, spec.roleNoteEnd),
-        };
-      }),
   ];
   return { status: parts.every((part) => part.ok) ? 'installed' : 'missing', parts };
 }

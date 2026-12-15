@@ -776,7 +776,7 @@ const items: SetupItem[] = [
     id: 'rhino-settings',
     label: 'Rhino 설정',
     description:
-      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 하고, Claude Code·Codex CLI에 Rhino 도구 쓰는 법을 적어 둬요.',
+      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 해요.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: {
@@ -784,22 +784,6 @@ const items: SetupItem[] = [
       settingsFile: '%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml',
       startupCommand: '_mcpstart',
       trayCloseCommand: CLOSE_TRAY_COMMAND,
-      roleNotes: [
-        {
-          id: 'role-note',
-          provider: 'claude-cli',
-          name: 'Claude Code',
-          file: '%USERPROFILE%\\.claude\\CLAUDE.md',
-        },
-        {
-          id: 'codex-role-note',
-          provider: 'codex-cli',
-          name: 'Codex CLI',
-          file: '%USERPROFILE%\\.codex\\AGENTS.md',
-        },
-      ],
-      roleNoteStart: '<!-- accountswitch:start -->',
-      roleNoteEnd: '<!-- accountswitch:end -->',
     },
     install: {
       summary: 'Rhino가 꺼져 있을 때 설정 파일을 바꿔요. 먼저 백업해요.',

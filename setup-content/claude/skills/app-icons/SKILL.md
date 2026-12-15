@@ -1,6 +1,6 @@
 ---
 name: app-icons
-description: App Icons. Turns one logo SVG into a desktop program's whole icon set with one command - the Windows app icon (.ico, 16 to 256 px), the macOS app icon (.icns, 16 to 1024 px on Apple's grid), tray and menu bar icons for light and dark taskbars and a macOS template image, and plain PNGs per size. Node only; the SVG is drawn by a pinned resvg fetched once into a cache. Use when a program built on Windows or macOS needs its icons, when the logo changed, or for 앱 아이콘, 아이콘 만들어줘, 아이콘 묶음, ico 파일, icns, 트레이 아이콘, 메뉴 막대 아이콘, 작업 표시줄 아이콘.
+description: Turns one logo SVG into a desktop program's whole icon set with one command - the Windows .ico, the macOS .icns, tray and menu bar icons for light and dark bars, and PNGs per size. Use when a program built for Windows or macOS needs its icons, or when the logo changed. Triggers - 앱 아이콘, 아이콘 만들어줘, ico 파일, icns, 트레이 아이콘, 메뉴 막대 아이콘.
 ---
 
 # App Icons

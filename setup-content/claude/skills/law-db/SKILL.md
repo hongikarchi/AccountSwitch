@@ -1,11 +1,11 @@
 ---
 name: law-db
-description: Law DB. Fetches Korean laws, decrees, rules, administrative rules (행정규칙) and ordinances (조례) from the 법제처 Open API with the user's LAW_OC key from AccountSwitch's 키 tab, keeps every version on this PC, and lets an agent look up an article by reference on a given date and search the text - abbreviations (국토계획법, 건축령), particles and spacing absorbed, everyday words expanded to law terms. Also future-effective text, the law → decree → rule delegation table, 별표 attachments turned into text, a probe for laws not yet fetched, and a notice (고시) the user obtained imported by hand. No server, no cloud. Use when a task needs the text of a Korean law or ordinance, an article number, what was in force on a date, what changes soon, or for 법령 찾아줘, 조문, 건축법 제61조, 시행령, 조례, 별표, 시행 예정, 개정, 위임, 법규 검토, law-db.
+description: Fetches Korean laws, decrees, rules, administrative rules and ordinances from the 법제처 Open API into an archive of every version on this PC, then looks up an article by reference on a given date or searches the text. Use when a task needs the text of a Korean law or ordinance, an article, what was in force on a date, what changes soon, or what a law delegates. Triggers - 법령 찾아줘, 조문, 건축법 제61조, 시행령, 조례, 별표, 법규 검토.
 ---
 
 # Law DB
 
-Korean law text from 법제처, kept on this PC, found by article or by words. The text is 법제처's: this skill stores and finds it, and never interprets it.
+Korean law text from 법제처, kept on this PC, found by article or by words. The text is 법제처's: this skill stores and finds it, and never interprets it. No server and no cloud: it runs and stores on this PC only.
 
 ## Before the first run
 
@@ -38,7 +38,7 @@ node ~/.claude/skills/law-db/scripts/law-db.ts <command> ...
 | `notice <file> --name <title> --eff YYYYMMDD` | a notice the user obtained (PDF or HWP), through kordoc | none |
 | `synonyms [--write]` | widens the everyday-word dictionary from 법제처's term data | about 130 |
 
-A ref is `law:<law>/제N조[의M][/①][/N][/가]`, `law:<law>/별표N`, `law:<law>/부칙<number>`, or `ordin:<지자체>/<ordinance>/제N조`; a sentence such as `건축법 시행령 제86조 제1항` works too. Stored refs have no spaces and fold middle dots, so the ref printed may differ from the one asked; use the printed one.
+A ref is `law:<law>/제N조[의M][/①][/N][/가]`, `law:<law>/별표N`, `law:<law>/부칙<number>`, or `ordin:<지자체>/<ordinance>/제N조`; a sentence such as `건축법 시행령 제86조 제1항` works too. Stored refs have no spaces and fold middle dots, so the ref printed may differ from the one asked; use the printed one. Names take abbreviations (국토계획법, 건축령); `search` absorbs particles and spacing and expands everyday words to law terms.
 
 Exit codes: 0 done; 1 failed or nothing found; 2 usage; 3 the key is missing; 4 today's call budget is used up.
 

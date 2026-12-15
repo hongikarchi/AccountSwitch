@@ -153,16 +153,6 @@ export type CheckSpec =
       startupCommand: string;
       /** Part 5: appended after `startupCommand`; closes rhinomcp's tray (ADR-013). */
       trayCloseCommand: string;
-      /** Part 4, one file for each terminal program; only for a program that is there. */
-      roleNotes: {
-        id: string;
-        provider: 'claude-cli' | 'codex-cli';
-        /** The program's name, in what the user reads. */
-        name: string;
-        file: string;
-      }[];
-      roleNoteStart: string;
-      roleNoteEnd: string;
     };
 
 /**

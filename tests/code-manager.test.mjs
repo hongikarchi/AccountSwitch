@@ -2071,7 +2071,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
   }
 
   const skill = real.get(base + 'SKILL.md');
-  assert.match(skill, /^---\nname: code-manager\ndescription: Code Manager\./);
+  assert.match(skill, /^---\nname: code-manager\ndescription: [A-Z][a-z]+s /);
   for (const phrase of [
     '웹 프로젝트 시작해줘',
     '프로젝트 틀 잡아줘',

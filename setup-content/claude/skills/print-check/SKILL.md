@@ -1,6 +1,6 @@
 ---
 name: print-check
-description: Print Check. Checks a document made in Figma before its PDF goes to a print shop and writes a review page that shows, per page, pass or what to fix, with a cropped picture of each problem. It reads the Figma page (a JS read run with the Figma MCP use_figma) and the PDF exported from it, and checks page size (A3 landscape by default, set per project), page count and order, each picture's real dpi in its box, text overflowing its box or cut off, text under a minimum size, empty picture places, faded or hidden layers, web-only marks left on the page, fonts not embedded and RGB colour. Project values (paper, dpi thresholds, which frames print, layer names, page limit) come from a YAML config. Use before printing or submitting a Figma document as PDF, or when asked for 인쇄 점검, 인쇄 전 검수, PDF 점검, 출력 전 확인, preflight.
+description: Checks a Figma document and the PDF exported from it before printing, and writes a review page with pass or what to fix per page and a crop of each problem (paper size, page order, picture dpi, cut or tiny text, empty picture places, fonts). Project values come from a YAML config. Use before a Figma document goes to a print shop or is submitted as PDF. Triggers - 인쇄 점검, 인쇄 전 검수, PDF 점검, 출력 전 확인, preflight.
 ---
 
 # Print Check

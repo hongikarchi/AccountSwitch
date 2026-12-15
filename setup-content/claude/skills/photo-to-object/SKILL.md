@@ -1,6 +1,6 @@
 ---
 name: photo-to-object
-description: Photo to Object. Makes furniture, shelves, appliances and equipment as clean Rhino 8 blocks, read from a few photographs or from a drawing with known outer sizes - the agent writes one JSON file of parts an object (boxes, cylinders, plates with holes, turned shapes, tubes), every value marked read or guessed, and a script builds closed solids with rounded edges, keeps the outer size the user gave exactly, gives each part a material and a colour that rhino-to-render takes (metal, glass, plastic, wood, fabric, stone, a lit screen, a light), and places the objects as blocks in a copy of a room or building model, so that ten of them do not make the file heavy. Also says when a ready-made model, such as a maker's own CAD file or a library, is the better way and what to check in its licence. No people. Use when the user wants an object modelled from a photo or a drawing, or a room furnished. Triggers - 가구 모델링, 장비 모델링, 선반 만들어줘, 사진 보고 가구 만들어줘, 기계 모델링, 제품 도면으로 모델링, 가구 배치해줘, 가구 라이선스, photo to object.
+description: Models furniture, shelves, appliances and equipment as Rhino 8 blocks from photographs or a drawing with known outer sizes, places them in a copy of a room model, and says when a ready-made model is better. Use when an object is modelled from a photo or drawing, or a room furnished; building fronts and street things are photo-to-rhino. Triggers - 가구 모델링, 장비 모델링, 사진 보고 가구 만들어줘, 가구 배치해줘, 가구 라이선스.
 ---
 
 # Photo to Object
@@ -65,6 +65,7 @@ Layers are `photo-to-object::<material>::<object>` for the parts inside the bloc
 
 Tell the user; do not hide them.
 
+- People are not made. Building fronts and what stands on the street are the `photo-to-rhino` skill's.
 - Upholstery, cables, hoses and free-form housings come out as plain bodies. For a soft sofa or a car take a ready-made model.
 - A block keeps the Rhino file small. The render still holds every copy.
 - Two objects that run into each other are reported. Running into a wall of the room is not checked.

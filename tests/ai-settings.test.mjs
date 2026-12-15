@@ -17,12 +17,12 @@ import {
   planSummary,
   prefsText,
   resultSummary,
+  RETIRED_SETTINGS,
   ruleHash,
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
 import { paseoCli } from '../src/core/setup/ai-settings-pc.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { roleNote } from '../src/core/setup/role-note.ts';
 import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
 import { itemOf, withRunner } from './setup-install-helpers.mjs';
 
@@ -31,7 +31,11 @@ const RULES = `${HOME}\\.claude\\CLAUDE.md`;
 const AGENTS = `${HOME}\\.codex\\AGENTS.md`;
 const SETTINGS = `${HOME}\\.claude\\settings.json`;
 const SKILLS = `${HOME}\\.claude\\skills`;
-const RHINO_NOTE = `<!-- accountswitch:start -->\n${roleNote()}\n<!-- accountswitch:end -->`;
+/** The Rhino note SPEC 3.8 part 4 wrote up to 0.3.34; retired by #288, so a rewrite drops it. */
+const RHINO_NOTE =
+  '<!-- accountswitch:start -->\n## Rhino tools (written by AccountSwitch)\n\n- Use `rhino`.\n<!-- accountswitch:end -->';
+/** A block another item might keep in the file: carried over. */
+const OWN_NOTE = '<!-- accountswitch:other:start -->\nkept\n<!-- accountswitch:other:end -->';
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /** The real content, with a small skill set so tests stay readable. */
@@ -634,13 +638,14 @@ test('with Codex CLI the rules and skills get a copy for it too', () => {
 
 // --- The global rule file (whole, keeping AccountSwitch's own blocks)
 
-test('a rule file AccountSwitch did not write is replaced with a backup, and the Rhino note stays', () => {
-  const machine = pc({ files: { [RULES]: `## 언어\n- 한국어\n\n${RHINO_NOTE}\n` } });
+test('a rule file AccountSwitch did not write is replaced with a backup, own blocks stay, the old Rhino note goes', () => {
+  const machine = pc({ files: { [RULES]: `## 언어\n- 한국어\n\n${RHINO_NOTE}\n\n${OWN_NOTE}\n` } });
   const row = rowOf(plan(machine), 'rules:claude');
   assert.equal(row.action, 'replace');
   assert.match(row.detail, /백업/);
   assert.ok(row.apply.text.startsWith('# Global instructions'));
-  assert.ok(row.apply.text.includes(RHINO_NOTE), 'the Rhino note is carried over');
+  assert.ok(row.apply.text.includes(OWN_NOTE), 'an own block is carried over');
+  assert.doesNotMatch(row.apply.text, /Rhino tools/);
   assert.doesNotMatch(row.apply.text, /## 언어/);
 });
 
@@ -651,15 +656,21 @@ test('a rule file AccountSwitch wrote: same, a new version, or the user changed 
     rowOf(plan(pc({ files: { [RULES]: written } }), { written: record }), 'rules:claude').action,
     'same',
   );
-  // A Rhino note added since is no change by the user.
+  // A Rhino note added since is no change by the user, and the next run removes it (#288).
   const withNote = `${written}\n${RHINO_NOTE}\n`;
   assert.equal(ruleHash(withNote), ruleHash(written));
+  const sameContent = rowOf(
+    plan(pc({ files: { [RULES]: withNote } }), { written: record }),
+    'rules:claude',
+  );
+  assert.equal(sameContent.action, 'update');
+  assert.equal(sameContent.apply.text, written);
   // The content has changed since: unchanged by the user, so a new version.
   const newer = new Map([...content, ['claude/CLAUDE.md', '# Global instructions\n\n## New\n']]);
   const planNewer = (machine, over) => planAiSettings(newer, machine.reader, prefs(over));
   const other = planNewer(pc({ files: { [RULES]: withNote } }), { written: record });
   assert.equal(rowOf(other, 'rules:claude').action, 'update');
-  assert.ok(rowOf(other, 'rules:claude').apply.text.includes(RHINO_NOTE));
+  assert.doesNotMatch(rowOf(other, 'rules:claude').apply.text, /Rhino tools/);
   // Changed since by anyone: the shipped file still wins, and the row says it backs up first.
   // That holds whether or not the content moved on, so a local edit never stays unnoticed.
   for (const planOf of [planNewer, (machine, over) => plan(machine, over)]) {
@@ -668,7 +679,7 @@ test('a rule file AccountSwitch wrote: same, a new version, or the user changed 
     assert.equal(row.action, 'replace');
     assert.match(row.detail, /고쳐져 있어서 백업한 뒤 바꿔요/);
     assert.doesNotMatch(row.apply.text, /## Mine/);
-    assert.ok(row.apply.text.includes(RHINO_NOTE), 'the Rhino note is carried over');
+    assert.doesNotMatch(row.apply.text, /Rhino tools/);
   }
 });
 
@@ -689,6 +700,36 @@ test('settings: what is missing is added, and every value that is there stays', 
   assert.equal(fill.result.model, 'sonnet');
   assert.deepEqual(fill.result.permissions.allow, ['Bash(git *)']);
   assert.deepEqual(fill.result.hooks, { x: 1 });
+});
+
+test('settings: a retired key still at its shipped value is removed, one set otherwise stays', () => {
+  const shipped = JSON.stringify({
+    model: 'x',
+    permissions: { defaultMode: 'plan' },
+    advisorModel: 'opus',
+    skipWorkflowUsageWarning: true,
+  });
+  const row = rowOf(plan(pc({ files: { [SETTINGS]: shipped } })), 'settings');
+  assert.equal(row.action, 'fill');
+  assert.match(row.detail, /advisorModel 빼기/);
+  assert.match(row.detail, /skipWorkflowUsageWarning 빼기/);
+  const after = JSON.parse(row.apply.text);
+  assert.equal('advisorModel' in after, false);
+  assert.equal('skipWorkflowUsageWarning' in after, false);
+  assert.equal(after.model, 'x');
+  const mine = JSON.stringify({
+    model: 'x',
+    permissions: { defaultMode: 'plan' },
+    advisorModel: 'fable',
+    skipWorkflowUsageWarning: false,
+  });
+  assert.equal(rowOf(plan(pc({ files: { [SETTINGS]: mine } })), 'settings').action, 'same');
+});
+
+test('the shipped settings turn the advisor off, keep the workflow warning and compact at 300k', () => {
+  const real = JSON.parse(loadAiContent().get('claude/settings.json'));
+  assert.equal(real.autoCompactWindow, 300000);
+  for (const key of Object.keys(RETIRED_SETTINGS)) assert.equal(key in real, false, key);
 });
 
 test('the settings row keeps the file indentation, and a file that is not JSON is skipped', () => {
@@ -971,7 +1012,7 @@ test('applying backs up what it replaces, writes, records the rule hash and the 
     machine.store.get(`${backup}\\claude\\settings.json`).toString(),
     '{"theme":"dark"}',
   );
-  assert.ok(machine.store.get(RULES).toString().includes(RHINO_NOTE));
+  assert.doesNotMatch(machine.store.get(RULES).toString(), /Rhino tools/);
   assert.equal(outcome.written['rules:claude'], ruleHash(machine.store.get(RULES).toString()));
   const manifest = JSON.parse(machine.store.get(`${SKILLS}\\demo\\${SKILL_MANIFEST}`).toString());
   assert.equal(manifest.files['SKILL.md'], sha256('base <prefix>_develop\n'));
@@ -1318,7 +1359,7 @@ test('applying again after #83 replaces the old prefix text and drops the saved 
   const rules = machine.store.get(RULES).toString();
   assert.doesNotMatch(rules, /team/);
   assert.match(rules, /`<prefix>_develop`/);
-  assert.ok(rules.includes(RHINO_NOTE), 'the Rhino note is carried over');
+  assert.doesNotMatch(rules, /Rhino tools/, 'the retired Rhino note is gone');
   assert.equal(
     machine.store.get(`${SKILLS}\\demo\\SKILL.md`).toString(),
     'base <prefix>_develop\n',
@@ -1364,7 +1405,7 @@ test('the calendar skill keeps its limits, and the rules only point at it', () =
   assert.equal(rules.split('## Calendar\n')[1].trim().split('\n').length, 1, 'one pointer line');
 
   const skill = real.get('claude/skills/calendar-in-project/SKILL.md');
-  assert.match(skill, /^---\nname: calendar-in-project\ndescription: Calendar in Project\./);
+  assert.match(skill, /^---\nname: calendar-in-project\ndescription: [A-Z][a-z]+s /);
   assert.match(skill, /캘린더에 넣어줘/);
   // The connection: found by what a tool does, made by the user in claude.ai, nothing else tried.
   assert.match(skill, /Find the tools by what they do, not by a fixed name/);

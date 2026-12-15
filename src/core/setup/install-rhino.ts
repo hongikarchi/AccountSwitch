@@ -1,21 +1,20 @@
-import { win32 } from 'node:path';
 import { StepStop, type InstallFiles } from './install-deps.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 import { isProgramRunning } from './install-windows.ts';
 import { addStartupCommand, setReadOnlyWarning } from './rhino-xml.ts';
-import { roleNote } from './role-note.ts';
 import type { CheckSpec } from './types.ts';
 
-export { roleNote, setReadOnlyWarning, addStartupCommand };
+export { setReadOnlyWarning, addStartupCommand };
 
 // The rhino-settings item (SPEC 3.8): parts 1 (the read-only warning), 2 (mcpstart at Rhino
-// start) and 5 (closing rhinomcp's tray, ADR-013) in Rhino's settings file, and part 4 (the tool-role note). Part 3 is the agent's: the note
-// tells it how to start Cordyceps. Rhino is only ever looked at, never stopped.
+// start) and 5 (closing rhinomcp's tray, ADR-013) in Rhino's settings file; part 4 is retired (#288).
+// Part 3 is the agent's: the mcp-in-project skill tells it how to start Cordyceps. Rhino is only
+// ever looked at, never stopped.
 
 const occurrences = (text: string, part: string) => text.split(part).length - 1;
 
 /**
- * Part 4: only the text between the two markers is ever written or replaced. Markers that are not
+ * A marked block (the shell profile of install-mac): only the text between the two markers is ever written or replaced. Markers that are not
  * exactly one pair in order leave the file alone, because their meaning is then a guess.
  */
 export function applyMarkedBlock(
@@ -107,38 +106,6 @@ function applySettingsFile(
   return 'done' as const;
 }
 
-/** Part 4 on the real file. What came of it for the user to read; nothing when all went well. */
-function applyRoleNote(
-  context: StepContext,
-  name: string,
-  path: string,
-  spec: Extract<CheckSpec, { kind: 'rhino-settings' }>,
-) {
-  const { files } = context.deps;
-  const place = `${name} 안내 파일(${win32.basename(path)})`;
-  const file = readForEdit(files, path);
-  if (file.state === 'read-error')
-    return `${place}을 읽지 못해서 그대로 뒀어요. 다시 시도해 보세요.`;
-  if (file.state === 'not-text')
-    return `${place}의 글자 형식이 UTF-8이 아니어서 그대로 뒀어요. 메모장에서 UTF-8로 저장한 뒤 다시 시도하세요.`;
-  const note = applyMarkedBlock(
-    file.state === 'text' ? file.text : undefined,
-    spec.roleNoteStart,
-    spec.roleNoteEnd,
-    roleNote(),
-  );
-  if (note.problem) return `${place}의 표시가 어긋나 있어서 그대로 뒀어요.`;
-  if (!note.changed) return undefined;
-  try {
-    if (file.state === 'text') writeWithBackup(files, path, note.text);
-    else files.write(path, note.text);
-  } catch {
-    return `${place}을 바꾸지 못해서 그대로 뒀어요. 다시 시도해 보세요.`;
-  }
-  context.log.line(`${name} 도구 안내를 적었어요.`);
-  return undefined;
-}
-
 export async function applyRhinoSettings(context: StepContext): Promise<StepResult> {
   const spec: Extract<CheckSpec, { kind: 'rhino-settings' }> | undefined =
     context.item.check.kind === 'rhino-settings' ? context.item.check : undefined;
@@ -160,13 +127,6 @@ export async function applyRhinoSettings(context: StepContext): Promise<StepResu
   if (warning === 'unreadable') open.push('Rhino 설정 파일의 모양이 예상과 달라서 그대로 뒀어요.');
   if (warning === 'read-error')
     open.push('Rhino 설정 파일을 읽거나 쓰지 못해서 그대로 뒀어요. 다시 시도해 보세요.');
-
-  const { check } = context.deps;
-  for (const note of spec.roleNotes) {
-    if (!check.executable(note.provider)) continue;
-    const problem = applyRoleNote(context, note.name, context.path(note.file), spec);
-    if (problem) open.push(problem);
-  }
 
   if (!open.length) return { ran: true };
   return {

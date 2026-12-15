@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: Design System. See and change a web project's design system (its colours, type sizes, spacing, radii and parts) through the office's Design System program on this PC, which writes the change into the project's own code after showing it. Use in a project connected to that program (its `.mcp.json` names `design-system`, or the `mcp__design-system__` tools are there), or when the user wants to connect one, to see, change, add or delete a colour, a type size, a spacing or a part, to add a part from the office preset, apply the whole preset or take its newer version, to find the colours and sizes scattered in a project's code, or to get a project's values as Figma variables. Triggers - 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 여백 조정, 디자인 시스템 보여줘, 부품 추가해줘, 프리셋 적용해줘, 프리셋 새 판 받아줘, 코드에서 색 찾아줘, Figma 변수로, 디자인 시스템 연결해줘, design system, tokens.
+description: Sees and changes a web project's design system (colours, type sizes, spacing, radii, parts) through the office's Design System program, which writes each change into the code after showing it. Use in a project whose `.mcp.json` names `design-system`, to connect one, to apply the office preset, to find values scattered in code, or to get Figma variables. Triggers - 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 부품 추가해줘, 프리셋 적용해줘, 디자인 시스템 연결해줘.
 ---
 
 # Design System

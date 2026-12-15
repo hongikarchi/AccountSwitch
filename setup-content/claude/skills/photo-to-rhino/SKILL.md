@@ -1,11 +1,11 @@
 ---
 name: photo-to-rhino
-description: Photo to Rhino. Turns the plain masses of the buildings around a site into detailed fronts, read from photographs - storeys, windows with real depth, doors and shopfronts, signs, bands, canopies, balconies, roofs, things on roofs, and their colours - and what stands on the street (trees, shrubs, planters, lamps, poles, bollards, benches, cabinets, bus shelters, rails) in Rhino 8 without a window. Starts from a site-to-rhino model or from any model with plain masses, and works for any street (no fixed direction, any number of storeys, corner, stepped, L-shaped and courtyard buildings, flat and pitched roofs). The agent reads the photographs and writes one JSON file a building; a script builds closed solids from it, marks every value as read or guessed, and writes a new .3dm whose colours rhino-to-render takes as they are. Lays a photograph the user has the right to use on the plain parts of a wall, with people, car numbers and telephone numbers covered, and keeps it on the PC. Also pulls a photograph of a wall flat under a metre grid, to read sizes and colours from. Use when the user wants neighbouring buildings or a street modelled from photos. Triggers - 사진 보고 모델링, 주변 건물 자세히, 입면 만들어줘, 정면 디테일, 간판 넣어줘, 거리 건물 모델링, 사진에서 색 읽어줘, 벽에 사진 입혀줘, 사진 재질, 거리 시설물, 가로수 넣어줘, 가로등, photo to rhino.
+description: Turns the plain masses of buildings around a site into detailed fronts read from photographs (storeys, windows, signs, canopies, roofs, colours) and adds street things (trees, lamps, benches) in Rhino 8; can lay a photograph on a wall. Use when neighbouring buildings or a street are modelled from photos; furniture and equipment are photo-to-object. Triggers - 사진 보고 모델링, 주변 건물 자세히, 입면 만들어줘, 간판 넣어줘, 벽에 사진 입혀줘, 가로수 넣어줘.
 ---
 
 # Photo to Rhino
 
-Photographs and a model with plain masses go in. A new `.3dm` comes out in which the chosen buildings have fronts with depth, signs, roofs and colours, with trees, lamps and the like on the street before them. The agent does the reading; the scripts do the geometry.
+Photographs and a model with plain masses (a `site-to-rhino` model or any other) go in. Any street works: any direction, any number of storeys, corner, stepped, L-shaped and courtyard buildings, flat and pitched roofs. A new `.3dm` comes out in which the chosen buildings have fronts with depth, signs, roofs and colours, with trees, lamps and the like on the street before them. The agent does the reading; the scripts do the geometry.
 
 | File | What |
 |---|---|
