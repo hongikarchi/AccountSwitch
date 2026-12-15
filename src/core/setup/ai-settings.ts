@@ -104,7 +104,13 @@ interface StaleFile {
 /** What applying a row writes. */
 type AiApply =
   | { kind: 'file'; path: string; text: string; hash?: string }
-  | { kind: 'skill'; folder: string; files: [string, string][]; stale: StaleFile[] }
+  | {
+      kind: 'skill';
+      folder: string;
+      files: [string, string][];
+      stale: StaleFile[];
+      former?: { folder: string; stale: StaleFile[] };
+    }
   | { kind: 'paseo'; sets: { path: string; value: unknown }[] };
 
 export type PlannedRow = AiSettingsRow & { apply?: AiApply };
@@ -306,6 +312,34 @@ function staleFiles(
     });
 }
 
+function skillManifest(bytes: Buffer | undefined) {
+  if (!bytes) return;
+  try {
+    const parsed = JSON.parse(bytes.toString('utf8'));
+    if (isObject(parsed) && isObject(parsed.files))
+      return { version: parsed.version, files: parsed.files };
+  } catch {
+    return undefined;
+  }
+}
+
+// Cleanup for versions before #307. Record the release tag and six-month cutoff at release (PLAN 4).
+function formerSkill(name: string, current: string, reader: AiReader, places: Places) {
+  if (name !== 'app-control') return;
+  const old = 'mcp-in-project';
+  const folder = places.join(current, '..', old);
+  const read = (relative: string) => reader.read(places.join(folder, ...relative.split('/')));
+  const bytes = read(SKILL_MANIFEST);
+  const manifest = skillManifest(bytes);
+  if (!bytes || manifest?.version !== 1 || !Object.hasOwn(manifest.files, 'SKILL.md')) return;
+  for (const [relative, hash] of Object.entries(manifest.files))
+    if (!insideFolder(relative) || typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) return;
+  const stale = staleFiles(old, [], manifest.files, read);
+  // Last so a failed removal can still be retried from the old manifest.
+  stale.push({ relative: SKILL_MANIFEST, hashes: [sha256Hex(bytes)] });
+  return { folder, stale };
+}
+
 function skillRow(
   id: string,
   name: string,
@@ -320,16 +354,11 @@ function skillRow(
   const there = [SKILL_MANIFEST, ...files.map(([relative]) => relative)].some(
     (relative) => reader.read(at(relative)) !== undefined,
   );
-  let manifest: Record<string, unknown> | undefined;
-  try {
-    const parsed = JSON.parse(reader.read(at(SKILL_MANIFEST))?.toString('utf8') ?? '');
-    manifest = isObject(parsed) && isObject(parsed.files) ? parsed.files : undefined;
-  } catch {
-    manifest = undefined;
-  }
+  const manifest = skillManifest(reader.read(at(SKILL_MANIFEST)))?.files;
   const stale = staleFiles(name, files, manifest, (relative) => reader.read(at(relative)));
-  const apply: AiApply = { kind: 'skill', folder, files, stale };
-  if (!there) return { ...base, action: 'add', apply };
+  const former = formerSkill(name, folder, reader, places);
+  const apply: AiApply = { kind: 'skill', folder, files, stale, former };
+  if (!there) return { ...base, action: former ? 'update' : 'add', apply };
   const ours =
     !!manifest &&
     Object.entries(manifest).every(([relative, hash]) => {
@@ -340,7 +369,7 @@ function skillRow(
     const same = files.every(
       ([relative, text]) => reader.read(at(relative))?.toString('utf8') === text,
     );
-    return same && !stale.length
+    return same && !stale.length && !former
       ? { ...base, action: 'same' }
       : { ...base, action: 'update', apply };
   }
@@ -615,8 +644,11 @@ export async function applyAiSettings(
         if (apply.hash) outcome.written[row.id] = apply.hash;
       } else if (apply.kind === 'skill') {
         // Every file found in the folder, the user's own included; none when it is not there.
-        for (const relative of writer.filesUnder(apply.folder))
-          backup(places.join(apply.folder, ...relative.split('/')));
+        for (const folder of [apply.folder, apply.former?.folder]) {
+          if (!folder) continue;
+          for (const relative of writer.filesUnder(folder))
+            backup(places.join(folder, ...relative.split('/')));
+        }
         const hashes: Record<string, string> = {};
         for (const [relative, text] of apply.files) {
           writer.write(places.join(apply.folder, ...relative.split('/')), text);
@@ -628,6 +660,10 @@ export async function applyAiSettings(
           places.join(apply.folder, SKILL_MANIFEST),
           JSON.stringify({ version: 1, files: hashes }, null, 2) + '\n',
         );
+        if (apply.former) {
+          removeStale(apply.former.folder, apply.former.stale, writer, places);
+          writer.removeEmptyFolder(apply.former.folder);
+        }
       } else {
         if (writer.read(places.paseoConfig) !== undefined) backup(places.paseoConfig);
         for (const { path, value } of apply.sets) {

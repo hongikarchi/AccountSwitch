@@ -22,7 +22,7 @@ A plugin inside a host program (Rhino, Blender) follows the same rows: its API i
 | On a server | Streamable HTTP over `https` | OAuth 2.1, with the same accounts as the program's screen. Each person signs in as themselves, and Claude acts with that person's rights. No shared key in anyone's settings |
 
 - HTTP with SSE, the older transport, is not used.
-- A program is registered under the same name for both Claude Code and Codex, in the projects that use it: the project's committed `.mcp.json` and `.codex/config.toml`, with no personal path in them. A server in user scope starts in every conversation of every project and costs memory there. Rhino, Grasshopper, Blender, ZWCAD and Design System are added with the `mcp-in-project` skill.
+- A program is registered under the same name for both Claude Code and Codex, in the projects that use it: the project's committed `.mcp.json` and `.codex/config.toml`, with no personal path in them. A server in user scope starts in every conversation of every project and costs memory there. Rhino, Grasshopper, Blender, ZWCAD and Design System are added with the `app-control` skill.
 - Registering writes `~/.claude.json`. Where AccountSwitch does it, it runs under AccountSwitch's lock (its SPEC 3.7).
 
 ## Names

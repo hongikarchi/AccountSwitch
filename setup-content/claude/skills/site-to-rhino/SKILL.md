@@ -101,7 +101,7 @@ Breaking one gives a **wrong result without an error**.
 
 Placing the components: the set was proven on a live canvas with Wireify, an MCP server for Grasshopper, and
 by hand; the playbook has both. The `rhino` and `cordyceps` tools (a project gets them
-through the `mcp-in-project` skill) were not tried for creating script components with type hints: until someone has, use the by-hand path and check every hint.
+through the `app-control` skill) were not tried for creating script components with type hints: until someone has, use the by-hand path and check every hint.
 
 `4_terrain`, the `_xyz` attribute of points, and `bake` on a live document have not been run on a canvas. When
 4_terrain runs on a canvas for the first time, go through its `[check]` lines in the playbook and add what turns

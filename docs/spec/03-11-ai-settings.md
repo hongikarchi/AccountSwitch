@@ -11,7 +11,7 @@ The rules, settings and skills for working with Claude Code, Codex CLI and Paseo
 | `claude/skills/<name>/…` | `~/.claude/skills/<name>/`; also `~/.agents/skills/<name>/` when Codex CLI is installed | folder by folder (below) |
 | `paseo/config.json` | Paseo's daemon config | key by key, through Paseo's own CLI (below) |
 
-The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `slack-in-project` added by #87; `calendar-in-project` added by #106; `figma-to-html` and `html-to-figma` added by #72; `code-manager` added by #125; `rhino-to-render` added by #136; `site-to-rhino` added by #135; `secret-store` added by #151; `app-icons` added by #188; `law-db` added by #159; `mcp-in-project` added by #244; `design-system` added by #237; `photo-to-rhino` and `photo-to-object` added by #274). What each skill does and how lives only in its own `SKILL.md`; this list names them:
+The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `slack-in-project` added by #87; `calendar-in-project` added by #106; `figma-to-html` and `html-to-figma` added by #72; `code-manager` added by #125; `rhino-to-render` added by #136; `site-to-rhino` added by #135; `secret-store` added by #151; `app-icons` added by #188; `law-db` added by #159; `app-control` introduced by #244 and renamed by #307; `design-system` added by #237; `photo-to-rhino` and `photo-to-object` added by #274). What each skill does and how lives only in its own `SKILL.md`; this list names them:
 
 - [`paseo-workflow`](../../setup-content/claude/skills/paseo-workflow/SKILL.md): runs a project the Paseo way, one coordinator tab in the main checkout and one worktree workspace per task.
 - [`progress-report`](../../setup-content/claude/skills/progress-report/SKILL.md): reports the user's progress as tables only.
@@ -40,7 +40,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 - [`secret-store`](../../setup-content/claude/skills/secret-store/SKILL.md): reads a key or site login from AccountSwitch's 키 tab without printing it (8.4).
 - [`law-db`](../../setup-content/claude/skills/law-db/SKILL.md): keeps Korean laws and ordinances from the 법제처 Open API on the PC and looks up an article on a date.
 - [`calendar-in-project`](../../setup-content/claude/skills/calendar-in-project/SKILL.md): puts events into Google Calendar and reads it through the Claude account's calendar connector.
-- [`mcp-in-project`](../../setup-content/claude/skills/mcp-in-project/SKILL.md) (#307): for a user's open window, run a one-shot command first. RhinoCode targets one running Rhino 8 by its list ID (require a choice when several answer), including the active Grasshopper canvas, slider changes and solutions. Windows COM attaches to running ZWCAD for read-only inspection and read-only opening. Blender uses the installed add-on's local socket. Each command exits after returning its answer. Keep headless file workflows separate. Project MCP remains available as a fallback and for Design System. No registration changes on skill update.
+- [`app-control`](../../setup-content/claude/skills/app-control/SKILL.md) (#307): for a user's open window, run a one-shot command first. RhinoCode targets one running Rhino 8 by its list ID (require a choice when several answer), including the active Grasshopper canvas, slider changes and solutions. Windows COM attaches to running ZWCAD for read-only inspection and read-only opening. Blender uses the installed add-on's local socket. Each command exits after returning its answer. Keep headless file workflows separate. Project MCP remains available as a fallback and for Design System. No registration changes on skill update.
 - [`design-system`](../../setup-content/claude/skills/design-system/SKILL.md): sees and changes a web project's design system through the office's Design System program.
 - [`app-icons`](../../setup-content/claude/skills/app-icons/SKILL.md): turns one logo SVG into a desktop program's whole icon set.
 
@@ -49,8 +49,8 @@ The skills (#70; the eleven after the first three were published for anyone, use
 **What a skill may hold.** Every file of a skill is UTF-8 text, because the loader reads text only; so a skill ships no binary, and a script that needs a package fetches it when it runs (`uv run --with` for Python, npm into a per-user cache for `app-icons`' renderer), and nothing is added to the setup manifest (3.3) for it. A skill keeps its project values out of its folder (in the project's `SKILLS.md`), since the folder is replaced as a whole (below). Where a skill's script needs a program (Node, `uv`, Rhino 8, Blender, Codex CLI), its `SKILL.md` says so; the item still depends on nothing.
 
 - `paseo-workflow` carries `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014, ADR-025; what it copies and deletes is the skill's section 3).
-- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/slack-secret-relay.test.mjs`, `tests/slack-bot.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/mcp-in-project.test.mjs`, `tests/secret-store*.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
-- `design-system`'s program is installed on its own, not by the wizard, and is connected per project through `mcp-in-project` (ADR-033).
+- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/slack-secret-relay.test.mjs`, `tests/slack-bot.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
+- `design-system`'s program is installed on its own, not by the wizard, and is connected per project through `app-control` (ADR-033).
 
 **Slack, Calendar and the setup wizard.**
 
@@ -123,7 +123,7 @@ A folder whose name is not a shipped skill's is never a row (above).
 
 Writing replaces the folder's files with the content's, removes our old files, and rewrites the manifest.
 
-**Renamed skills (#307).** After installing the replacement, apply the same manifest and hash rule below to the former skill folder in each destination. Remove the old manifest and empty directories when clean. Preserve user files and changed files.
+**Renamed skills (#307).** A valid former installation makes even the first installation under the new name 새 버전. Back up both folders. After installing the replacement, apply the same manifest and hash rule below to the former skill folder in each destination. Remove the old manifest and empty directories when clean. Preserve user files and changed files.
 
 **Old files of ours (#261).** A file the content no longer has (deleted or renamed here) is removed when AccountSwitch wrote it and nobody changed it since. It counts as ours only when its path and its current SHA-256 are both known:
 - from the folder's manifest, which names what the version before wrote; or

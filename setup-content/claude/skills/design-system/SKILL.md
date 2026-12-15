@@ -14,7 +14,7 @@ Call `list_projects`. When that does not work, look at the project's `.mcp.json`
 | What you find | Do |
 |---|---|
 | `.mcp.json` names `design-system`, but the tools are missing or do not answer | the program is closed. Ask the user to open **Design System**, say that you go on when it is open, and wait. Do not start it yourself, and do not edit the value files instead. Once it is open and the tools are still missing, they have to reconnect: `/mcp` in Claude Code, a new conversation in Codex CLI |
-| `.mcp.json` does not name it | the project is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `mcp-in-project` skill, which also says what to tell the user. No: this skill does not apply, and the project's own rules say how its look is changed |
+| `.mcp.json` does not name it | the project is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `app-control` skill, which also says what to tell the user. No: this skill does not apply, and the project's own rules say how its look is changed |
 | The program is not on this PC | it is installed from https://github.com/hongikarchi/design-system/releases/latest; the user does that |
 
 Then, in the list:

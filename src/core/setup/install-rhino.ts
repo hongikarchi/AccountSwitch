@@ -8,7 +8,7 @@ export { setReadOnlyWarning, addStartupCommand };
 
 // The rhino-settings item (SPEC 3.8): parts 1 (the read-only warning), 2 (mcpstart at Rhino
 // start) and 5 (closing rhinomcp's tray, ADR-013) in Rhino's settings file; part 4 is retired (#288).
-// Part 3 is the agent's: the mcp-in-project skill tells it how to start Cordyceps. Rhino is only
+// Part 3 is the agent's: the app-control skill tells it how to start Cordyceps. Rhino is only
 // ever looked at, never stopped.
 
 const occurrences = (text: string, part: string) => text.split(part).length - 1;

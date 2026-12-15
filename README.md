@@ -97,7 +97,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | 설치가 실패함 | **다시 시도**를 누릅니다. 이유는 **로그 보기**에 있습니다. 권한을 묻는 창이 뜨면 "예"를 누릅니다 |
 | Claude Code나 Codex CLI를 못 찾음 | 환경 변수 `ACCOUNTSWITCH_CLAUDE_PATH`, `ACCOUNTSWITCH_CODEX_PATH`에 실행 파일의 위치를 적습니다 |
 | Blender를 처음 쓸 때 "Opt in?"이라고 묻는 창이 나옴 | 작업 내용을 만든 이에게 보내도 되는지 묻는 창입니다. **Decline**(거절)을 고르세요. 작업에는 차이가 없고 다시 묻지 않습니다 |
-| Rhino, Grasshopper, Blender, ZWCAD가 AI와 연결되지 않음 | 쓰는 프로젝트에서 "라이노 연결해줘"처럼 말한 뒤 **새 대화**를 엽니다. Grasshopper는 캔버스에 Cordyceps 컴포넌트를 놓아야 합니다 |
+| Rhino, Grasshopper, Blender, ZWCAD가 AI와 연결되지 않음 | 프로그램과 작업 파일을 열고 “라이노 연결 확인해 주세요”처럼 요청합니다. 기존 연결 방식이 필요할 때만 안내에 따라 새 대화를 엽니다 |
 | 남이 만든 저장소를 Paseo로 열 때 | 그 안에 `.mcp.json` 파일이 있으면 먼저 내용을 확인하세요. Paseo는 거기 적힌 프로그램을 묻지 않고 켭니다 |
 | Rhino 파일이 읽기 전용으로 열림 | Rhino를 껐다가 다시 켭니다. `mcpstart`나 `mcpwindow`를 직접 입력하지 마세요 |
 | Mac에서 "서버를 시작하지 못했습니다"가 나옴 | 터미널에서 `xattr -cr /Applications/AccountSwitch.app`를 실행하고 다시 엽니다 |
@@ -133,7 +133,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | | `ui-review` | 화면 디자인 점검하기 |
 | 연결 | `slack-in-project` | 프로젝트의 슬랙 봇 만들기, 슬랙 읽고 쓰기 ("슬랙 봇 만들어줘") |
 | | `calendar-in-project` | 구글 캘린더에 일정 넣기 |
-| | `mcp-in-project` | Rhino, Grasshopper, Blender, ZWCAD, Design System을 프로젝트에 연결하기 |
+| | `app-control` | 열어 둔 Rhino, Grasshopper, Blender, ZWCAD를 명령으로 제어하고 Design System을 프로젝트에 연결하기 |
 | | `secret-store` | 키 탭에 넣은 키를 안전하게 쓰기 |
 | 코드 | `code-manager` | 코드 프로젝트의 폴더와 문서를 잡고 검사하기 |
 | | `design-system` | 웹 프로젝트의 색, 글자, 간격, 부품을 Design System 프로그램으로 보고 바꾸기 |

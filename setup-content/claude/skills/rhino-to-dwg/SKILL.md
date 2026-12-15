@@ -1,6 +1,6 @@
 ---
 name: rhino-to-dwg
-description: Writes a project's Rhino drawing set as office DWG files. Use to hand over CAD. Triggers - CAD로 변환해줘, DWG로 내보내기, 캐드 파일로 줘, 계획도면 DWG, xref로 나눠줘. One main file with every sheet and an xref folder of X files, on the office's own layers, styles, blocks and CTB, with attributes, leader objects and editable text, then read back and counted. Reading a DWG into Figma is dwg-to-figma; changing an open drawing is mcp-in-project; SketchUp is rhino-to-sketchup.
+description: Writes a project's Rhino drawing set as office DWG files. Use to hand over CAD. Triggers - CAD로 변환해줘, DWG로 내보내기, 캐드 파일로 줘, 계획도면 DWG, xref로 나눠줘. One main file with every sheet and an xref folder of X files, on the office's own layers, styles, blocks and CTB, with attributes, leader objects and editable text, then read back and counted. Reading a DWG into Figma is dwg-to-figma; changing an open drawing is app-control; SketchUp is rhino-to-sketchup.
 ---
 
 # Rhino to DWG
@@ -62,7 +62,7 @@ First time on a PC: `RUN "S/scripts/make_example.py" <new folder> <ACadSharp.dll
 3. **Write.** `RUN "S/scripts/export_dwg.py" P --cad W/cad.json --lists W/lists --out <new folder> --work <new folder in W>`. It stops before writing when something is not settled and names all of it: a part without a layer, a mark whose record is incomplete. Tell the user what is missing; do not work around it. Both folders must be new or empty.
 4. **Check.** `RUN "S/scripts/check_dwg.py" P --cad W/cad.json --lists W/lists --work <the same work folder> --ctb <the office's CTB>`. It stops on the first broken rule. Keep its counts for step 6.
 5. **Look.** Plot a plan, a section and an elevation with `plot_dwg.py` (its docstring has the command) and, when the PC has an office drawing of the same kind, that one through the same CTB at the same scale. Put them side by side: what is cut reads heaviest, the surroundings lightest. A wrong weight is a wrong layer in P, never a colour on an object.
-6. **Open it in ZWCAD**, when the project has the connection (`mcp-in-project`; read its ZWCAD rules first). `zwcad_get_capabilities` tells whether ZWCAD runs. When it does not, ask the user before starting it.
+6. **Open it in ZWCAD**, following the `app-control` ZWCAD rules. Use its ping first. If ZWCAD is closed, ask the user to open it.
    - Open each X file, then the main file: `zwcad_manage_document` `open` with `read_only: true` and `launch_if_needed: false`. Say first which drawing was active, and make it active again at the end.
    - Count with `zwcad_select_entities` `select`, mode 5 and a `filter`: `INSERT` by `block_name`, `LEADER`, `TEXT` by `textstyle`, and each line type on the layers of fixtures and doors, which must be 0. Compare with step 4.
    - `zwcad_manage_block` `list` with `detail` shows the references of the main file (`is_xref`).

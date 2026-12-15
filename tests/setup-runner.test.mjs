@@ -1771,7 +1771,7 @@ test('Rhino closed: backup, warning on, the rule file untouched, and the item is
       assert.equal(pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(), settingsXml('False'));
       // Part 4 is retired (#288): the rule file is not written.
       assert.equal(pc.files.read(NOTE).toString(), '# Mine\nkeep this\n');
-      // Part 3 is the agent's (the mcp-in-project skill says how): no starter file is made.
+      // Part 3 is the agent's (the app-control skill says how): no starter file is made.
       assert.equal([...pc.files.store.keys()].filter((path) => path.endsWith('.gh')).length, 0);
       assert.equal(runner.progress().phase, 'finished');
     },

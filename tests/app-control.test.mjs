@@ -19,7 +19,7 @@ import {
   Refused,
   run,
   SERVERS,
-} from '../setup-content/claude/skills/mcp-in-project/scripts/add.mjs';
+} from '../setup-content/claude/skills/app-control/scripts/add.mjs';
 
 const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad', 'design-system'];
 
@@ -44,7 +44,7 @@ test('Blender accepts a split JSON reply without waiting for the add-on to disco
     };
     syncBuiltinESMExports();
   `;
-  const cli = 'setup-content/claude/skills/mcp-in-project/scripts/blender.mjs';
+  const cli = 'setup-content/claude/skills/app-control/scripts/blender.mjs';
   const run = spawnSync(
     process.execPath,
     ['--import', 'data:text/javascript,' + encodeURIComponent(mock), cli, 'run', '-c', 'print(42)'],
@@ -59,7 +59,7 @@ test(
   { skip: process.platform !== 'win32' },
   () => {
     const script = readFileSync(
-      'setup-content/claude/skills/mcp-in-project/scripts/zwcad.ps1',
+      'setup-content/claude/skills/app-control/scripts/zwcad.ps1',
       'utf8',
     );
     const mock = `@{ActiveDocument=@{ModelSpace=@(
@@ -86,7 +86,7 @@ test(
 );
 
 test('Rhino scripts require an unambiguous live pipe', () => {
-  const cli = 'setup-content/claude/skills/mcp-in-project/scripts/rhino/rhino.mjs';
+  const cli = 'setup-content/claude/skills/app-control/scripts/rhino/rhino.mjs';
   function invoke(ids, ...args) {
     const mock = `
       import cp from 'node:child_process';
@@ -357,16 +357,12 @@ test('the rules say when, the skill says how, and nothing approves for the user'
     .get('claude/CLAUDE.md')
     .split('## Rhino, Grasshopper, Blender and ZWCAD\n')[1];
   // The rules only point; how the programs start and the rules of work are the skill's (#288).
-  assert.match(
-    rules,
-    /Read that skill before the first work in Rhino, Grasshopper or an open ZWCAD drawing/,
-  );
+  assert.match(rules, /Read the `app-control` skill before working/);
+  assert.match(rules, /one-shot commands first/);
+  assert.match(rules, /Only for a required MCP fallback/);
   assert.doesNotMatch(rules, /mcpstart|Never close a drawing/);
-  assert.match(rules, /first time a project needs one of them[^\n]*`mcp-in-project` skill/);
-  assert.match(rules, /new conversation is needed/);
-  assert.match(rules, /other worktrees gets the files when its branch/);
-  const skill = content.get('claude/skills/mcp-in-project/SKILL.md');
-  assert.match(skill, /^---\nname: mcp-in-project\ndescription: [A-Z][a-z]+s /);
+  const skill = content.get('claude/skills/app-control/SKILL.md');
+  assert.match(skill, /^---\nname: app-control\ndescription: [A-Z][a-z]+s /);
   assert.match(skill, /새 대화를 열면 연결됩니다/);
   assert.match(skill, /Windows only for now/);
   assert.match(skill, /Never approve or trust for the user/);
@@ -380,7 +376,7 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   // Its own skill sends a project that is not connected here, and never round the program.
   const design = content.get('claude/skills/design-system/SKILL.md');
   assert.match(design, /^---\nname: design-system\ndescription: [A-Z][a-z]+s /);
-  assert.match(design, /add `design-system` with the `mcp-in-project` skill/);
+  assert.match(design, /add `design-system` with the `app-control` skill/);
   assert.match(design, /do not edit the value files instead/);
   assert.match(design, /Show the result in the conversation before the next call/);
   assert.match(skill, /starts the servers of a repository's `\.mcp\.json` without asking/);
