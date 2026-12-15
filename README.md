@@ -151,6 +151,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | | `link-figma-and-html` | Figma와 웹 페이지의 내용을 맞추기 |
 | | `media-to-web` | 그림과 영상을 웹용으로 가볍게 만들기 |
 | 건축 | `rhino-to-render` | Rhino 모델로 사진 같은 그림 만들기 |
+| | `rhino-to-dwg` | Rhino 모델에서 뽑은 도면을 사무소 기준 CAD 파일(DWG)로 만들기 |
 | | `rhino-to-sketchup` | Rhino 모델을 협력사가 고칠 수 있는 SketchUp 파일로 만들기 |
 | | `site-to-rhino` | 국가 지도 자료로 대지와 주변을 Rhino에 만들기 |
 | | `photo-to-rhino` | 사진을 보고 주변 건물의 정면, 간판, 지붕과 거리 시설물을 Rhino에 자세히 만들기 |

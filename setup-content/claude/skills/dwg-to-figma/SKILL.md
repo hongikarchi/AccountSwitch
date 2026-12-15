@@ -6,7 +6,7 @@ description: Puts a CAD team's drawings into the drawing boxes of a Figma docume
 # DWG to Figma
 
 The path is DWG, then DXF (Rhino 8 headless), then a vector PDF per drawing box (ezdxf with the firm's ctb), then SVG,
-then Figma. No CAD program is opened.
+then Figma. No CAD program is opened. Writing a DWG, the other way round, is the `rhino-to-dwg` skill.
 
 ## Requirements
 

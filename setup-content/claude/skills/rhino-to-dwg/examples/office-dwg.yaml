@@ -1,0 +1,51 @@
+# The project's file of the rhino-to-dwg skill. Every value here is invented: copy it into the project and replace them.
+# What a mark is (block, attributes, styles) is not here but in the design system's cad.json. This file says what only the project knows.
+# This PC's paths stand beside it in <this file's name>.local.yaml, which git ignores (SKILL.md, This PC).
+
+files: # which sheets each X file holds; a file the project has no drawing for is left out
+  x-plan:
+    cells: [['01', 0, 0], ['04', 0, -1]] # sheet, column, row; a sheet of several plans takes a cell for each, to the right
+  x-section:
+    cells: [['02', 0, 0]]
+  x-detail: # details at their real size
+    free: '03' # one sheet: the pieces of a section, and beside them one other detail
+    beside: 3000 # how far right of the section the other detail stands, model mm
+    zero: 0 # the model's height that is the details' 0
+
+plan_origin: [-1000, 9000] # the model point at the upper left corner of a plan's field, for a sheet of several plans
+paper: { height: 297, field: [20, 10, 360, 287], leader_line: 2.7 } # paper mm: the drawing's part of the sheet, the pitch of a note's lines
+
+layers: { cell: G-CELL, key: G-MARK, xref: '0' } # the cells' frames (not plotted), a filled key map, the references
+
+elements: # a part of the building in the lists -> the office's layer; null: left out of CAD
+  wall: { layer: A-WALL, name: 벽 } # name: the word README.txt shows for it
+  ground: { layer: A-WALL, name: 지반선 }
+  glass: { layer: A-GLASS, name: 유리 }
+  door: { layer: A-DOOR, name: 문 }
+  door-swing: { layer: A-DOOR, linetype: HID } # the office's linetype of the scale: HID-100 at 1/100
+  furniture: { layer: A-FURN, name: 가구 }
+  beam-over: { layer: A-OVER, linetype: HID, name: 상부 보 }
+  axis: { layer: G-AXIS, linetype: CEN, ltscale: 0.2 }
+  paving: null
+  paper: null
+detail_elements: # where a detail takes another layer
+  wall: { layer: A-DETL }
+pens: { grey: A-FAR } # a line whose part is not above: by the pen it was drawn with
+groups: { demolition: A-DEMO } # a group of the sheets that has one layer of its own, words too
+dash_linetype: HID # a dashed line whose part names no linetype
+fills: { skip: ['#eeeeee'], grey: {} } # grey areas left out; a grey cad.json has no colour number for
+
+blocks: # on these layers every object is a block reference
+  alike: 2.0 # how far two may differ (mm) and still share a definition
+  touch: 12.0 # how near two loose lines lie to belong to one object
+  families:
+    furniture: { parts: [furniture], layer: A-FURN, name: 'FUR-%s' }
+    door: { parts: [door, door-swing], layer: A-DOOR, name: DOOR }
+
+frame: # the office's frame block
+  blocks: [FRAME] # blocks of the template that hold frames (names of people): the main file alone gets them
+  project_layer: G-TEXT-L # the layer of its lines for the project
+  project: [보기 도서관, 가상로 1] # those lines, top to bottom
+  date: '2030.01'
+
+weights: [[wall, ground], [glass, door], [furniture], [beam-over], [grey]] # check_dwg.py --ctb: heaviest to lightest
