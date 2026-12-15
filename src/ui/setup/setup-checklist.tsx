@@ -260,7 +260,7 @@ export function checklist({
       : runs.includes('failed')
         ? { ...step.view, node: 'failed' as const }
         : runs.some((status) => status === 'running' || status === 'pending')
-          ? { ...step.view, node: 'running' as const, meta: '설치하는 중' }
+          ? { ...step.view, node: 'running' as const, meta: '설치 중' }
           : step.view;
     const open = step.attention || unfolded.has(group.id) || runs.length > 0;
     return (
@@ -310,9 +310,9 @@ export function checklist({
       line={runSummary(run)}
       detail={
         run.cancelling
-          ? '취소하는 중이에요. 지금 하던 작업이 끝나면 멈춰요.'
+          ? '취소하는 중입니다. 지금 하던 작업이 끝나면 멈춥니다.'
           : connectionLost
-            ? '연결이 끊겼어요. 다시 연결하는 중이에요.'
+            ? '연결이 끊겼습니다. 다시 연결하는 중입니다.'
             : undefined
       }
       error={actionError}
@@ -323,12 +323,12 @@ export function checklist({
         disabled={busy || run.cancelling}
         onClick={() => void act(() => api('/setup/cancel', 'POST', {}))}
       >
-        {run.cancelling ? '취소하는 중' : '취소'}
+        {run.cancelling ? '취소 중…' : '취소'}
       </button>
     </SummaryBar>
   ) : (
     <SummaryBar
-      line={checking && !report ? '확인하는 중이에요' : checkSummary(catalog, report, openGroups)}
+      line={checking && !report ? '확인 중…' : checkSummary(catalog, report, openGroups)}
       checking={checking}
       error={actionError || checkError}
     >
@@ -374,11 +374,11 @@ export function checklist({
         title={
           run
             ? waiting
-              ? `${what}가 멈췄어요`
-              : `${what}하고 있어요`
-            : (outcome?.title ?? (auto ? '필요한 것을 설치해요' : '점검 결과'))
+              ? `${what} 멈춤`
+              : `${what} 중`
+            : (outcome?.title ?? (auto ? '필요한 것 설치' : '점검 결과'))
         }
-        detail={run ? (waiting ? undefined : `다른 탭을 봐도 계속 ${what}해요.`) : outcome?.detail}
+        detail={run ? (waiting ? undefined : `다른 탭을 봐도 ${what} 계속`) : outcome?.detail}
         {...(run || !picks ? {} : { back: backToFirst })}
       />
       {run ? (

@@ -201,7 +201,7 @@ interface Context {
 
 type Outcome = Omit<CheckResult, 'id' | 'pinnedVersion'>;
 
-const STUCK = '응답이 없어 확인하지 못했어요. 다시 확인해 보세요.';
+const STUCK = '응답이 없어 확인하지 못했습니다. 다시 확인해 보세요.';
 
 /** How the engine's computer joins paths: every path here is one of that computer. */
 const pathsOf = (deps: Pick<CheckDeps, 'platform'>) => (deps.platform === 'win32' ? win32 : posix);
@@ -268,7 +268,7 @@ async function checkCommand(
     );
     if (result.timedOut) return fallback ?? { status: 'timeout', message: STUCK };
     if (result.spawnError && result.spawnError !== 'ENOENT')
-      return fallback ?? { status: 'error', message: '프로그램을 실행하지 못했어요.' };
+      return fallback ?? { status: 'error', message: '프로그램을 실행하지 못했습니다.' };
     if (result.code !== 0) return fallback ?? { status: 'missing' };
     if (index === 0)
       foundVersion = firstGroup(command.versionPattern, result.stdout + '\n' + result.stderr);
@@ -311,7 +311,7 @@ function checkEnvironment(
 ): Outcome {
   const { snapshot } = context;
   if (!snapshot)
-    return { status: 'error', message: 'Windows 설정을 읽지 못했어요. 다시 확인해 보세요.' };
+    return { status: 'error', message: 'Windows 설정을 읽지 못했습니다. 다시 확인해 보세요.' };
   const policies = snapshot.executionPolicy;
   const allowed = (policy: string | undefined) => !!policy && spec.allowedPolicies.includes(policy);
   // A group policy wins over CurrentUser, and the user cannot change it from here (SPEC 3.5).
@@ -336,7 +336,7 @@ function checkEnvironment(
     status: parts.every((part) => part.ok) ? 'installed' : 'missing',
     parts,
     ...(enforced && !scriptsOk
-      ? { message: '회사나 학교의 정책이 스크립트 실행을 막고 있어요. 관리자에게 문의하세요.' }
+      ? { message: '회사나 학교의 정책이 스크립트 실행을 막고 있습니다. 관리자에게 문의하세요.' }
       : {}),
   };
 }
@@ -392,7 +392,7 @@ async function checkPythonPackages(
   );
   if (result.timedOut) return { status: 'timeout', message: STUCK };
   if (result.code !== 0)
-    return { status: 'error', message: 'Python을 실행하지 못했어요. 다시 확인해 보세요.' };
+    return { status: 'error', message: 'Python을 실행하지 못했습니다. 다시 확인해 보세요.' };
   const found = new Set(
     [...result.stdout.matchAll(/^Name:\s*(.+)$/gm)].map((match) => packageKey(match[1])),
   );
@@ -466,9 +466,10 @@ async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
     const read = await insideLock(deps, async () => ({
       config: deps.readFile(join(deps.home, '.claude.json')),
     }));
-    if (!read) return { status: 'timeout', message: '계정 전환이 끝나지 않아 확인하지 못했어요.' };
+    if (!read)
+      return { status: 'timeout', message: '계정 전환이 끝나지 않아 확인하지 못했습니다.' };
     const found = read.config ? sharedClaudeServers(read.config, path) : {};
-    if (!found) return { status: 'error', message: 'Claude Code 설정 파일을 읽지 못했어요.' };
+    if (!found) return { status: 'error', message: 'Claude Code 설정 파일을 읽지 못했습니다.' };
     names.push(...Object.keys(found));
   }
   if (deps.executable('codex-cli')) {
@@ -484,7 +485,7 @@ async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
   if (!names.length && !projects.length) return { status: 'installed' };
   const message = [
     projects.length && leaningMessage(projects, !!deps.executable('claude-cli')),
-    names.length && `지우면 연결 파일이 없는 프로젝트에서 ${programNames(names)} 연결이 끊겨요.`,
+    names.length && `지우면 연결 파일이 없는 프로젝트에서 ${programNames(names)} 연결이 끊깁니다.`,
   ];
   return {
     status: 'version-mismatch',
@@ -503,7 +504,10 @@ function blenderElsewhere(
   spec: Extract<CheckSpec, { kind: 'blender' }>,
 ): Outcome {
   if (!context.snapshot)
-    return { status: 'error', message: 'Blender가 있는지 확인하지 못했어요. 다시 확인해 보세요.' };
+    return {
+      status: 'error',
+      message: 'Blender가 있는지 확인하지 못했습니다. 다시 확인해 보세요.',
+    };
   const name = new RegExp(spec.uninstallNamePattern, 'i');
   const found = context.snapshot.blenderInstalls
     .filter((entry) => name.test(entry.name.trim()))
@@ -518,7 +522,7 @@ function blenderElsewhere(
   return {
     status: 'version-mismatch',
     ...(version ? { foundVersion: version } : {}),
-    message: `다른 곳에 설치된 Blender${version ? ` ${version}` : ''}${place ? `(${place})` : ''}을(를) 찾았어요.`,
+    message: `다른 곳에 설치된 Blender${version ? ` ${version}` : ''}${place ? `(${place})` : ''}을(를) 찾았습니다.`,
   };
 }
 
@@ -541,7 +545,7 @@ async function checkBlender(
   const foundVersion =
     result.code === 0 ? firstGroup(spec.versionPattern, result.stdout) : undefined;
   if (!foundVersion)
-    return { status: 'error', message: 'Blender 버전을 읽지 못했어요.', ...seriesOnly };
+    return { status: 'error', message: 'Blender 버전을 읽지 못했습니다.', ...seriesOnly };
   return {
     status: isOlderVersion(foundVersion, spec.minimumVersion) ? 'version-mismatch' : 'installed',
     foundVersion,
@@ -557,7 +561,7 @@ function checkZwcad(
   spec: Extract<CheckSpec, { kind: 'zwcad' }>,
 ): Outcome {
   if (!snapshot?.zwcadInstalls)
-    return { status: 'error', message: 'ZWCAD가 있는지 확인하지 못했어요. 다시 확인해 보세요.' };
+    return { status: 'error', message: 'ZWCAD가 있는지 확인하지 못했습니다. 다시 확인해 보세요.' };
   const com = (snapshot.zwcadCom ?? '').toLowerCase();
   const installs = snapshot.zwcadInstalls
     .map((entry) => ({ ...entry, file: win32.join(entry.location.trim(), spec.program) }))
@@ -570,7 +574,7 @@ function checkZwcad(
       status: 'version-mismatch',
       foundVersion: installs[0].version,
       message:
-        '이 ZWCAD에는 AI가 연결할 길(COM)이 없어요. 전문가판(Professional)인지 확인해 주세요.',
+        '이 ZWCAD에는 AI가 연결할 길(COM)이 없습니다. 전문가판(Professional)인지 확인하세요.',
     };
   const found = { status: 'installed' as const, foundVersion: reached.version };
   const saved = reached.backup.split(',').filter(Boolean);
@@ -578,16 +582,16 @@ function checkZwcad(
     return {
       ...found,
       message:
-        '저장할 때 백업(.bak)을 만드는지 읽지 못했어요. ZWCAD를 한 번 켰다 끈 뒤 다시 확인해 주세요.',
+        '저장할 때 백업(.bak)을 만드는지 읽지 못했습니다. ZWCAD를 한 번 켰다 끈 뒤 다시 확인하세요.',
     };
   if (saved.includes('0'))
     return {
       ...found,
       message:
-        '저장할 때 백업(.bak)을 만들지 않게 되어 있어요. ZWCAD 명령창에 ISAVEBAK을 입력하고 1로 바꿔 주세요.',
+        '저장할 때 백업(.bak)을 만들지 않게 되어 있습니다. ZWCAD 명령창에 ISAVEBAK을 입력하고 1로 바꾸세요.',
     };
   // Said although nothing is wrong, so the row stays open with how to connect a project (SPEC 3.2).
-  return { ...found, message: '저장할 때 백업(.bak)을 만들어요.' };
+  return { ...found, message: '저장할 때 백업(.bak) 켜짐' };
 }
 
 function checkBlenderAddon(
@@ -608,7 +612,7 @@ function checkBlenderAddon(
   ];
   // Only a file that exists but cannot be understood leaves the answer unknown.
   if (prefs && listed === undefined)
-    return { status: 'error', parts, message: 'Blender 설정 파일을 읽지 못했어요.' };
+    return { status: 'error', parts, message: 'Blender 설정 파일을 읽지 못했습니다.' };
   // An older one is ours to bring up to date, like the launcher: it installs with the item's button.
   return { status: present && listed === true && !older ? 'installed' : 'missing', parts };
 }
@@ -827,7 +831,7 @@ export async function runChecks(
       try {
         return { ...base, ...(await checkOne(context, item)) };
       } catch {
-        return { ...base, status: 'error', message: '확인하지 못했어요. 다시 확인해 보세요.' };
+        return { ...base, status: 'error', message: '확인하지 못했습니다. 다시 확인해 보세요.' };
       }
     })();
     started.set(item.id, promise);

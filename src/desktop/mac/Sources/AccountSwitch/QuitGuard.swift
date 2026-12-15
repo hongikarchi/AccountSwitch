@@ -2,8 +2,8 @@ import AppKit
 
 /// The decisions around quitting during an install run (SPEC 3.4, 3.12), free of any window.
 enum QuitGuard {
-    static let title = "설치가 아직 진행 중이에요."
-    static let question = "지금 끝내면 설치가 중간에 멈출 수 있어요. 그래도 끝낼까요?"
+    static let title = "설치가 아직 진행 중입니다."
+    static let question = "지금 끝내면 설치가 중간에 멈출 수 있습니다. 그래도 끝낼까요?"
     static let stay = "아니요"
     static let quit = "끝내기"
 

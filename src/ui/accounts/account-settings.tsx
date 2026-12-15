@@ -38,10 +38,10 @@ const loginSchema = z.array(
 );
 type Login = z.infer<typeof loginSchema>[number];
 const failures: Record<string, string> = {
-  LOGIN_TIMEOUT: '10분 안에 로그인을 마치지 못했어요.',
+  LOGIN_TIMEOUT: '10분 안에 로그인을 마치지 못했습니다.',
   DEVICE_LOGIN_DISABLED:
-    '이 계정은 코드로 로그인하는 방식이 막혀 있어요. 브라우저 로그인으로 다시 시도하세요.',
-  LOGIN_FAILED: '로그인을 확인하지 못했어요.',
+    '이 계정은 코드로 로그인하는 방식이 막혀 있습니다. 브라우저 로그인으로 다시 시도하세요.',
+  LOGIN_FAILED: '로그인을 확인하지 못했습니다.',
 };
 const service = { 'claude-cli': 'Claude', 'codex-cli': 'ChatGPT' } as const;
 
@@ -68,7 +68,7 @@ function LoginPanel({
   if (login.operation === 'logout')
     return (
       <div className="login-panel" role="status">
-        로그아웃하는 중…
+        로그아웃 중…
       </div>
     );
   const address = prompt?.url ? (
@@ -122,7 +122,7 @@ function LoginPanel({
             <li>
               <span className="login-step">코드 붙여 넣기</span>
               {prompt?.codeSent ? (
-                <small role="status">코드를 확인하는 중…</small>
+                <small role="status">코드를 확인 중…</small>
               ) : (
                 <form
                   className="login-actions"
@@ -130,7 +130,9 @@ function LoginPanel({
                     event.preventDefault();
                     void api('/accounts/login/code', 'POST', { provider, code }).catch(
                       (error: unknown) =>
-                        notify(error instanceof Error ? error.message : '코드를 보내지 못했어요.'),
+                        notify(
+                          error instanceof Error ? error.message : '코드를 보내지 못했습니다.',
+                        ),
                     );
                   }}
                 >
@@ -234,7 +236,7 @@ export function AccountSettings({
         const value = schema.parse(await api('/accounts'));
         if (alive) setData(value);
       } catch {
-        if (alive) fail('계정 목록을 불러오지 못했어요.');
+        if (alive) fail('계정 목록을 불러오지 못했습니다.');
       }
       if (alive) timer = setTimeout(() => void poll(), 2000);
     };
@@ -265,11 +267,11 @@ export function AccountSettings({
             watching.current = undefined;
             window.dispatchEvent(new Event('accounts-changed'));
             if (status.state === 'succeeded')
-              notify(status.operation === 'logout' ? '로그아웃했어요.' : '로그인했어요.');
+              notify(status.operation === 'logout' ? '로그아웃됨' : '로그인됨');
           }
         }
       } catch {
-        if (alive) fail('로그인 상태를 확인하지 못했어요. 새로고침하세요.');
+        if (alive) fail('로그인 상태를 확인하지 못했습니다. 새로고침하세요.');
       }
       if (alive) timer = setTimeout(() => void poll(), 1000);
     };
@@ -340,7 +342,7 @@ export function AccountSettings({
     void api('/accounts/order', 'POST', { provider, ids })
       .then((value) => setData(schema.parse(value)))
       .catch((error: unknown) =>
-        fail(error instanceof Error ? error.message : '순서를 저장하지 못했어요.'),
+        fail(error instanceof Error ? error.message : '순서를 저장하지 못했습니다.'),
       );
   };
   const failed =
@@ -354,8 +356,8 @@ export function AccountSettings({
         <ServiceHead provider={provider} />
         <EmptyState
           kind="error"
-          title="계정 목록을 불러오지 못했어요"
-          detail="AccountSwitch가 켜져 있는지 확인하세요. 저절로 다시 시도해요."
+          title="계정 목록 불러오기 실패"
+          detail="AccountSwitch가 켜져 있는지 확인하세요. 저절로 다시 시도합니다."
         >
           <button type="button" onClick={() => void refresh().catch(() => undefined)}>
             다시 시도
@@ -473,7 +475,7 @@ export function AccountSettings({
                     ) : null}
                     {!active && signedIn !== false ? (
                       <button
-                        title="터미널·VS Code의 기본 로그인을 이 계정으로 바꿔요"
+                        title="터미널·VS Code의 기본 로그인을 이 계정으로 전환"
                         disabled={busy || loggingIn}
                         onClick={() =>
                           void action(async () => {
@@ -481,9 +483,9 @@ export function AccountSettings({
                             notify(
                               provider === 'claude-cli'
                                 ? navigator.userAgent.includes('Mac OS X')
-                                  ? '바꿨어요. 켜져 있는 Claude Code도 30초쯤 뒤부터 이 계정을 써요.'
-                                  : '바꿨어요. 켜져 있는 Claude Code도 다음 메시지부터 이 계정을 써요.'
-                                : '바꿨어요. 켜져 있는 Codex CLI는 다시 시작하면 이 계정을 써요.',
+                                  ? '바꿨습니다. 켜져 있는 Claude Code도 30초쯤 뒤부터 이 계정을 씁니다.'
+                                  : '바꿨습니다. 켜져 있는 Claude Code도 다음 메시지부터 이 계정을 씁니다.'
+                                : '바꿨습니다. 켜져 있는 Codex CLI는 다시 시작하면 이 계정을 씁니다.',
                             );
                           })
                         }

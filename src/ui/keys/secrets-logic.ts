@@ -57,15 +57,16 @@ export const isCloudflareToken = (name: string) => CLOUDFLARE_TOKEN_NAME.test(na
  * the tab once had (SPEC 8.5, #206).
  */
 export const RESERVED_NAME_MESSAGE =
-  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정은 여기에 넣지 않아요. GitHub·Cloudflare·Vercel은 위의 연결을 쓰세요.';
+  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정은 여기에 넣지 않습니다. GitHub·Cloudflare·Vercel은 위의 연결을 쓰세요.';
 
 /** Why a typed name cannot be used, in Korean; empty when it can. */
 export function nameProblem(name: string, taken: readonly string[]) {
   if (!name) return '';
-  if (!NAME_PATTERN.test(name)) return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.';
+  if (!NAME_PATTERN.test(name))
+    return '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 쓸 수 있습니다.';
   if (!isCloudflareToken(name) && RESERVED.some((prefix) => name.startsWith(prefix)))
     return RESERVED_NAME_MESSAGE;
-  if (taken.includes(name)) return '같은 이름이 이미 있어요.';
+  if (taken.includes(name)) return '같은 이름이 이미 있습니다.';
   return '';
 }
 
@@ -154,7 +155,7 @@ export function cloudflareLabel(typed: string) {
 export function cloudflareLabelProblem(label: string, taken: readonly string[]) {
   if (!label) return '';
   if (!isCloudflareToken(CLOUDFLARE_TOKEN_PREFIX + label))
-    return '계정 이름은 영문 대문자나 숫자로 시작하고 43글자까지 써요.';
-  if (taken.includes(CLOUDFLARE_TOKEN_PREFIX + label)) return '그 계정의 토큰이 이미 있어요.';
+    return '계정 이름은 영문 대문자나 숫자로 시작하고 43글자까지 쓸 수 있습니다.';
+  if (taken.includes(CLOUDFLARE_TOKEN_PREFIX + label)) return '그 계정의 토큰이 이미 있습니다.';
   return '';
 }

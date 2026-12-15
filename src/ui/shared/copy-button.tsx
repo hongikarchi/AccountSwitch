@@ -32,7 +32,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
         {state === 'copied' ? <Icon name="check" /> : null}
       </button>
       <span className={state === 'failed' ? 'copy-failed' : 'sr-only'} role="status">
-        {state === 'copied' ? '복사했어요' : state === 'failed' ? '직접 선택해 복사하세요.' : ''}
+        {state === 'copied' ? '복사됨' : state === 'failed' ? '직접 선택해 복사하세요.' : ''}
       </span>
     </>
   );

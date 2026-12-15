@@ -73,12 +73,12 @@ export function whatToClose(lines: string[][]) {
 /** The row's sentence: programs a person can close; helpers usually end with them (SPEC 3.13). */
 export function inUseMessage(names: string[]) {
   if (!names.length)
-    return '뒤에서 일하는 프로그램이 아직 쓰고 있어서 업데이트하지 않았어요. 잠시 후 다시 누르거나, 안 되면 PC를 다시 시작한 뒤 눌러 주세요.';
+    return '뒤에서 일하는 프로그램이 아직 쓰고 있어서 업데이트하지 않았습니다. 잠시 후 다시 누르거나, 안 되면 PC를 다시 시작한 뒤 누르세요.';
   const shown = names.slice(0, MAX_NAMES).join(', ');
   const more = names.length > MAX_NAMES ? ` 외 ${names.length - MAX_NAMES}개` : '';
   return (
-    `지금 쓰이고 있어서 업데이트하지 않았어요. 다음을 끈 뒤 다시 눌러 주세요: ${shown}${more}.` +
-    (names.includes(KNOWN['paseo.exe']) ? ' Paseo는 창만 닫지 말고 완전히 꺼 주세요.' : '')
+    `지금 쓰이고 있어서 업데이트하지 않았습니다. 다음을 끈 뒤 다시 누르세요: ${shown}${more}.` +
+    (names.includes(KNOWN['paseo.exe']) ? ' Paseo는 창만 닫지 말고 완전히 끄세요.' : '')
   );
 }
 
@@ -86,7 +86,7 @@ const notKnown = () =>
   new StepStop(
     'needs-user',
     'IN_USE_UNKNOWN',
-    '지금 쓰고 있는지 확인하지 못해서 업데이트하지 않았어요. 잠시 후 다시 눌러 주세요.',
+    '지금 쓰고 있는지 확인하지 못해서 업데이트하지 않았습니다. 잠시 후 다시 누르세요.',
   );
 
 /** Ends the item `needs-user` while anything uses what the update replaces, or when that is not known. */

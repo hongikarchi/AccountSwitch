@@ -613,7 +613,7 @@ test('an installer that timed out and still holds its file stays a TIMEOUT', () 
       runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'node').reason, 'TIMEOUT');
-      assert.match(pc.log(), /임시 파일을 지우지 못했어요/);
+      assert.match(pc.log(), /임시 파일 지우기 실패/);
     },
   ));
 
@@ -772,7 +772,7 @@ test('the copy failing or timing out does not stop the add-on, and the message s
         await runner.settled();
         const item = itemOf(runner.progress(), 'blender-mcp-addon');
         assert.equal(item.status, 'done');
-        assert.match(item.message, /이전 버전 Blender의 설정을 가져오지 못했어요/);
+        assert.match(item.message, /이전 버전 Blender의 설정을 가져오지 못했습니다/);
         assert.equal(blenderRuns(pc).length, 2);
       }),
     );

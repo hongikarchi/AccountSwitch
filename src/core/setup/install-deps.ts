@@ -115,7 +115,7 @@ export function cleanUp(files: InstallFiles, log: SetupLog, path: string) {
     files.remove(path);
   } catch (error) {
     log.line(
-      `임시 파일을 지우지 못했어요: ${path} (${(error as NodeJS.ErrnoException).code ?? 'error'})`,
+      `임시 파일 지우기 실패: ${path} (${(error as NodeJS.ErrnoException).code ?? 'error'})`,
     );
   }
 }

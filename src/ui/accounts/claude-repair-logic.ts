@@ -4,9 +4,9 @@ import type { RunProgress } from '../../core/setup/types.ts';
 
 const REPAIR_ITEM = 'claude';
 export const REPAIR_REQUEST = { items: [REPAIR_ITEM], mode: 'auto' } as const;
-export const STUCK_NOTICE = 'Claude Code 업데이트가 멈췄어요';
-export const REPAIR_FAILED = '고치지 못했어요. 설치 탭에서 확인해 주세요.';
-export const REPAIR_BUSY = '설치 탭에서 설치가 진행 중이에요. 끝난 뒤 다시 눌러 주세요.';
+export const STUCK_NOTICE = 'Claude Code 업데이트 멈춤';
+export const REPAIR_FAILED = '고치지 못했습니다. 설치 탭에서 확인하세요.';
+export const REPAIR_BUSY = '설치 탭에서 설치가 진행 중입니다. 끝난 뒤 다시 누르세요.';
 
 /** What one answer of GET /setup/run means for 고치기. */
 export function repairOutcome(run: RunProgress | null): 'running' | 'done' | 'failed' {

@@ -159,7 +159,7 @@ const setupItem: Record<Provider, string> = { 'claude-cli': 'claude', 'codex-cli
 /** A service whose CLI is not installed: the 설치 tab installs it, and the page looks again. */
 function CliMissing({ provider, install }: { provider: Provider; install: () => void }) {
   return (
-    <EmptyState kind="terminal" title={`${names[provider].cli}가 설치되어 있지 않아요.`}>
+    <EmptyState kind="terminal" title={`${names[provider].cli} 설치 안 됨`}>
       <button type="button" onClick={install}>
         설치 탭으로
       </button>
@@ -338,7 +338,7 @@ connect()
           <EmptyState
             size="large"
             kind="error"
-            title="연결하지 못했어요"
+            title="연결 실패"
             detail={error instanceof Error ? error.message : undefined}
           >
             <button type="button" onClick={() => location.reload()}>

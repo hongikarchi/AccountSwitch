@@ -49,7 +49,7 @@ export function AccountConfirm({
     try {
       await confirm();
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : '계정을 제거하지 못했어요.');
+      setFailure(error instanceof Error ? error.message : '계정을 제거하지 못했습니다.');
       setBusy(false);
     }
   };
@@ -67,8 +67,8 @@ export function AccountConfirm({
       <div>
         <p className="account-confirm-title">'{label}' 계정을 제거할까요?</p>
         <p className="account-confirm-detail">
-          이 PC에 있는 이 계정의 설정과 이력도 지워요.
-          {original ? ' 처음부터 있던 계정이라 다시 생기지 않아요.' : ''}
+          이 PC에 있는 이 계정의 설정과 이력도 지웁니다.
+          {original ? ' 처음부터 있던 계정이라 다시 생기지 않습니다.' : ''}
         </p>
       </div>
       {failure ? (
@@ -78,7 +78,7 @@ export function AccountConfirm({
       ) : null}
       <div className="account-confirm-actions">
         <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>
-          {busy ? '제거하는 중…' : '제거'}
+          {busy ? '제거 중…' : '제거'}
         </button>
         <button type="button" className="text-button" disabled={busy} onClick={close}>
           취소

@@ -98,18 +98,17 @@ function applySettingsFile(
   } catch {
     return 'read-error' as const;
   }
-  if (warning.changed) context.log.line('Rhino 읽기 전용 경고를 켰어요.');
-  if (startup.changed)
-    context.log.line(`Rhino가 켜질 때 ${spec.startupCommand}를 실행하게 했어요.`);
+  if (warning.changed) context.log.line('Rhino 읽기 전용 경고 켬');
+  if (startup.changed) context.log.line(`Rhino가 켜질 때 ${spec.startupCommand} 실행하도록 설정함`);
   if (tray.changed)
-    context.log.line('Rhino가 켜질 때 파일 저장을 막는 rhinomcp 아이콘 프로그램을 닫게 했어요.');
+    context.log.line('Rhino가 켜질 때 파일 저장을 막는 rhinomcp 아이콘 프로그램을 닫도록 설정함');
   return 'done' as const;
 }
 
 export async function applyRhinoSettings(context: StepContext): Promise<StepResult> {
   const spec: Extract<CheckSpec, { kind: 'rhino-settings' }> | undefined =
     context.item.check.kind === 'rhino-settings' ? context.item.check : undefined;
-  if (!spec) throw new StepStop('failed', 'INSTALL_FAILED', '설정할 수 없는 항목이에요.');
+  if (!spec) throw new StepStop('failed', 'INSTALL_FAILED', '설정할 수 없는 항목입니다.');
 
   const running = await isProgramRunning(context, 'Rhino.exe');
   // Not knowing is treated as running: Rhino would undo the change when it exits.
@@ -123,10 +122,11 @@ export async function applyRhinoSettings(context: StepContext): Promise<StepResu
   const open: string[] = [];
   const warning = applySettingsFile(context, context.path(spec.settingsFile), spec);
   if (warning === 'no-file')
-    open.push('Rhino를 한 번 켰다가 끄면 설정 파일이 생겨요. 그다음 다시 시도하세요.');
-  if (warning === 'unreadable') open.push('Rhino 설정 파일의 모양이 예상과 달라서 그대로 뒀어요.');
+    open.push('Rhino를 한 번 켰다가 끄면 설정 파일이 생깁니다. 그다음 다시 시도하세요.');
+  if (warning === 'unreadable')
+    open.push('Rhino 설정 파일의 모양이 예상과 달라서 그대로 뒀습니다.');
   if (warning === 'read-error')
-    open.push('Rhino 설정 파일을 읽거나 쓰지 못해서 그대로 뒀어요. 다시 시도해 보세요.');
+    open.push('Rhino 설정 파일을 읽거나 쓰지 못해서 그대로 뒀습니다. 다시 시도해 보세요.');
 
   if (!open.length) return { ran: true };
   return {

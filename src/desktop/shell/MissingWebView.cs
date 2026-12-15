@@ -32,12 +32,12 @@ namespace AccountSwitch.Desktop
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
             };
-            lines.Controls.Add(Line("화면을 보여 줄 프로그램이 없어요", 12f, FontStyle.Bold, Color.White, 10));
+            lines.Controls.Add(Line("화면을 보여 줄 프로그램 없음", 12f, FontStyle.Bold, Color.White, 10));
             lines.Controls.Add(Line(
                 // Broken by hand: the window can be 480 px wide on a screen at 175 %.
                 "Microsoft의 무료 프로그램인\n" +
                 "Microsoft Edge WebView2 런타임을\n" +
-                "내려받아 설치한 뒤 '다시 확인'을 눌러 주세요.",
+                "내려받아 설치한 뒤 '다시 확인'을 누르세요.",
                 9f, FontStyle.Regular, Color.FromArgb(190, 190, 190), 22));
             var download = new PillButton("내려받기 페이지 열기", true);
             download.Click += (s, e) => ShellContext.OpenExternal(DownloadPage);
@@ -60,7 +60,7 @@ namespace AccountSwitch.Desktop
         }
 
         /// <summary>The answer to 다시 확인 when the runtime is still not there.</summary>
-        public void StillMissing() => still.Text = "아직 찾지 못했어요. 설치가 끝난 뒤 다시 눌러 주세요.";
+        public void StillMissing() => still.Text = "아직 찾지 못했습니다. 설치가 끝난 뒤 다시 누르세요.";
 
         private static Label Line(string text, float size, FontStyle style, Color color, int below) => new Label
         {

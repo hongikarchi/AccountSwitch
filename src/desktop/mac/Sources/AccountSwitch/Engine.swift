@@ -20,7 +20,7 @@ final class Engine {
         attached = false
         let program = Paths.engine
         guard FileManager.default.isExecutableFile(atPath: program.path) else {
-            done(.failure(EngineError("서버 파일이 없어요: \(program.path)")))
+            done(.failure(EngineError("서버 파일 없음: \(program.path)")))
             return
         }
         let process = Process()

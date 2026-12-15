@@ -415,7 +415,7 @@ export function LauncherNotice({ launcher }: { launcher: Launcher }) {
   if (launcher.needsPaseo)
     return (
       <div className="launcher-notice" role="status">
-        <p>Paseo가 없어요</p>
+        <p>Paseo 없음</p>
         <button type="button" className="text-button" onClick={launcher.goInstall}>
           설치 탭으로
         </button>
@@ -427,7 +427,7 @@ export function LauncherNotice({ launcher }: { launcher: Launcher }) {
   if (!launcher.status || installedPrograms(launcher.status).length) return null;
   return (
     <div className="launcher-notice">
-      <p id={HELP_ID}>설치 탭에서 Claude Code나 Codex CLI를 먼저 설치하세요</p>
+      <p id={HELP_ID}>설치 탭에서 Claude Code나 Codex CLI를 먼저 설치하세요.</p>
     </div>
   );
 }

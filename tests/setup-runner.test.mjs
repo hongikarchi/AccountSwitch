@@ -458,7 +458,7 @@ for (const [label, code] of [
         const item = itemOf(runner.progress(), 'git');
         assert.equal(item.status, 'failed');
         assert.equal(item.reason, 'ELEVATION_DECLINED');
-        assert.equal(item.message, "권한 확인에서 '아니요'를 눌렀어요");
+        assert.equal(item.message, "권한 확인에서 '아니요'를 눌렀습니다.");
         assert.equal(pc.downloads.length, 0);
         assert.equal(statusOf(runner.progress(), 'uv'), 'pending');
       },
@@ -856,7 +856,7 @@ test('when the user PATH cannot be read nothing is written, and the program stil
       await runner.settled();
       assert.deepEqual(pc.pathWrites, []);
       assert.equal(statusOf(runner.progress(), 'uv'), 'done');
-      assert.match(pc.log(), /PATH에 추가하지 못했어요/);
+      assert.match(pc.log(), /PATH 추가 실패/);
     },
   ));
 
@@ -1084,7 +1084,7 @@ test('env with everything in place changes nothing', () =>
     },
     async ({ runner, pc }) => {
       assert.equal(statusOf(runner.progress(), 'env'), 'done');
-      assert.equal(itemOf(runner.progress(), 'env').message, '이미 설치되어 있어요.');
+      assert.equal(itemOf(runner.progress(), 'env').message, '이미 설치됨');
       assert.deepEqual(pc.pathWrites, []);
       assert.equal(pc.broadcasts, 0);
     },
@@ -1177,7 +1177,7 @@ test('정리: without the yes nothing is removed, in either mode', () =>
         const item = itemOf(runner.progress(), 'shared-mcp');
         assert.equal(item.status, 'needs-user');
         assert.equal(item.reason, 'REPLACE_NOT_CONFIRMED');
-        assert.match(item.message, /Rhino·Grasshopper·Blender 연결이 끊겨요/);
+        assert.match(item.message, /Rhino·Grasshopper·Blender 연결이 끊깁니다/);
       }
       assert.equal(mcpWrites(pc).length, 0);
       assert.deepEqual(backups(pc), []);
@@ -1210,7 +1210,7 @@ test('정리: only what AccountSwitch wrote goes, saved first, inside the lock, 
       assert.equal(item.status, 'done');
       assert.match(
         item.message,
-        /Rhino·Grasshopper 공통 연결을 지웠어요\. 백업은 ~\/\.claude\/backups\//,
+        /Rhino·Grasshopper 공통 연결을 지웠습니다\. 백업은 ~\/\.claude\/backups\//,
       );
       assert.deepEqual(
         mcpWrites(pc).map((call) => call.args),
@@ -1259,7 +1259,7 @@ test('정리: the Codex entry a project leans on stays, the rest goes, and the r
       await runner.settled();
       const item = itemOf(runner.progress(), 'shared-mcp');
       assert.equal(item.status, 'done');
-      assert.match(item.message, /지웠어요\. 백업은 .* D:\\work\. .*"그래스호퍼 연결해줘"/);
+      assert.match(item.message, /지웠습니다\. 백업은 .* D:\\work\. .*"그래스호퍼 연결해줘"/);
       assert.equal(mcpWrites(pc).length, 3);
       assert.equal(pc.files.read(CODEX_CONFIG).toString(), codex);
       assert.equal(pc.files.read(project).toString(), envOnly);

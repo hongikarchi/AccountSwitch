@@ -8,17 +8,17 @@ import { keepRunningState, withKeepRunning } from './paseo-desktop.ts';
 // because the running app keeps its own copy and writes it back. Nothing is ever killed.
 
 const RUNNING =
-  "Paseo가 켜져 있어서 바꾸지 않았어요. Paseo의 설정 → 데몬에서 '종료 후에도 데몬 계속 실행'을 켜거나, Paseo를 끈 뒤 다시 시도하세요.";
-const NOT_READY = 'Paseo를 한 번 켰다가 끄면 설정 파일이 준비돼요. 그다음 다시 시도하세요.';
-const UNREADABLE = 'Paseo 설정 파일의 모양이 예상과 달라서 그대로 뒀어요.';
-const READ_ERROR = 'Paseo 설정 파일을 읽거나 쓰지 못해서 그대로 뒀어요. 다시 시도해 보세요.';
+  "Paseo가 켜져 있어서 바꾸지 않았습니다. Paseo의 설정 → 데몬에서 '종료 후에도 데몬 계속 실행'을 켜거나, Paseo를 끈 뒤 다시 시도하세요.";
+const NOT_READY = 'Paseo를 한 번 켰다가 끄면 설정 파일이 준비됩니다. 그다음 다시 시도하세요.';
+const UNREADABLE = 'Paseo 설정 파일의 모양이 예상과 달라서 그대로 뒀습니다.';
+const READ_ERROR = 'Paseo 설정 파일을 읽거나 쓰지 못해서 그대로 뒀습니다. 다시 시도해 보세요.';
 
 const open = (message: string) => new StepStop('needs-user', 'PASEO_SETTINGS_OPEN', message);
 
 export async function applyPaseoSettings(context: StepContext): Promise<StepResult> {
   const { check } = context.item;
   if (check.kind !== 'paseo-settings')
-    throw new StepStop('failed', 'INSTALL_FAILED', '설정할 수 없는 항목이에요.');
+    throw new StepStop('failed', 'INSTALL_FAILED', '설정할 수 없는 항목입니다.');
 
   const mac = context.deps.check.platform === 'darwin';
   const running = await isRunningHere(context, mac ? 'Paseo' : 'Paseo.exe');
@@ -41,7 +41,7 @@ export async function applyPaseoSettings(context: StepContext): Promise<StepResu
     } catch {
       throw open(READ_ERROR);
     }
-    context.log.line('Paseo: 창을 닫아도 계속 실행하도록 켰어요.');
+    context.log.line('Paseo: 창을 닫아도 계속 실행하도록 켬');
   }
   return { ran: true };
 }

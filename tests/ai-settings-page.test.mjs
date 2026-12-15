@@ -23,13 +23,13 @@ import {
 const aiGroup = {
   id: 'ai',
   label: 'AI 작업 설정',
-  description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
+  description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣습니다.',
   optional: true,
 };
 const aiItem = {
   id: 'ai-settings',
   label: 'AI 작업 설정',
-  description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣어요.',
+  description: 'Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣습니다.',
   group: 'ai',
   dependsOn: [],
   check: { kind: 'ai-settings' },
@@ -134,9 +134,9 @@ test('an installed AI item joins a run that adds a program, and no other', () =>
 // --- One press, no choices (#114, SPEC 3.11, ADR-024)
 
 const BEFORE =
-  '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿔요.';
+  '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿉니다.';
 const AFTER =
-  '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿨어요. 백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있어요.';
+  '새로 넣기 3개. 고쳐져 있거나 따로 있던 1개(전체 규칙)는 백업한 뒤 새 버전으로 바꿨습니다. 백업은 ~/.claude/backups/accountswitch-ai-settings-x 에 있습니다.';
 
 test('the row’s 설치 runs the item alone and at once: nothing to choose, nothing it waits for', () => {
   const state = report(windows, { [panelItem.id]: { status: 'missing' } });
@@ -200,7 +200,7 @@ test('after the run the row keeps the result until the next run, then is a plain
 
 test('a finished run’s line shows on any installed row, and never on one that is not installed', () => {
   const git = windows.items.find((item) => item.id === 'git');
-  const done = { id: 'git', status: 'done', message: '새 터미널에서 쓸 수 있어요.' };
+  const done = { id: 'git', status: 'done', message: '새 터미널에서 쓸 수 있습니다.' };
   const shown = stepFromCheck(windows, git, { id: 'git', status: 'installed' }, { lastRun: done });
   assert.deepEqual(shown.notes, [{ text: done.message, tone: 'muted' }]);
   const missing = stepFromCheck(windows, git, { id: 'git', status: 'missing' }, { lastRun: done });

@@ -19,9 +19,9 @@ import type {
 
 export const ELEVATION_NOTE =
   "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.";
-const ELEVATION_DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀어요";
-const FAILED_MESSAGE = '설치하지 못했어요.';
-const REQUEST_FAILED_MESSAGE = '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+const ELEVATION_DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀습니다.";
+const FAILED_MESSAGE = '설치하지 못했습니다.';
+const REQUEST_FAILED_MESSAGE = '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.';
 
 /** The stepper's circle. DESIGN 5.6 has the first five; the others are the check states it adds. */
 export type NodeState =
@@ -44,10 +44,10 @@ interface StepNote {
 /** The word a circle stands for: its tooltip and its accessible label. */
 const STATE_WORDS: Record<NodeState, string> = {
   done: '설치됨',
-  running: '설치하는 중',
+  running: '설치 중',
   pending: '없음',
   failed: '실패',
-  'needs-user': '직접 해 주세요',
+  'needs-user': '직접 해야 함',
   mismatch: '버전 다름',
   unknown: '확인하지 못함',
   skipped: '건너뜀',
@@ -529,7 +529,7 @@ function checkMeta(item: SetupItem, result: CheckResult) {
   }
 }
 
-const OTHER_INSTALL = '다른 방법으로 설치되어 있어요. 설치한 방법으로 업데이트해 주세요.';
+const OTHER_INSTALL = '다른 방법으로 설치되어 있습니다. 설치한 방법으로 업데이트하세요.';
 
 /**
  * The news that still holds for this report (SPEC 3.13): the lookup comes after the check, and the
@@ -566,7 +566,7 @@ export function stepFromCheck(
 ): StepView {
   const base = { id: item.id, label: item.label, description: item.description, elevating: false };
   if (!result) {
-    const meta = '확인하는 중';
+    const meta = '확인 중';
     return { ...base, node: 'pending', meta, state: meta, notes: [], hints: [], parts: [] };
   }
   const action = actionFor(item, result, options.mode ?? 'check');
@@ -601,7 +601,7 @@ export function stepFromCheck(
     if (lastRun.status !== 'done')
       notes.push({ text: lastRun.message, tone: lastRun.status === 'failed' ? 'danger' : 'muted' });
   if (news && !news.ours) notes.push({ text: OTHER_INSTALL, tone: 'muted' });
-  if (result.notOnPath) hints.push('설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있어요.');
+  if (result.notOnPath) hints.push('설치되어 있지만 새 터미널에서 바로 실행되지 않을 수 있습니다.');
   if (result.status !== 'installed') {
     if (result.missingPackages?.length)
       notes.push({
@@ -614,10 +614,10 @@ export function stepFromCheck(
     // With a 설치 button, the plan says what comes along and what has to be there first.
     const first = plan ? plan.blockedBy : waiting;
     if (first.length)
-      notes.push({ text: `먼저 필요해요: ${labels(catalog, first).join(', ')}`, tone: 'muted' });
+      notes.push({ text: `먼저 필요: ${labels(catalog, first).join(', ')}`, tone: 'muted' });
     else if (plan?.extra.length)
       notes.push({
-        text: `설치하면 ${labels(catalog, plan.extra).join(', ')}도 함께 설치해요.`,
+        text: `설치하면 ${labels(catalog, plan.extra).join(', ')}도 함께 설치합니다.`,
         tone: 'muted',
       });
     const last = options.lastRun;
@@ -633,7 +633,7 @@ export function stepFromCheck(
       notes.push({ text: last.message, tone: 'muted' });
     }
     if (result.status === 'version-mismatch' && action.kind === 'none' && !result.projectsFirst)
-      hints.push('이미 있는 프로그램은 그대로 둬요.');
+      hints.push('이미 있는 프로그램은 그대로 둡니다.');
   }
   return {
     ...base,
@@ -669,7 +669,7 @@ export function stepFromRun(
   progress: RunItemProgress,
   update = false,
 ): StepView {
-  const doing = update ? '업데이트하는 중' : STATE_WORDS.running;
+  const doing = update ? '업데이트 중' : STATE_WORDS.running;
   const base = {
     id: progress.id,
     label: item?.label ?? progress.id,
@@ -725,7 +725,7 @@ export function stepFromRun(
         ...base,
         node: 'needs-user',
         state: STATE_WORDS['needs-user'],
-        meta: '직접 해 주세요',
+        meta: '직접 해야 함',
         notes: note('muted', progress.message === step?.message ? undefined : progress.message),
         ...(step ? { manual: { message: step.message, url: step.url } } : {}),
       };
@@ -841,7 +841,7 @@ export function runOutcome(run: RunProgress) {
     [count('pending') + count('running'), '시작하지 않음'],
   ];
   return {
-    title: `${run.update ? '업데이트를' : '설치를'} ${run.phase === 'cancelled' ? '취소했어요' : '마쳤어요'}`,
+    title: `${run.update ? '업데이트' : '설치'} ${run.phase === 'cancelled' ? '취소됨' : '완료'}`,
     detail: line(...parts.filter(([n]) => n > 0).map(([n, name]) => `${name} ${n}개`)),
   };
 }
@@ -851,9 +851,9 @@ export function runAnnouncement(catalog: SetupCatalog, run: RunProgress) {
   const name = (entry: RunItemProgress) =>
     catalog.items.find((item) => item.id === entry.id)?.label ?? entry.id;
   const what = run.update ? '업데이트' : '설치';
-  if (run.cancelling) return '취소하는 중이에요.';
+  if (run.cancelling) return '취소하는 중입니다.';
   const failed = run.items.find((entry) => entry.status === 'failed');
-  if (failed) return `${name(failed)} ${what}에 실패했어요. ${runFailure(failed)}`;
+  if (failed) return `${name(failed)} ${what}에 실패했습니다. ${runFailure(failed)}`;
   const running = run.items.find((entry) => entry.status === 'running');
   if (!running) return runSummary(run);
   const item = catalog.items.find((entry) => entry.id === running.id);

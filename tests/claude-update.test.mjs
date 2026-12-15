@@ -85,7 +85,7 @@ test('the check says the update stopped, and that the accounts are fine', async 
   assert.equal(result.status, 'missing');
   assert.match(result.message, /업데이트가 중간에 멈춰서/);
   assert.match(result.message, /2\.1\.331/);
-  assert.match(result.message, /계정은 그대로예요/);
+  assert.match(result.message, /계정은 그대로입니다/);
 });
 
 test('a plain missing Claude Code has no such message', async () => {
@@ -103,7 +103,7 @@ test('installing puts the build back, removes the leftovers, and downloads nothi
     await runner.settled();
     const item = itemOf(runner.progress(), 'claude');
     assert.equal(item.status, 'done');
-    assert.equal(item.message, '받아 둔 새 버전(2.1.331)으로 고쳤어요.');
+    assert.equal(item.message, '받아 둔 새 버전(2.1.331)으로 고쳤습니다.');
     assert.equal(pc.files.store.get(CLAUDE).toString(), 'build 2.1.331');
     assert.ok(!pc.has(NEW) && !pc.has(OLD));
     assert.ok(pc.has(BUILD), 'the build itself stays');
@@ -147,7 +147,7 @@ test('a placed build that does not answer is taken out again, and the install sc
       // What the restore placed did not stay; what is there now is the script's.
       assert.equal(pc.files.store.get(CLAUDE), undefined);
       assert.ok(![...pc.files.store.keys()].some((path) => path.includes('.restore-')));
-      assert.match(pc.log(), /받아 둔 새 버전\(2\.1\.331\)을 제자리에 넣어요/);
+      assert.match(pc.log(), /받아 둔 새 버전\(2\.1\.331\)을 제자리에 넣습니다/);
     },
   ));
 

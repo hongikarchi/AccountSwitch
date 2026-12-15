@@ -35,21 +35,21 @@ export const KNOWN_SECRETS: readonly Known[] = [
     name: 'VWORLD_KEY',
     kind: 'key',
     title: '브이월드 인증키',
-    description: '브이월드에 로그인한 뒤 인증키 발급에서 받아요.',
+    description: '브이월드에 로그인한 뒤 인증키 발급에서 받습니다.',
     url: VWORLD_KEY_PAGE,
   },
   {
     name: 'VWORLD_DOMAIN',
     kind: 'key',
     title: '브이월드 서비스 주소',
-    description: '인증키를 받을 때 적은 주소예요. 키가 그 주소에 묶여 있을 때만 넣어요.',
+    description: '인증키를 받을 때 적은 주소입니다. 키가 그 주소에 묶여 있을 때만 넣습니다.',
     url: VWORLD_KEY_PAGE,
   },
   {
     name: 'DATA_GO_KR_KEY',
     kind: 'key',
     title: '공공데이터포털 인증키',
-    description: '쓰려는 API를 활용 신청한 뒤 마이페이지에서 일반 인증키를 확인해요.',
+    description: '쓰려는 API를 활용 신청한 뒤 마이페이지에서 일반 인증키를 확인합니다.',
     url: 'https://www.data.go.kr/iim/main/mypageMain.do',
   },
   {
@@ -57,14 +57,14 @@ export const KNOWN_SECRETS: readonly Known[] = [
     kind: 'login',
     title: '국토정보플랫폼 로그인',
     site: 'https://map.ngii.go.kr',
-    description: '자료를 내려받을 때 에이전트가 이 아이디로 대신 로그인해요.',
+    description: '자료를 내려받을 때 에이전트가 이 아이디로 대신 로그인합니다.',
     url: 'https://map.ngii.go.kr',
   },
   {
     name: 'LAW_OC',
     kind: 'key',
     title: '법제처 오픈API 인증값(OC)',
-    description: '오픈API를 활용 신청한 아이디예요. 이메일이면 @ 앞부분만 넣어요.',
+    description: '오픈API를 활용 신청한 아이디입니다. 이메일이면 @ 앞부분만 넣습니다.',
     url: 'https://open.law.go.kr',
   },
 ];
@@ -85,7 +85,7 @@ function cloudflareToken(name: string): Known | undefined {
     kind: 'key',
     title: `Cloudflare 배포용 토큰 · ${account}`,
     description:
-      '그 Cloudflare 계정의 API 토큰이에요. 권한은 Workers 스크립트 편집과 R2 저장소 편집만 줘요.',
+      '그 Cloudflare 계정의 API 토큰입니다. 권한은 Workers 스크립트 편집과 R2 저장소 편집만 줍니다.',
     url: 'https://dash.cloudflare.com/?to=/:account/api-tokens',
   };
 }

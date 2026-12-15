@@ -126,12 +126,12 @@ test('an existing install is offered only where the catalog says how', () => {
 
 test('a state nobody could check is unknown, not missing', () => {
   for (const status of ['timeout', 'error']) {
-    const result = { id: 'git', pinnedVersion: 'latest', status, message: '답이 없어요.' };
+    const result = { id: 'git', pinnedVersion: 'latest', status, message: '답이 없습니다.' };
     assert.deepEqual(actionFor(item('git'), result), { kind: 'none' });
     const view = stepFromCheck(catalog, item('git'), result);
     assert.equal(view.node, 'unknown');
     assert.equal(view.meta, '확인하지 못함');
-    assert.deepEqual(view.notes, [{ text: '답이 없어요.', tone: 'muted' }]);
+    assert.deepEqual(view.notes, [{ text: '답이 없습니다.', tone: 'muted' }]);
   }
 });
 
@@ -170,7 +170,7 @@ test('a row says what the check found', () => {
   assert.equal(other.meta, '버전 다름 · 찾은 버전 20.18.0');
   const pinned = row('blender', { status: 'version-mismatch', foundVersion: '5.1.0' });
   assert.equal(pinned.meta, '버전 다름 · 찾은 버전 5.1.0 · 필요한 버전 5.3.1');
-  assert.equal(stepFromCheck(catalog, item('git'), undefined).meta, '확인하는 중');
+  assert.equal(stepFromCheck(catalog, item('git'), undefined).meta, '확인 중');
 });
 
 test('a row says in Korean which packages, parts and programs are missing', () => {
@@ -202,11 +202,11 @@ test('a row says in Korean which packages, parts and programs are missing', () =
 
   const result = { id: 'codex', pinnedVersion: 'latest', status: 'missing', waitingFor: ['node'] };
   const waiting = stepFromCheck(catalog, item('codex'), result);
-  assert.deepEqual(waiting.notes, [{ text: '먼저 필요해요: Node.js', tone: 'muted' }]);
+  assert.deepEqual(waiting.notes, [{ text: '먼저 필요: Node.js', tone: 'muted' }]);
   const coming = stepFromCheck(catalog, item('codex'), result, {
     plan: { extra: ['node'], blockedBy: [] },
   });
-  assert.deepEqual(coming.notes, [{ text: '설치하면 Node.js도 함께 설치해요.', tone: 'muted' }]);
+  assert.deepEqual(coming.notes, [{ text: '설치하면 Node.js도 함께 설치합니다.', tone: 'muted' }]);
 });
 
 test('what only the user can install is never promised to follow by itself', () => {
@@ -216,7 +216,7 @@ test('what only the user can install is never promised to follow by itself', () 
     { id: 'rhinomcp-plugin', pinnedVersion: '0.4.1.1', status: 'missing', waitingFor: ['rhino'] },
     { plan: installPlan(catalog, report({ rhino: missing }), ['rhinomcp-plugin']) },
   );
-  assert.deepEqual(view.notes, [{ text: '먼저 필요해요: Rhino 8', tone: 'muted' }]);
+  assert.deepEqual(view.notes, [{ text: '먼저 필요: Rhino 8', tone: 'muted' }]);
 });
 
 test('버전 다름 with nothing to offer says the program is left alone', () => {
@@ -227,7 +227,7 @@ test('버전 다름 with nothing to offer says the program is left alone', () =>
     foundVersion: '22.1.0',
   });
   assert.deepEqual(view.notes, []);
-  assert.deepEqual(view.hints, ['이미 있는 프로그램은 그대로 둬요.']);
+  assert.deepEqual(view.hints, ['이미 있는 프로그램은 그대로 둡니다.']);
   assert.equal(view.state, '버전 다름');
   const offered = stepFromCheck(catalog, item('blender'), {
     id: 'blender',
@@ -254,16 +254,16 @@ test('Rhino missing is the user’s step, with the link of its manual step', () 
 test('after a run a row keeps what the run said until it is installed', () => {
   const result = { id: 'git', pinnedVersion: 'latest', status: 'missing' };
   const failed = stepFromCheck(catalog, item('git'), result, {
-    lastRun: { id: 'git', status: 'failed', message: '내려받지 못했어요.' },
+    lastRun: { id: 'git', status: 'failed', message: '내려받지 못했습니다.' },
   });
   assert.equal(failed.node, 'failed');
-  assert.deepEqual(failed.notes, [{ text: '내려받지 못했어요.', tone: 'danger' }]);
+  assert.deepEqual(failed.notes, [{ text: '내려받지 못했습니다.', tone: 'danger' }]);
   const fixed = stepFromCheck(
     catalog,
     item('git'),
     { ...result, status: 'installed' },
     {
-      lastRun: { id: 'git', status: 'failed', message: '내려받지 못했어요.' },
+      lastRun: { id: 'git', status: 'failed', message: '내려받지 못했습니다.' },
     },
   );
   assert.equal(fixed.node, 'done');
@@ -289,16 +289,18 @@ test('a failed run row shows the reason in the server’s words', () => {
     id: 'node',
     status: 'failed',
     reason: 'ELEVATION_DECLINED',
-    message: "권한 확인에서 '아니요'를 눌렀어요",
+    message: "권한 확인에서 '아니요'를 눌렀습니다.",
   });
   assert.equal(declined.node, 'failed');
-  assert.deepEqual(declined.notes, [{ text: "권한 확인에서 '아니요'를 눌렀어요", tone: 'danger' }]);
+  assert.deepEqual(declined.notes, [
+    { text: "권한 확인에서 '아니요'를 눌렀습니다.", tone: 'danger' },
+  ]);
   const silent = stepFromRun(item('node'), {
     id: 'node',
     status: 'failed',
     reason: 'ELEVATION_DECLINED',
   });
-  assert.equal(silent.notes[0].text, "권한 확인에서 '아니요'를 눌렀어요");
+  assert.equal(silent.notes[0].text, "권한 확인에서 '아니요'를 눌렀습니다.");
   assert.equal(stepFromRun(item('git'), { id: 'git', status: 'failed' }).notes[0].tone, 'danger');
 });
 
@@ -349,10 +351,10 @@ test('counts', () => {
   };
   assert.equal(runSummary(run), '5개 중 1개 완료');
   assert.deepEqual(runOutcome(run), {
-    title: '설치를 마쳤어요',
+    title: '설치 완료',
     detail: '완료 1개 · 실패 1개 · 건너뜀 1개 · 직접 해야 할 일 1개 · 시작하지 않음 1개',
   });
-  assert.equal(runOutcome({ ...run, phase: 'cancelled' }).title, '설치를 취소했어요');
+  assert.equal(runOutcome({ ...run, phase: 'cancelled' }).title, '설치 취소됨');
 });
 
 test('a run is active while running or waiting, and over otherwise', () => {
@@ -373,10 +375,10 @@ test('progress is announced in words', () => {
   });
   assert.equal(runAnnouncement(catalog, run('running')), `Node.js 설치하는 중. ${ELEVATION_NOTE}`);
   assert.equal(runAnnouncement(catalog, run('running', 'uv')), 'uv 설치하는 중.');
-  assert.match(runAnnouncement(catalog, run('failed')), /Node\.js 설치에 실패했어요/);
+  assert.match(runAnnouncement(catalog, run('failed')), /Node\.js 설치에 실패했습니다/);
   assert.equal(
     runAnnouncement(catalog, { ...run('running'), cancelling: true }),
-    '취소하는 중이에요.',
+    '취소하는 중입니다.',
   );
 });
 
@@ -472,7 +474,7 @@ test('an item that needs a program of another group applies only with that progr
 });
 
 test('connections left for every project: a row with its own question, outside 전체 설치 and the count', () => {
-  const message = '지우면 연결 파일이 없는 프로젝트에서 Rhino·Blender 연결이 끊겨요.';
+  const message = '지우면 연결 파일이 없는 프로젝트에서 Rhino·Blender 연결이 끊깁니다.';
   const left = report({ 'shared-mcp': { status: 'version-mismatch', message } });
   const row = left.results.find((entry) => entry.id === 'shared-mcp');
   const entry = item('shared-mcp');

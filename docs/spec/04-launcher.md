@@ -1,7 +1,7 @@
 ## 4. Launcher
 
 - Buttons at the bottom of the 계정 tab, left of 새로고침 (Windows only, in the desktop window and in a browser): **Paseo 열기** (4.1) and **터미널 열기** (user, 2026-11-26). Both are always shown, with or without Paseo (user, 2026-11-26).
-- Both are disabled while neither Claude Code nor Codex CLI is installed, with "설치 탭에서 Claude Code나 Codex CLI를 먼저 설치하세요".
+- Both are disabled while neither Claude Code nor Codex CLI is installed, with "설치 탭에서 Claude Code나 Codex CLI를 먼저 설치하세요.".
 - **터미널 열기** first asks which program, in a small choice popover with **Claude Code** and **Codex CLI**, the programs' official names (#155), listing only the installed ones. With only one installed there is no popover. Then it works as the rest of this section says for that program.
 - Choosing a program opens the system folder dialog at once (`IFileOpenDialog` with `FOS_PICKFOLDERS`, the same dialog VS Code uses); choosing a folder opens the terminal. There is no list of recent folders. The dialog itself starts where it was last used. Closing the dialog does nothing.
 - Launch: `cmd.exe /K` with `WorkingDirectory` set to the folder and the resolved program path as the command, so no `cd` is needed and the window stays open after the program exits. Window title `Claude Code - <folder name>` or `Codex - <folder name>`. The terminal uses the login currently in use (the 사용 account of that service).
@@ -39,7 +39,7 @@ Launch details, the same in the shell (`CliLauncher.cs`) and the engine (`src/co
 
 ### 4.1 Paseo 열기 (#45)
 
-**Without Paseo** on the PC, pressing **Paseo 열기** opens no dialog. The line under the buttons says "Paseo가 없어요" with two text buttons: **설치 탭으로** switches to the 설치 tab and scrolls to Paseo's step when the checklist shows it, and 닫기. Nothing installs on its own (CLAUDE.md rule). Once Paseo is found (the page looks again every few seconds while it is missing), the line goes away and the button works as below.
+**Without Paseo** on the PC, pressing **Paseo 열기** opens no dialog. The line under the buttons says "Paseo 없음" with two text buttons: **설치 탭으로** switches to the 설치 tab and scrolls to Paseo's step when the checklist shows it, and 닫기. Nothing installs on its own (CLAUDE.md rule). Once Paseo is found (the page looks again every few seconds while it is missing), the line goes away and the button works as below.
 
 When Paseo's desktop app is on the PC, **Paseo 열기** registers the chosen folder in Paseo and brings the Paseo window forward on it. It sends no first message and creates no agent: the user types the first request in Paseo, and picks Claude Code or Codex CLI and the model in Paseo's own composer, which remembers the last choice. AccountSwitch has no model select (user, 2026-11-26). Why: ADR-012 (replacing ADR-010's first message and model list).
 

@@ -33,17 +33,17 @@ import { isNewer, isOurs, newestVersion, plainVersion } from './updates.ts';
 // only POST /setup/run calls, and only for the items in the request.
 
 const OTHER_VERSION_KEPT = 'OTHER_VERSION_KEPT';
-const CHECK_FAILED = '지금 상태를 확인하지 못했어요. 다시 시도해 보세요.';
+const CHECK_FAILED = '지금 상태를 확인하지 못했습니다. 다시 시도해 보세요.';
 /** Per lookup of a newest version (SPEC 3.13). */
 const LOOKUP_MS = 30_000;
 const NOT_UPDATED: StepFailure = {
   reason: 'NOT_UPDATED',
-  message: '업데이트하지 못했어요. 로그를 확인해 보세요.',
+  message: '업데이트하지 못했습니다. 로그를 확인해 보세요.',
 };
 const UPDATE_BROKE: StepFailure = {
   reason: 'UPDATE_BROKE',
   message:
-    '업데이트가 끝나지 않아서 프로그램이 실행되지 않아요. 다시 시도하거나, 건너뛴 뒤 설치를 눌러 주세요.',
+    '업데이트가 끝나지 않아서 프로그램이 실행되지 않습니다. 다시 시도하거나, 건너뛴 뒤 설치를 누르세요.',
 };
 
 interface Outcome {
@@ -153,7 +153,7 @@ export class SetupRunner {
   skip(id: string) {
     const { run, item } = this.waitingOn(id);
     item.status = 'skipped';
-    item.message = '건너뛰었어요.';
+    item.message = '건너뜀';
     item.finishedAt = this.deps.now().toISOString();
     run.log.line(`${id}: 건너뜀`);
     this.record(run, item);
@@ -196,7 +196,7 @@ export class SetupRunner {
     run.stopping = true;
     run.cancelRequested = true;
     run.progress.cancelling = true;
-    run.log.line('--- 프로그램을 끝내는 중이라 설치를 멈춰요');
+    run.log.line('--- 프로그램을 끝내는 중이라 설치 멈춤');
     run.cancel.abort();
     clearTimeout(run.graceTimer);
     run.graceTimer = setTimeout(() => run.kill.abort(), this.deps.stopGraceMs);
@@ -264,8 +264,8 @@ export class SetupRunner {
           item.status = 'skipped';
           item.reason = 'CANCELLED';
           item.message = run.progress.update
-            ? '취소해서 업데이트하지 않았어요.'
-            : '취소해서 설치하지 않았어요.';
+            ? '취소해서 업데이트하지 않았습니다.'
+            : '취소해서 설치하지 않았습니다.';
         }
     run.progress.phase = run.cancelRequested ? 'cancelled' : 'finished';
     run.progress.cancelling = false;
@@ -380,7 +380,7 @@ export class SetupRunner {
       return {
         status: 'needs-user',
         reason: 'OTHER_INSTALL',
-        message: '다른 방법으로 설치되어 있어요. 설치한 방법으로 업데이트해 주세요.',
+        message: '다른 방법으로 설치되어 있습니다. 설치한 방법으로 업데이트하세요.',
       };
     const context = this.contextFor(run, item, precheck);
     let latest: string;
@@ -397,10 +397,10 @@ export class SetupRunner {
       return {
         status: 'failed',
         reason: 'LATEST_UNKNOWN',
-        message: '새 버전을 알아보지 못했어요. 인터넷 연결을 확인하고 다시 시도해 보세요.',
+        message: '새 버전을 알아보지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 보세요.',
       };
     }
-    if (!isNewer(latest, before)) return { status: 'done', message: '이미 최신 버전이에요.' };
+    if (!isNewer(latest, before)) return { status: 'done', message: '이미 최신 버전' };
     run.log.line(`${item.id}: ${before} → ${latest}`);
     await stopIfInUse(context, spec);
     context.beforeInstaller = () => stopIfInUse(context, spec);
@@ -414,7 +414,7 @@ export class SetupRunner {
       const now = plainVersion(after.foundVersion);
       if (after.status === 'installed' && now && isNewer(now, before)) {
         progress.foundVersion = now;
-        const done = `업데이트했어요. 전 버전: ${before}`;
+        const done = `업데이트했습니다. 전 버전: ${before}`;
         return { status: 'done', message: [done, outcome.note].filter(Boolean).join(' ') };
       }
       if (outcome.stop) return outcome.stop;
@@ -434,14 +434,14 @@ export class SetupRunner {
     if (precheck.status === 'installed') {
       this.unconfirmed.delete(item.id);
       await this.fixPath(context, item);
-      return { status: 'done', message: '이미 설치되어 있어요.' };
+      return { status: 'done', message: '이미 설치됨' };
     }
     const waits = this.waitingFor(run, item, outside);
     if (waits.length)
       return {
         status: 'skipped',
         reason: 'WAITING_FOR',
-        message: `${waits.join(', ')}이(가) 먼저 있어야 해서 건너뛰었어요.`,
+        message: `${waits.join(', ')}이(가) 먼저 있어야 해서 건너뛰었습니다.`,
       };
     if (precheck.status === 'timeout' || precheck.status === 'error')
       return {
@@ -466,15 +466,15 @@ export class SetupRunner {
         : {
             status: 'needs-user',
             reason: 'REPLACE_NOT_CONFIRMED',
-            message: `${precheck.message} 지우려면 확인해 주세요.`,
+            message: `${precheck.message} 지우려면 확인하세요.`,
           };
     if (run.progress.mode !== 'auto') return undefined;
     return {
       status: 'skipped',
       reason: OTHER_VERSION_KEPT,
       message: precheck.foundVersion
-        ? `이미 다른 버전(${precheck.foundVersion})이 있어서 그대로 뒀어요.`
-        : '이미 다른 버전이 있어서 그대로 뒀어요.',
+        ? `이미 다른 버전(${precheck.foundVersion})이 있어서 그대로 뒀습니다.`
+        : '이미 다른 버전이 있어서 그대로 뒀습니다.',
     };
   }
 
@@ -528,14 +528,14 @@ export class SetupRunner {
           after.status === 'version-mismatch'
             ? {
                 reason: 'VERSION_MISMATCH',
-                message: `설치했지만 다른 버전${after.foundVersion ? `(${after.foundVersion})` : ''}이 먼저 잡혀요.`,
+                message: `설치했지만 다른 버전${after.foundVersion ? `(${after.foundVersion})` : ''}이 먼저 잡힙니다.`,
               }
             : (outcome.failure ?? {
                 reason: 'NOT_DETECTED',
-                message: '설치가 끝났는데 프로그램을 찾지 못했어요. 로그를 확인해 보세요.',
+                message: '설치가 끝났는데 프로그램을 찾지 못했습니다. 로그를 확인해 보세요.',
               });
       } else if (outcome.failure) {
-        run.log.line(`${item.id}: 시작하지 못해서 다음 방법으로 넘어가요.`);
+        run.log.line(`${item.id}: 시작하지 못해서 다음 방법으로 넘어갑니다.`);
         last = outcome.failure;
       }
     }
@@ -566,7 +566,7 @@ export class SetupRunner {
       await ensureOnPathHere(context, item);
     } catch (error) {
       if (error instanceof StepStop && ['CANCELLED', 'TIMEOUT'].includes(error.reason)) return;
-      context.log.line(`${item.id}: PATH에 추가하지 못했어요.`);
+      context.log.line(`${item.id}: PATH 추가 실패`);
     }
   }
 }

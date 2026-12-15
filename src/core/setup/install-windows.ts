@@ -126,7 +126,7 @@ function powershell(
   );
 }
 
-const SETTINGS_FAILED = 'Windows 설정을 바꾸지 못했어요. 로그를 확인해 보세요.';
+const SETTINGS_FAILED = 'Windows 설정을 바꾸지 못했습니다. 로그를 확인해 보세요.';
 const failed = () => new StepStop('failed', 'SETTINGS_WRITE_FAILED', SETTINGS_FAILED);
 
 /**
@@ -195,7 +195,7 @@ export async function applyEnvironment(
     throw new StepStop(
       'failed',
       'CHECK_FAILED',
-      'Windows 설정을 읽지 못했어요. 다시 시도해 보세요.',
+      'Windows 설정을 읽지 못했습니다. 다시 시도해 보세요.',
     );
   if (!/^[A-Za-z]+$/.test(step.executionPolicy)) throw failed();
 
@@ -227,7 +227,7 @@ export async function applyEnvironment(
       ran: true,
       needsUser: {
         reason: 'POLICY_BLOCKED',
-        message: '회사나 학교의 정책이 스크립트 실행을 막고 있어요. 관리자에게 문의하세요.',
+        message: '회사나 학교의 정책이 스크립트 실행을 막고 있습니다. 관리자에게 문의하세요.',
       },
     };
   if (plan === 'left-alone')
@@ -236,7 +236,7 @@ export async function applyEnvironment(
       needsUser: {
         reason: 'POLICY_LEFT_ALONE',
         message:
-          '스크립트 실행 설정을 이미 다른 값으로 정해 두셨어요. 그대로 뒀으니 필요하면 직접 바꿔 주세요.',
+          '스크립트 실행 설정을 이미 다른 값으로 정해 두셨습니다. 그대로 뒀으니 필요하면 직접 바꾸세요.',
       },
     };
   return { ran: true };

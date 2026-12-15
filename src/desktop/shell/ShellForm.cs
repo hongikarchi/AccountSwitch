@@ -71,7 +71,7 @@ namespace AccountSwitch.Desktop
                 // What Windows says is English and for whoever looks into it; the window says what to do.
                 Log.Write(Log.Shell, "WebView2: " + error);
                 if (error is WebView2RuntimeNotFoundException) ShowMissing();
-                else ShowProblem("창을 표시하지 못했어요. AccountSwitch를 종료한 뒤 다시 실행해 주세요.");
+                else ShowProblem("창을 표시하지 못했습니다. AccountSwitch를 종료한 뒤 다시 실행하세요.");
                 return;
             }
             finally

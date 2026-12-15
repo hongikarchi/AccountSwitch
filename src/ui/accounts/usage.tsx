@@ -110,7 +110,7 @@ export function useUsage() {
       setUsage(usageSchema.parse(await api('/accounts/usage' + (refresh ? '?refresh=1' : ''))));
       setFailure('');
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : '사용량을 불러오지 못했어요.');
+      setFailure(error instanceof Error ? error.message : '사용량을 불러오지 못했습니다.');
     }
   }, []);
   useEffect(() => {
@@ -159,12 +159,12 @@ export function AccountUsageLines({ account }: { account?: AccountUsage }) {
       ))}
       {account.state === 'token-expired' ? (
         <small className="usage-note" data-error={String(account.error === 'LOGIN_EXPIRED')}>
-          {account.error === 'LOGIN_EXPIRED' ? '로그인이 만료됐어요' : '마지막으로 확인한 값이에요'}
+          {account.error === 'LOGIN_EXPIRED' ? '로그인 만료' : '마지막으로 확인한 값'}
         </small>
       ) : null}
       {account.state === 'error' ? (
         <small className="usage-note" data-error="true" title={account.error}>
-          사용량을 확인하지 못했어요
+          사용량 확인 실패
         </small>
       ) : null}
     </div>
@@ -212,7 +212,7 @@ export function UsageToolbar({
     <footer className="usage-toolbar">
       <label
         className="auto-switch"
-        title="쓰고 있는 계정이 기준을 넘으면 여유가 가장 많은 계정으로 바꿔요"
+        title="쓰고 있는 계정이 기준을 넘으면 여유가 가장 많은 계정으로 전환"
       >
         <input
           type="checkbox"

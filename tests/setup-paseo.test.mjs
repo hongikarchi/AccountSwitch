@@ -198,7 +198,7 @@ test('without Paseo running, or with Claude Code already there, nothing is said'
   await withRunner({ present: [CLAUDE], running: ['Paseo.exe'] }, async ({ runner }) => {
     runner.start(auto('claude'));
     await runner.settled();
-    assert.equal(itemOf(runner.progress(), 'claude').message, '이미 설치되어 있어요.');
+    assert.equal(itemOf(runner.progress(), 'claude').message, '이미 설치됨');
   });
 });
 

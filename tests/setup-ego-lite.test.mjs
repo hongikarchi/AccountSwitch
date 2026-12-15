@@ -23,7 +23,7 @@ const ID = 'ego-lite';
 const LINK = 'https://github.com/citrolabs/ego-lite';
 const IMAGE = 'https://cdn.ego.app/setup/macos/arm64/egolite.dmg';
 const REQUIREMENT = developerIdRequirement('JGQLC6YQYJ');
-const FIRST_RUN = '이제 ego lite를 한 번 열어 첫 설정을 끝까지 진행해 주세요.';
+const FIRST_RUN = '이제 ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const windows = catalog.items.find((item) => item.id === ID);
 const mac = catalogFor('darwin');
 const macItem = mac.items.find((item) => item.id === ID);
