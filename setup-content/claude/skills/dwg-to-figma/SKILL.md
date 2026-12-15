@@ -1,6 +1,6 @@
 ---
 name: dwg-to-figma
-description: DWG to Figma. Puts a CAD team's drawings into the drawing boxes of a Figma document without opening a CAD program. The team gives one merged DWG (model space, mm) with a named frame per drawing; this converts it to DXF with Rhino 8 headless, plots each table row's drawing from its frame at the row's scale with the firm's ctb into a vector PDF, turns it into SVG, uploads it and replaces only the drawing inside the page's box at 1:1, with the page's own building bright and everything else faint. Covers the update run when a newer CAD file comes, the project's table of drawing boxes, the ctb set per scale, faint white lines on dark pages, dashed lines, room names by hand and what to ask of the CAD team. Use for CAD 도면 업데이트, 캐드 반영, 도면 새로 왔어, DWG 넣어줘, 취합 파일, ctb, 선 굵기, 도면 축척 바꿔, 조경 선 흐리게, 배경 선, or any request to put CAD drawings into Figma pages.
+description: Puts a CAD team's drawings into the drawing boxes of a Figma document without opening a CAD program - one merged DWG is plotted per box at the box's scale with the firm's ctb and placed at 1:1, the page's own building bright and the rest faint. Use when a newer CAD file comes, or a drawing's scale or line weights change. Triggers - CAD 도면 업데이트, 캐드 반영, 도면 새로 왔어, DWG 넣어줘, ctb, 도면 축척 바꿔.
 ---
 
 # DWG to Figma

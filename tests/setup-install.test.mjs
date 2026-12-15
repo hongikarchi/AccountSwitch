@@ -14,7 +14,7 @@ import {
   sha256Hex,
 } from '../src/core/setup/install-download.ts';
 import { describeCommand, readLogTail, redactLog } from '../src/core/setup/install-log.ts';
-import { applyMarkedBlock, roleNote } from '../src/core/setup/install-rhino.ts';
+import { applyMarkedBlock } from '../src/core/setup/install-rhino.ts';
 import {
   addStartupCommand,
   hasStartupCommand,
@@ -548,22 +548,6 @@ test('markers that are not one pair in order leave the file alone', () => {
     assert.deepEqual(applyMarkedBlock(broken, START, END, 'x'), { problem: 'markers' }, broken);
 });
 
-test('the note says what SPEC 3.8 asks, and the check finds its markers', () => {
-  const note = roleNote();
-  assert.match(note, /`rhino`/);
-  assert.match(note, /`cordyceps`/);
-  assert.match(note, /Never kill Rhino by process name/);
-  // Part 2 starts rhinomcp with Rhino. Part 3 is the user's: place the component, then reconnect,
-  // since a session never picks up a server that was off when it started (SPEC 3.8).
-  assert.match(note, /rhinomcp starts with Rhino/);
-  assert.match(note, /place the Cordyceps component/);
-  assert.match(note, /`\/mcp` and reconnect `cordyceps`/);
-  assert.match(note, /new session/);
-  const { check } = catalog.items.find((item) => item.id === 'rhino-settings');
-  assert.equal(check.roleNoteStart, START);
-  assert.equal(check.roleNoteEnd, END);
-});
-
 // --- Blender (SPEC 3.3)
 
 test('the Blender command keeps the user prefs and saves with telemetry off', () => {
@@ -712,13 +696,4 @@ test('the real file functions, against a temporary folder', async () => {
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
-});
-
-test('a note from an older version does not count, so it is written again', async () => {
-  const { hasRoleNote } = await import('../src/core/setup/role-note.ts');
-  const block = (body) => `mine\n${START}\n${body}\n${END}\n`;
-  assert.equal(hasRoleNote(block(roleNote()), START, END), true);
-  assert.equal(hasRoleNote(block(roleNote()).replaceAll('\n', '\r\n'), START, END), true);
-  assert.equal(hasRoleNote(block('## Rhino tools (an older text)'), START, END), false);
-  assert.equal(hasRoleNote('mine\n', START, END), false);
 });

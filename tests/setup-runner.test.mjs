@@ -14,7 +14,6 @@ import {
   underNodeTest,
 } from '../src/core/setup/install-deps.ts';
 import { readLogTail } from '../src/core/setup/install-log.ts';
-import { roleNote } from '../src/core/setup/role-note.ts';
 import { rhinomcpLauncher } from '../src/core/setup/rhinomcp-launcher.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
 import { blenderStartupScript } from '../src/core/setup/blender-startup.ts';
@@ -1757,7 +1756,7 @@ test('when Windows does not say whether Rhino runs, nothing changes either', () 
     },
   ));
 
-test('Rhino closed: backup, warning on, note between markers, and the item is done', () =>
+test('Rhino closed: backup, warning on, the rule file untouched, and the item is done', () =>
   withRunner(
     {
       present: [RHINO, CLAUDE],
@@ -1770,11 +1769,9 @@ test('Rhino closed: backup, warning on, note between markers, and the item is do
       assert.equal(item.status, 'done');
       assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True', STARTED));
       assert.equal(pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(), settingsXml('False'));
-      const note = pc.files.read(NOTE).toString();
-      assert.ok(note.startsWith('# Mine\nkeep this\n\n<!-- accountswitch:start -->\n'));
-      assert.ok(note.endsWith('<!-- accountswitch:end -->\n'));
-      assert.ok(note.includes('rhinomcp starts with Rhino'));
-      // Part 3 is the agent's (the note says how): no starter file is made.
+      // Part 4 is retired (#288): the rule file is not written.
+      assert.equal(pc.files.read(NOTE).toString(), '# Mine\nkeep this\n');
+      // Part 3 is the agent's (the mcp-in-project skill says how): no starter file is made.
       assert.equal([...pc.files.store.keys()].filter((path) => path.endsWith('.gh')).length, 0);
       assert.equal(runner.progress().phase, 'finished');
     },
@@ -1789,23 +1786,21 @@ test('a second run keeps the first backup and does not touch what is already rig
     async ({ runner, pc }) => {
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
-      const firstNote = pc.files.read(NOTE);
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(), settingsXml('False'));
       assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True', STARTED));
-      assert.equal(pc.files.read(NOTE), firstNote, 'the very same bytes: not written again');
     },
   ));
 
-test('no settings file yet: the note still goes in, and the message says what to do', () =>
+test('no settings file yet: no rule file is made, and the message says what to do', () =>
   withRunner({ present: [RHINO, CLAUDE] }, async ({ runner, pc }) => {
     runner.start(auto('rhino', 'rhino-settings'));
     await runner.settled();
     const item = itemOf(runner.progress(), 'rhino-settings');
     assert.equal(item.reason, 'SETTINGS_PARTS_OPEN');
     assert.match(item.message, /켰다가 끄면/);
-    assert.ok(pc.files.read(NOTE));
+    assert.equal(pc.files.read(NOTE), undefined);
     assert.equal(pc.files.read(SETTINGS), undefined);
   }));
 
@@ -1821,14 +1816,14 @@ test('a settings file that is not clean UTF-8 is left alone, byte for byte', () 
   });
 });
 
-test('broken markers in the note: the note file is left alone', () => {
+test('an old note with broken markers is left alone by this item', () => {
   const broken = '<!-- accountswitch:start -->\nmine\n';
   return withRunner(
     { present: [RHINO, CLAUDE], files: { [SETTINGS]: settingsXml('False'), [NOTE]: broken } },
     async ({ runner, pc }) => {
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
-      assert.match(itemOf(runner.progress(), 'rhino-settings').message, /표시가 어긋나/);
+      assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
       assert.equal(pc.files.read(NOTE).toString(), broken);
       assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True', STARTED));
     },
@@ -1837,7 +1832,7 @@ test('broken markers in the note: the note file is left alone', () => {
 
 test('everything in place by hand: done without changing a thing', () => {
   const xml = settingsXml('True', STARTED);
-  const note = `<!-- accountswitch:start -->\n${roleNote()}\n<!-- accountswitch:end -->\n`;
+  const note = '# Mine\n';
   return withRunner(
     {
       present: [RHINO],

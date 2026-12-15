@@ -1,6 +1,6 @@
 ---
 name: rhino-to-render
-description: Rhino to Render. Turns the named views of a hand-made Rhino model into photographic stills for a proposal or a panel - a plain Blender Cycles render per view, a material board (one tileable texture per material, agreed first) laid on the model and shown to the image generator as samples, one generator pass with the materials matched, a local enlargement for print and one grade for the whole set; every generated picture is saved and written to a ledger. The scripts run from this skill's folder against a project's own render folder (its config, its results, its ledger); a confidential project sends nothing out, and every generator step has a dry run that shows what would be sent. Use when the user wants an aerial view or perspectives from a Rhino model, a material board for renders, or a picked take enlarged and graded. Triggers - 렌더 뽑아줘, 라이노 뷰 렌더, 투시도 만들어줘, 조감도 만들어줘, 재질 보드 만들어줘, 렌더 업스케일, rhino to render.
+description: Turns the named views of a Rhino model into photographic stills - a Blender render per view, a material board, one image-generator pass, an enlargement and one grade for the set; a confidential project sends nothing out. Use when the user wants aerial views or perspectives from a Rhino model, a material board, or a take enlarged and graded. Triggers - 렌더 뽑아줘, 투시도 만들어줘, 조감도 만들어줘, 재질 보드 만들어줘, 렌더 업스케일.
 ---
 
 # Rhino to Render

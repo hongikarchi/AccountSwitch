@@ -26,9 +26,20 @@ interface AiSettingsRow {
 export const PREFS_FILE = 'ai-settings.json';
 /** In a skill folder AccountSwitch wrote: what it wrote, by SHA-256. */
 export const SKILL_MANIFEST = '.accountswitch-managed.json';
-/** AccountSwitch's own marked blocks inside a rule file, such as the Rhino note of SPEC 3.8. */
+/** AccountSwitch's own marked blocks inside a rule file. */
 const OWN_BLOCK =
   /<!-- accountswitch(?::[a-z0-9-]+)?:start -->[\s\S]*?<!-- accountswitch(?::[a-z0-9-]+)?:end -->/g;
+/** The Rhino note SPEC 3.8 part 4 wrote up to 0.3.34, under the marker without a name (#288). */
+const RETIRED_BLOCK = /^<!-- accountswitch:start -->/;
+
+/**
+ * Keys an earlier `settings.json` content shipped and this one dropped, with the value shipped.
+ * One still holding that value is removed; one the user set otherwise stays (SPEC 3.11, #288).
+ */
+export const RETIRED_SETTINGS: Record<string, unknown> = {
+  advisorModel: 'opus',
+  skipWorkflowUsageWarning: true,
+};
 
 export interface AiPrefs {
   /** Rule files AccountSwitch wrote, by row id, as `ruleHash` of what was written. */
@@ -98,12 +109,14 @@ export type PlannedRow = AiSettingsRow & { apply?: AiApply };
 
 const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 const normal = (text: string) => text.replace(/\r\n/g, '\n');
-/** A rule file without AccountSwitch's own blocks, so a Rhino note added later is no change. */
+/** A rule file without AccountSwitch's own blocks, so a block another item adds or removes is no change. */
 export const ruleHash = (text: string) =>
   sha256(normal(text).replace(OWN_BLOCK, '').replace(/\s+$/, ''));
-/** The content, then the blocks of the file it replaces, in their order. */
+/** The content, then the blocks of the file it replaces, in their order, without retired ones. */
 export function composeRules(content: string, current: string | undefined) {
-  const blocks = current ? (normal(current).match(OWN_BLOCK) ?? []) : [];
+  const blocks = (current ? (normal(current).match(OWN_BLOCK) ?? []) : []).filter(
+    (block) => !RETIRED_BLOCK.test(block),
+  );
   return content.replace(/\s+$/, '') + '\n' + blocks.map((block) => `\n${block}\n`).join('');
 }
 
@@ -243,6 +256,11 @@ function settingsRow(reader: AiReader, places: Places, content: string) {
       detail: 'JSON으로 읽을 수 없는 파일이라 그대로 둬요.',
     } satisfies PlannedRow;
   const { result, changed } = mergeSettings(current, ours);
+  const removed = Object.entries(RETIRED_SETTINGS)
+    .filter(([key, shipped]) => !Object.hasOwn(ours, key) && Object.is(result[key], shipped))
+    .map(([key]) => key);
+  for (const key of removed) delete result[key];
+  changed.push(...removed.map((key) => `${key} 빼기`));
   if (!changed.length) return { ...base, action: 'same' } satisfies PlannedRow;
   const indent = /^([ \t]+)"/m.exec(bytes.toString('utf8'))?.[1] ?? '  ';
   return {

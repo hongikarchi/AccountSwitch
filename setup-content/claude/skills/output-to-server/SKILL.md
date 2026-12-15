@@ -1,6 +1,6 @@
 ---
 name: output-to-server
-description: Output to Server. Uploads a project's changed result files (models, drawings, PDFs, renders, HTML pages, spreadsheets) to a shared file server, as a table in the project says, with dated names (YYMMDD_), no overwrite, earlier versions moved into an old folder, and a record of every upload. scripts/upload.py lists first and copies only on `go`. Use when the user asks 서버에 올려, NAS 업로드, 결과물 올리기, 회사 서버에 저장, or to put results on a shared folder or file server.
+description: Uploads a project's changed result files (models, drawings, PDFs, renders, HTML pages, spreadsheets) to a shared file server by a table in the project, with dated names, no overwrite and earlier versions moved to an old folder; it lists first and copies only on the user's word. Use when results go to a shared folder or file server. Triggers - 서버에 올려, NAS 업로드, 결과물 올리기, 회사 서버에 저장.
 ---
 
 # Output to Server

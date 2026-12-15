@@ -269,24 +269,30 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   const rules = content
     .get('claude/CLAUDE.md')
     .split('## Rhino, Grasshopper, Blender and ZWCAD\n')[1];
+  // The rules only point; how the programs start and the rules of work are the skill's (#288).
   assert.match(
     rules,
-    /Save only when the user says so\. Never close a drawing without being told how/,
+    /Read that skill before the first work in Rhino, Grasshopper or an open ZWCAD drawing/,
   );
+  assert.doesNotMatch(rules, /mcpstart|Never close a drawing/);
   assert.match(rules, /first time a project needs one of them[^\n]*`mcp-in-project` skill/);
   assert.match(rules, /new conversation is needed/);
   assert.match(rules, /other worktrees gets the files when its branch/);
   const skill = content.get('claude/skills/mcp-in-project/SKILL.md');
-  assert.match(skill, /^---\nname: mcp-in-project\ndescription: MCP in Project\./);
+  assert.match(skill, /^---\nname: mcp-in-project\ndescription: [A-Z][a-z]+s /);
   assert.match(skill, /새 대화를 열면 연결됩니다/);
   assert.match(skill, /Windows only for now/);
   assert.match(skill, /Never approve or trust for the user/);
   assert.match(skill, /always pass `save_changes`/);
+  assert.match(skill, /Save only when the user says so/);
+  assert.match(skill, /Never kill Rhino by process name/);
+  assert.match(skill, /Do not ask for `mcpstart` or `mcpwindow` by hand/);
+  assert.match(skill, /in Codex CLI a new session/);
   assert.match(skill, /`open` unless `launch_if_needed` is false/);
   assert.match(skill, /`design-system`\*\*: the Design System program must be open/);
   // Its own skill sends a project that is not connected here, and never round the program.
   const design = content.get('claude/skills/design-system/SKILL.md');
-  assert.match(design, /^---\nname: design-system\ndescription: Design System\./);
+  assert.match(design, /^---\nname: design-system\ndescription: [A-Z][a-z]+s /);
   assert.match(design, /add `design-system` with the `mcp-in-project` skill/);
   assert.match(design, /do not edit the value files instead/);
   assert.match(design, /Show the result in the conversation before the next call/);

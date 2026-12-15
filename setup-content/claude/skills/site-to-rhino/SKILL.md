@@ -1,6 +1,6 @@
 ---
 name: site-to-rhino
-description: Site to Rhino. Brings the Korean national map data of a site into Rhino 8 and Grasshopper with a tested set of four Python script components - reads the SHP files of 국토지리정보원's 연속수치지형도 and of the 연속지적도, tells the plane coordinate system from the .prj (EPSG:5179 UTM-K, 5185 to 5188) and reprojects, reads the text encoding from the .cpg, explains the ministry's layer and code abbreviations in Korean, gets the site's parcels from V-World's data API in a plane coordinate system, finds them by lot number, address, PNU or building name, raises the surrounding buildings as masses from their storeys, builds a terrain mesh from contours and spot heights, and lays an aerial picture (orthophoto) the user has the right to use onto that terrain by world coordinates. Says what must hold for the textured terrain to reach Blender. Use for 국토부 SHP, 국토정보플랫폼, 수치지형도, 연속지적도, 지번으로 대지 찾기, PNU, 대지 분석, 규모검토, 주변 건물 매스, 지형 만들기, 등고선, 항공사진 입히기, 정사영상, or any request to put a Korean site into Rhino. The set is tested; do not write it again from nothing.
+description: Brings a Korean site into Rhino 8 and Grasshopper with a tested set of script components - 수치지형도 and 연속지적도 SHP files, V-World parcels found by lot number or address, surrounding buildings as masses, a terrain mesh from contours, and an orthophoto laid on it. Use for any request to put a Korean site into Rhino; never write the set again from nothing. Triggers - 수치지형도, 연속지적도, 지번으로 대지 찾기, 주변 건물 매스, 지형 만들기, 항공사진 입히기.
 ---
 
 # Site to Rhino

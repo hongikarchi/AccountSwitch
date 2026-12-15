@@ -1,6 +1,6 @@
 ---
 name: paseo-workflow
-description: Run a project the Paseo way — one coordinator tab in the main checkout plus one Paseo worktree workspace (and agent) per task, so each task's diff shows in Paseo's Changes panel. Use when the user asks to set up or use this workflow in a project ("Paseo 방식으로 세팅해줘", "작업 탭 만들어줘", "이거 맡겨"), to hand a task to a new tab, or to archive finished task tabs.
+description: Runs a project the Paseo way — one coordinator tab in the main checkout plus one Paseo worktree workspace (and agent) per task, so each task's diff shows in Paseo's Changes panel. Use when the user asks to set up or use this workflow in a project ("Paseo 방식으로 세팅해줘", "작업 탭 만들어줘", "이거 맡겨"), to hand a task to a new tab, or to archive finished task tabs.
 ---
 
 # Paseo workflow
@@ -183,6 +183,7 @@ Limits of Paseo's teardown (measured with Paseo 0.18.1 on Windows):
 
 ## Notes
 
+- When sending a prompt to, or creating an agent in, another project's tab (`send_agent_prompt`, `create_agent`), set `notifyOnFinish: false`: otherwise Paseo reports every later finish of that tab to you, not just this task's.
 - The coordinator's branch is the base branch work starts from. In the integration flow that is not the production branch: production-only hotfixes get their own workspace branched from the production branch. In the direct flow every task, a hotfix included, starts from the default branch.
 - Paseo tab names are Paseo's own: `/rename` does not change them. Use `mcp__paseo__update_agent` with `name`.
 - Idle long-lived role tabs (FRONT, BACK, and so on) are not needed in this workflow. Close them once they have no open PR or worktree.

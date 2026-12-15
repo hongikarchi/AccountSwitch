@@ -1,6 +1,6 @@
 ---
 name: media-to-web
-description: Media to Web. Prepare the pictures and videos of a page that is published on the web so that it loads fast - every picture as WebP in a small version for grids and cards and a large one for the opened view, every video as a poster still, a short silent preview clip and a full version that starts while loading; nothing enlarged, drawings kept lossless, unchanged files skipped, sizes checked against a budget. Says how the HTML should load them (small first, large only when opened). Use when building or updating an HTML page, deck or gallery that goes online, or when a published page is slow or heavy. Triggers - 웹 최적화, 이미지 webp로, 썸네일 만들어줘, 영상 용량 줄여서 올리기, 페이지가 무거워, 웹에 게시, media to web.
+description: Makes the pictures and videos of a web page light so it loads fast - WebP pictures in a small and a large version, videos as a poster, a short preview and a full version - and says how the HTML should load them. Use when building or updating an HTML page, deck or gallery that goes online, or when a published page is slow or heavy. Triggers - 웹 최적화, 이미지 webp로, 썸네일 만들어줘, 영상 용량 줄여서 올리기, 페이지가 무거워.
 ---
 
 # Media to Web

@@ -9,7 +9,6 @@ import {
   versionMatches,
 } from '../src/core/setup/checks.ts';
 import { expandPath, pathHasFolder, rebuildPath } from '../src/core/setup/environment.ts';
-import { roleNote } from '../src/core/setup/role-note.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
 import { blenderStartupScript } from '../src/core/setup/blender-startup.ts';
 
@@ -728,7 +727,6 @@ const options = (inner) =>
 
 test('rhino-settings reports its parts, from files only', async () => {
   const settings = `${APPDATA}\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml`;
-  const note = `${HOME}\\.claude\\CLAUDE.md`;
   const parts = (result) => Object.fromEntries(result.parts.map((part) => [part.id, part.ok]));
   const off = fakePc({
     contents: {
@@ -745,8 +743,6 @@ test('rhino-settings reports its parts, from files only', async () => {
     'read-only-warning': false,
     'startup-command': false,
     'tray-close': false,
-    'role-note': false,
-    'codex-role-note': false,
   });
   // Set up before ADR-013: mcpstart alone leaves the tray holding the file, so part 5 is open.
   const before = fakePc({
@@ -768,20 +764,19 @@ test('rhino-settings reports its parts, from files only', async () => {
       [settings]: options(
         `<child key="General"><entry key="StartupCommands">_mcpstart ${CLOSE_TRAY_COMMAND.replaceAll("'", '&apos;')}</entry></child>`,
       ),
-      // The current text counts with any line endings; an older text would be written again.
-      [note]: `mine\r\n<!-- accountswitch:start -->\r\n${roleNote().replaceAll('\n', '\r\n')}\r\n<!-- accountswitch:end -->\r\n`,
     },
   });
   assert.equal(statusOf(await runChecks(on.deps), 'rhino-settings').status, 'installed');
   assert.equal(on.calls.length, 1, 'only the registry read');
-  on.deps.executable = (provider) => (provider === 'claude-cli' ? 'C:/c/claude.exe' : undefined);
-  assert.equal(statusOf(await runChecks(on.deps), 'rhino-settings').status, 'installed');
-  // With Codex CLI there too, its own file counts.
+  // The Rhino note is retired (#288): with Claude Code and Codex CLI there and no note, it holds.
   on.deps.executable = () => 'C:\\c\\cli.exe';
   const both = statusOf(await runChecks(on.deps), 'rhino-settings');
-  assert.equal(both.status, 'missing');
-  assert.equal(parts(both)['role-note'], true);
-  assert.equal(parts(both)['codex-role-note'], false);
+  assert.equal(both.status, 'installed');
+  assert.deepEqual(Object.keys(parts(both)), [
+    'read-only-warning',
+    'startup-command',
+    'tray-close',
+  ]);
 });
 
 test('a hanging command gives timeout for that item and the rest still answer', async () => {

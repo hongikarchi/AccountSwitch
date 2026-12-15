@@ -1,6 +1,6 @@
 ---
 name: mcp-in-project
-description: MCP in Project. Connects one project to Rhino, Grasshopper, Blender, ZWCAD or the Design System program, so that Claude Code and Codex CLI reach the open program from that project's conversations and no other project starts the connection. A script writes the project's own connection files (`.mcp.json` and `.codex/config.toml`) with only the programs asked for and leaves everything else in them alone. Use the first time a project needs Rhino, Grasshopper, Blender, ZWCAD or Design System, when the `rhino`, `cordyceps`, `blender`, `zwcad` or `design-system` tools are missing from a conversation, before the first work on an open ZWCAD drawing, or for 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, ZWCAD 연결, 디자인 시스템 연결해줘, 연결 파일 넣어줘, 라이노 도구가 안 보여.
+description: Connects one project to Rhino, Grasshopper, Blender, ZWCAD or the Design System program through its own `.mcp.json` and `.codex/config.toml`, and holds the rules for working in them (starting rhinomcp and Cordyceps, never killing Rhino, saving in ZWCAD). Use the first time a project needs one, when their tools are missing, or before the first change to an open ZWCAD drawing. Triggers - 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, 라이노 도구가 안 보여.
 ---
 
 # MCP in Project
@@ -50,11 +50,16 @@ On macOS say plainly that the Rhino and ZWCAD connections work on Windows only.
   ```
 
   It prints `completed`, and Codex CLI opens again. If it refuses the file or leaves the entry alone, show the user the entry and, after a yes, add the missing `command` and `args` (or `url`) by hand; `--replace` would drop the values in it. Each worktree has its own copy of the file: commit it, and run the script again in a worktree that cannot take the commit yet.
-- **`rhino`**: Rhino must be open, and the plugin and its launcher installed (AccountSwitch, 설치 tab, Rhino).
-- **`cordyceps`**: Grasshopper must be open with the Cordyceps component on the canvas before the conversation starts; otherwise reconnect with `/mcp`.
+- **`rhino`**: Rhino must be open, and the plugin and its launcher installed (AccountSwitch, 설치 tab, Rhino). rhinomcp starts with Rhino: if `rhino` does not answer, ask the user to open Rhino, or to close and reopen a Rhino that was open before setup. Do not ask for `mcpstart` or `mcpwindow` by hand: in rhinomcp 0.5.x they start a tray program that keeps the open file locked, so saving it fails.
+- **`cordyceps`**: it starts when the user opens Grasshopper and places the Cordyceps component on the canvas, and a conversation connects to it only if it was running when the conversation started. Ask the user to open Grasshopper and place the component, then reconnect: in Claude Code `/mcp` and reconnect `cordyceps`; in Codex CLI a new session. Until then use `rhino` for Grasshopper.
 - **`blender`**: Blender must be open with a window, with its add-on installed (설치 tab, Blender); its connection starts by itself. A `get_addon_status` that says the add-on is out of date still works: the 설치 tab brings the new one.
 - **`zwcad`**: ZWCAD Professional must be open with a drawing (the Standard edition has no COM, the way in). The server also starts without ZWCAD and only its tools then fail, so open ZWCAD and try again; no new conversation is needed. If it still fails, ZWCAD may be running as administrator and this conversation not.
 - **`design-system`**: the Design System program must be open; it answers only while its window is. Closed is no fault of the connection, so leave the entry. Once it is open, reconnect with `/mcp`, or open a new conversation in Codex CLI. When its window says that the AI connection is off, another program has its port (47180).
+
+## Working in Rhino
+
+- Use `rhino` (rhinomcp) for scripts and measurements in the Rhino document, and `cordyceps` for Grasshopper and for how the viewport looks.
+- **Never kill Rhino by process name**, also while testing. A killed Rhino leaves `.rhl` lock files that make files open read-only.
 
 ## Working in Blender
 

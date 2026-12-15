@@ -1,6 +1,6 @@
 ---
 name: prompt-in-figma
-description: Prompt in Figma. Work from the notes people leave on a Figma canvas - read the text notes lying above each page, list them back, do them one page at a time, check each result by picture, and answer each note in place (the person's text struck, a line saying what was done added under it). Use when the user says the requests are written in Figma, asks to process the notes, comments or red marks on a page, or points at a page and says to do what is written there. Triggers - 주석 처리해줘, 빨간 주석, 피그마에 적어놨어, 피그마 메모 반영, 코멘트 처리, 주석 읽어봐, prompt in Figma.
+description: Works from the text notes people leave above pages on a Figma canvas - lists them back, does them one page at a time, checks each result by picture, and answers each note in place. Use when the user says the requests are written in Figma, or asks to process the notes, comments or red marks on a page. Triggers - 주석 처리해줘, 빨간 주석, 피그마에 적어놨어, 피그마 메모 반영, 코멘트 처리, 주석 읽어봐.
 ---
 
 # Prompt in Figma
@@ -23,7 +23,7 @@ A note is a text layer lying loose on the canvas, above the frame it is about. I
    1. Read the nodes you will change again, right before changing them. Other people edit the file at the same time: ids, places and whole frames change.
    2. Do only what the note says. Do not tidy, restyle or "also fix" anything else on the page; propose such things in a line.
    3. Check by picture: `get_screenshot` of the frame, and for small type or thin lines a magnified copy (`<skill>/scripts/zoom-check.js`: `make`, picture, `remove`). A script's return saying "done" is not a check.
-   4. Answer the note with `<skill>/scripts/answer-note.js` (`NOTE_ID`, `ANSWER`): one or two short lines saying what was done, in the note's language. When only a part was done, say which part and why the rest was not.
+   4. Answer the note with `<skill>/scripts/answer-note.js` (`NOTE_ID`, `ANSWER`): one or two short lines saying what was done, in the note's language. The script strikes the person's text, never removing it, and adds the answer under it. When only a part was done, say which part and why the rest was not.
    5. Record the change where the project records Figma changes, if it has such a log.
 4. **Report**: per page what changed and what the user must look at or decide. Notes left unanswered are named with the reason.
 
