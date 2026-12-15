@@ -1,6 +1,6 @@
 # ADR-005 The launcher opens cmd in the chosen folder through the shell's folder dialog
 
-Status: accepted, 2026-11-06
+Status: accepted, 2026-11-06. Amended by ADR-037 (2026-12-15, #292): the engine opens the terminal, the shell only shows the folder dialog; the recent-folders list is gone (SPEC 4).
 
 ## Context
 

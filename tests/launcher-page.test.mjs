@@ -59,7 +59,11 @@ test('only the failure the shell can send is understood', () => {
   assert.equal(shellReplySchema.safeParse(paseo).success, true);
   const picked = { type: 'launcher.picked', folder: 'C:\\작업 폴더' };
   assert.equal(shellReplySchema.parse(picked).folder, 'C:\\작업 폴더');
+  // A folder for a terminal names its program; the engine opens it (ADR-037).
+  const forTerminal = { ...picked, provider: 'claude-cli' };
+  assert.equal(shellReplySchema.parse(forTerminal).provider, 'claude-cli');
   const bad = [
+    { ...picked, provider: 'other' },
     undefined,
     'launcher.failed',
     { type: 'launcher.failed' },

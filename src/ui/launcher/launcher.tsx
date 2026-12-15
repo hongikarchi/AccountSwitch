@@ -22,10 +22,9 @@ import {
   viaPaseo,
 } from './launcher-logic.ts';
 
-// "Paseo 열기" and "터미널 열기" (SPEC 4, DESIGN 5.3). The desktop window shows the folder dialog;
-// for a terminal it also opens it and answers only a failure, for Paseo it hands the folder back
-// and the engine opens it in Paseo (SPEC 4.1). In a browser there is no window to ask, so the
-// page asks for a path and the engine does both.
+// "Paseo 열기" and "터미널 열기" (SPEC 4, DESIGN 5.3). The desktop window only shows the folder
+// dialog and hands the folder back; the engine opens it in a terminal or in Paseo (SPEC 4.1). In a
+// browser there is no window to ask, so the page asks for a path.
 
 declare global {
   interface Window {
@@ -126,21 +125,29 @@ export function useLauncher(openSetup: (item: string) => void) {
       const reply = shellReplySchema.safeParse(data).data;
       if (!reply) return;
       if (reply.type === 'launcher.picked') {
-        void openPaseo(reply.folder).then(setFailure);
+        const { provider, folder } = reply;
+        void (provider ? openTerminal(provider, folder) : openPaseo(folder)).then(setFailure);
         return;
       }
       setFailure(failureMessage(reply.reason, reply.provider));
-      // The folder or the CLI may have gone away.
-      recheck();
     };
     shell.addEventListener('message', answer);
     return () => shell.removeEventListener('message', answer);
-  }, [recheck, openPaseo]);
+  }, [openTerminal, openPaseo]);
 
   /** The desktop window's folder dialog: for Paseo, or for a terminal of this program. */
-  const pick = useCallback((provider?: Provider) => {
+  const pick = useCallback(async (provider?: Provider) => {
     setFailure(undefined);
-    shell?.postMessage(provider ? { type: 'launcher.open', provider } : { type: 'launcher.pick' });
+    if (provider) {
+      // Nothing to choose a folder for when the program has gone away (SPEC 4).
+      const now = await api('/launcher')
+        .then((value) => statusSchema.parse(value))
+        .catch(() => undefined);
+      if (now) setStatus(now);
+      if (now && !now.installed[provider])
+        return setFailure(failureMessage('CLI_UNAVAILABLE', provider));
+    }
+    shell?.postMessage({ type: 'launcher.pick', provider });
   }, []);
 
   const dismiss = useCallback(() => {
@@ -338,7 +345,7 @@ export function PaseoButton({ launcher }: { launcher: Launcher }) {
       primary
       press={() => {
         if (!viaPaseo(launcher.status)) return launcher.askInstall();
-        if (shell) return launcher.pick();
+        if (shell) return void launcher.pick();
         setOpen('paseo');
       }}
       open={open}
@@ -363,7 +370,7 @@ export function TerminalButton({ launcher }: { launcher: Launcher }) {
   const go = (provider: Provider) => {
     if (shell) {
       setOpen(null);
-      launcher.pick(provider);
+      void launcher.pick(provider);
     } else setOpen(provider);
   };
 

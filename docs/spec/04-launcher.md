@@ -5,37 +5,40 @@
 - **터미널 열기** first asks which program, in a small choice popover with **Claude Code** and **Codex CLI**, the programs' official names (#155), listing only the installed ones. With only one installed there is no popover. Then it works as the rest of this section says for that program.
 - Choosing a program opens the system folder dialog at once (`IFileOpenDialog` with `FOS_PICKFOLDERS`, the same dialog VS Code uses); choosing a folder opens the terminal. There is no list of recent folders. The dialog itself starts where it was last used. Closing the dialog does nothing.
 - Launch: `cmd.exe /K` with `WorkingDirectory` set to the folder and the resolved program path as the command, so no `cd` is needed and the window stays open after the program exits. Window title `Claude Code - <folder name>` or `Codex - <folder name>`. The terminal uses the login currently in use (the 사용 account of that service).
-- Page to shell: WebView2 `window.chrome.webview.postMessage({ type: 'launcher.open', provider })` with `provider` `claude-cli` or `codex-cli`. The shell shows the dialog and launches. It answers only a failure: `{ type: 'launcher.failed', provider, reason }`. The shell accepts messages only from the app's own page origin.
-- In the browser (`npm start`), where there is no shell, the folder dialog is a text field for a path (after the program popover), and the engine launches `cmd.exe` itself.
+- Only the engine finds the program and opens the terminal (ADR-037); the desktop shell only shows the folder dialog. Before asking for the dialog the page looks at `GET /api/v1/launcher` again and, when the program is no longer installed, shows the `CLI_UNAVAILABLE` message instead.
+- Page to shell: WebView2 `window.chrome.webview.postMessage({ type: 'launcher.pick', provider })` with `provider` `claude-cli` or `codex-cli`. The shell shows the dialog (title "Claude Code를 열 폴더 선택" or "Codex를 열 폴더 선택") and answers `{ type: 'launcher.picked', folder, provider }`, as for Paseo (4.1); a closed dialog answers nothing. The page then calls `POST /api/v1/launcher/open` and shows its failure under the buttons. The shell's own failures are `{ type: 'launcher.failed', reason }`. The shell accepts messages only from the app's own page origin.
+- In the browser (`npm start`), where there is no shell, the folder dialog is a text field for a path (after the program popover), sent to the same route.
+- macOS has no launcher: the page shows the buttons only on Windows, and the route answers `UNSUPPORTED_PLATFORM`.
 
 Engine routes (session cookie and origin rules as every other route):
 
-| Method, path | Body | Answer |
-|---|---|---|
-| `GET /api/v1/launcher` | | `{ platform, installed: { 'claude-cli': boolean, 'codex-cli': boolean } }` |
-| `POST /api/v1/launcher/open` | `{ provider, folder }` | `{ folder }` with the normalized path. Windows only |
+| Method, path                 | Body                   | Answer                                                                     |
+| ---------------------------- | ---------------------- | -------------------------------------------------------------------------- |
+| `GET /api/v1/launcher`       |                        | `{ platform, installed: { 'claude-cli': boolean, 'codex-cli': boolean } }` |
+| `POST /api/v1/launcher/open` | `{ provider, folder }` | `{ folder }` with the normalized path. Windows only                        |
 
-Reasons, the same in `launcher.failed` and in the engine's `{ code }` (HTTP 409):
+Reasons, in the engine's `{ code }` (HTTP 409) and, for the shell's own two, in `launcher.failed`:
 
-| Reason | Meaning |
-|---|---|
-| `CLI_UNAVAILABLE` | the program does not resolve |
-| `FOLDER_NOT_FOUND` | not an existing folder |
-| `FOLDER_INVALID` | not a full local path (`C:\…`), or characters no folder name can have |
-| `FOLDER_NETWORK` | a `\\server\share` path; `cmd` cannot start in one and would silently fall back to the Windows folder, so it is refused. A mapped drive letter works |
-| `LAUNCH_FAILED` | Windows could not start `cmd.exe` there |
-| `UNSUPPORTED_PLATFORM` | engine only: not Windows |
-| `DIALOG_FAILED` | shell only: the folder dialog could not open |
-| `BUSY` | shell only: a dialog or launch is already under way |
+| Reason                 | Meaning                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLI_UNAVAILABLE`      | the program does not resolve                                                                                                                         |
+| `FOLDER_NOT_FOUND`     | not an existing folder                                                                                                                               |
+| `FOLDER_INVALID`       | not a full local path (`C:\…`), or characters no folder name can have                                                                                |
+| `FOLDER_NETWORK`       | a `\\server\share` path; `cmd` cannot start in one and would silently fall back to the Windows folder, so it is refused. A mapped drive letter works |
+| `LAUNCH_FAILED`        | Windows could not start `cmd.exe` there                                                                                                              |
+| `UNSUPPORTED_PLATFORM` | engine only: not Windows                                                                                                                             |
+| `DIALOG_FAILED`        | shell only: the folder dialog could not open                                                                                                         |
+| `BUSY`                 | shell only: a dialog or launch is already under way                                                                                                  |
 
-Launch details, the same in the shell (`CliLauncher.cs`) and the engine (`src/core/launcher/launcher.ts`):
+Launch details, in the engine (`src/core/launcher/launcher.ts`):
 
 - The command line is a fixed string; the folder and the program path are never part of it, so a folder name with `&`, `^`, `%` or `!` cannot run anything. The folder travels as the working directory. The title and the program path travel in `ACCOUNTSWITCH_LAUNCH_TITLE` and `ACCOUNTSWITCH_LAUNCH_PROGRAM`, expanded only inside quotes, which `cmd` does not parse again.
 - A hidden `cmd.exe` runs `start "<title>" "%ComSpec%" /D /S /V:OFF /K ""<program>""`. `start` is what gives the terminal its own console and sets the title without a `title` command, whose text `cmd` would parse. It also works from an engine that has a hidden console or shares the user's terminal.
 - `cmd.exe` and the program are always absolute paths: `cmd` looks in the current folder first, and the chosen folder is untrusted, so a `claude.exe` inside it must not run. `/D` skips `AutoRun` commands, which could change the folder; `/V:OFF` keeps `!` literal.
 - Environment for Claude Code: the same removal as `subscriptionEnvironment` in `src/core/cli.ts` (`ANTHROPIC_*`, `CLAUDE_CODE_*`, `CLAUDE_CONFIG_DIR`, `CLAUDE_AGENT_SDK_*`, `CLAUDE_ENV_FILE`) plus `CLAUDECODE`, so a value inherited from another session cannot pin the terminal to one account or refuse to start. `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` is then set, because Claude Code otherwise replaces the window title.
 - Environment for Codex CLI: the same removal as `codexEnvironment` (`OPENAI_*`, `CODEX_API_KEY`, `CODEX_ACCESS_TOKEN`, `CODEX_AUTH_*`, `CODEX_THREAD_ID`, `CODEX_INTERNAL_*`, `CODEX_HOME`, `CODEX_CONFIG_*`) plus `CLAUDECODE`. `executable('codex-cli')` finds the binary inside the npm package, not npm's wrapper script, so when the program lies in that package the terminal gets what the wrapper would set: `CODEX_MANAGED_BY_NPM=1` and `CODEX_MANAGED_PACKAGE_ROOT`.
-- The shell finds the programs as `executable()` does: `ACCOUNTSWITCH_CLAUDE_PATH`, `%USERPROFILE%\.local\bin\claude.exe`, the npm package's `claude.exe`, then `PATH`; and `ACCOUNTSWITCH_CODEX_PATH`, the npm package's `codex.exe`, the newest `%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe`, then `PATH`. It rebuilds `PATH` from the registry (machine, then user, then what the process already had) for the search and for the terminal, because an installer run after the shell started is otherwise invisible to it (see 3.5). The engine uses its own `PATH`, which setup keeps current.
+- The program is `executable()` in `src/core/cli.ts`, the same answer as `installed` in `GET /api/v1/launcher`. The terminal gets the engine's own `PATH`, which setup rebuilds from the registry after every install item and before every check (3.5).
+- Before posting `launcher.picked` the shell calls `AllowSetForegroundWindow(ASFW_ANY)`, because the engine, not the window holding the foreground, starts the terminal, and Windows would otherwise keep it behind.
 
 ### 4.1 Paseo 열기 (#45)
 
@@ -51,6 +54,7 @@ When Paseo's desktop app is on the PC, **Paseo 열기** registers the chosen fol
 **Finding Paseo.** As in 3.11: the bundled CLI under `%ProgramFiles%\Paseo` or `%LOCALAPPDATA%\Programs\Paseo`, run as `Paseo.exe` with `ELECTRON_RUN_AS_NODE=1`, never through `paseo.cmd`. Every call has no shell and passes each value as its own argument, so a folder with Korean, spaces, `&` or `%` arrives as it is (measured). The CLI's environment drops `PASEO_AGENT_ID`, `PASEO_AGENT_CWD`, `PASEO_WORKSPACE_ID`, `PASEO_CLI` and `PASEO_DESKTOP_CLI`: measured, an engine started from inside a Paseo agent otherwise acts in that agent's own workspace.
 
 **Opening, in the engine:**
+
 1. The folder must pass the same rules as 4 (`FOLDER_*`).
 2. `paseo status --json` gives `serverId`. When the daemon does not answer (no `serverId`), the engine starts `Paseo.exe` and asks again every second for up to 20 seconds.
 3. `paseo workspace ls --json`: a workspace with `isolation` `local`, not `background`, whose `cwd` is the folder (compared without case), is reused. Otherwise `paseo workspace create --isolation local --path <folder> --no-background --json` makes one (this also registers the folder as a Paseo project). No `workspaceId` is a failure. A second press adds no second workspace.
@@ -61,9 +65,9 @@ When Paseo's desktop app is on the PC, **Paseo 열기** registers the chosen fol
 
 **Routes** (session cookie and origin rules as every other route):
 
-| Method, path | Body | Answer |
-|---|---|---|
-| `GET /api/v1/launcher` | | as in 4, plus `paseo: boolean`, whether Paseo's CLI was found |
+| Method, path                  | Body         | Answer                                                              |
+| ----------------------------- | ------------ | ------------------------------------------------------------------- |
+| `GET /api/v1/launcher`        |              | as in 4, plus `paseo: boolean`, whether Paseo's CLI was found       |
 | `POST /api/v1/launcher/paseo` | `{ folder }` | `{ folder, workspaceId, shown: 'agent' \| 'window' }`. Windows only |
 
 Reasons added to those of 4: `PASEO_UNAVAILABLE` (Paseo's CLI is not found) and `PASEO_FAILED` (the daemon did not answer in time, or no workspace came back).
