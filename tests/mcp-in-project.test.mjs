@@ -23,6 +23,37 @@ import {
 
 const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad', 'design-system'];
 
+test(
+  'ZWCAD counts model-space references and text styles without starting CAD',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const script = readFileSync(
+      'setup-content/claude/skills/mcp-in-project/scripts/zwcad.ps1',
+      'utf8',
+    );
+    const mock = `@{ActiveDocument=@{ModelSpace=@(
+    @{ObjectName='AcDbBlockReference'; Name='Seat'; Layer='A'}
+    @{ObjectName='AcDbText'; StyleName='Label'; Layer='A'}
+    @{ObjectName='AcDbMText'; StyleName='Label'; Layer='B'}
+  )}}`;
+    const code = script.replace(
+      "[Runtime.InteropServices.Marshal]::GetActiveObject('ZWCAD.Application')",
+      mock,
+    );
+    assert.notEqual(code, script);
+    const run = spawnSync('powershell.exe', ['-NoProfile', '-Command', `& { ${code} } count`], {
+      encoding: 'utf8',
+    });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    assert.deepEqual(JSON.parse(run.stdout).counts, {
+      type: { AcDbBlockReference: 1, AcDbText: 1, AcDbMText: 1 },
+      layer: { A: 2, B: 1 },
+      block: { Seat: 1 },
+      textStyle: { Label: 2 },
+    });
+  },
+);
+
 test('Rhino scripts require an unambiguous live pipe', () => {
   const cli = 'setup-content/claude/skills/mcp-in-project/scripts/rhino/rhino.mjs';
   function invoke(ids, ...args) {
