@@ -40,6 +40,9 @@ def control(doc, args):
 
 
 canvas = gh.Instances.ActiveCanvas
-if canvas is None or canvas.Document is None:
+if canvas is not None and canvas.Document is None and not ARGS:
+    result = {"document": None, "objects": []}
+elif canvas is None or canvas.Document is None:
     raise RuntimeError("open a Grasshopper document first")
-result = control(canvas.Document, ARGS)
+else:
+    result = control(canvas.Document, ARGS)
