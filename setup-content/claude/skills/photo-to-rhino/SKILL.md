@@ -84,7 +84,7 @@ Tell the user; do not hide them.
 - What stands out from a wall is displaced in the flat picture. The lens's bending is not taken out.
 - It has been run on made-up streets only, not yet on a real street with real photographs.
 
-Tests without Rhino: the first lines of `scripts/tests/test_fronts.py`. Past runs and trials, and why the parts are Python: `references/notes.md`.
+Tests without Rhino: the first lines of `scripts/tests/test_fronts.py`. Past runs and trials, and why the parts are Python: `references/trials.md`.
 
 ## What the project provides
 

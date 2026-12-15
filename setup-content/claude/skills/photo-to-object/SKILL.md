@@ -73,7 +73,7 @@ Tell the user; do not hide them.
 - A ready-made model is put in by hand in Rhino (insert as a block); this script builds only from its own files.
 - It has been run on made-up objects only, not yet on a real object from real photographs.
 
-Tests without Rhino: the first lines of `scripts/tests/test_parts.py`. Past runs and trials, and why the parts are Python: `references/notes.md`.
+Tests without Rhino: the first lines of `scripts/tests/test_parts.py`. Past runs and trials, and why the parts are Python: `references/trials.md`.
 
 ## What the project provides
 

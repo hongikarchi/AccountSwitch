@@ -4,7 +4,7 @@ runs inside the subscription of the account signed in to the CLI (no key, no pai
 `call` starts `codex exec` in a folder with a one-line request and the pictures to attach; the CLI saves the picture into that
 folder. With dry_run nothing is started: the request is printed and saved as <name>.dry-run.json, so a person can read
 exactly what would leave this PC and where it would go.
-Codex gives 1672 x 941 for 16:9 and 1536 x 1024 for 3:2, whatever size is asked for (references/notes.md, Measured numbers)."""
+Codex gives 1672 x 941 for 16:9 and 1536 x 1024 for 3:2, whatever size is asked for (references/trials.md, Measured numbers)."""
 import hashlib
 import json
 import pathlib

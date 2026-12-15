@@ -107,7 +107,7 @@ through the `mcp-in-project` skill) were not tried for creating script component
 4_terrain runs on a canvas for the first time, go through its `[check]` lines in the playbook and add what turns
 up to `references/traps.md`.
 
-Past checks (what was run, and what was not) and why the parts are Python: `references/notes.md`.
+Past checks (what was run, and what was not) and why the parts are Python: `references/trials.md`.
 
 ## Limits
 

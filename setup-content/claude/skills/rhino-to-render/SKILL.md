@@ -13,7 +13,7 @@ named views of the Rhino model, then a plain Blender Cycles render per view, the
 
 The user chose this route on 2026-12-01 after five were compared on two views. The model in Rhino is the source of truth for form, and its named views are the cameras: a person sets a view in Rhino and nothing else.
 
-Past measurements and trials: `references/notes.md` (measured numbers and mask colours, what has been run, lessons, the routes tried and dropped, why Python, other people's work).
+Past measurements and trials: `references/trials.md` (measured numbers and mask colours, what has been run, lessons, the routes tried and dropped, why Python, other people's work).
 
 ## Requirements
 
@@ -129,7 +129,7 @@ A rule in `render_materials.yaml` may take a third value, so the kind's base col
 - A glass kind takes the colour as its tint: light crosses a pane's two faces, so each face takes the square root of the colour, and the pane shows it once.
 - One material is made a colour, not one an object. These materials take no picture from the material board: the colour wins.
 - An object whose user text holds no readable colour keeps the kind's colour; the meshing step prints how many, per layer. A layer decided by its object's own Rhino material name, before the rules, takes no colour.
-- Use it only where the model's colours are meant as material colours (colours read from photographs, a sign's colour). Working files often colour layers by trade, and a generator paints what it sees (`references/notes.md`, Lessons).
+- Use it only where the model's colours are meant as material colours (colours read from photographs, a sign's colour). Working files often colour layers by trade, and a generator paints what it sees (`references/trials.md`, Lessons).
 - A rule with `object` or `user:` changes how the layer is meshed, so a change to such rules meshes the copy again; rules without them never do.
 
 Two kinds are given by a rule only: `plastic` (smooth moulded parts) and `screen` (a display that is on, shining in its colour). A layer that merely has such a name is rendered as it was before they came.
@@ -176,9 +176,9 @@ The mark is lost by a screenshot or by saving in another program: such a copy is
 - **What a person looks at**, because the tool does not: a wrong material, an added tree or object, small things at the frame's edge, a fine regular pattern laid on a plain surface, people's faces.
 - **Rights.** The team's own renders and its own site photographs may go to the generator. Whether anyone else's picture may be a reference is the project's rule; read it there and do not decide it here.
 - Outputs under `work\` and reference pictures stay out of git. `--publish-blend` copies the scene file into the folder people upload the model to: only on the user's word.
-- **From the trials** (the reasons: `references/notes.md`, Lessons). Modelling time goes to the building's and the ground's outline, the light and the composition; leaves, grass and surface texture are redrawn anyway. The model's own detail (glazing frames, guard rails, roof upstands, a lamp behind glass) is added on a copy, never in the team's file. Leave people out of the render and let the prompt draw them. Give an even, empty slope patches and low planting. A view's text names the model's stand-in trees as trees. A `--check` asks for what matters and says what must not change.
-- **Python stays.** The scripts are in Python because their hosts require it (`references/notes.md`, Why Python); none is rewritten in another language without the user's word.
-- **Other people's work.** Nothing of anyone else's (textures, models, weights, pictures) is copied into this skill; what is fetched at run time and under which licence is in `references/notes.md`.
+- **From the trials** (the reasons: `references/trials.md`, Lessons). Modelling time goes to the building's and the ground's outline, the light and the composition; leaves, grass and surface texture are redrawn anyway. The model's own detail (glazing frames, guard rails, roof upstands, a lamp behind glass) is added on a copy, never in the team's file. Leave people out of the render and let the prompt draw them. Give an even, empty slope patches and low planting. A view's text names the model's stand-in trees as trees. A `--check` asks for what matters and says what must not change.
+- **Python stays.** The scripts are in Python because their hosts require it (`references/trials.md`, Why Python); none is rewritten in another language without the user's word.
+- **Other people's work.** Nothing of anyone else's (textures, models, weights, pictures) is copied into this skill; what is fetched at run time and under which licence is in `references/trials.md`.
 
 ## Project values
 
