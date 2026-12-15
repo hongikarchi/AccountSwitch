@@ -48,7 +48,9 @@ interface VersionCommand {
 
 // Paths below may hold %NAME% variables, plus %DOCUMENTS% for the user's real Documents folder. macOS
 // paths use %HOME% (SPEC 3.12).
+export type ControlHost = 'rhino' | 'zwcad' | 'blender';
 export type CheckSpec =
+  | { kind: 'window-control'; host: ControlHost }
   /** Every command must succeed; the first one gives the version. */
   | {
       kind: 'command';
@@ -161,6 +163,7 @@ export type CheckSpec =
  * the item as ELEVATION_DECLINED and does not start the fallback (SPEC 3.6).
  */
 export type InstallStep =
+  | { kind: 'window-control' }
   /** `<program> <args>`; the arguments are complete, standard flags included (SPEC 3.3). */
   | { kind: 'winget'; program: string; id: string; args: string[]; declinedExitCodes: number[] }
   /** `irm <url> | iex`. `insideClaudeLock`: inside DefaultLogin.exclusive (SPEC 3.7). */

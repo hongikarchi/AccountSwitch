@@ -1,5 +1,8 @@
 ### 3.2 Modes
 
+The window-control items (3.3, ADR-038) require their own install or
+remove press. Exclude them from automatic, group and install-all selections.
+
 The first screen of the wizard offers two choices:
 
 - **이미 세팅됨 (점검만)**: run every check (read only), show the result, offer an install button per missing item. Nothing installs unless pressed.

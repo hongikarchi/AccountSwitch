@@ -18,6 +18,7 @@ import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
  * default). Everything not named here installs latest.
  */
 export const PINS = {
+  control: '1.0.0',
   /**
    * Codex CLI asks for Node 16 or newer, vercel for 22 (`engines` of vercel 69); a Node from this
    * major on is left alone.
@@ -116,7 +117,7 @@ const YAK = `${PROGRAM_FILES}\\Rhino 8\\System\\Yak.exe`;
 const BLENDER_VERSIONS = '%APPDATA%\\Blender Foundation\\Blender';
 /** `{series}` is the Blender on the PC (src/core/setup/blender-place.ts). */
 const BLENDER_USER = `${BLENDER_VERSIONS}\\{series}`;
-const BLENDER_PLACE: BlenderPlace = {
+export const BLENDER_PLACE: BlenderPlace = {
   root: `${PROGRAM_FILES}\\Blender Foundation`,
   folderPattern: '^Blender (\\d+\\.\\d+)$',
   program: 'blender.exe',
@@ -296,8 +297,7 @@ const groups: SetupGroup[] = [
   {
     id: 'zwcad',
     label: 'ZWCAD',
-    description:
-      'Claude Code나 Codex CLI가 ZWCAD를 다룰 수 있는지 확인합니다. 연결은 프로젝트에서 "캐드 연결해줘"라고 하면 AI가 추가합니다.',
+    description: 'ZWCAD 전문가판을 확인합니다. 빠른 연결은 별도로 선택할 수 있습니다.',
     optional: true,
   },
   {
@@ -344,6 +344,24 @@ function npmCliItem(name: string, label: string, description: string): SetupItem
     pinnedVersion: 'latest',
     mayElevate: false,
     update: npmUpdate(name, name, []),
+  };
+}
+
+function controlItem(host: 'rhino' | 'zwcad' | 'blender', name: string): SetupItem {
+  return {
+    id: host + '-control',
+    group: host,
+    label: name + ' 빠른 연결',
+    description: '같은 Windows 계정에서 보내는 코드를 실행합니다. 설치 후 프로그램을 다시 여세요.',
+    dependsOn: [host],
+    check: { kind: 'window-control', host },
+    install: {
+      summary: '현재 사용자에게만 설치합니다.',
+      automatic: true,
+      steps: [{ kind: 'window-control' }],
+    },
+    pinnedVersion: PINS.control,
+    mayElevate: false,
   };
 }
 
@@ -932,6 +950,9 @@ const items: SetupItem[] = [
     pinnedVersion: null,
     mayElevate: false,
   },
+  controlItem('rhino', 'Rhino · Grasshopper'),
+  controlItem('blender', 'Blender'),
+  controlItem('zwcad', 'ZWCAD'),
   {
     // SPEC 3.11: the content of setup-content/. One press, one way (ADR-024).
     id: 'ai-settings',

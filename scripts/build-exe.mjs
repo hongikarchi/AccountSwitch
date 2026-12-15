@@ -67,6 +67,10 @@ for (const path of contentFiles) assets[`setup-content/${path}`] = join(content,
 const contentIndex = join(work, 'setup-content-index.json');
 writeFileSync(contentIndex, JSON.stringify(contentFiles));
 assets['setup-content/index.json'] = contentIndex;
+if (!mac) {
+  const { buildControl } = await import('./build-control.mjs');
+  Object.assign(assets, buildControl());
+}
 const config = join(work, 'sea-config.json');
 writeFileSync(
   config,

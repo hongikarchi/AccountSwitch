@@ -1,5 +1,16 @@
 ### 3.3 Item catalog (setup manifest)
 
+**Windows window control (ADR-038, #313).** Three separate, per-user,
+explicit-press-only rows: `rhino-control`, `zwcad-control`, `blender-control`
+(each pinned to 1.0.0 in the manifest). They require the respective host,
+share a single sender, and install only their own listener. Rhino 8 also
+serves Grasshopper. Load on the next normal host start using Rhino's user
+package folder, ZWCAD's per-user Applications registration or Blender's
+user startup folder. Do not start a host, elevate, or change another
+integration. Removal undoes only that row's files and registration and
+removes the shared sender on last removal. Already loaded code can remain
+until exit. No registration of a project or global MCP is involved.
+
 The catalog is data in `src/core/setup/manifest.ts`: id, Korean label and one-line description, group, `dependsOn`, check, install, pinned version, `mayElevate`. The page renders from the catalog; adding an item does not need UI code.
 
 **Base group (always offered, comes along with Claude Code or Codex CLI in auto mode):**
@@ -87,7 +98,7 @@ Rules:
 - `python` reports missing, not 버전 다름, when only another Python exists, because 3.13 installs alongside it.
 - `blender-mcp-addon` "enabled" is a read-only search of `userpref.blend` for the module name followed by NUL, so a check never starts Blender (**verify** that disabling the add-on removes the name, #2). An earlier release of the add-on, by the `version` and `ADDON_PROTOCOL_VERSION` it states, is 없음 with the part 새 판 open, so the item's button or 전체 설치 puts the pinned one in its place, with the user's preferences kept. The pinned release (also with changes of the user's) and any newer one are left alone.
 - **Connections belong to the project** (user, 2026-12-14, #244, ADR-033). The wizard installs the programs, the plugins, the launcher and the settings, and registers no MCP server. Use the one-shot commands first (3.11). A project that needs fallback MCP for Rhino, Grasshopper, Blender or ZWCAD gets the connection from the agent, in its own `.mcp.json` and `.codex/config.toml`, through the `app-control` skill (3.11). The pinned Blender and ZWCAD server versions and the addresses stand in the manifest and in that skill's script; a test keeps them equal. ZWCAD's is `uvx zwcad-mcp@1.2.1` (#8), with no `TELEMETRY=0`: this version sends nothing and does not read it, while 1.3.0 and later report usage unless it is set, so a newer pin must add it (the test says so).
-- **ZWCAD** (user, 2026-12-14, #8, ADR-004). `zwcad`, label "ZWCAD Professional", is the only item of its group, on Windows only. It installs nothing and registers nothing: the server comes through `uvx` (`uv`, base group) when a project connects.
+- **ZWCAD** (user, 2026-12-14, #8, ADR-004). The Windows host check `zwcad`, label "ZWCAD Professional", installs nothing. Its own fast connection uses the host assemblies and Windows Framework compiler. Project MCP still comes through `uvx`.
   - **Check.** From the registry answer that also rebuilds PATH, so ZWCAD is never started, nothing goes through COM, and no drawing is touched. An install is a release under `HKLM\SOFTWARE\ZWSOFT\ZWCAD` whose `Location` holds `ZWCAD.exe`. It can be connected when the program registered for the COM name `ZWCAD.Application`, the one the server asks for, is that file; its release is the found version. An install without that is of another edition: the card and the row say "전문가판 필요" in place of 버전 다름. An answer that cannot be read is an unknown state, never missing.
   - **Backup.** `ISAVEBAK` as ZWCAD saved it in the user's profiles of that release (`HKCU\SOFTWARE\ZWSOFT\ZWCAD\<release>\<language>\Profiles\*\Config`). The row says that a backup is made; with 0 in any of them it stays installed and says how to turn it on; with none saved it says it could not be read. AccountSwitch never writes it. A conversation asks the running ZWCAD itself (3.11).
   - The card shows the release beside its check. The row does not fold, so its group's line, how a project gets the connection, is always in view (user, 2026-12-14, #8).

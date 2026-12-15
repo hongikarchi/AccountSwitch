@@ -5,6 +5,23 @@
       "root": ".",
       "language": "typescript",
       "check": ["npm run typecheck", "npm test"]
+    },
+    {
+      "root": "src/control/sender",
+      "language": "rust",
+      "why": "A small native CLI without runtime startup overhead for each Windows pipe request.",
+      "check": ["cargo test --locked"]
+    },
+    {
+      "root": "src/control",
+      "language": "csharp",
+      "check": ["dotnet build rhino", "node --test ../../tests/control.test.mjs"]
+    },
+    {
+      "root": "src/control/blender",
+      "language": "python",
+      "why": "Blender loads add-ons through Python and bpy.",
+      "check": ["node --test ../../../tests/control-blender.test.mjs"]
     }
   ],
   "allow": [

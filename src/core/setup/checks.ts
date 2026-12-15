@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { controlInstalled } from './window-control.ts';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
@@ -720,6 +721,12 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkSharedMcp(context);
     case 'blender':
       return checkBlender(context, check);
+    case 'window-control':
+      return {
+        status: controlInstalled(check.host, context.deps, context.path, context.snapshot)
+          ? 'installed'
+          : 'missing',
+      };
     case 'zwcad':
       return checkZwcad(context, check);
     case 'blender-addon':

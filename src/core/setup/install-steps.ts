@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { installControl } from './window-control.ts';
 import { join, posix, win32 } from 'node:path';
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
@@ -550,6 +551,8 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return runPip(context, step);
     case 'yak':
       return runYak(context, step);
+    case 'window-control':
+      return installControl(context);
     case 'remove-shared-mcp':
       return removeSharedMcp(context);
     case 'environment':

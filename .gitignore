@@ -6,3 +6,7 @@ release/
 .build/
 assets/brand/concepts/
 .scratch/
+src/control/sender/target/
+src/control/rhino/bin/
+src/control/rhino/obj/
+src/control/blender/**/__pycache__/

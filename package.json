@@ -13,6 +13,7 @@
     "prestart": "npm run build:web",
     "dev": "node src/server/main.ts",
     "dev:ai-sync": "node scripts/dev-ai-sync.mjs",
+    "build:control": "node scripts/build-control.mjs",
     "build:web": "vite build",
     "build:exe": "npm run build:web && node scripts/build-exe.mjs",
     "build:desktop": "npm run build:exe && node scripts/build-desktop.mjs",

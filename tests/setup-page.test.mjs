@@ -334,8 +334,8 @@ test('counts', () => {
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
   assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
-  assert.equal(groupCount(catalog, report({ rhino: missing }), 'rhino'), '5개 중 4개 설치됨');
-  assert.equal(groupCount(catalog, null, 'rhino'), '5개');
+  assert.equal(groupCount(catalog, report({ rhino: missing }), 'rhino'), '6개 중 5개 설치됨');
+  assert.equal(groupCount(catalog, null, 'rhino'), '6개');
   const run = {
     phase: 'finished',
     mode: 'auto',
@@ -556,7 +556,7 @@ test('a group row counts what applies and its button runs what is missing', () =
     'rhino-settings': missing,
   });
   const step = stepFromGroup(catalog, rhino, state, new Map(), 'check');
-  assert.equal(step.view.meta, '5개 중 3개 설치됨');
+  assert.equal(step.view.meta, '6개 중 4개 설치됨');
   assert.equal(step.view.node, 'pending');
   assert.deepEqual(step.install, ['rhinomcp-plugin', 'rhino-settings']);
   assert.equal(step.attention, false);

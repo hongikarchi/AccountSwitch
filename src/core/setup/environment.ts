@@ -68,6 +68,8 @@ const snapshotSchema = z.object({
         location: z.string(),
         /** Every saved `ISAVEBAK` of this user's profiles, as `1,0`; empty when none is saved. */
         backup: z.string(),
+        language: z.string().optional(),
+        control: z.string().optional(),
       }),
     )
     .nullable()
@@ -105,7 +107,10 @@ const SNAPSHOT_SCRIPT = [
     "Get-ChildItem $_.PSPath|ForEach-Object{$place=[string]$_.GetValue('Location');if($place){" +
     `$saved=@(Get-ItemProperty -ErrorAction SilentlyContinue -Path ('${ZWCAD_KEY.replace('HKLM:', 'HKCU:')}\\'+$release+'\\'+$_.PSChildName+'\\Profiles\\*\\Config')|` +
     'Where-Object{$null -ne $_.ISAVEBAK}|ForEach-Object{[string]$_.ISAVEBAK});' +
-    "@{version=$release;location=$place;backup=($saved -join ',')}}}})}}catch{$zwcad=$null}",
+    "$key='HKCU:\\SOFTWARE\\ZWSOFT\\ZWCAD\\'+$release+'\\'+$_.PSChildName+'\\Applications\\AccountSwitchControl';" +
+    '$c=Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue;' +
+    "$loader=if($c.MANAGED -eq 1 -and $c.LOADCTRLS -eq 2){[string]$c.LOADER}else{''};" +
+    "@{version=$release;location=$place;language=$_.PSChildName;control=$loader;backup=($saved -join ',')}}}})}}catch{$zwcad=$null}",
   "try{$id=(Get-Item 'Registry::HKEY_CLASSES_ROOT\\ZWCAD.Application\\CLSID').GetValue('');" +
     "$zwcadCom=[string](Get-Item ('Registry::HKEY_CLASSES_ROOT\\CLSID\\'+$id+'\\LocalServer32')).GetValue('')}catch{}",
   "@{machinePath=[Environment]::GetEnvironmentVariable('Path','Machine');" +
