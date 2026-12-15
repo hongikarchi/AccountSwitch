@@ -183,6 +183,7 @@ What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1
 - Keys the content does not name stay, so the user's permissions, hooks and plugins remain.
 - **Retired keys** (#288, user 2026-12-15): a key an earlier content shipped and this one dropped is removed when it still holds exactly the value that was shipped, and the row lists it as removed ("advisorModel 빼기"). A value the user set otherwise stays. The list, with each shipped value, is `RETIRED_SETTINGS` in `src/core/setup/ai-settings.ts`: `advisorModel: "opus"` (the advisor, a second model reviewing the work, is off when the key is unset) and `skipWorkflowUsageWarning: true` (the warning before a workflow's token use comes back).
 - The content sets `autoCompactWindow` to 300000 (#288): Claude Code compacts a conversation once it reaches 300,000 tokens, since rereading a long conversation on every turn was most of the measured use (Claude Code settings: a token count of at least 100000).
+- The content sets `syncClaudeAiPlugins` to false (#288, user 2026-12-15): Claude Code no longer loads the plugins enabled on the claude.ai account, which added unrelated plugins to every session. The skills synced from claude.ai (`syncClaudeAiSkills`) are left as they are. Like any key, a value the user already set stays.
 
 The write keeps the file's indentation (two spaces when unknown) and replaces it in one step.
 
