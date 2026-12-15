@@ -23,6 +23,37 @@ import {
 
 const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad', 'design-system'];
 
+test('Blender accepts a split JSON reply without waiting for the add-on to disconnect', () => {
+  const mock = `
+    import net from 'node:net';
+    import { Duplex } from 'node:stream';
+    import { syncBuiltinESMExports } from 'node:module';
+    net.createConnection = () => {
+      const socket = new Duplex({
+        read() {},
+        write(data, encoding, done) {
+          const {type, params} = JSON.parse(data);
+          if (type !== 'execute_code' || params.code !== 'print(42)') throw Error('bad command');
+          this.push('{"status":"success","result":{"executed":true}');
+          setImmediate(() => this.push('}'));
+          done();
+        },
+      });
+      socket.setTimeout = () => {};
+      return socket;
+    };
+    syncBuiltinESMExports();
+  `;
+  const cli = 'setup-content/claude/skills/mcp-in-project/scripts/blender.mjs';
+  const run = spawnSync(
+    process.execPath,
+    ['--import', 'data:text/javascript,' + encodeURIComponent(mock), cli, 'run', '-c', 'print(42)'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.deepEqual(JSON.parse(run.stdout), { ok: true, result: { executed: true } });
+});
+
 test(
   'ZWCAD counts model-space references and text styles without starting CAD',
   { skip: process.platform !== 'win32' },
