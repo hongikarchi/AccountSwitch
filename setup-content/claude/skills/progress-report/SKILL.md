@@ -1,6 +1,6 @@
 ---
 name: progress-report
-description: The user's progress report (진행 상황 보고) as tables only, in any project. Use when the user asks "진행상황 보고해줘", "얼마나 남았어", "다시 보고해봐", "보고해줘", or asks for remaining work, time left, or who must do what.
+description: Reports the user's progress (진행 상황 보고) as tables only, in any project. Use when the user asks "진행상황 보고해줘", "얼마나 남았어", "다시 보고해봐", "보고해줘", or asks for remaining work, time left, or who must do what.
 ---
 
 # Progress report (진행 상황 보고)
