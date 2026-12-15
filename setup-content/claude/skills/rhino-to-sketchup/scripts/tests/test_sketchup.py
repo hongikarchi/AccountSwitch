@@ -48,6 +48,11 @@ def test_rule_order_model_and_missing_rule():
     assert parts.classify({"rules": [{"skip": True}]}, "any", "a::b", At()) is None
 
 
+def test_rule_without_tag_is_named():
+    with pytest.raises(ValueError, match="needs a group and a tag"):
+        parts.classify({"rules": [{"layer": "new::*", "group": ["New"]}]}, "any", "new::roof", At())
+
+
 def test_floor_from_words_then_height():
     assert parts.floor_of(CFG, "table 3F", None, 0) == "3F"
     assert parts.floor_of(CFG, "table", "2F", 0) == "2F"
@@ -80,7 +85,7 @@ def test_never_overwrites(tmp_path, name):
 def test_heavy_file_names_its_weight():
     report = {"stored_faces": 1000, "largest_stored_face_counts": [("Site", 900), ("wall", 100)]}
     assert ex.heaviness(12, report, 80) == "12.0 MB"
-    assert "heavy (over 80 MB); stored faces are mostly in: Site 90%, wall 10%" in ex.heaviness(126, report, 80)
+    assert "heavy (over 80 MB); stored faces are mostly in: Site 90%, wall 10%" in ex.heaviness(95, report, 80)
 
 
 def test_problems_name_what_is_wrong():

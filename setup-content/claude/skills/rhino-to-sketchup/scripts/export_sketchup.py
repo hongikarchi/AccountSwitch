@@ -94,7 +94,7 @@ def refuse_existing(path):
     """Never overwrite: a partner may already be editing an earlier delivery."""
     taken = [p for p in outputs(path) if p.exists()]
     if taken:
-        raise SystemExit("Already there, choose a new name or folder: " + ", ".join(str(p) for p in taken))
+        raise SystemExit("Already there, choose a new folder: " + ", ".join(str(p) for p in taken))
 
 
 def heaviness(size_mb, report, limit_mb, pictures_mb=0):
@@ -566,7 +566,7 @@ def source_placements(cfg, models, default_tag):
                 placed = classify(cfg, key, layer.FullPath, obj.Attributes,
                                   obj.Geometry.GetBoundingBox(True).Center.Z)
                 if placed:
-                    add(obj, placed[1] or default_tag)
+                    add(obj, placed[1])
         archive.Dispose()
     return expected
 

@@ -99,6 +99,8 @@ def classify(cfg, key, path, at, z_mm=None):
     rule = rule_for(cfg, key, path, at)
     if rule is None or rule.get("skip"):
         return None
+    if not rule.get("tag") or not rule.get("group"):
+        raise ValueError(f"A rule needs a group and a tag: {rule}")
     floor = floor_of(cfg, at.Name or "", at.GetUserString("floor") or at.GetUserString("level"), z_mm)
     groups = tuple(g for g in (expand(t, path, at, floor) for t in rule["group"]) if g)
     if not groups:
@@ -117,7 +119,7 @@ def classify(cfg, key, path, at, z_mm=None):
             assembly = (found.group(1) if found and found.groups() else found and found.group(0)) or None
         else:
             raise ValueError(f"assembly must be user:<key> or name:<regex>, not {source!r}")
-    return groups, rule.get("tag"), assembly, name
+    return groups, rule["tag"], assembly, name
 
 
 def keeps_textures(cfg, key, path, at):
