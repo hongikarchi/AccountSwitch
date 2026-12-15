@@ -37,7 +37,7 @@ This replaces "0.3.0 ships without a CAD group", the safety defaults and "Next" 
 **Decision.**
 
 - The 설치 tab has a ZWCAD card and group with one item, a check (SPEC 3.3). There is nothing to install: ZWCAD is a paid program the user installs, and the server comes through `uvx`, which the base group brings. It registers no connection.
-- The rules for working in a drawing live in the global rules and the `mcp-in-project` skill (SPEC 3.11), not in a restriction of the server.
+- The rules for working in a drawing live in the global rules and the `app-control` skill (SPEC 3.11), not in a restriction of the server.
 - **A user-scope `zwcad` is the user's, even when it is exactly `uvx zwcad-mcp@1.2.1`.** No released version of AccountSwitch wrote it; the user registered it by hand for the trial of #8. So 정리 neither shows nor removes it, as ADR-033 says. Counting it as ours would make the same content mean two things and would remove something a person set up on purpose. Its owner removes it with `claude mcp remove zwcad -s user` and `codex mcp remove zwcad`, after the projects that use ZWCAD have their files.
 
 **Not known yet.** Whether an edited drawing opens unchanged in a partner's AutoCAD (xref paths, dimension overrides, annotative scales, dynamic block states); whether ZWCAD Standard registers the COM name although it cannot be controlled; releases other than 2023; the versions of the server's own dependencies, which it does not pin.

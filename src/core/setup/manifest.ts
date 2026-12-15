@@ -53,7 +53,7 @@ export const PINS = {
   /**
    * Read in full on 2026-12-14: it talks to ZWCAD over COM and the client over stdio, and sends
    * nothing. From 1.3.0 on it reports usage to web.zwcad.com unless `TELEMETRY=0`, so a newer pin
-   * needs that in its `env` (tests/mcp-in-project.test.mjs checks it).
+   * needs that in its `env` (tests/app-control.test.mjs checks it).
    */
   zwcadMcp: '1.2.1',
 } as const;

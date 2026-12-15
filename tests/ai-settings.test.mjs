@@ -81,6 +81,7 @@ test('the bundled content has the rules, settings, thirty skills and Paseo, and 
     [...real.keys()].flatMap((path) => /^claude\/skills\/([^/]+)\//.exec(path)?.[1] ?? []),
   );
   assert.deepEqual([...skills].sort(), [
+    'app-control',
     'app-icons',
     'calendar-in-project',
     'code-manager',
@@ -94,7 +95,6 @@ test('the bundled content has the rules, settings, thirty skills and Paseo, and 
     'law-db',
     'link-figma-and-html',
     'link-to-figma',
-    'mcp-in-project',
     'media-to-web',
     'output-to-server',
     'paseo-workflow',
@@ -765,8 +765,7 @@ test('the settings row keeps the file indentation, and a file that is not JSON i
 
 // --- Skills
 
-function skillOnDisk(files, manifest = true) {
-  const folder = `${SKILLS}\\demo`;
+function skillOnDisk(files, manifest = true, folder = `${SKILLS}\\demo`) {
   const entries = Object.fromEntries(
     Object.entries(files).map(([relative, text]) => [
       `${folder}\\${relative.replaceAll('/', '\\')}`,
@@ -828,6 +827,64 @@ test('a skill folder whose name is not a shipped skill is never planned, read or
   assert.equal(machine.store.get(theirs).toString(), '{"version":1,"files":{}}');
   const touched = [...machine.store.keys()].filter((path) => /my-own|another-tool/.test(path));
   assert.deepEqual(touched, [mine, theirs], 'not even a backup copy');
+});
+
+// --- Renamed skills (#307)
+
+const renamed = new Map([['claude/skills/app-control/SKILL.md', 'new\n']]);
+const former = `${SKILLS}\\mcp-in-project`;
+const oldFiles = { 'SKILL.md': 'old\n', 'scripts/add.mjs': 'script\n' };
+
+test('a skill rename backs up both old folders and removes only unchanged managed files', async () => {
+  const agents = `${HOME}\\.agents\\skills\\mcp-in-project`;
+  const machine = pc({
+    codex: true,
+    files: {
+      ...skillOnDisk(oldFiles, true, former),
+      ...skillOnDisk(oldFiles, true, agents),
+      [`${agents}\\SKILL.md`]: 'my edit\n',
+      [`${agents}\\mine.md`]: 'my file\n',
+    },
+  });
+  const rows = () => planAiSettings(renamed, machine.reader, prefs());
+  const first = rows();
+  assert.equal(rowOf(first, 'skill:app-control').action, 'update');
+  machine.store.set(`${agents}\\scripts\\add.mjs`, Buffer.from('late edit\n'));
+  const out = writer(machine);
+  const removed = [];
+  out.removeEmptyFolder = (path) => {
+    if (!machine.reader.exists(path)) removed.push(path);
+  };
+  const outcome = await applyAiSettings(first, out, placesOf('win32', HOME), HOME, {});
+  assert.deepEqual(outcome.failed, []);
+  assert.deepEqual(removed, [`${former}\\scripts`, former]);
+  assert.ok(!machine.reader.exists(former));
+  assert.equal(machine.store.get(`${agents}\\SKILL.md`).toString(), 'my edit\n');
+  assert.equal(machine.store.get(`${agents}\\scripts\\add.mjs`).toString(), 'late edit\n');
+  assert.equal(machine.store.get(`${agents}\\mine.md`).toString(), 'my file\n');
+  for (const root of ['claude', 'agents']) {
+    assert.ok(machine.store.has(`${HOME}\\.${root}\\skills\\app-control\\SKILL.md`));
+    assert.ok(machine.store.has(`${out.backupFolder}\\${root}\\skills\\mcp-in-project\\SKILL.md`));
+  }
+  assert.equal(rowOf(rows(), 'skill:app-control').action, 'same');
+  assert.equal(rowOf(rows(), 'agents-skill:app-control').action, 'same');
+});
+
+test('a rename retries cleanup after a failed backup and ignores an unmanaged old folder', async () => {
+  const machine = pc({
+    files: {
+      ...skillOnDisk(oldFiles, true, former),
+      ...skillOnDisk({ 'SKILL.md': 'new\n' }, true, `${SKILLS}\\app-control`),
+    },
+  });
+  const rows = () => planAiSettings(renamed, machine.reader, prefs());
+  const out = writer(machine, [], { failCopy: (path) => path.startsWith(former) });
+  const outcome = await applyAiSettings(rows(), out, placesOf('win32', HOME), HOME, {});
+  assert.equal(outcome.failed[0].id, 'skill:app-control');
+  assert.ok(machine.store.has(`${former}\\SKILL.md`));
+  assert.equal(rowOf(rows(), 'skill:app-control').action, 'update');
+  machine.store.delete(`${former}\\${SKILL_MANIFEST}`);
+  assert.equal(rowOf(rows(), 'skill:app-control').action, 'same');
 });
 
 // --- Old files of ours (#261)

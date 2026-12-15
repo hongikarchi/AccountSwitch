@@ -19,9 +19,96 @@ import {
   Refused,
   run,
   SERVERS,
-} from '../setup-content/claude/skills/mcp-in-project/scripts/add.mjs';
+} from '../setup-content/claude/skills/app-control/scripts/add.mjs';
 
 const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad', 'design-system'];
+
+test('Blender accepts a split JSON reply without waiting for the add-on to disconnect', () => {
+  const mock = `
+    import net from 'node:net';
+    import { Duplex } from 'node:stream';
+    import { syncBuiltinESMExports } from 'node:module';
+    net.createConnection = () => {
+      const socket = new Duplex({
+        read() {},
+        write(data, encoding, done) {
+          const {type, params} = JSON.parse(data);
+          if (type !== 'execute_code' || params.code !== 'print(42)') throw Error('bad command');
+          this.push('{"status":"success","result":{"executed":true}');
+          setImmediate(() => this.push('}'));
+          done();
+        },
+      });
+      socket.setTimeout = () => {};
+      return socket;
+    };
+    syncBuiltinESMExports();
+  `;
+  const cli = 'setup-content/claude/skills/app-control/scripts/blender.mjs';
+  const run = spawnSync(
+    process.execPath,
+    ['--import', 'data:text/javascript,' + encodeURIComponent(mock), cli, 'run', '-c', 'print(42)'],
+    { encoding: 'utf8' },
+  );
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.deepEqual(JSON.parse(run.stdout), { ok: true, result: { executed: true } });
+});
+
+test(
+  'ZWCAD counts model-space references and text styles without starting CAD',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const script = readFileSync(
+      'setup-content/claude/skills/app-control/scripts/zwcad.ps1',
+      'utf8',
+    );
+    const mock = `@{ActiveDocument=@{ModelSpace=@(
+    @{ObjectName='AcDbBlockReference'; Name='Seat'; Layer='A'}
+    @{ObjectName='AcDbText'; StyleName='Label'; Layer='A'}
+    @{ObjectName='AcDbMText'; StyleName='Label'; Layer='B'}
+  )}}`;
+    const code = script.replace(
+      "[Runtime.InteropServices.Marshal]::GetActiveObject('ZWCAD.Application')",
+      mock,
+    );
+    assert.notEqual(code, script);
+    const run = spawnSync('powershell.exe', ['-NoProfile', '-Command', `& { ${code} } count`], {
+      encoding: 'utf8',
+    });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    assert.deepEqual(JSON.parse(run.stdout).counts, {
+      type: { AcDbBlockReference: 1, AcDbText: 1, AcDbMText: 1 },
+      layer: { A: 2, B: 1 },
+      block: { Seat: 1 },
+      textStyle: { Label: 2 },
+    });
+  },
+);
+
+test('Rhino scripts require an unambiguous live pipe', () => {
+  const cli = 'setup-content/claude/skills/app-control/scripts/rhino/rhino.mjs';
+  function invoke(ids, ...args) {
+    const mock = `
+      import cp from 'node:child_process';
+      import { syncBuiltinESMExports } from 'node:module';
+      cp.execFile = (_, args, options, done) => {
+        if (args[0] !== 'list') throw Error('unexpected script dispatch');
+        done(null, JSON.stringify(${JSON.stringify(ids)}.map(pipeId => ({pipeId}))));
+      };
+      syncBuiltinESMExports();
+    `;
+    const run = spawnSync(
+      process.execPath,
+      ['--import', 'data:text/javascript,' + encodeURIComponent(mock), cli, ...args],
+      { encoding: 'utf8' },
+    );
+    assert.equal(run.status, 1, run.stderr);
+    return JSON.parse(run.stdout);
+  }
+  assert.equal(invoke([], 'ping').running, 0);
+  assert.equal(invoke(['a', 'b'], 'gh', 'solve').instances.length, 2);
+  assert.match(invoke(['a'], 'run', '-c', 'pass', '--rhino', 'b').error, /pipeId/);
+});
 
 test('the versions, the address and the launcher are those of the setup manifest', () => {
   const launcher = RHINOMCP_LAUNCHER.replace('%LOCALAPPDATA%', '${LOCALAPPDATA}').replaceAll(
@@ -270,16 +357,12 @@ test('the rules say when, the skill says how, and nothing approves for the user'
     .get('claude/CLAUDE.md')
     .split('## Rhino, Grasshopper, Blender and ZWCAD\n')[1];
   // The rules only point; how the programs start and the rules of work are the skill's (#288).
-  assert.match(
-    rules,
-    /Read that skill before the first work in Rhino, Grasshopper or an open ZWCAD drawing/,
-  );
+  assert.match(rules, /Read the `app-control` skill before working/);
+  assert.match(rules, /one-shot commands first/);
+  assert.match(rules, /Only for a required MCP fallback/);
   assert.doesNotMatch(rules, /mcpstart|Never close a drawing/);
-  assert.match(rules, /first time a project needs one of them[^\n]*`mcp-in-project` skill/);
-  assert.match(rules, /new conversation is needed/);
-  assert.match(rules, /other worktrees gets the files when its branch/);
-  const skill = content.get('claude/skills/mcp-in-project/SKILL.md');
-  assert.match(skill, /^---\nname: mcp-in-project\ndescription: [A-Z][a-z]+s /);
+  const skill = content.get('claude/skills/app-control/SKILL.md');
+  assert.match(skill, /^---\nname: app-control\ndescription: [A-Z][a-z]+s /);
   assert.match(skill, /새 대화를 열면 연결됩니다/);
   assert.match(skill, /Windows only for now/);
   assert.match(skill, /Never approve or trust for the user/);
@@ -293,7 +376,7 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   // Its own skill sends a project that is not connected here, and never round the program.
   const design = content.get('claude/skills/design-system/SKILL.md');
   assert.match(design, /^---\nname: design-system\ndescription: [A-Z][a-z]+s /);
-  assert.match(design, /add `design-system` with the `mcp-in-project` skill/);
+  assert.match(design, /add `design-system` with the `app-control` skill/);
   assert.match(design, /do not edit the value files instead/);
   assert.match(design, /Show the result in the conversation before the next call/);
   assert.match(skill, /starts the servers of a repository's `\.mcp\.json` without asking/);

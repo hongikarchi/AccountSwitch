@@ -28,7 +28,7 @@ From https://code.claude.com/docs/en/mcp, https://code.claude.com/docs/en/permis
 ## Decision
 
 - **A project that uses the programs carries the connection**, in two committed files: `.mcp.json` for Claude Code and `.codex/config.toml` for Codex CLI. They hold only the servers asked for.
-- **A script of a common skill writes them** (`mcp-in-project`, SPEC 3.11). The agent runs it the first time a project needs Rhino, Grasshopper or Blender; the global rules say when. Other entries stay, an entry of the same name that differs is left and reported, and a file it cannot understand is not written.
+- **A script of a common skill writes them** (`app-control`, SPEC 3.11). The agent runs it the first time a project needs fallback MCP for Rhino, Grasshopper or Blender (#307); the global rules say when. Other entries stay, an entry of the same name that differs is left and reported, and a file it cannot understand is not written.
 - **Codex's Rhino entry runs the launcher through a line of Python** that expands `LOCALAPPDATA`, because Codex does not.
 - **The wizard installs the programs, plugins and the launcher, and registers nothing.**
 - **The old user-scope entries go only by their own button**, after a confirmation that says what stops. Only an entry whose whole content is what a released version of AccountSwitch wrote is removed; anything else with the same name is the user's. The entries are saved first.
@@ -39,7 +39,7 @@ From https://code.claude.com/docs/en/mcp, https://code.claude.com/docs/en/permis
 - A new conversation is needed after the file is added, and in a terminal one approval per folder.
 - **A Paseo tab starts the servers of a repository's own `.mcp.json` without asking, so look at that file first in a repository that came from someone else.** This was so before this change too.
 - A project without the file loses Rhino, Grasshopper or Blender once the old entries are gone, so the files come first.
-- The package versions and addresses also stand in the skill's script, because the skill works without the app. `tests/mcp-in-project.test.mjs` fails when they differ from the manifest's. A project keeps the version its file was written with until the script is run again with `--replace`.
+- The package versions and addresses also stand in the skill's script, because the skill works without the app. `tests/app-control.test.mjs` fails when they differ from the manifest's. A project keeps the version its file was written with until the script is run again with `--replace`.
 - **Rhino is Windows only for now**: its launcher is written only there. On macOS the entry does not connect and harms nothing else.
 
 ## Note, 2026-12-14 (#250): project files that name a server without its command

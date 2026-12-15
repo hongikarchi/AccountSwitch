@@ -114,11 +114,9 @@ Do browser work with ego lite, through its `ego-browser` skill and command: open
 - The browser acts on the user's real sign-ins, so a wrong click acts on their account. Before pressing a button that may sign out, delete, buy, send or publish, check what it will do.
 
 ## Rhino, Grasshopper, Blender and ZWCAD
-Their connections (MCP servers `rhino`, `cordyceps`, `blender`, `zwcad`) belong to the projects that use them, in the project's own committed files, never to the user's settings for every project (user, 2026-12-14).
-- The first time a project needs one of them and its `.mcp.json` does not name it, add it with the `mcp-in-project` skill, only the programs this work needs. Do it even when the tools are there: an older AccountSwitch registered them for every project, and those go away.
-- Then tell the user that a new conversation is needed. The skill has the words, and what a terminal session asks.
-- Work already running in other worktrees gets the files when its branch takes in the commit.
-- Read that skill before the first work in Rhino, Grasshopper or an open ZWCAD drawing, and when a server does not answer. It holds how they start and the rules for working in them (never kill Rhino by process name; in ZWCAD save only when the user says so).
+Read the `app-control` skill before working in an open Rhino, Grasshopper, Blender or ZWCAD window. Use its one-shot commands first. Keep headless file jobs separate.
+- Never kill Rhino by process name. In ZWCAD save only when the user says so.
+- Only for a required MCP fallback, follow the skill's project setup and new conversation instructions. Keep registrations project-local and committed. Leave existing registrations in place.
 
 ## Slack
 How to work in Slack, and what must never be done there, is in the `slack-in-project` skill. Use it before reading or posting; do not copy its rules here.
