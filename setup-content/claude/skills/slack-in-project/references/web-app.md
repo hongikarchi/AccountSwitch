@@ -128,4 +128,4 @@ Done in a real workspace through another browser tool, not with Paseo's browser;
 2. **Check:** the app is the leftover one (its name, and "0 authed users" on the page). An app in use is left alone, or asked about first.
 3. "Delete App", confirm in the dialog. The page ends on `/apps?deleted=1`.
 
-That settings page holds the app's secrets: read only what the check needs, and take no screenshot of it (SKILL.md, The Client Secret never shows).
+That settings page holds the app's secrets: read only what the check needs, and take no screenshot of it (`references/sign-in.md`, The Client Secret never shows).
