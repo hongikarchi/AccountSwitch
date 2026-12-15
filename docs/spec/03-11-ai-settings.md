@@ -40,7 +40,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 - [`secret-store`](../../setup-content/claude/skills/secret-store/SKILL.md): reads a key or site login from AccountSwitch's 키 tab without printing it (8.4).
 - [`law-db`](../../setup-content/claude/skills/law-db/SKILL.md): keeps Korean laws and ordinances from the 법제처 Open API on the PC and looks up an article on a date.
 - [`calendar-in-project`](../../setup-content/claude/skills/calendar-in-project/SKILL.md): puts events into Google Calendar and reads it through the Claude account's calendar connector.
-- [`mcp-in-project`](../../setup-content/claude/skills/mcp-in-project/SKILL.md): connects one project to Rhino, Grasshopper, Blender, ZWCAD or the Design System program, and holds the rules for working in them.
+- [`mcp-in-project`](../../setup-content/claude/skills/mcp-in-project/SKILL.md) (#307): for a user's open window, run a one-shot command first. RhinoCode targets one running Rhino 8 by its list ID (require a choice when several answer), including the active Grasshopper canvas, slider changes and solutions. Windows COM attaches to running ZWCAD for read-only inspection and read-only opening. Blender uses the installed add-on's local socket. Each command exits after returning its answer. Keep headless file workflows separate. Project MCP remains available as a fallback and for Design System. No registration changes on skill update.
 - [`design-system`](../../setup-content/claude/skills/design-system/SKILL.md): sees and changes a web project's design system through the office's Design System program.
 - [`app-icons`](../../setup-content/claude/skills/app-icons/SKILL.md): turns one logo SVG into a desktop program's whole icon set.
 
@@ -123,11 +123,13 @@ A folder whose name is not a shipped skill's is never a row (above).
 
 Writing replaces the folder's files with the content's, removes our old files, and rewrites the manifest.
 
+**Renamed skills (#307).** After installing the replacement, apply the same manifest and hash rule below to the former skill folder in each destination. Remove the old manifest and empty directories when clean. Preserve user files and changed files.
+
 **Old files of ours (#261).** A file the content no longer has (deleted or renamed here) is removed when AccountSwitch wrote it and nobody changed it since. It counts as ours only when its path and its current SHA-256 are both known:
 - from the folder's manifest, which names what the version before wrote; or
 - from `src/core/setup/retired-skill-files.ts`, the files that left the skills up to 0.3.30, with every hash they ever had. Those versions left the file and rewrote the manifest without it, so the manifest no longer tells. The list is closed: later versions remove such a file while the manifest still names it.
 
-It is removed after the folder's backup, from `~/.claude/skills` and `~/.agents/skills` alike, and its hash is read again just before. A folder this leaves empty goes too, never the skill's own folder. Every other file stays: one the user made, and an old one of ours that was changed. Paths are compared without case, so a rename that only changes case never removes the new file. A folder that only has such a file left to remove is 새 버전, in the row's usual words; the log names each removed file. A skill that leaves the content as a whole has no row, so its folder stays.
+It is removed after the folder's backup, from `~/.claude/skills` and `~/.agents/skills` alike, and its hash is read again just before. A folder this leaves empty goes too, never the skill's own folder. Every other file stays: one the user made, and an old one of ours that was changed. Paths are compared without case, so a rename that only changes case never removes the new file. A folder that only has such a file left to remove is 새 버전, in the row's usual words; the log names each removed file. Unless renamed as above, a skill that leaves the content as a whole has no row, so its folder stays.
 
 **Paseo.** Only when the desktop app's bundled CLI is there; otherwise 건너뜀.
 - On Windows it is `…\Paseo\resources\bin\paseo.cmd` under `%ProgramFiles%` or `%LOCALAPPDATA%\Programs`. It is run as what that file runs: `Paseo.exe` with `ELECTRON_RUN_AS_NODE=1` and the CLI script. A `.cmd` cannot take a JSON argument safely (measured: the quotes break).

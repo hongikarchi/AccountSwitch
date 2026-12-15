@@ -23,6 +23,31 @@ import {
 
 const ALL = ['rhino', 'cordyceps', 'blender', 'zwcad', 'design-system'];
 
+test('Rhino scripts require an unambiguous live pipe', () => {
+  const cli = 'setup-content/claude/skills/mcp-in-project/scripts/rhino/rhino.mjs';
+  function invoke(ids, ...args) {
+    const mock = `
+      import cp from 'node:child_process';
+      import { syncBuiltinESMExports } from 'node:module';
+      cp.execFile = (_, args, options, done) => {
+        if (args[0] !== 'list') throw Error('unexpected script dispatch');
+        done(null, JSON.stringify(${JSON.stringify(ids)}.map(pipeId => ({pipeId}))));
+      };
+      syncBuiltinESMExports();
+    `;
+    const run = spawnSync(
+      process.execPath,
+      ['--import', 'data:text/javascript,' + encodeURIComponent(mock), cli, ...args],
+      { encoding: 'utf8' },
+    );
+    assert.equal(run.status, 1, run.stderr);
+    return JSON.parse(run.stdout);
+  }
+  assert.equal(invoke([], 'ping').running, 0);
+  assert.equal(invoke(['a', 'b'], 'gh', 'solve').instances.length, 2);
+  assert.match(invoke(['a'], 'run', '-c', 'pass', '--rhino', 'b').error, /pipeId/);
+});
+
 test('the versions, the address and the launcher are those of the setup manifest', () => {
   const launcher = RHINOMCP_LAUNCHER.replace('%LOCALAPPDATA%', '${LOCALAPPDATA}').replaceAll(
     '\\',
