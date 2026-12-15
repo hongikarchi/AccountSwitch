@@ -14,8 +14,8 @@ namespace AccountSwitch.Desktop
     /// <summary>The decisions around quitting during an install run (SPEC 3.4), free of any window.</summary>
     internal static class QuitGuard
     {
-        public const string QuitQuestion = "설치가 아직 진행 중이에요.\n지금 끝내면 설치가 중간에 멈출 수 있어요.\n\n그래도 끝낼까요?";
-        public const string UpdateQuestion = "설치가 아직 진행 중이에요.\n지금 업데이트하면 설치가 중간에 멈출 수 있어요.\n\n그래도 업데이트할까요? '아니요'를 누르면 업데이트는 나중에 할 수 있어요.";
+        public const string QuitQuestion = "설치가 진행 중이에요.\n지금 끝내면 설치가 멈출 수 있어요.\n\n그래도 끝낼까요?";
+        public const string UpdateQuestion = "설치가 진행 중이에요.\n지금 업데이트하면 설치가 멈출 수 있어요.\n\n그래도 할까요? 업데이트는 나중에 해도 돼요.";
 
         /// <summary>The file the engine keeps while a run is active.</summary>
         public static string MarkerFile(string dataFolder) => Path.Combine(dataFolder, "setup-running");

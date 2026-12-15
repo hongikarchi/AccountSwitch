@@ -497,7 +497,7 @@ test('the page: drafts, what 저장 needs, and the row state', () => {
   const taken = list.entries.map((entry) => entry.name);
   assert.equal(nameProblem('', taken), '');
   assert.match(nameProblem('my_key', taken), /대문자/);
-  assert.match(nameProblem('GITHUB_TOKEN', taken), /넣을 수 없어요/);
+  assert.match(nameProblem('GITHUB_TOKEN', taken), /넣지 않아요/);
   // The page and the engine refuse a reserved name with the same words.
   assert.equal(nameProblem('VERCEL_TOKEN', taken), errors.SECRET_NAME_RESERVED);
   assert.match(nameProblem('VWORLD_KEY', taken), /이미/);

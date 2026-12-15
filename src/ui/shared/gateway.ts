@@ -18,7 +18,7 @@ export const errors: Record<string, string> = {
     '키체인을 읽거나 쓰지 못했어요. 로그인 키체인이 잠겨 있지 않은지 확인하세요.',
   CLI_LOCK_TIMEOUT: 'Claude Code가 로그인을 갱신하는 중이에요. 잠시 후 다시 시도하세요.',
   CODEX_KEYRING:
-    'Codex CLI가 로그인을 시스템 자격 증명 저장소에 두도록 설정돼 있어 바꿀 수 없어요(~/.codex/config.toml의 cli_auth_credentials_store).',
+    'Codex CLI 설정(config.toml의 cli_auth_credentials_store) 때문에 로그인을 바꿀 수 없어요.',
   DEFAULT_LOGIN_UNREADABLE: '로그인 파일을 읽지 못해 기본 로그인을 바꾸지 않았어요.',
   DEFAULT_LOGIN_LOCKED:
     '기본 로그인 파일을 쓰지 못했어요. 그 파일을 연 프로그램을 닫고 다시 시도하세요.',
@@ -27,8 +27,7 @@ export const errors: Record<string, string> = {
   SECRET_NAME_INVALID: '이름은 영문 대문자로 시작하고 대문자, 숫자, _만 써요.',
   SECRET_NAME_RESERVED: RESERVED_NAME_MESSAGE,
   SECRET_SITE_INVALID: '사이트 주소는 https://로 시작하는 주소여야 해요.',
-  SECRET_SITE_RESERVED:
-    'Claude·ChatGPT·GitHub·Cloudflare·Vercel 계정은 여기에 넣지 않아요. 그 로그인은 직접 하고, GitHub·Cloudflare·Vercel은 위의 연결에서 해요.',
+  SECRET_SITE_RESERVED: RESERVED_NAME_MESSAGE,
   GH_UNAVAILABLE: 'GitHub 프로그램(gh)이 없어요. 설치 탭의 기본 항목에서 먼저 설치하세요.',
   GH_TOO_OLD:
     'GitHub 프로그램(gh)이 오래된 버전이에요. gh를 최신 버전으로 바꾼 뒤 다시 시도하세요.',

@@ -75,11 +75,9 @@ const GH_FOLDERS = [`${PROGRAM_FILES}\\GitHub CLI`, '%LOCALAPPDATA%\\Programs\\G
 export const PASEO_FOLDERS = ['%LOCALAPPDATA%\\Programs\\Paseo', `${PROGRAM_FILES}\\Paseo`];
 const PASEO_EXE = PASEO_FOLDERS.map((folder) => `${folder}\\Paseo.exe`);
 /** Paseo on Windows keeps the PATH it started with (SPEC 3.3). */
-const PASEO_RESTART = {
-  image: 'Paseo.exe',
-  message:
-    'Paseo가 켜져 있어요. Paseo가 새로 설치한 프로그램을 찾으려면 Paseo를 완전히 끄고 다시 켜야 해요. PC를 다시 시작하면 가장 확실해요.',
-};
+const PASEO_RESTART_MESSAGE =
+  'Paseo가 켜져 있어요. Paseo를 완전히 껐다 켜야 새로 설치한 프로그램을 찾아요.';
+const PASEO_RESTART = { image: 'Paseo.exe', message: PASEO_RESTART_MESSAGE };
 /**
  * Where a Slack app can be seen without elevation (SPEC 3.3): the per-user installer, the
  * machine-wide MSI, and the per-user folder of the MSIX package, which the Microsoft Store installs
@@ -279,14 +277,14 @@ const groups: SetupGroup[] = [
     id: 'rhino',
     label: 'Rhino',
     description:
-      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치해요. 연결은 쓰는 프로젝트에서 AI가 추가해요.',
+      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치해요. 연결은 프로젝트에서 AI가 추가해요.',
     optional: true,
   },
   {
     id: 'blender',
     label: 'Blender',
     description:
-      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치해요. 연결은 쓰는 프로젝트에서 AI가 추가해요.',
+      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치해요. 연결은 프로젝트에서 AI가 추가해요.',
     optional: true,
   },
   {
@@ -299,7 +297,7 @@ const groups: SetupGroup[] = [
     id: 'zwcad',
     label: 'ZWCAD',
     description:
-      'Claude Code나 Codex CLI가 ZWCAD를 다룰 수 있는지 확인해요. 쓰는 프로젝트에서 "캐드 연결해줘"라고 하면 AI가 연결을 추가해요.',
+      'Claude Code나 Codex CLI가 ZWCAD를 다룰 수 있는지 확인해요. 연결은 프로젝트에서 "캐드 연결해줘"라고 하면 AI가 추가해요.',
     optional: true,
   },
   {
@@ -966,11 +964,7 @@ export const MAC_FOLDERS = [MAC_BIN, MAC_NODE_BIN, '/opt/homebrew/bin', '/usr/lo
 const MAC_PYTHON = `python${PINS.python}`;
 /** The user's own applications folder first: it is where the wizard installs. */
 const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
-const MAC_PASEO_RESTART = {
-  image: 'Paseo',
-  message:
-    'Paseo가 켜져 있어요. Paseo가 새로 설치한 프로그램을 찾으려면 Paseo를 완전히 끄고 다시 켜야 해요.',
-};
+const MAC_PASEO_RESTART = { image: 'Paseo', message: PASEO_RESTART_MESSAGE };
 
 /** What the check looks for is what the install installs, as `pipItem` on Windows. */
 function macPackages(id: string): MacVariant {
