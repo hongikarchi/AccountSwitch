@@ -29,9 +29,11 @@ export const SKILL_MANIFEST = '.accountswitch-managed.json';
 /** AccountSwitch's own marked blocks inside a rule file. */
 const OWN_BLOCK =
   /<!-- accountswitch(?::[a-z0-9-]+)?:start -->[\s\S]*?<!-- accountswitch(?::[a-z0-9-]+)?:end -->/g;
+// Cleanup for versions before 0.3.35, shipped in v0.3.35 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
 /** The Rhino note SPEC 3.8 part 4 wrote up to 0.3.34, under the marker without a name (#288). */
 const RETIRED_BLOCK = /^<!-- accountswitch:start -->/;
 
+// Cleanup for versions before 0.3.35, shipped in v0.3.35 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
 /**
  * Keys an earlier `settings.json` content shipped and this one dropped, with the value shipped.
  * One still holding that value is removed; one the user set otherwise stays (SPEC 3.11, #288).

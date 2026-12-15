@@ -1,3 +1,4 @@
+// Cleanup for versions before 0.3.31, shipped in v0.3.31 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
 // SPEC 3.11, old files of ours: files that left the shipped skills up to 0.3.30, by skill and path,
 // with the SHA-256 of every version ever on main (`npm run dev:ai-sync` also wrote those between
 // releases). Made from `git ls-tree -r` of every commit that changed the skills, without the paths
