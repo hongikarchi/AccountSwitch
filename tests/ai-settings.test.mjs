@@ -743,6 +743,50 @@ test('settings: a retired key still at its shipped value is removed, one set oth
   assert.equal(rowOf(plan(pc({ files: { [SETTINGS]: mine } })), 'settings').action, 'same');
 });
 
+test('settings: a 1M model window alone needs a backed-up change just once', async () => {
+  const keep = {
+    sonnet: { autoCompactWindow: 500000 },
+    haiku: { autoCompactWindow: 'auto' },
+    other: { autoCompactWindow: '1000000' },
+    empty: {},
+  };
+  const before = JSON.stringify({
+    ...JSON.parse(content.get('claude/settings.json')),
+    autoCompactWindow: 300000,
+    modelSettings: {
+      opus: { autoCompactWindow: 1000000, effortLevel: 'high' },
+      'model.1': { autoCompactWindow: 1000000 },
+      ...keep,
+    },
+  });
+  const machine = pc({ files: { [SETTINGS]: before } });
+  const row = rowOf(plan(machine), 'settings');
+  assert.equal(row.action, 'fill');
+  assert.match(row.detail, /modelSettings\.opus\.autoCompactWindow 빼기/);
+  const out = writer(machine);
+  await applyAiSettings([row], out, placesOf('win32', HOME), HOME, {});
+  assert.equal(machine.store.get(`${out.backupFolder}\\claude\\settings.json`).toString(), before);
+  const after = JSON.parse(machine.store.get(SETTINGS).toString());
+  assert.equal(after.autoCompactWindow, 300000);
+  assert.deepEqual(after.modelSettings, { opus: { effortLevel: 'high' }, ...keep });
+  assert.equal(rowOf(plan(machine), 'settings').action, 'same');
+});
+
+test('settings: the merged top-level window decides whether to remove model windows', () => {
+  const ours = new Map(content).set('claude/settings.json', '{"autoCompactWindow":300000}');
+  const modelSettings = { opus: { autoCompactWindow: 1000000 } };
+  const settings = (autoCompactWindow) => {
+    const before = JSON.stringify({ autoCompactWindow, modelSettings });
+    const machine = pc({ files: { [SETTINGS]: before } });
+    return rowOf(planAiSettings(ours, machine.reader, prefs()), 'settings');
+  };
+  const after = JSON.parse(settings().apply.text);
+  assert.equal(after.autoCompactWindow, 300000);
+  assert.equal(after.modelSettings.opus, undefined);
+  assert.equal(settings(400000).action, 'same');
+  assert.equal(settings('auto').action, 'same');
+});
+
 test('the shipped settings turn the advisor off, keep the workflow warning and compact at 300k', () => {
   const real = JSON.parse(loadAiContent().get('claude/settings.json'));
   assert.equal(real.autoCompactWindow, 300000);

@@ -70,7 +70,7 @@ The content has no placeholder: the files are written as they are (user, 2026-12
 
 - **Rule files and shipped skills: the shipped version always wins, with a backup.** Their source is this repository: a change belongs here and reaches PCs by a release. So a rule file, or a skill whose name is one of the shipped skills, that differs from the content is replaced, whoever changed it (the user, or any session), and whether or not AccountSwitch wrote it. What was found is backed up first, and the row says which targets were found changed, that they were backed up, where, and that they were replaced. A local edit never leaves a PC on old rules without anyone noticing.
 - **A skill AccountSwitch does not ship is never touched.** Only the folders named like a shipped skill are planned. Any other folder under `~/.claude/skills/` or `~/.agents/skills/` (the user's own skill, another tool's) is not read, not listed, not backed up and not written.
-- **The two settings files are filled in.** `settings.json` and Paseo's config get only the keys they lack; a value that is set is never overwritten. The one exception is a key AccountSwitch once shipped and has retired, still holding the value it shipped (`settings.json` below).
+- **The two settings files are filled in.** `settings.json` and Paseo's config get only the keys they lack; a value that is set is never overwritten. The exceptions are retired keys and obsolete per-model windows (`settings.json` below).
 
 The plan has one row per target, made when the row is checked and again at the press, before anything is written:
 
@@ -78,7 +78,7 @@ The plan has one row per target, made when the row is checked and again at the p
 |---|---|
 | 추가 | not there; written |
 | 같음 | already as the content says; nothing written |
-| 채워 넣기 | there (`settings.json`, Paseo's config); the missing keys are added, retired keys still at their shipped value are removed, and every other value that is there stays |
+| 채워 넣기 | there (`settings.json`, Paseo's config); the missing keys are added, retired values and obsolete per-model windows are removed, and every other value that is there stays |
 | 새 버전 | a rule file or skill AccountSwitch wrote earlier, not changed since, and the content has changed; replaced, the old one backed up |
 | 바꾸기 (백업하고 바꾸기) | a rule file or shipped-name skill that AccountSwitch did not write, or that was changed since it did; replaced by the shipped version, what was found backed up |
 | 건너뜀 | the program that part needs is missing, or its file cannot be read |
@@ -110,6 +110,7 @@ What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1
 - Keys the content does not name stay, so the user's permissions, hooks and plugins remain.
 - **Retired keys** (#288, user 2026-12-15): a key an earlier content shipped and this one dropped is removed when it still holds exactly the value that was shipped, and the row lists it as removed ("advisorModel 빼기"). A value the user set otherwise stays. The list, with each shipped value, is `RETIRED_SETTINGS` in `src/core/setup/ai-settings.ts`: `advisorModel: "opus"` (the advisor, a second model reviewing the work, is off when the key is unset) and `skipWorkflowUsageWarning: true` (the warning before a workflow's token use comes back).
 - The content sets `autoCompactWindow` to 300000 (#288): Claude Code compacts a conversation once it reaches 300,000 tokens, since rereading a long conversation on every turn was most of the measured use (Claude Code settings: a token count of at least 100000).
+- After merging, only when the top-level `autoCompactWindow` is 300000, remove each `modelSettings.<model>.autoCompactWindow` equal to the number 1000000 (#330). Drop a model only if this leaves it empty. Keep all other keys and values, including `"auto"`. These removals alone make the row pending and use the usual backup. A second run has nothing to change.
 - The content sets `syncClaudeAiPlugins` to false (#288, user 2026-12-15): Claude Code no longer loads the plugins enabled on the claude.ai account, which added unrelated plugins to every session. The skills synced from claude.ai (`syncClaudeAiSkills`) are left as they are. Like any key, a value the user already set stays.
 
 The write keeps the file's indentation (two spaces when unknown) and replaces it in one step.
