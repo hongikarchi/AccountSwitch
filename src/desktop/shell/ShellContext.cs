@@ -24,6 +24,7 @@ namespace AccountSwitch.Desktop
         private ShellForm form;
         private int restarts;
         private bool askingToQuit;
+        private bool restarting;
         // The tray icon this object owns; null while the shared AppIcon stands in for it.
         private Icon trayIcon;
         private bool trayShownForLightTaskbar;
@@ -84,14 +85,14 @@ namespace AccountSwitch.Desktop
 
             engine.Exited += code => ui.Post(_ => OnEngineExited(code), null);
             form = new ShellForm(this);
-            if (!background) form.Show();
+            if (!background) ShowWindow();
             _ = StartEngine();
-            // Check for updates shortly after start and every six hours.
+            // The first tick covers a background start. Window shows share the same throttle.
             updateTimer.Interval = 60_000;
             updateTimer.Tick += (s, e) =>
             {
                 updateTimer.Interval = 6 * 60 * 60_000;
-                _ = Updater.Check();
+                _ = Updater.Check(automatic: true);
             };
             updateTimer.Start();
         }
@@ -139,6 +140,7 @@ namespace AccountSwitch.Desktop
             if (form.WindowState == FormWindowState.Minimized) form.WindowState = Settings.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
             form.Activate();
             if (engine.Url != null) form.Open(engine.Url);
+            _ = Updater.Check(automatic: true);
         }
 
         /// <summary>The window closed with background mode on: keep running in the tray.</summary>
@@ -220,23 +222,45 @@ namespace AccountSwitch.Desktop
             ExitThread();
         }
 
-        private void OnUpdateClick()
+        private async void OnUpdateClick()
         {
+            if (Quitting || askingToQuit || restarting) return;
+            if (Updater.State != "ready")
+            {
+                await Updater.Check();
+                return;
+            }
+            restarting = true;
+            OnUpdateChanged();
+            await Updater.CheckBeforeRestart();
+            restarting = false;
             if (Updater.State == "ready") RequestQuit(applyUpdate: true);
-            else _ = Updater.Check();
+            OnUpdateChanged();
         }
 
         private void OnUpdateChanged()
         {
+            if (Quitting) return;
+            var downloading = Updater.Downloading;
+            if (restarting)
+            {
+                updateItem.Text = downloading == null ? "재시작 전 업데이트 확인 중…" : "업데이트 내려받는 중 (" + downloading + ")…";
+                updateItem.Enabled = false;
+                return;
+            }
             switch (Updater.State)
             {
                 case "ready":
-                    updateItem.Text = "재시작하여 업데이트 (" + Updater.Available + ")";
+                    var available = Updater.Available;
+                    updateItem.Text = "재시작하여 업데이트 (" + available + ")";
                     updateItem.Enabled = true;
-                    tray.ShowBalloonTip(5000, "AccountSwitch 업데이트 준비됨", Updater.Available + " 버전을 설치할 수 있습니다. 종료하면 적용됩니다.", ToolTipIcon.Info);
+                    if (Settings.NotifiedUpdate == available) break;
+                    Settings.NotifiedUpdate = available;
+                    try { Settings.Save(); } catch { /* Suppress repeats for this session. */ }
+                    tray.ShowBalloonTip(5000, "AccountSwitch 업데이트 준비됨", available + " 버전을 설치할 수 있습니다. 종료하면 적용됩니다.", ToolTipIcon.Info);
                     break;
                 case "checking": updateItem.Text = "업데이트 확인 중…"; updateItem.Enabled = false; break;
-                case "downloading": updateItem.Text = "업데이트 내려받는 중 (" + Updater.Available + ")…"; updateItem.Enabled = false; break;
+                case "downloading": updateItem.Text = "업데이트 내려받는 중 (" + downloading + ")…"; updateItem.Enabled = false; break;
                 case "current": updateItem.Text = "최신 버전 " + Paths.Version; updateItem.Enabled = true; break;
                 case "unavailable": updateItem.Text = "업데이트 없음 (설치본 아님)"; updateItem.Enabled = false; break;
                 case "error": updateItem.Text = "업데이트 확인 실패 · 다시 시도"; updateItem.Enabled = true; break;
