@@ -1,6 +1,6 @@
 ---
 name: slack-in-project
-description: Reads, sorts, summarizes and posts in a project's Slack workspace as the project's own bot or a signed-in connection, and connects Slack; channels come from the project's `SLACK.md`. Shows a post and gets a yes first; no secrets in Slack. Use when the user asks for Slack work or Slack talk turned into issues, or a project's CLAUDE.md calls for a post. Triggers - 슬랙 정리해줘, 슬랙 읽어줘, 슬랙에 올려줘, 슬랙 연결해줘, 슬랙 봇 만들어줘, 봇으로 옮겨줘.
+description: Reads, sorts, summarizes and posts in a project's Slack workspace. 슬랙 정리해줘, 슬랙 읽어줘, 슬랙에 올려줘. Uses the project's own bot or a signed-in connection, and connects Slack; channels come from the project's `SLACK.md`. Shows a post and gets a yes first; no secrets in Slack. Use when the user asks for Slack work or Slack talk turned into issues, or a project's CLAUDE.md calls for a post. 슬랙 연결해줘, 슬랙 봇 만들어줘, 봇으로 옮겨줘.
 ---
 
 # Slack in Project

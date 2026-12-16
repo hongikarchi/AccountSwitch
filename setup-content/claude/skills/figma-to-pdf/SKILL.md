@@ -1,6 +1,6 @@
 ---
 name: figma-to-pdf
-description: Exports the frames of a Figma page as one full-quality PDF, page by page in the right order, ready for the compress-pdf skill to make the copy that is sent. Use when the user asks for a PDF of a Figma document or deck, or when Figma's own "Export frames to PDF" gave blotchy pictures or a slow file. Triggers - PDF 뽑아줘, 피그마 PDF, PDF로 내보내기, 제출용 PDF, Figma to PDF.
+description: Exports the frames of a Figma page as one full-quality PDF. PDF 뽑아줘, 피그마 PDF, PDF로 내보내기. Exports pages in order, ready for the compress-pdf skill to make the copy that is sent. Use when the user asks for a PDF of a Figma document or deck, or when Figma's own "Export frames to PDF" gave blotchy pictures or a slow file. 제출용 PDF, Figma to PDF.
 ---
 
 # Figma to PDF
