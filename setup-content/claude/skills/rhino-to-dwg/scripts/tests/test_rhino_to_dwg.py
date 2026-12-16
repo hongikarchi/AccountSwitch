@@ -96,8 +96,9 @@ def test_two_alike_share_a_definition(plan):
     assert (stools[0].dxf.rotation - stools[1].dxf.rotation) % 90 == pytest.approx(0)
 
 
-def test_the_frames_stay_out_of_an_x_file(plan):
-    assert all(name not in plan.blocks for name in ("FRAME", "DETAIL", "LEVEL"))
+def test_an_x_file_has_the_office_blocks_but_no_frame_and_no_unused_mark_of_ours(plan):
+    assert "LEVEL" in plan.blocks
+    assert all(name not in plan.blocks for name in ("FRAME", "DETAIL"))
 
 
 def test_callout_uses_the_template_outline_and_plain_segments(office):
@@ -109,7 +110,7 @@ def test_callout_uses_the_template_outline_and_plain_segments(office):
     (outline,) = msp.query('LWPOLYLINE[layer=="G-AREA"]')
     assert outline.closed and outline.dxf.linetype == "DETAIL-90"
     assert len(msp.query('LINE[layer=="G-MARK"]')) == 2 and not msp.query("LEADER")
-    assert "BUBBLE" not in section.blocks and "ROOM" not in section.blocks
+    assert "BUBBLE" not in section.blocks
 
 
 def test_material_bands_and_unchanged_greys(office, plan):

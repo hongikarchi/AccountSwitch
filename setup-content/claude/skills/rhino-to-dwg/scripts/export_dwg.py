@@ -95,7 +95,8 @@ def to_dwg(io, dxf, dwg, doc, office):
 
 
 def template(office, general, extra, used, blocks):
-    """Copy the tables and just this file's blocks. The loader follows nested block and style dependencies."""
+    """Copy the office's tables and blocks, which the office goes on drawing with, and the marks of ours this file uses.
+    The sheet frames carry names of people and go only into a file that uses them."""
     doc = ezdxf.new("R2013", units=ezdxf.units.MM)
     plain = ("bylayer", "byblock", "continuous")
     take = xref.Loader(general, doc)
@@ -103,8 +104,9 @@ def template(office, general, extra, used, blocks):
     take.load_text_styles([s.dxf.name for s in general.styles if s.dxf.name])
     take.load_dim_styles([s.dxf.name for s in general.dimstyles])
     take.load_layers([layer.dxf.name for layer in general.layers])
+    frames = {office.frame["block"], *office.project["frame"].get("blocks", [])} - set(blocks)
     for block in general.blocks:
-        if block.name in blocks and not block.block.dxf.get("xref_path"):
+        if not block.name.startswith("*") and block.name not in frames and not block.block.dxf.get("xref_path"):
             take.load_block_layout(block)
     take.execute()
     for name, a in office.standard["addedLayers"].items():
