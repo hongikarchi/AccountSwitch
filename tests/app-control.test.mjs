@@ -1,4 +1,4 @@
-// One-shot commands and the remaining project MCP connection (SPEC 3.11, ADR-039).
+// One-shot commands and project MCP connections (SPEC 3.11, ADR-039).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import {
   SERVERS,
 } from '../setup-content/claude/skills/app-control/scripts/add.mjs';
 
-const ALL = ['design-system'];
+const ALL = ['design-system', 'knowthings'];
 
 test('Blender accepts a split JSON reply without waiting for the add-on to disconnect', () => {
   const mock = `
@@ -127,11 +127,17 @@ test('Rhino scripts require an unambiguous live pipe', () => {
   assert.match(invoke(['a'], 'run', '-c', 'pass', '--rhino', 'b').error, /pipeId/);
 });
 
-test('only Design System can be registered through app-control (#318)', () => {
+test('app-control registers only Design System and knowthings (#318, #331)', () => {
   for (const client of ['claude', 'codex']) {
     assert.deepEqual(Object.keys(SERVERS[client]), ALL);
     assert.equal(SERVERS[client]['design-system'].url, 'http://127.0.0.1:47180/mcp');
+    assert.equal(SERVERS[client].knowthings.url, 'http://127.0.0.1:47190/mcp');
   }
+  assert.deepEqual(parseArgs(ALL).names, ALL);
+  const { text } = mergeClaude(undefined, ['knowthings']);
+  assert.deepEqual(JSON.parse(text).mcpServers, {
+    knowthings: { type: 'http', url: 'http://127.0.0.1:47190/mcp' },
+  });
   for (const retired of ['rhino', 'cordyceps', 'blender', 'zwcad'])
     assert.throws(() => parseArgs(['design-system', retired, '--replace']), Refused);
 });
@@ -192,7 +198,7 @@ test('an entry of the same name that differs is left alone unless told to replac
 
 test('missing addresses are filled in without losing existing settings (#250)', () => {
   const before = '# mine\n[mcp_servers.design-system.tools.read]\napproval_mode = "approve"\n';
-  const after = `${codexTable('design-system')}\n\n${before}`;
+  const after = `${codexTable('design-system')}\n\n${before}\n${codexTable('knowthings')}\n`;
   assert.equal(mergeCodex(before, ALL).text, after);
   assert.equal(mergeCodex(after, ALL).text, after);
   assert.equal(
@@ -223,11 +229,15 @@ test('a file that is not understood is refused', () => {
 test("Codex CLI's file is only added to, and a second run writes nothing", () => {
   const before = '# mine\nmodel = "x"\n\n[mcp_servers.other]\ncommand = "a"';
   const { text } = mergeCodex(before, ALL);
-  assert.equal(text, `${before}\n\n${codexTable('design-system')}\n`);
+  assert.equal(
+    text,
+    `${before}\n\n${codexTable('design-system')}\n\n${codexTable('knowthings')}\n`,
+  );
   const again = mergeCodex(text, ALL);
   assert.equal(again.text, text);
   assert.deepEqual(again.outcome, {
     'design-system': 'same',
+    knowthings: 'same',
   });
 });
 

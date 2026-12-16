@@ -1,5 +1,5 @@
-// Adds Design System to one project's Claude Code and Codex CLI settings.
-// node add.mjs design-system [--only claude|codex] [--replace] [--dir <folder>]
+// Adds named servers to one project's Claude Code and Codex CLI settings.
+// node add.mjs <design-system|knowthings> ... [--only claude|codex] [--replace] [--dir <folder>]
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,11 +8,15 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const DESIGN_SYSTEM = { url: 'http://127.0.0.1:47180/mcp' };
+const KNOWTHINGS = { url: 'http://127.0.0.1:47190/mcp' };
 
 /** What each file gets. No personal path: both are committed and shared. */
 export const SERVERS = {
-  claude: { 'design-system': { type: 'http', ...DESIGN_SYSTEM } },
-  codex: { 'design-system': DESIGN_SYSTEM },
+  claude: {
+    'design-system': { type: 'http', ...DESIGN_SYSTEM },
+    knowthings: { type: 'http', ...KNOWTHINGS },
+  },
+  codex: { 'design-system': DESIGN_SYSTEM, knowthings: KNOWTHINGS },
 };
 
 export class Refused extends Error {}
