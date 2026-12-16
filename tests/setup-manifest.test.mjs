@@ -22,6 +22,8 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'retired-mcp',
       'claude',
       'codex',
+      'figma',
+      'kordoc',
       'paseo',
       'paseo-settings',
       'ego-lite',

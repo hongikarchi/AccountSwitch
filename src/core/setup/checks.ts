@@ -1,10 +1,16 @@
 import { readFile } from 'node:fs/promises';
+import { z } from 'zod';
 import { controlInstalled } from './window-control.ts';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts';
-import { runCommand, type CommandRequest, type CommandRunner } from './commands.ts';
+import {
+  runCommand,
+  type CommandRequest,
+  type CommandResult,
+  type CommandRunner,
+} from './commands.ts';
 import {
   expandPath,
   getEnv,
@@ -177,6 +183,8 @@ interface Context {
   /** A slot among the commands that may run at once. */
   run: CommandRunner;
   childEnv: NodeJS.ProcessEnv;
+  /** One inventory per check pass, never reused after an install. */
+  plugins?: Promise<CommandResult | undefined>;
   path: (template: string) => string;
   /** After an install: a file alone (`orFilesExist`) does not count (SPEC 3.4). */
   requireCommand: boolean;
@@ -417,6 +425,29 @@ function insideLock<T>(deps: CheckDeps, task: () => Promise<T>) {
   });
 }
 
+const pluginList = z.array(z.object({ id: z.string(), scope: z.string(), enabled: z.boolean() }));
+
+async function checkPlugin(context: Context, plugin: string): Promise<Outcome> {
+  const { deps } = context;
+  const program = deps.executable('claude-cli');
+  if (!program) return { status: 'missing' };
+  context.plugins ??= insideLock(deps, () =>
+    context.run({
+      ...commandOf(context, program, ['plugin', 'list', '--json'], deps.timeouts.commandMs),
+      cwd: deps.home,
+    }),
+  );
+  const result = await context.plugins;
+  if (!result || result.timedOut) return { status: 'timeout', message: STUCK };
+  if (result.code !== 0)
+    return { status: 'error', message: 'Claude Code 설치 목록을 확인하지 못했습니다.' };
+  const installed = pluginList
+    .parse(JSON.parse(result.stdout))
+    .find((entry) => entry.id === plugin && entry.scope === 'user');
+  if (!installed) return { status: 'missing' };
+  return installed.enabled ? { status: 'installed' } : { status: 'installed', message: '꺼짐' };
+}
+
 /** Both programs' settings files; a program that is not there has nothing to remove (SPEC 3.3). */
 async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
   const { join } = pathsOf(deps);
@@ -638,6 +669,8 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkCommand(context, check, item.pinnedVersion);
     case 'cli':
       return checkCli(context, check);
+    case 'claude-plugin':
+      return checkPlugin(context, check.plugin);
     case 'environment':
       return checkEnvironment(context, check);
     case 'pip':

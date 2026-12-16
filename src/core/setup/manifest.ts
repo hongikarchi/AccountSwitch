@@ -222,6 +222,24 @@ function pipItem(
   };
 }
 
+const plugins = [
+  {
+    id: 'figma',
+    label: 'Figma 연결',
+    description: 'Claude Code에서 Figma 파일을 읽고 수정합니다.',
+    plugin: 'figma@claude-plugins-official',
+    repo: 'anthropics/claude-plugins-official',
+    note: 'Claude Code 새 대화에서 /mcp를 입력하고 Figma를 선택해 한 번 로그인하세요.',
+  },
+  {
+    id: 'kordoc',
+    label: '한글 문서(hwp)',
+    description: 'Claude Code에서 한글 문서(hwp, hwpx)를 읽고 만듭니다.',
+    plugin: 'kordoc@kordoc',
+    repo: 'chrisryugj/kordoc',
+  },
+] as const;
+
 const groups: SetupGroup[] = [
   {
     id: 'base',
@@ -243,6 +261,7 @@ const groups: SetupGroup[] = [
     optional: true,
     cli: true,
   },
+  ...plugins.map(({ id, label, description }) => ({ id, label, description, optional: true })),
   {
     id: 'paseo',
     label: 'Paseo',
@@ -648,6 +667,24 @@ const items: SetupItem[] = [
     mayElevate: false,
     update: npmUpdate('@openai/codex', '@openai', ['codex.exe']),
   },
+  ...plugins.map(
+    ({ id, label, description, ...source }): SetupItem => ({
+      id,
+      label,
+      description,
+      group: id,
+      dependsOn: ['claude'],
+      check: { kind: 'claude-plugin', plugin: source.plugin },
+      install: {
+        summary: 'Claude Code에 내 계정용으로 설치합니다.',
+        automatic: true,
+        steps: [{ kind: 'claude-plugin', ...source }],
+      },
+      pinnedVersion: 'latest',
+      mayElevate: false,
+      platforms: ['win32', 'darwin'],
+    }),
+  ),
   {
     id: 'paseo',
     label: 'Paseo',

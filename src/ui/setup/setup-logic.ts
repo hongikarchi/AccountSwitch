@@ -165,6 +165,32 @@ export function cardGroups(catalog: SetupCatalog) {
   return catalog.groups.filter((group) => group.optional && !isOwnRowGroup(catalog, group.id));
 }
 
+/** Each Claude plugin has a card but runs from one ordinary checklist row (SPEC 3.2). */
+export function pluginRow(catalog: SetupCatalog, group: string) {
+  return catalog.items.find((item) => item.group === group && item.check.kind === 'claude-plugin');
+}
+
+export function cardRequirement(catalog: SetupCatalog, group: string, using: ReadonlySet<string>) {
+  const plugin = pluginRow(catalog, group);
+  if (plugin && needsClosedGroup(catalog, plugin, using))
+    return labels(catalog, plugin.dependsOn).join(', ');
+}
+
+export function toggleCard(
+  catalog: SetupCatalog,
+  report: CheckReport | null,
+  picked: ReadonlySet<string>,
+  group: string,
+  on: boolean,
+) {
+  const after = new Set(picked);
+  if (on) after.add(group);
+  else after.delete(group);
+  const using = usingGroups(catalog, report, after);
+  for (const id of after) if (cardRequirement(catalog, id, using)) after.delete(id);
+  return after;
+}
+
 /** The cards ticked when the program screen opens (SPEC 3.2): only groups that say so, Paseo. */
 export function initialPicks(catalog: SetupCatalog): ReadonlySet<string> {
   return new Set(
@@ -260,17 +286,23 @@ export function cardDone(
   if (!report) return false;
   const results = resultsById(report);
   const using = usingGroups(catalog, report, picked);
-  return groupItems(catalog, group, using).every(
-    (item) => item.check.kind === 'window-control' || isThere(results.get(item.id)?.status),
+  const items = groupItems(catalog, group, using);
+  return (
+    items.length > 0 &&
+    items.every(
+      (item) => item.check.kind === 'window-control' || isThere(results.get(item.id)?.status),
+    )
   );
 }
 
-/** What a finished card says beside its check: only ZWCAD's says what was found (DESIGN 5.6). */
+/** A finished card shows a disabled plugin's note or ZWCAD's release beside the check. */
 export function cardFound(
   catalog: SetupCatalog,
   report: CheckReport | null | undefined,
   group: string,
 ) {
+  const plugin = pluginRow(catalog, group);
+  if (plugin) return resultsById(report).get(plugin.id)?.message;
   const item = catalog.items.find((entry) => entry.group === group && entry.check.kind === 'zwcad');
   return item && resultsById(report).get(item.id)?.foundVersion;
 }
@@ -617,6 +649,7 @@ export function stepFromCheck(
   // result of AI 작업 설정 is read after the run, not during it. It replaces the check's line.
   const finished =
     options.lastRun?.status === 'done' &&
+    !(item.check.kind === 'claude-plugin' && result.message) &&
     (result.status === 'installed' || item.check.kind === 'window-control')
       ? options.lastRun.message
       : undefined;

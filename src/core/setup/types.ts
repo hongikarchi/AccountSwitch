@@ -16,6 +16,8 @@ type SetupGroupId =
   | 'base'
   | 'claude'
   | 'codex'
+  | 'figma'
+  | 'kordoc'
   | 'paseo'
   | 'ego'
   | 'design-system'
@@ -51,6 +53,7 @@ interface VersionCommand {
 // paths use %HOME% (SPEC 3.12).
 export type ControlHost = 'rhino' | 'zwcad' | 'blender';
 export type CheckSpec =
+  | { kind: 'claude-plugin'; plugin: string }
   | { kind: 'window-control'; host: ControlHost }
   /** Every command must succeed; the first one gives the version. */
   | {
@@ -138,6 +141,7 @@ export type CheckSpec =
  * the item as ELEVATION_DECLINED and does not start the fallback (SPEC 3.6).
  */
 export type InstallStep =
+  | { kind: 'claude-plugin'; plugin: string; repo: string; note?: string }
   | { kind: 'window-control' }
   /** `<program> <args>`; the arguments are complete, standard flags included (SPEC 3.3). */
   | { kind: 'winget'; program: string; id: string; args: string[]; declinedExitCodes: number[] }

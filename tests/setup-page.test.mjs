@@ -4,6 +4,7 @@ import { catalog } from '../src/core/setup/manifest.ts';
 import {
   cardFound,
   cardGroups,
+  cardRequirement,
   ELEVATION_NOTE,
   actionFor,
   autoOpens,
@@ -13,6 +14,7 @@ import {
   clock,
   confirmationsFor,
   inCatalogOrder,
+  initialPicks,
   installAll,
   installPlan,
   missingItems,
@@ -27,12 +29,14 @@ import {
   parseReport,
   parseRun,
   picksCli,
+  pluginRow,
   runAnnouncement,
   runOutcome,
   runRequest,
   runSummary,
   stepFromCheck,
   stepFromGroup,
+  toggleCard,
   usingGroups,
   stepFromRun,
   visibleItems,
@@ -330,7 +334,7 @@ test('a run item the catalog does not know still gets a row', () => {
 test('counts', () => {
   // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '21개 중 19개 완료');
+  assert.equal(checkSummary(catalog, state, none), '23개 중 21개 완료');
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
   assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
@@ -429,6 +433,8 @@ test('the cards are the optional groups in order, and the base group comes along
     [
       'Claude Code',
       'Codex CLI',
+      'Figma 연결',
+      '한글 문서(hwp)',
       'Paseo',
       'ego lite',
       'Design System',
@@ -458,6 +464,38 @@ test('the cards are the optional groups in order, and the base group comes along
     'blender',
     'ai-settings',
   ]);
+});
+
+test('Claude plugin cards need Claude Code and can be picked independently (#337)', () => {
+  const fresh = report(without('claude', 'figma', 'kordoc'));
+  const ready = report(without('figma', 'kordoc'));
+  const claude = new Set(['claude']);
+  assert.deepEqual([...installAll(catalog, ready, none).items], []);
+  for (const id of ['figma', 'kordoc']) {
+    assert.equal(initialPicks(catalog).has(id), false);
+    assert.equal(cardDone(catalog, fresh, id, none), false);
+    assert.equal(cardRequirement(catalog, id, usingGroups(catalog, fresh)), 'Claude Code');
+    assert.equal(cardRequirement(catalog, id, usingGroups(catalog, ready)), undefined);
+    const picked = toggleCard(catalog, fresh, claude, id, true);
+    assert.deepEqual([...missingItems(catalog, fresh, picked)], ['claude', id, 'ai-settings']);
+    assert.deepEqual(toggleCard(catalog, fresh, picked, 'claude', false), none);
+    assert.deepEqual(installPlan(catalog, fresh, [pluginRow(catalog, id).id]).items, [
+      'claude',
+      id,
+    ]);
+  }
+});
+
+test('a disabled plugin stays installed with its note on the card and checklist (#337)', () => {
+  const message = '꺼짐';
+  const state = report({ figma: { message }, kordoc: missing });
+  assert.equal(cardDone(catalog, state, 'figma', none), true);
+  assert.equal(cardFound(catalog, state, 'figma'), message);
+  const result = state.results.find((entry) => entry.id === 'figma');
+  const view = stepFromCheck(catalog, item('figma'), result);
+  assert.equal(view.notes[0].text, message);
+  assert.equal(isSettled(view), false);
+  assert.deepEqual([...installAll(catalog, state, none).items], []);
 });
 
 test('an item that needs a program of another group applies only with that program in use', () => {

@@ -1,5 +1,9 @@
 ### 3.3 Item catalog (setup manifest)
 
+**Claude Code plugins (#337, Windows and macOS).** The two cards of 3.2 each depend on `claude`. The manifest pairs each plugin ID with its GitHub repository. Check `claude plugin list --json` for the exact user-scope ID. A disabled copy counts as installed and says it is off. A failed or unreadable list is unknown. Without Claude Code, both are missing.
+
+On a press, check `claude plugin marketplace list --json`. Add a missing marketplace with `claude plugin marketplace add <repo> --scope user --json`. Refuse a different source under the same name. Run `claude plugin install <id> --scope user --json` without input or command approval. If a command needs approval, stop and ask the user to review it in Claude Code. Updates stay with Claude Code. After installing Figma, direct the user to select Figma in [`/mcp`](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers) in a new Claude Code session and sign in once. AccountSwitch never reads or stores this login.
+
 **Windows window control (ADR-038, #313).** Three separate, per-user,
 explicit-press-only rows: `rhino-control`, `zwcad-control`, `blender-control`
 (Rhino pinned to 1.0.1, ZWCAD and Blender to 1.0.0 in the manifest). They require the respective host,

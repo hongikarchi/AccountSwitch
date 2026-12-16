@@ -1,5 +1,7 @@
 ### 3.7 Writes to the Claude config
 
+The plugin commands of 3.3 run under the same Claude lock, with the default user configuration. Never log their output.
+
 `claude mcp remove` (`shared-mcp`, 3.3) runs inside `DefaultLogin.exclusive('claude-cli', …)` so it never overlaps an account switch or a token refresh, both of which rewrite `~/.claude.json` under Claude Code's locks. It runs without `CLAUDE_CONFIG_DIR` (the user's own `~/.claude`), which is the folder every terminal uses whichever account is in use.
 
 Checks do not run `claude mcp get`: measured, it starts the registered server as a health check, so `uvx` may download and run a package during what the user was told is a read-only check. The check reads the top-level `mcpServers` of `~/.claude.json` inside the same lock instead. Only entries equal to what AccountSwitch wrote leave that reading, so no secret of the user's does. The `claude` install item runs inside the same lock, because `install.ps1` ends by running `claude.exe install` and **verify** whether that step writes `~/.claude.json` (#1).
