@@ -74,9 +74,12 @@ test('the AI group is no program card, and its group is known by its item', () =
     [
       'Claude Code',
       'Codex CLI',
+      'Figma 연결',
+      '한글 문서(hwp)',
       'Paseo',
       'ego lite',
       'Design System',
+      '알것',
       'Rhino',
       'Blender',
       'Slack',

@@ -49,7 +49,8 @@ test('the Slack app is the one item of the Slack group on both systems and needs
       items.filter((entry) => entry.group === 'slack').map((entry) => entry.id),
       [ID],
     );
-    assert.doesNotMatch(JSON.stringify(items), /plugin install|claude-plugin|slack-plugin/);
+    assert.doesNotMatch(JSON.stringify(items), /plugin install slack|slack@|slack-plugin/);
+    assert.doesNotMatch(JSON.stringify(item), /plugin install|claude-plugin/);
     assert.equal(item.label, 'Slack 프로그램');
     assert.equal(item.group, 'slack');
     assert.deepEqual(item.dependsOn, []);

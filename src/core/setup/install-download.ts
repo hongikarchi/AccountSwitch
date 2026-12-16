@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { DESIGN_SYSTEM_REPO } from './manifest.ts';
+import { APP_REPOS } from './manifest.ts';
 import { StepStop, type Fetcher, type InstallFiles } from './install-deps.ts';
 
 // Everything the engine downloads itself, only from the hosts of SPEC 3.3, checked on every
@@ -17,11 +17,11 @@ const ALLOWED: Record<string, (path: string) => boolean> = {
   'nodejs.org': (path) => path.startsWith('/dist/'),
   'www.python.org': (path) => path.startsWith('/ftp/python/'),
   'github.com': (path) =>
-    path.startsWith(`/${DESIGN_SYSTEM_REPO}/releases/`) ||
+    Object.values(APP_REPOS).some((repo) => path.startsWith(`/${repo}/releases/`)) ||
     /^\/(git-for-windows\/git|cli\/cli|getpaseo\/paseo|astral-sh\/uv)\/releases\//.test(path),
   // The release lookups of the latest installers (SPEC 3.3) and of uv (3.13), nothing else of the API.
   'api.github.com': (path) =>
-    path === `/repos/${DESIGN_SYSTEM_REPO}/releases/latest` ||
+    Object.values(APP_REPOS).some((repo) => path === `/repos/${repo}/releases/latest`) ||
     path === '/repos/git-for-windows/git/releases/latest' ||
     path === '/repos/cli/cli/releases/latest' ||
     path === '/repos/getpaseo/paseo/releases/latest' ||

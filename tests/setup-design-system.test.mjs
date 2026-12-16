@@ -1,4 +1,4 @@
-// SPEC 3.2, 3.3 and 3.13: Design System on a pretend Windows PC.
+// SPEC 3.2, 3.3 and 3.13: Design System and 알것 on a pretend Windows PC.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -17,41 +17,67 @@ import {
   withRunner,
 } from './setup-install-helpers.mjs';
 
-const ID = 'design-system';
 const GIT = PROGRAMS + '\\Git\\cmd\\git.exe';
-const CURRENT = LOCAL + '\\DesignSystem.App\\current\\';
-const EXE = CURRENT + 'DesignSystem.exe';
-const VERSION = CURRENT + 'sq.version';
-const API = 'https://api.github.com/repos/hongikarchi/design-system/releases/latest';
-const NAME = 'DesignSystem.App-win-Setup.exe';
-const URL = 'https://github.com/hongikarchi/design-system/releases/download/v1.10.0/' + NAME;
-const SETUP = NAME.toLowerCase().slice(0, -4);
-const old = { present: [EXE], files: { [VERSION]: '<version>1.9.0</version>' } };
 
-function release(bytes = PRETEND_INSTALLER) {
+function windowsApp(id, folder, program) {
+  const root = LOCAL + '\\' + folder + '\\';
+  const exe = root + 'current\\' + program + '.exe';
+  const version = root + 'current\\sq.version';
+  const api = 'https://api.github.com/repos/hongikarchi/' + id + '/releases/latest';
+  const name = folder + '-win-Setup.exe';
+  const asset = 'https://github.com/hongikarchi/' + id + '/releases/download/v1.10.0/' + name;
+  const setup = name.toLowerCase().slice(0, -4);
+  const old = { present: [exe], files: { [version]: '<version>1.9.0</version>' } };
   const digest = 'sha256:' + createHash('sha256').update(PRETEND_INSTALLER).digest('hex');
-  const assets = [{ name: NAME, browser_download_url: URL, digest }];
-  return async (url) => {
-    if (url === API) return new Response(JSON.stringify({ tag_name: 'v1.10.0', assets }));
-    if (url === URL) return new Response(bytes);
-    return new Response('', { status: 404 });
-  };
+  const assets = [{ name, browser_download_url: asset, digest }];
+  const release =
+    (bytes = PRETEND_INSTALLER) =>
+    async (url) => {
+      if (url === api) return new Response(JSON.stringify({ tag_name: 'v1.10.0', assets }));
+      if (url === asset) return new Response(bytes);
+      return new Response('', { status: 404 });
+    };
+  async function press(runner, update = false) {
+    runner.start({ items: [id], mode: 'check', update });
+    await until(() => runner.progress().phase !== 'running');
+    return itemOf(runner.progress(), id);
+  }
+  return { id, root, program, exe, version, api, asset, setup, old, release, press };
 }
 
-async function press(runner, update = false) {
-  runner.start({ items: [ID], mode: 'check', update });
-  await until(() => runner.progress().phase !== 'running');
-  return itemOf(runner.progress(), ID);
-}
+const design = windowsApp('design-system', 'DesignSystem.App', 'DesignSystem');
+const reader = windowsApp('knowthings', 'KnowThings.Reader', 'KnowThings');
+const {
+  id: ID,
+  api: API,
+  asset: URL,
+  version: VERSION,
+  setup: SETUP,
+  old,
+  release,
+  press,
+} = design;
 
-test('Design System stays out of the default picks and 전체 설치 until chosen', () => {
-  for (const list of [catalog, catalogFor('darwin')]) {
-    const report = { results: [{ id: ID, status: 'missing' }] };
+test('알것 is optional on Windows only and needs no Git', () => {
+  const item = catalog.items.find((entry) => entry.id === reader.id);
+  assert.equal(item.label, '알것');
+  assert.deepEqual(item.dependsOn, []);
+  assert.equal(item.mayElevate, false);
+  assert.ok(!catalogFor('darwin').items.some((entry) => entry.id === reader.id));
+});
+
+test('both apps stay out of the default picks and 전체 설치 until chosen', () => {
+  for (const [list, id] of [
+    [catalog, ID],
+    [catalogFor('darwin'), ID],
+    [catalog, reader.id],
+  ]) {
+    const report = { results: [{ id, status: 'missing' }] };
     const picked = new Set([...initialPicks(list), 'codex']);
-    assert.equal(picked.has(ID), false);
-    assert.equal(installAll(list, report, picked).items.has(ID), false);
-    picked.add(ID);
-    assert.equal(installAll(list, report, picked).items.has(ID), true);
+    assert.equal(picked.has(id), false);
+    assert.equal(installAll(list, report, picked).items.has(id), false);
+    picked.add(id);
+    assert.equal(installAll(list, report, picked).items.has(id), true);
   }
 });
 
@@ -66,11 +92,13 @@ test('new versions unfold the optional group to show the update button', () => {
 });
 
 test('only the intended release lookup and repository pass the host list', () => {
-  for (const url of [API, URL]) {
-    assert.equal(isAllowedDownload(url), true);
-    assert.equal(isAllowedDownload(url.replace('design-system', 'design-system-other')), false);
+  for (const { id, api, asset } of [design, reader]) {
+    for (const url of [api, asset]) {
+      assert.equal(isAllowedDownload(url), true);
+      assert.equal(isAllowedDownload(url.replace(id, id + '-other')), false);
+    }
+    assert.equal(isAllowedDownload(api.replace('/latest', '')), false);
   }
-  assert.equal(isAllowedDownload(API.replace('/latest', '')), false);
 });
 
 test('a fixed asset needs a stable tag, a matching release URL and the published hash', async () => {
@@ -95,50 +123,53 @@ test('a fixed asset needs a stable tag, a matching release URL and the published
   }
 });
 
-test('Windows: only a known older sq.version has news, and the app is never started', () =>
-  withRunner({ ...old, fetch: release() }, async ({ pc, directory }) => {
-    const service = new SetupService(directory, pc.check.exclusive, pc.check, pc.overrides);
-    try {
-      await service.check();
-      assert.deepEqual(await service.updates(), [
-        { id: ID, installed: '1.9.0', latest: '1.10.0', ours: true },
-      ]);
-      for (const text of ['<version>1.10.0</version>', 'unreadable']) {
-        pc.files.write(VERSION, text);
-        const result = (await service.check()).results.find((entry) => entry.id === ID);
-        assert.equal(result.status, 'installed');
-        assert.deepEqual(await service.updates(), []);
+test('Windows: only a known older sq.version has news, and the app is never started', async () => {
+  for (const app of [design, reader])
+    await withRunner({ ...app.old, fetch: app.release() }, async ({ pc, directory }) => {
+      const service = new SetupService(directory, pc.check.exclusive, pc.check, pc.overrides);
+      try {
+        await service.check();
+        assert.deepEqual(await service.updates(), [
+          { id: app.id, installed: '1.9.0', latest: '1.10.0', ours: true },
+        ]);
+        for (const text of ['<version>1.10.0</version>', 'unreadable']) {
+          pc.files.write(app.version, text);
+          const result = (await service.check()).results.find((entry) => entry.id === app.id);
+          assert.equal(result.status, 'installed');
+          assert.deepEqual(await service.updates(), []);
+        }
+        assert.equal(pc.named(app.program.toLowerCase()).length, 0);
+        assert.equal(pc.named(app.setup).length, 0);
+      } finally {
+        await service.close();
       }
-      assert.equal(pc.named('designsystem').length, 0);
-      assert.equal(pc.named(SETUP).length, 0);
-    } finally {
-      await service.close();
-    }
-  }));
+    });
+});
 
 test('Windows: first install and update both use the verified silent installer', async () => {
-  for (const update of [false, true])
-    await withRunner(
-      {
-        ...(update ? old : { present: [GIT] }),
-        fetch: release(),
-        on(request, name, pc) {
-          if (request.env?.ACCOUNTSWITCH_PATHS) return ok('[]');
-          if (name !== SETUP) return;
-          pc.add(EXE);
-          pc.files.write(VERSION, '<version>1.10.0</version>');
+  for (const app of [design, reader])
+    for (const update of [false, true])
+      await withRunner(
+        {
+          ...(update ? app.old : { present: app === design ? [GIT] : [] }),
+          fetch: app.release(),
+          on(request, name, pc) {
+            if (request.env?.ACCOUNTSWITCH_PATHS) return ok('[]');
+            if (name !== app.setup) return;
+            pc.add(app.exe);
+            pc.files.write(app.version, '<version>1.10.0</version>');
+          },
         },
-      },
-      async ({ runner, pc }) => {
-        const result = await press(runner, update);
-        assert.deepEqual([result.status, result.foundVersion], ['done', '1.10.0']);
-        assert.deepEqual(
-          pc.named(SETUP).map((call) => call.args),
-          [['--silent']],
-        );
-        assert.equal(pc.named('designsystem').length, 0);
-      },
-    );
+        async ({ runner, pc }) => {
+          const result = await app.press(runner, update);
+          assert.deepEqual([result.status, result.foundVersion], ['done', '1.10.0']);
+          assert.deepEqual(
+            pc.named(app.setup).map((call) => call.args),
+            [['--silent']],
+          );
+          assert.equal(pc.named(app.program.toLowerCase()).length, 0);
+        },
+      );
 });
 
 test('Windows: the app has updated itself while the download was in progress', () => {
@@ -167,31 +198,40 @@ test('Windows: a changed download never runs', () =>
     assert.equal(pc.named(SETUP).length, 0);
   }));
 
-test('Windows: a running app blocks an install even outside its usual folder', () =>
-  withRunner({ present: [GIT], running: ['DesignSystem.exe'] }, async ({ runner, pc }) => {
-    assert.equal((await press(runner)).reason, 'APP_RUNNING');
-    assert.deepEqual(pc.downloads, []);
-    assert.equal(pc.named('taskkill').length, 0);
-  }));
-
-test('Windows: an app running before or during the download blocks replacement', async () => {
-  for (const at of [1, 2]) {
-    let looks = 0;
+test('Windows: a running app blocks an install even outside its usual folder', async () => {
+  for (const app of [design, reader])
     await withRunner(
-      {
-        ...old,
-        fetch: release(),
-        on(request) {
-          if (request.env?.ACCOUNTSWITCH_PATHS)
-            return ok(++looks === at ? '[["DesignSystem.exe"]]' : '[]');
-        },
-      },
+      { present: [GIT], running: [app.program + '.exe'] },
       async ({ runner, pc }) => {
-        const item = await press(runner, true);
-        assert.deepEqual([item.status, item.reason], ['needs-user', 'IN_USE']);
-        assert.equal(pc.named(SETUP).length, 0);
+        assert.equal((await app.press(runner)).reason, 'APP_RUNNING');
+        assert.deepEqual(pc.downloads, []);
         assert.equal(pc.named('taskkill').length, 0);
       },
     );
-  }
+});
+
+test('Windows: an app running before or during the download blocks replacement', async () => {
+  for (const app of [design, reader])
+    for (const at of [1, 2]) {
+      let looks = 0;
+      await withRunner(
+        {
+          ...app.old,
+          fetch: app.release(),
+          on(request) {
+            if (
+              request.env?.ACCOUNTSWITCH_PATHS === app.root &&
+              request.env.ACCOUNTSWITCH_NAMES === app.program + '.exe'
+            )
+              return ok(++looks === at ? JSON.stringify([[app.program + '.exe']]) : '[]');
+          },
+        },
+        async ({ runner, pc }) => {
+          const item = await app.press(runner, true);
+          assert.deepEqual([item.status, item.reason], ['needs-user', 'IN_USE']);
+          assert.equal(pc.named(app.setup).length, 0);
+          assert.equal(pc.named('taskkill').length, 0);
+        },
+      );
+    }
 });

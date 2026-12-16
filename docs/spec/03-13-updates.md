@@ -8,10 +8,11 @@ Windows (ADR-034), plus Design System on macOS (#328). The 설치 tab shows whic
 | `gh` | the latest release of cli/cli, as in 3.3 | `%ProgramFiles%\GitHub CLI`, `%LOCALAPPDATA%\Programs\GitHub CLI` |
 | `node` | nodejs.org's `index.json`: the newest LTS release of the major version in use | `%ProgramFiles%\nodejs` |
 | `design-system` | latest release as in 3.3 | 3.3 on Windows, 3.12 on macOS |
+| `knowthings` | latest release as in 3.3 | 3.3 on Windows only |
 | `uv` | `tag_name` of the latest release of astral-sh/uv | `%USERPROFILE%\.local\bin` |
 | `codex`, `wrangler`, `vercel` | `https://registry.npmjs.org/<package>/latest`, its `version` | `%APPDATA%\npm` |
 
-Design System also updates itself. If the installed version changes during the download, leave it alone and ask for a new check. An unreadable version leaves the app installed without an update offer. No other item has news: not the other programs that update themselves (Claude Code, Paseo, ego lite, Slack), not Blender, Python 3.13 or the Python packages (3.3). Each item's `update` entry in the manifest holds its source, its folders, what must not run meanwhile and its steps.
+Design System and 알것 also update themselves. If the installed version changes during the download, leave it alone and ask for a new check. An unreadable version leaves the app installed without an update offer. No other item has news: not the other programs that update themselves (Claude Code, Paseo, ego lite, Slack), not Blender, Python 3.13 or the Python packages (3.3). Each item's `update` entry in the manifest holds its source, its folders, what must not run meanwhile and its steps.
 
 **Looking.** `GET /api/v1/setup/updates` answers `{ "updates": [{ "id", "installed", "latest", "ours" }] }`, only the items with news. The page asks for it after a check has answered and shown its rows, so the check takes no longer.
 
@@ -40,6 +41,7 @@ Each item, in order:
 | `gh` | the newest MSI of 3.3, with `MSIRMSHUTDOWN=2` | `gh.exe` |
 | `node` | the newest MSI of the major version in use, with its line of `SHASUMS256.txt` and `MSIRMSHUTDOWN=2` | anything running from Node's folder |
 | `design-system` | same verified installer as on first install. On macOS stage the replacement beside the installed app and restore the old one if the rename fails | Windows processes under the install folder, or `DesignSystem` on macOS (`pgrep -x`). Unknown status blocks replacement too |
+| `knowthings` | same verified installer as on first install | `KnowThings.exe` (including in the tray), processes under the install folder, or unknown status |
 | `uv` | `uv self update` | `uvx.exe` or `uvw.exe`; a running `uv.exe` alone is no obstacle (measured) |
 | `codex`, `wrangler`, `vercel` | `npm install -g <package>@latest` with the Node that is there | anything running from the package's folder, and a `node.exe` running a script of it |
 

@@ -1,5 +1,7 @@
 ### 3.12 Programs on macOS (#31)
 
+The Claude Code plugin cards use the shared checks and installs of 3.3.
+
 Apple silicon, macOS 13 or newer. The 설치 tab on macOS has the base group, Claude Code, Codex CLI, Paseo, ego lite (`ego-lite` below), Design System, Slack (`slack-app` below) and AI 작업 설정, under every rule of 3.2 and 3.4: the same modes, cards, 전체 설치 (only what the chosen programs need), run states, skip, retry and cancel. The Rhino and Blender groups come in a later round and are Windows-only until then. An item's macOS check, install and dependencies are its `mac` entry in `src/core/setup/manifest.ts`; its id, label and group are shared with Windows. The wizard still opens by itself only on Windows (3.1).
 
 **How it installs** (user, 2026-12-10; ADR-016): straight from each publisher, with no Homebrew, into the user's own folders, with no administrator password. The rules of 3.3 hold: the publisher's own host, the SHA-256 the publisher states checked before anything of the download is used (one named exception, the Slack app, below), the host list of `install-download.ts` on every address and redirect, the newest release by default. A program that is already there is left alone wherever it came from (Homebrew, nvm, a `.pkg`): the check looks on PATH first.

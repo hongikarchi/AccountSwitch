@@ -1,6 +1,13 @@
 import { type ReactNode } from 'react';
 import type { CheckReport, SetupMode, SetupOverview } from '../../core/setup/types.ts';
-import { cardDone, cardFound, cardGroups } from './setup-logic.ts';
+import {
+  cardDone,
+  cardFound,
+  cardGroups,
+  cardRequirement,
+  toggleCard,
+  usingGroups,
+} from './setup-logic.ts';
 import { ProgramCard, SummaryBar } from './setup-stepper.tsx';
 import { Mark } from '../shared/icon.tsx';
 import { TabScreen } from '../shared/tab-screen.tsx';
@@ -108,6 +115,8 @@ export function ProgramScreen({
   next: () => void;
   back: () => void;
 }) {
+  const { catalog } = overview;
+  const using = usingGroups(catalog, report, picked);
   return (
     <SetupScreen
       foot={
@@ -125,9 +134,11 @@ export function ProgramScreen({
     >
       <PageHead title="쓰는 프로그램 고르기" back={back} />
       <div className="program-cards">
-        {cardGroups(overview.catalog).map((group) => {
-          const found = cardFound(overview.catalog, report, group.id);
-          return cardDone(overview.catalog, report, group.id, picked) ? (
+        {cardGroups(catalog).map((group) => {
+          const need = cardRequirement(catalog, group.id, using);
+          if (need) return <ProgramCard key={group.id} name={group.label} note={`${need} 필요`} />;
+          const found = cardFound(catalog, report, group.id);
+          return cardDone(catalog, report, group.id, picked) ? (
             <ProgramCard
               key={group.id}
               name={group.label}
@@ -143,12 +154,7 @@ export function ProgramScreen({
               key={group.id}
               name={group.label}
               picked={picked.has(group.id)}
-              toggle={(on) => {
-                const after = new Set(picked);
-                if (on) after.add(group.id);
-                else after.delete(group.id);
-                setPicked(after);
-              }}
+              toggle={(on) => setPicked(toggleCard(catalog, report, picked, group.id, on))}
             />
           );
         })}

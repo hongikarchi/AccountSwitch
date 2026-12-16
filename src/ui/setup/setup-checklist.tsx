@@ -21,6 +21,7 @@ import {
   installPlan,
   isOnList,
   isOwnRowGroup,
+  pluginRow,
   resultsById,
   runAnnouncement,
   runOutcome,
@@ -226,6 +227,8 @@ export function checklist({
   const groupStep = (group: (typeof programs)[number]) =>
     stepFromGroup(catalog, group, report, lastByItem, listMode, openGroups, news);
   const groupSettled = (group: (typeof programs)[number]) => {
+    const plugin = pluginRow(catalog, group.id);
+    if (plugin) return itemSettled(plugin);
     const step = groupStep(group);
     return (
       !step.attention &&
@@ -255,6 +258,8 @@ export function checklist({
     );
   };
   const programRow = (group: (typeof programs)[number], nested = false) => {
+    const plugin = pluginRow(catalog, group.id);
+    if (plugin) return row(plugin, nested);
     const step = groupStep(group);
     // Its items in the run: unfolded, and the row's own node follows them.
     const runs = step.items

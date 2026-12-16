@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { installControl } from './window-control.ts';
 import { join, posix, win32 } from 'node:path';
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
@@ -513,8 +514,62 @@ async function runUvSelfUpdate(
   return judge(await context.exec({ program, args: ['self', 'update'] }));
 }
 
+const marketplaces = z.array(
+  z.object({ name: z.string(), source: z.string(), repo: z.string().optional() }),
+);
+
+/** SPEC 3.7: Claude owns both the marketplace registration and the user install. */
+async function installPlugin(
+  context: StepContext,
+  step: Extract<InstallStep, { kind: 'claude-plugin' }>,
+): Promise<StepResult> {
+  const { check } = context.deps;
+  const program = check.executable('claude-cli');
+  if (!program) throw new StepStop('failed', 'CLAUDE_MISSING', 'Claude Code를 먼저 설치하세요.');
+  const run = async (...args: string[]) => {
+    if (context.cancelSignal.aborted) throw new StepStop('failed', 'CANCELLED', CANCELLED_MESSAGE);
+    // stdin is closed. Never pass --yes or --accept-command, even on retry.
+    const result = await context.exec(
+      { program, args: ['plugin', ...args, '--json'], cwd: check.home },
+      { quiet: true },
+    );
+    if (result.code !== 0) {
+      if (/shownCommand|--accept-command|--yes/.test(result.stdout + result.stderr))
+        throw new StepStop(
+          'needs-user',
+          'PLUGIN_COMMAND',
+          `Claude Code에서 /plugin을 열고 ${step.plugin}의 실행 명령을 확인한 뒤 직접 설치하세요.`,
+        );
+      throw new StepStop('failed', 'PLUGIN_FAILED', 'Claude Code에서 설치하지 못했습니다.');
+    }
+    return result.stdout;
+  };
+  return context.claudeLock(async () => {
+    const list = await run('marketplace', 'list');
+    let entries;
+    try {
+      entries = marketplaces.parse(JSON.parse(list));
+    } catch {
+      throw new StepStop('failed', 'PLUGIN_SOURCE', '설치 출처를 확인하지 못했습니다.');
+    }
+    const name = step.plugin.split('@')[1];
+    const existing = entries.find((entry) => entry.name === name);
+    if (!existing) await run('marketplace', 'add', step.repo, '--scope', 'user');
+    else if (existing.source !== 'github' || existing.repo !== step.repo)
+      throw new StepStop(
+        'needs-user',
+        'PLUGIN_SOURCE',
+        `Claude Code에서 ${name}의 설치 출처를 확인하세요.`,
+      );
+    await run('install', step.plugin, '--scope', 'user');
+    return { ran: true, note: step.note };
+  });
+}
+
 export async function executeStep(context: StepContext, step: InstallStep): Promise<StepResult> {
   switch (step.kind) {
+    case 'claude-plugin':
+      return installPlugin(context, step);
     case 'winget': {
       const result = await context.exec({
         program: context.path(step.program),
