@@ -82,7 +82,7 @@ const EGO_DOWNLOADS = 'https://github.com/citrolabs/ego-lite';
 const EGO_FIRST_RUN = 'ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const EGO_RUNNING =
   'ego lite가 켜져 있어서 설치하지 않았습니다. ego lite를 완전히 끈 뒤 다시 시도하세요.';
-// Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+// Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
 export const RHINOMCP_LAUNCHER = '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py';
 export const RHINO_SETTINGS =
   '%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml';
@@ -575,7 +575,7 @@ const items: SetupItem[] = [
     pinnedVersion: null,
     mayElevate: false,
   },
-  // Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+  // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
   {
     id: 'retired-mcp',
     label: '이전 모델링 연결',

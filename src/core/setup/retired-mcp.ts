@@ -1,4 +1,4 @@
-// Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+// Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
 import { win32 } from 'node:path';
 import type { CheckDeps } from './checks.ts';
 import { StepStop } from './install-deps.ts';

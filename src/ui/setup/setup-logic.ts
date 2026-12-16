@@ -146,7 +146,7 @@ export const hasOwnRow = (item: SetupItem) => item.check.kind === 'ai-settings';
  * never part of 전체 설치 or of the count.
  */
 const isCleanUp = (item: SetupItem) =>
-  // Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+  // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
   item.check.kind === 'retired-mcp' || item.check.kind === 'shared-mcp';
 
 /** Its row shows only with something to remove, or in the run that removes it and until the next. */
@@ -491,7 +491,7 @@ export function confirmationsFor(
       ];
     if (action.kind === 'clean-up') {
       const what = results.get(item.id)?.message ?? '';
-      // Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+      // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
       const text =
         item.check.kind === 'retired-mcp'
           ? `${what} Rhino와 Blender를 닫아 주세요. 백업한 뒤 지웁니다. 빠른 연결은 유지됩니다.`

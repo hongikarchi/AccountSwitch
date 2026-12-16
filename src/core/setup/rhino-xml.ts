@@ -132,7 +132,7 @@ export function setReadOnlyWarning(xml: string): Edit {
   return { xml: xml.slice(0, entry.start) + WARNING_ON + xml.slice(entry.end), changed: true };
 }
 
-// Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+// Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
 // Rhino may save the apostrophes as entities. Match either spelling without decoding user text.
 const tray = CLOSE_TRAY_COMMAND.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(
   "'",
