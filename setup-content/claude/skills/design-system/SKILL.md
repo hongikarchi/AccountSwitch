@@ -46,7 +46,7 @@ Then, in the list:
 
 ## Scattered values in code
 
-For `create_values_from_code` and `undo_write`, tell users on older versions to update Design System to 0.8.0 or later.
+For `create_values_from_code` and `undo_write`, tell users on older versions to update Design System to 0.8.0 or later. Undoing `update_design_system` needs 0.11.0 or later.
 
 Start with `list_code_values` for usage counts (`use`), suggested `name` and similar entries (`near`). Prefer `create_values_from_code` over repeated `create_value` calls. One preview and one write add the chosen values, create the design system if missing and replace eligible uses in code.
 
@@ -66,7 +66,7 @@ Do not put both calls into one step: the user must be able to read the diff in b
 
 After writing, say which files changed. The program does not commit: branch, commit and pull request follow the project's own rules. Use git to undo writes. Before confirming `delete_part`, flag any file git cannot restore.
 
-Only `create_values_from_code` also supports `undo_write`. Preview and write with the `project` id and `write` (the id of the written entry) to restore all its files. This works until the program exits and is refused if any file has changed since.
+Only `create_values_from_code` and `update_design_system` also support `undo_write`. Preview and write with the `project` id and `write` (the id of the written entry) to restore all its files. This works until the program exits and is refused if any file has changed since.
 
 ## When a call is refused
 
