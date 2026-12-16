@@ -18,11 +18,18 @@ const receipt = (host: ControlHost) => base + '\\' + host + '.json';
 const sender = base + '\\control.exe';
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-function filesFor(host: ControlHost, disk: CheckDeps, path: Path) {
+const previousRhino = '1.0.0';
+
+function filesFor(
+  host: ControlHost,
+  disk: CheckDeps,
+  path: Path,
+  pin: string = PINS.control[host],
+) {
   switch (host) {
     case 'rhino': {
       const root = path('%APPDATA%\\McNeel\\Rhinoceros\\packages\\8.0\\accountswitch-control');
-      const version = win32.join(root, PINS.control);
+      const version = win32.join(root, pin);
       return [
         win32.join(version, 'net8.0', 'Control.rhp'),
         win32.join(version, 'manifest.yml'),
@@ -51,12 +58,15 @@ function cad(snapshot?: WindowsSnapshot) {
   );
 }
 
-function hashes(marker?: Buffer): string[] {
-  if (!marker) return [];
+type Receipt = { version: string; hashes: string[]; retiredRhino?: string[] };
+
+function readReceipt(host: ControlHost, marker?: Buffer): Receipt | undefined {
+  if (!marker) return;
   const info = JSON.parse(marker.toString('utf8'));
-  if (info.version !== PINS.control || !Array.isArray(info.hashes))
+  const legacy = host === 'rhino' && info.version === previousRhino;
+  if ((!legacy && info.version !== PINS.control[host]) || !Array.isArray(info.hashes))
     fail('연결 설치 기록을 확인하십시오.');
-  return info.hashes;
+  return info;
 }
 
 export function controlInstalled(
@@ -65,14 +75,13 @@ export function controlInstalled(
   path: Path,
   snapshot?: WindowsSnapshot,
 ) {
-  const marker = disk.readFile(path(receipt(host)));
-  if (!marker) return false;
+  const info = readReceipt(host, disk.readFile(path(receipt(host))));
+  if (info?.version !== PINS.control[host]) return false;
   const files = filesFor(host, disk, path);
   if (host === 'zwcad' && cad(snapshot)?.control !== files[0]) return false;
-  const expected = hashes(marker);
   return [path(sender), ...files].every((file, i) => {
     const b = disk.readFile(file);
-    return b && expected[i] === hash(b);
+    return b && info.hashes[i] === hash(b);
   });
 }
 
@@ -173,16 +182,31 @@ export async function installControl(ctx: StepContext, load = asset) {
   const client = path(sender);
   const marker = path(receipt(host));
   const previous = files.read(marker);
-  const expected = hashes(previous);
+  const info = readReceipt(host, previous);
+  const version = PINS.control[host];
+  const upgrade = host === 'rhino' && info?.version === previousRhino;
+  const expected = info?.hashes ?? [];
   const siblings = hosts
     .filter((h) => h !== host)
-    .map((h) => files.read(path(receipt(h))))
+    .map((h) => readReceipt(h, files.read(path(receipt(h)))))
     .filter((b) => !!b);
   const entry =
     host === 'zwcad' ? cad(await readWindowsSnapshot(disk.run, disk.env, disk.home)) : undefined;
   if (host === 'zwcad' && !entry) fail('설치된 ZWCAD 전문가판을 찾지 못했습니다.');
+  if (upgrade) {
+    const oldFiles = filesFor(host, disk, path, previousRhino);
+    for (const [i, file] of [client, ...oldFiles].entries()) {
+      const content = files.read(file);
+      if (!content || hash(content) !== expected[i])
+        fail('연결 파일이 바뀌어 업데이트하지 않았습니다.');
+    }
+  }
   if (ctx.replace) {
     // Only the verified files from our receipt, never a caller-supplied path.
+    if (host === 'rhino' && info?.retiredRhino) {
+      names.push(...filesFor(host, disk, path, previousRhino).slice(0, 2));
+      expected.push(...info.retiredRhino);
+    }
     const saved = new Map<string, Buffer>();
     for (const [i, file] of [client, ...names].entries()) {
       const content = files.read(file);
@@ -212,24 +236,32 @@ export async function installControl(ctx: StepContext, load = asset) {
       Buffer.from(
         [
           'name: accountswitch-control',
-          'version: ' + PINS.control,
+          'version: ' + version,
           'authors:',
           '  - AccountSwitch',
           'description: AccountSwitch window control',
           '',
         ].join('\n'),
       ),
-      Buffer.from(PINS.control + '\n'),
+      Buffer.from(version + '\n'),
     );
   const created: string[] = [];
+  let oldManifest: Buffer | undefined;
   try {
     const targets = [client, ...names];
     for (const [i, file] of targets.entries()) {
       const existing = files.read(file);
       if (existing) {
         const digest = hash(existing);
-        if (expected[i] !== digest && !(i === 0 && siblings.some((b) => hashes(b)[0] === digest)))
+        if (expected[i] !== digest && !(i === 0 && siblings.some((s) => s.hashes[0] === digest)))
           fail('다른 연결 파일이 있어 덮어쓰지 않았습니다.');
+        if (upgrade && file !== client) {
+          // The old receipt owns the shared pointer but no files in the new version folder.
+          if (file !== names[2]) fail('다른 연결 파일이 있어 덮어쓰지 않았습니다.');
+          files.write(file, data[i]);
+          oldManifest = existing;
+          continue;
+        }
         data[i] = existing;
       }
       if (!existing) {
@@ -237,11 +269,14 @@ export async function installControl(ctx: StepContext, load = asset) {
         created.push(file);
       }
     }
-    files.write(marker, JSON.stringify({ version: PINS.control, hashes: data.map(hash) }));
+    // Rhino can still hold the old plug-in open. Remove it with this row after shutdown.
+    const retiredRhino = upgrade ? expected.slice(1, 3) : info?.retiredRhino;
+    files.write(marker, JSON.stringify({ version, hashes: data.map(hash), retiredRhino }));
     created.push(marker);
     if (entry) await registration(ctx, entry, names[0], false, !!previous);
     return { ran: true, note: '프로그램을 다시 열면 빠른 연결이 시작됩니다.' };
   } catch (error) {
+    if (oldManifest) files.write(names[2], oldManifest);
     for (const file of created.reverse()) files.remove(file);
     if (previous) files.write(marker, previous);
     throw error;

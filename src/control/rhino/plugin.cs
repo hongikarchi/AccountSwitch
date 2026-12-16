@@ -36,7 +36,7 @@ public sealed class RhinoControl : PlugIn
 internal static class Steps
 {
     // Accessed only on the Rhino thread. Reuse one build, with fresh I/O per call.
-    private static string lastScript;
+    private static (string Language, string Source) lastScript;
     private static object lastBuild;
 
     public static string Execute(string language, string source)
@@ -57,19 +57,37 @@ internal static class Steps
 
     // Rhino ships the script engine separately from its RhinoCommon SDK.
     // Resolve the host's own engine to avoid loading another Python runtime.
-    private static string Run(string language, string source)
+    private static object CreateCode(Assembly assembly, string language, string source)
     {
-        string script = language switch
+        string name = language switch
         {
-            "python" => "#! python 3\n" + source,
-            "csharp" => "// #! csharp\nusing System;\nusing Rhino;\nusing Rhino.Geometry;\n" +
-                "string Step(RhinoDoc doc) {\n" + source + "\n}\nConsole.Write(Step(RhinoDoc.ActiveDoc));",
+            "python" => "Python3",
+            "csharp" => "CSharp",
             _ => throw new ArgumentException("Rhino에서는 Python 또는 C#을 선택하십시오.")
         };
+        // At startup the Yak listener can be the first caller of RhinoCode.
+        // Load just this language without starting the script server.
+        var specType = assembly.GetType("Rhino.Runtime.Code.Languages.LanguageSpec", true);
+        var spec = specType.GetProperty(name).GetValue(null);
+        Assembly.Load("RhinoCodePlatform.Rhino3D").GetType("RhinoCodePlatform.Rhino3D.Registrar", true)
+            .GetMethod("StartScriptingLanguages", new[] { specType, typeof(bool) })
+            .Invoke(null, new object[] { spec, false });
+        var languages = assembly.GetType("Rhino.Runtime.Code.RhinoCode", true)
+            .GetProperty("Languages").GetValue(null);
+        var engine = languages.GetType().GetMethod("QueryLatest", new[] { specType })
+            .Invoke(languages, new[] { spec }) ??
+            throw new InvalidOperationException($"Rhino에서 {name}을 시작하지 못했습니다.");
+        string script = language == "python" ? source :
+            "using System;\nusing Rhino;\nusing Rhino.Geometry;\n" +
+            "string Step(RhinoDoc doc) {\n" + source + "\n}\nConsole.Write(Step(RhinoDoc.ActiveDoc));";
+        return assembly.GetType("Rhino.Runtime.Code.Languages.ILanguage", true)
+            .GetMethod("CreateCode", new[] { typeof(string) }).Invoke(engine, new object[] { script });
+    }
+
+    private static string Run(string language, string source)
+    {
         var assembly = Assembly.Load("Rhino.Runtime.Code");
         var contextType = assembly.GetType("Rhino.Runtime.Code.Execution.RunContext", true);
-        var runner = assembly.GetType("Rhino.Runtime.Code.RhinoCode", true)
-            .GetMethod("RunScript", new[] { typeof(string), contextType });
         using var output = new MemoryStream();
         using var error = new MemoryStream();
         dynamic context = Activator.CreateInstance(contextType, false, false);
@@ -83,16 +101,11 @@ internal static class Steps
         }
         try
         {
-            if (lastScript == script && lastBuild != null)
-            {
-                lastBuild.GetType().GetMethod("Run", new[] { contextType })
-                    .Invoke(lastBuild, new object[] { context });
-            }
-            else
-            {
-                lastBuild = runner.Invoke(null, new object[] { script, context });
-                lastScript = script;
-            }
+            var code = lastScript == (language, source) && lastBuild != null
+                ? lastBuild : CreateCode(assembly, language, source);
+            code.GetType().GetMethod("Run", new[] { contextType }).Invoke(code, new object[] { context });
+            lastBuild = code;
+            lastScript = (language, source);
         }
         catch (TargetInvocationException e)
         {

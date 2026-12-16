@@ -13,6 +13,7 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
 ## 2. How to test without harming this PC
 
 - For Windows window control (SPEC 3.3), build with stable Rust (MSVC), the Windows SDK and .NET 8 SDK. Before trying the install rows from source run `npm run build:control`. Desktop builds include this step. Run the checks listed in `structure.json` from each component's root. For live changes use only user-designated disposable documents and verify the original object count after a single undo. Check a separate instance by PID. Leave host startup and shutdown to the user.
+- After installing the Rhino row and restarting Rhino with a document, before opening the script editor, set `ACCOUNTSWITCH_TEST_RHINO_PID` to the target PID from the [installed sender](../setup-content/claude/skills/app-control/SKILL.md). Run `node --test tests/control-rhino.test.mjs` to check Python 3 and C# read-only, then unset the variable.
 
 - Run dev builds with `ACCOUNTSWITCH_DATA` pointing to a scratch folder. Do not press 사용 in a dev build unless the test is about switching: it changes the real `~/.claude` and `~/.codex` logins.
 - Do not run `npm run build:installer` output on this PC: it would replace the installed copy. Use the portable build in `release\app`.
