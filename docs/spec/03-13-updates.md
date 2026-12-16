@@ -10,7 +10,7 @@ Windows only for now (ADR-034). The 설치 tab shows which of these installed pr
 | `uv` | `tag_name` of the latest release of astral-sh/uv | `%USERPROFILE%\.local\bin` |
 | `codex`, `wrangler`, `vercel` | `https://registry.npmjs.org/<package>/latest`, its `version` | `%APPDATA%\npm` |
 
-No other item has news: not the programs that update themselves (Claude Code, Paseo, ego lite, Slack, rhinomcp, Cordyceps), not Blender, Python 3.13 or the Python packages (3.3). Each item's `update` entry in the manifest holds its source, its folders, what must not run meanwhile and its steps.
+No other item has news: not the programs that update themselves (Claude Code, Paseo, ego lite, Slack), not Blender, Python 3.13 or the Python packages (3.3). Each item's `update` entry in the manifest holds its source, its folders, what must not run meanwhile and its steps.
 
 **Looking.** `GET /api/v1/setup/updates` answers `{ "updates": [{ "id", "installed", "latest", "ours" }] }`, only the items with news. The page asks for it after a check has answered and shown its rows, so the check takes no longer.
 

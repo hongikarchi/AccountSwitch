@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { win32 } from 'node:path';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -14,9 +14,6 @@ import {
   underNodeTest,
 } from '../src/core/setup/install-deps.ts';
 import { readLogTail } from '../src/core/setup/install-log.ts';
-import { rhinomcpLauncher } from '../src/core/setup/rhinomcp-launcher.ts';
-import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
-import { blenderStartupScript } from '../src/core/setup/blender-startup.ts';
 import { readSetupState } from '../src/core/setup/state.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { SetupService } from '../src/core/setup/service.ts';
@@ -59,7 +56,6 @@ const CODEX = `${APPDATA}\\npm\\codex.cmd`;
 const npmShim = (name) => `${APPDATA}\\npm\\${name}.cmd`;
 const RHINO = `${PROGRAMS}\\Rhino 8\\System\\Rhino.exe`;
 const YAK = `${PROGRAMS}\\Rhino 8\\System\\Yak.exe`;
-const BLENDER = `${PROGRAMS}\\Blender Foundation\\Blender 5.2\\blender.exe`;
 const DECLINED = 2316632332;
 
 const auto = (...items) => ({ items, mode: 'auto' });
@@ -581,26 +577,24 @@ test('skip and retry are refused unless the run waits on that item', () =>
 // --- Dependencies and needs-user (end of SPEC 3.4)
 
 test('Rhino missing is needs-user, does not stop the run, and its items wait with a message', () =>
-  withRunner({ present: [CLAUDE, UV, UVX] }, async ({ runner, pc }) => {
-    runner.start(
-      auto('rhino', 'rhinomcp-plugin', 'rhinomcp-launcher', 'cordyceps-plugin', 'rhino-settings'),
-    );
-    await runner.settled();
-    const run = runner.progress();
-    assert.equal(run.phase, 'finished');
-    const rhino = itemOf(run, 'rhino');
-    assert.equal(rhino.status, 'needs-user');
-    assert.equal(rhino.message, 'Rhino 8을 먼저 설치하세요');
-    for (const id of ['rhinomcp-plugin', 'cordyceps-plugin', 'rhino-settings']) {
+  withRunner(
+    { present: [CLAUDE, UV, UVX], files: { [SETTINGS]: settingsXml('False') } },
+    async ({ runner, pc }) => {
+      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.settled();
+      const run = runner.progress();
+      assert.equal(run.phase, 'finished');
+      const rhino = itemOf(run, 'rhino');
+      assert.equal(rhino.status, 'needs-user');
+      assert.equal(rhino.message, 'Rhino 8을 먼저 설치하세요');
+      const id = 'rhino-settings';
       const item = itemOf(run, id);
       assert.equal(item.status, 'skipped', id);
       assert.equal(item.reason, 'WAITING_FOR');
       assert.match(item.message, /Rhino 8/);
-    }
-    assert.equal(pc.named('yak').length, 0);
-    // The launcher does not need Rhino to be written.
-    assert.equal(statusOf(run, 'rhinomcp-launcher'), 'done');
-  }));
+      assert.equal(pc.named('yak').length, 0);
+    },
+  ));
 
 test('a dependency failed and skipped makes what needs it skipped too; the rest continue', () =>
   withRunner(
@@ -1177,7 +1171,7 @@ test('정리: without the yes nothing is removed, in either mode', () =>
         const item = itemOf(runner.progress(), 'shared-mcp');
         assert.equal(item.status, 'needs-user');
         assert.equal(item.reason, 'REPLACE_NOT_CONFIRMED');
-        assert.match(item.message, /Rhino·Grasshopper·Blender 연결이 끊깁니다/);
+        assert.match(item.message, /Rhino·Grasshopper·Blender의 이전 공통 연결을 지웁니다/);
       }
       assert.equal(mcpWrites(pc).length, 0);
       assert.deepEqual(backups(pc), []);
@@ -1259,7 +1253,10 @@ test('정리: the Codex entry a project leans on stays, the rest goes, and the r
       await runner.settled();
       const item = itemOf(runner.progress(), 'shared-mcp');
       assert.equal(item.status, 'done');
-      assert.match(item.message, /지웠습니다\. 백업은 .* D:\\work\. .*"그래스호퍼 연결해줘"/);
+      assert.match(
+        item.message,
+        /지웠습니다\. 백업은 .* D:\\work\. .*"그래스호퍼 이전 MCP 연결을 지워 주세요"/,
+      );
       assert.equal(mcpWrites(pc).length, 3);
       assert.equal(pc.files.read(CODEX_CONFIG).toString(), codex);
       assert.equal(pc.files.read(project).toString(), envOnly);
@@ -1338,71 +1335,118 @@ test('정리: a cancel while waiting for the lock ends the wait, and nothing run
   );
 });
 
-// --- Rhino plugins
-
-const yakFolders = {};
-
-test('Yak installs the newest rhinomcp and the newest Cordyceps, by full path', () =>
-  withRunner(
+const cleanup = { mode: 'check', items: ['retired-mcp'], replace: ['retired-mcp'] };
+test('retired connections need their own confirmation, even when the programs are closed', () =>
+  withRunner({ present: [LAUNCHER], files: { [LAUNCHER]: 'old' } }, async ({ runner, pc }) => {
+    assert.throws(() => runner.start({ ...cleanup, items: ['retired-mcp', 'git'] }), {
+      code: 'INVALID_INPUT',
+    });
+    for (const mode of ['auto', 'check']) {
+      runner.start({ mode, items: cleanup.items });
+      await runner.settled();
+      assert.equal(itemOf(runner.progress(), 'retired-mcp').reason, 'REPLACE_NOT_CONFIRMED');
+      assert.equal(pc.files.read(LAUNCHER).toString(), 'old');
+      assert.equal(pc.named('tasklist').length, 0);
+    }
+  }));
+test('cleanup backs up every target before Yak, preserves fast control and unrelated files, and runs once', () => {
+  const root = win32.join(APPDATA, 'Blender Foundation', 'Blender');
+  const addon = win32.join(root, '4.2', 'scripts', 'addons', 'blender_mcp_addon.py');
+  const cache = win32.join(
+    win32.dirname(addon),
+    '__pycache__',
+    'blender_mcp_addon.cpython-311.pyc',
+  );
+  const start = win32.join(root, '5.2', 'scripts', 'startup', 'accountswitch_blender_mcp.py');
+  const fast = win32.join(win32.dirname(start), 'accountswitch_control.py');
+  const other = win32.join(win32.dirname(LAUNCHER), 'mine.py');
+  const cord = win32.join(win32.dirname(RHINOMCP_ROOT), 'cordyceps');
+  const folders = { [root]: ['4.2', '5.2'], [RHINOMCP_ROOT]: ['1.0'], [cord]: ['2.0'] };
+  const files = {
+    [addon]: 'addon',
+    [cache]: 'cache',
+    [start]: 'start',
+    [fast]: 'fast',
+    [other]: 'mine',
+    [LAUNCHER]: 'launch',
+    [SETTINGS]: rhinoSaved('_Grid _mcpstart'),
+    [win32.join(RHINOMCP_ROOT, '1.0', 'plugin.rhp')]: 'plugin',
+    [win32.join(cord, '2.0', 'component.gha')]: 'component',
+  };
+  let saved;
+  return withRunner(
     {
-      present: [RHINO, YAK],
-      folders: yakFolders,
-      launcher: false,
+      present: [YAK, ...Object.keys(files)],
+      files,
+      folders,
       on: (request, name, pc) => {
-        if (name === 'yak' && request.args[1] === 'rhinomcp') {
-          yakFolders[RHINOMCP_ROOT] = ['0.5.1'];
-          return ok();
-        }
-        if (name === 'yak' && request.args[1] === 'cordyceps') {
-          const root = `${APPDATA}\\McNeel\\Rhinoceros\\packages\\8.0\\cordyceps`;
-          yakFolders[root] = ['1.6.0'];
-          pc.add(`${root}\\1.6.0\\Cordyceps.gha`);
-          return ok();
-        }
+        if (name !== 'yak') return;
+        saved ??= [...pc.files.store]
+          .filter(([file]) => file.includes('retired-mcp-'))
+          .map(([, v]) => v.toString());
+        folders[request.args[1] === 'rhinomcp' ? RHINOMCP_ROOT : cord] = [];
+        return ok();
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhinomcp-plugin', 'cordyceps-plugin'));
-      await runner.settled();
-      const run = runner.progress();
-      assert.equal(statusOf(run, 'rhino'), 'done');
-      assert.equal(statusOf(run, 'rhinomcp-plugin'), 'done');
-      assert.equal(statusOf(run, 'cordyceps-plugin'), 'done');
-      const calls = pc.named('yak');
-      assert.equal(calls[0].program, YAK);
-      assert.deepEqual(calls[0].args, ['install', 'rhinomcp']);
-      assert.equal(itemOf(run, 'rhinomcp-plugin').foundVersion, '0.5.1');
-      assert.deepEqual(calls[1].args, ['install', 'cordyceps']);
-      assert.equal(itemOf(run, 'cordyceps-plugin').foundVersion, '1.6.0');
+      for (let i = 0; i < 2; i++) {
+        runner.start(cleanup);
+        await runner.settled();
+        assert.equal(statusOf(runner.progress(), 'retired-mcp'), 'done');
+      }
+      assert.deepEqual(
+        saved.sort(),
+        ['addon', 'cache', 'start', 'launch', 'plugin', 'component', files[SETTINGS]].sort(),
+      );
+      assert.deepEqual(
+        pc.named('yak').map((r) => [r.program, ...r.args]),
+        [
+          [YAK, 'uninstall', 'rhinomcp'],
+          [YAK, 'uninstall', 'cordyceps'],
+        ],
+      );
+      for (const file of [addon, cache, start, LAUNCHER])
+        assert.equal(pc.files.read(file), undefined);
+      for (const file of [other, fast]) assert.equal(pc.files.read(file).toString(), files[file]);
+      assert.equal(pc.files.read(SETTINGS).toString(), rhinoSaved('_Grid'));
+      assert.equal(pc.named('blender').length + pc.named('rhino').length, 0);
     },
-  ));
-
-test('any rhinomcp plugin already there is kept, whatever its version', () =>
-  withRunner(
-    {
-      present: [RHINO, YAK, CLAUDE, UV, UVX],
-      folders: { [RHINOMCP_ROOT]: ['0.3.0'] },
-    },
-    async ({ runner, pc }) => {
-      runner.start(auto('rhinomcp-plugin'));
-      await runner.settled();
-      const item = itemOf(runner.progress(), 'rhinomcp-plugin');
-      assert.equal(item.status, 'done');
-      assert.equal(item.foundVersion, '0.3.0');
-      assert.equal(pc.named('yak').length, 0);
-    },
-  ));
-
-test('the launcher is written whole, and an older text is replaced', () =>
-  withRunner(
-    { present: [UV, UVX], files: { [LAUNCHER]: '# an older launcher\n' } },
-    async ({ runner, pc }) => {
-      runner.start(auto('rhinomcp-launcher'));
-      await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'rhinomcp-launcher'), 'done');
-      assert.equal(pc.files.read(LAUNCHER).toString(), rhinomcpLauncher());
-    },
-  ));
+  );
+});
+for (const [reason, running] of [
+  ['APP_RUNNING', ['Rhino.exe']],
+  ['APP_RUNNING', ['blender.exe']],
+  ['APP_STATE_UNKNOWN', []],
+  ['BACKUP_FAILED', []],
+  ['YAK_FAILED', []],
+]) {
+  test('cleanup keeps scripts on ' + reason + ' ' + running.join(), () =>
+    withRunner(
+      {
+        present: [LAUNCHER, YAK],
+        files: { [LAUNCHER]: 'old' },
+        folders: { [RHINOMCP_ROOT]: ['1.0'] },
+        running,
+        on: (_, name) =>
+          name === 'yak' || (name === 'tasklist' && reason === 'APP_STATE_UNKNOWN')
+            ? exit(1)
+            : undefined,
+      },
+      async ({ runner, pc }) => {
+        if (reason === 'BACKUP_FAILED')
+          pc.files.copy = () => {
+            throw new Error('disk full');
+          };
+        runner.start(cleanup);
+        if (reason.endsWith('_FAILED')) await until(() => runner.progress().phase === 'waiting');
+        else await runner.settled();
+        assert.equal(itemOf(runner.progress(), 'retired-mcp').reason, reason);
+        assert.equal(pc.named('yak').length, reason === 'YAK_FAILED' ? 1 : 0);
+        assert.equal(pc.files.read(LAUNCHER).toString(), 'old');
+      },
+    ),
+  );
+}
 
 test('auto mode keeps an older Node, and what needs Node still goes ahead', () =>
   withRunner(
@@ -1444,200 +1488,6 @@ test('after an install the old version still answering is reported, not called d
 
 // --- Blender
 
-const ADDON_BYTES = Buffer.from('# the add-on\n');
-const addonSha = createHash('sha256').update(ADDON_BYTES).digest('hex');
-const ADDON_FILE = `${APPDATA}\\Blender Foundation\\Blender\\5.2\\scripts\\addons\\blender_mcp_addon.py`;
-const USER_PREFS = `${APPDATA}\\Blender Foundation\\Blender\\5.2\\config\\userpref.blend`;
-
-/** The catalog's hash is the real add-on's, so a test matching it swaps the item's step. */
-async function withPinnedAddon(body) {
-  const item = catalog.items.find((entry) => entry.id === 'blender-mcp-addon');
-  const step = item.install.steps[0];
-  const original = step.sha256;
-  step.sha256 = addonSha;
-  try {
-    await body();
-  } finally {
-    step.sha256 = original;
-  }
-}
-
-const blenderFolders = {
-  [`${PROGRAMS}\\Blender Foundation`]: ['Blender 5.2'],
-};
-
-test('the add-on: hash first, then Blender without --factory-startup, telemetry off', () =>
-  withPinnedAddon(() =>
-    withRunner(
-      {
-        present: [BLENDER],
-        folders: blenderFolders,
-        fetch: async () => new Response(ADDON_BYTES),
-        on: (request, name, pc) => {
-          if (name === 'blender' && request.args.includes('--python-expr')) {
-            assert.deepEqual(
-              pc.files.read(request.env.ACCOUNTSWITCH_ADDON_FILE),
-              ADDON_BYTES,
-              'saved before Blender runs',
-            );
-            pc.add(ADDON_FILE);
-            pc.files.write(USER_PREFS, Buffer.from('BLENDER-v502\0blender_mcp_addon\0'));
-            return ok();
-          }
-        },
-      },
-      async ({ runner, pc }) => {
-        runner.start(auto('blender', 'blender-mcp-addon'));
-        await runner.settled();
-        const run = runner.progress();
-        assert.equal(statusOf(run, 'blender'), 'done');
-        assert.equal(statusOf(run, 'blender-mcp-addon'), 'done');
-        const call = pc.calls.find((entry) => entry.args.includes('--python-expr'));
-        assert.equal(call.program, BLENDER);
-        assert.ok(!call.args.includes('--factory-startup'));
-        assert.ok(call.args[4].includes('telemetry_consent = False'));
-        assert.ok(call.env.ACCOUNTSWITCH_ADDON_FILE.endsWith('blender_mcp_addon.py'));
-        assert.ok(!pc.log().includes('telemetry_consent'), 'the script stays out of the log');
-        // The add-on file holds a third party's key: it does not stay in the data folder.
-        assert.equal(pc.files.read(call.env.ACCOUNTSWITCH_ADDON_FILE), undefined);
-      },
-    ),
-  ));
-
-test('a wrong hash saves nothing and starts nothing', () =>
-  withRunner(
-    {
-      present: [BLENDER],
-      folders: blenderFolders,
-      fetch: async () => new Response('tampered'),
-    },
-    async ({ runner, pc }) => {
-      runner.start(auto('blender-mcp-addon'));
-      await until(() => runner.progress().phase === 'waiting');
-      const item = itemOf(runner.progress(), 'blender-mcp-addon');
-      assert.equal(item.reason, 'HASH_MISMATCH');
-      assert.equal(pc.calls.filter((call) => call.args.includes('--python-expr')).length, 0);
-      assert.equal([...pc.files.store.keys()].filter((path) => path.endsWith('.py')).length, 0);
-    },
-  ));
-
-test('Blender open: the add-on waits, and Blender is only looked at', () =>
-  withRunner(
-    { present: [BLENDER], folders: blenderFolders, running: ['blender.exe'] },
-    async ({ runner, pc }) => {
-      runner.start(auto('blender-mcp-addon'));
-      await runner.settled();
-      const item = itemOf(runner.progress(), 'blender-mcp-addon');
-      assert.equal(item.status, 'needs-user');
-      assert.equal(item.reason, 'BLENDER_RUNNING');
-      assert.equal(pc.downloads.length, 0);
-      assert.equal(pc.calls.filter((call) => call.args.includes('--python-expr')).length, 0);
-    },
-  ));
-
-const BLENDER_USER = `${APPDATA}\\Blender Foundation\\Blender\\5.2`;
-const START_FILE = `${BLENDER_USER}\\scripts\\startup\\accountswitch_blender_mcp.py`;
-const START_ADDON = `${BLENDER_USER}\\scripts\\addons\\blender_mcp_addon.py`;
-const START_PREFS = `${BLENDER_USER}\\config\\userpref.blend`;
-
-test('the blender start script is written whole, over an older one, even with Blender open', async () => {
-  for (const running of [[], ['blender.exe']])
-    await withRunner(
-      {
-        running,
-        present: [BLENDER, START_ADDON, START_PREFS],
-        folders: blenderFolders,
-        files: {
-          [START_FILE]: '# an older script\n',
-          [START_PREFS]: 'BLENDER-v502\0blender_mcp_addon\0',
-        },
-      },
-      async ({ runner, pc }) => {
-        runner.start(auto('blender-mcp-start'));
-        await runner.settled();
-        const item = itemOf(runner.progress(), 'blender-mcp-start');
-        assert.equal(item.status, 'done');
-        assert.equal(
-          pc.files.store.get(START_FILE).toString(),
-          blenderStartupScript(PINS.blenderAddon.module),
-        );
-        if (running.length) assert.match(item.message, /다시 켜면/);
-        else assert.equal(item.message, undefined);
-        assert.equal(pc.calls.filter((call) => call.args.includes('--python-expr')).length, 0);
-      },
-    );
-});
-
-test('the start script turns the update check off and starts only an add-on that does not itself', () => {
-  const script = blenderStartupScript('blender_mcp_addon');
-  assert.match(
-    script,
-    /def register\(\):\n {4}os\.environ\["BLENDERMCP_NO_UPDATE_CHECK"\] = "1"\n {4}if not bpy\.app\.background:/,
-  );
-  assert.match(script, /if hasattr\(preferences, "auto_start_server"\):\n {8}return None/);
-  assert.match(script, /ADDON = "blender_mcp_addon"/);
-  assert.match(script, /if getattr\(bpy\.types, "blendermcp_server", None\):\n {8}return None/);
-  assert.match(script, /bpy\.ops\.blendermcp\.start_server\(\)/);
-  assert.throws(() => blenderStartupScript('x"; import os'), /INVALID_MODULE_NAME/);
-});
-
-test('the Blender on the PC stays, and the add-on and start script go into its own folders (#26)', () => {
-  const program = `${PROGRAMS}\\Blender Foundation\\Blender 5.1\\blender.exe`;
-  const user = `${APPDATA}\\Blender Foundation\\Blender\\5.1`;
-  const addon = `${user}\\scripts\\addons\\blender_mcp_addon.py`;
-  return withPinnedAddon(() =>
-    withRunner(
-      {
-        present: [program, addon],
-        folders: { [`${PROGRAMS}\\Blender Foundation`]: ['Blender 5.1'] },
-        // The add-on of 1.5.5 is there and on: it gives its place to the new one.
-        files: {
-          [addon]: 'bl_info = {\n    "version": (1, 2),\n}\n',
-          [`${user}\\config\\userpref.blend`]: 'BLENDER-v501\0blender_mcp_addon\0',
-        },
-        fetch: async () => new Response(ADDON_BYTES),
-        on: (request, name, pc) => {
-          if (name !== 'blender' || !request.args.includes('--python-expr')) return undefined;
-          pc.files.write(addon, ADDON_BYTES);
-          return ok();
-        },
-      },
-      async ({ runner, pc }) => {
-        pc.versions.blender = 'Blender 5.1.0';
-        runner.start(auto('blender', 'blender-mcp-addon', 'blender-mcp-start'));
-        await runner.settled();
-        for (const id of ['blender', 'blender-mcp-addon', 'blender-mcp-start'])
-          assert.equal(statusOf(runner.progress(), id), 'done', id);
-        assert.equal(itemOf(runner.progress(), 'blender').foundVersion, '5.1.0');
-        const runs = pc.calls.filter((call) => call.args.includes('--python-expr'));
-        assert.deepEqual(
-          runs.map((call) => call.program),
-          [program],
-        );
-        assert.ok(pc.files.read(`${user}\\scripts\\startup\\accountswitch_blender_mcp.py`));
-        assert.equal(pc.named('winget').length, 0);
-      },
-    ),
-  );
-});
-
-test('a Blender outside its usual folder: the add-on says what it needs instead of failing', () =>
-  withRunner(
-    {
-      present: ['D:\\Blender\\blender.exe'],
-      blenderInstalls: [{ name: 'Blender', version: '5.1.0', location: 'D:\\Blender\\' }],
-    },
-    async ({ runner, pc }) => {
-      runner.start(auto('blender', 'blender-mcp-addon'));
-      await runner.settled();
-      const run = runner.progress();
-      assert.equal(itemOf(run, 'blender').reason, 'OTHER_VERSION_KEPT');
-      assert.equal(itemOf(run, 'blender-mcp-addon').status, 'needs-user');
-      assert.equal(itemOf(run, 'blender-mcp-addon').reason, 'BLENDER_NOT_FOUND');
-      assert.equal(pc.named('winget').length, 0);
-    },
-  ));
-
 test('Blender: the pinned winget version, then the MSI', () =>
   withRunner(
     {
@@ -1655,9 +1505,6 @@ test('Blender: the pinned winget version, then the MSI', () =>
   ));
 
 // --- Rhino settings
-
-/** Parts 2 and 5 as the wizard writes them: mcpstart, then the tray closed (ADR-013). */
-const STARTED = `_mcpstart ${CLOSE_TRAY_COMMAND}`;
 
 /** `startup`: the start commands, in a `General` child where Rhino puts it. */
 const settingsXml = (value, startup) =>
@@ -1677,41 +1524,7 @@ test('a file as Rhino saves it counts as done; the user\u2019s own start command
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
-      assert.equal(pc.files.read(SETTINGS).toString(), rhinoSaved(`_SetDisplayMode ${STARTED}`));
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      assert.equal(
-        pc.files.read(SETTINGS).toString(),
-        rhinoSaved(`_SetDisplayMode ${STARTED}`),
-        'appended once',
-      );
-    },
-  ));
-
-test('a PC set up before ADR-013 gets the tray closed after its mcpstart, and once', () =>
-  withRunner(
-    {
-      present: [RHINO],
-      files: { [SETTINGS]: rhinoSaved('_mcpstart _SetDisplayMode') },
-    },
-    async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
-      const once = rhinoSaved(`_mcpstart _SetDisplayMode ${CLOSE_TRAY_COMMAND}`);
-      assert.equal(pc.files.read(SETTINGS).toString(), once);
-      assert.equal(
-        pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(),
-        rhinoSaved('_mcpstart _SetDisplayMode'),
-      );
-      assert.equal(
-        pc.calls.filter((call) => /taskkill|Stop-Process/i.test(JSON.stringify(call))).length,
-        0,
-        'the wizard itself stops nothing; Rhino closes the tray when it starts',
-      );
-      runner.start(auto('rhino', 'rhino-settings'));
-      await runner.settled();
-      assert.equal(pc.files.read(SETTINGS).toString(), once, 'appended once');
+      assert.equal(pc.files.read(SETTINGS).toString(), rhinoSaved(`_SetDisplayMode`));
     },
   ));
 
@@ -1767,11 +1580,10 @@ test('Rhino closed: backup, warning on, the rule file untouched, and the item is
       await runner.settled();
       const item = itemOf(runner.progress(), 'rhino-settings');
       assert.equal(item.status, 'done');
-      assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True', STARTED));
+      assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True'));
       assert.equal(pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(), settingsXml('False'));
       // Part 4 is retired (#288): the rule file is not written.
       assert.equal(pc.files.read(NOTE).toString(), '# Mine\nkeep this\n');
-      // Part 3 is the agent's (the app-control skill says how): no starter file is made.
       assert.equal([...pc.files.store.keys()].filter((path) => path.endsWith('.gh')).length, 0);
       assert.equal(runner.progress().phase, 'finished');
     },
@@ -1789,17 +1601,16 @@ test('a second run keeps the first backup and does not touch what is already rig
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(), settingsXml('False'));
-      assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True', STARTED));
+      assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True'));
     },
   ));
 
-test('no settings file yet: no rule file is made, and the message says what to do', () =>
+test('no settings file yet: no rule file is made, and the default warning is on', () =>
   withRunner({ present: [RHINO, CLAUDE] }, async ({ runner, pc }) => {
     runner.start(auto('rhino', 'rhino-settings'));
     await runner.settled();
     const item = itemOf(runner.progress(), 'rhino-settings');
-    assert.equal(item.reason, 'SETTINGS_PARTS_OPEN');
-    assert.match(item.message, /켰다가 끄면/);
+    assert.equal(item.status, 'done');
     assert.equal(pc.files.read(NOTE), undefined);
     assert.equal(pc.files.read(SETTINGS), undefined);
   }));
@@ -1825,13 +1636,13 @@ test('an old note with broken markers is left alone by this item', () => {
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
       assert.equal(pc.files.read(NOTE).toString(), broken);
-      assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True', STARTED));
+      assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True'));
     },
   );
 });
 
 test('everything in place by hand: done without changing a thing', () => {
-  const xml = settingsXml('True', STARTED);
+  const xml = settingsXml('True');
   const note = '# Mine\n';
   return withRunner(
     {
@@ -1982,7 +1793,9 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
       },
     },
     async ({ runner, pc, directory }) => {
-      const base = catalog.items.filter((item) => item.group === 'base').map((item) => item.id);
+      const base = catalog.items
+        .filter((item) => item.group === 'base' && !['shared-mcp', 'retired-mcp'].includes(item.id))
+        .map((item) => item.id);
       runner.start({ items: base, mode: 'auto' });
       await runner.settled();
       const run = runner.progress();

@@ -133,8 +133,8 @@ export function ProgramScreen({
               name={group.label}
               note={
                 <>
-                  {found?.usable === false ? null : <Mark name="check" label="설치됨" />}
-                  {found?.text}
+                  <Mark name="check" label="설치됨" />
+                  {found}
                 </>
               }
             />

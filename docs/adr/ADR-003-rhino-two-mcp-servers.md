@@ -1,5 +1,7 @@
 # ADR-003 Offer both rhinomcp and Cordyceps, with separate roles
 
+Superseded for modeling MCP by [ADR-039](ADR-039-retire-modeling-mcp.md).
+
 Status: accepted, 2026-11-06 (Rhino settings item accepted the same day, SPEC 3.8). Amended by ADR-035 (2026-12-15, #288): the tool-role note is gone; which server for what is in the `app-control` skill.
 
 ## Context

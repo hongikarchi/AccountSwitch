@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathExists, realCheckDeps, runChecks } from '../src/core/setup/checks.ts';
 import { readWindowsSnapshot } from '../src/core/setup/environment.ts';
-import { COPY_PREVIOUS_EXPRESSION, isOlderSeries } from '../src/core/setup/install-blender.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import {
@@ -62,6 +61,7 @@ test('a Rhino settings file that cannot be read is not called missing, and nothi
   withRunner(
     { present: [RHINO, CLAUDE], files: { [SETTINGS]: XML('False'), [NOTE]: '# Mine\n' } },
     async ({ runner, pc }) => {
+      pc.add(SETTINGS);
       failingRead(pc, SETTINGS, 'EBUSY');
       runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
@@ -209,7 +209,7 @@ test('a Blender found in the registry only: version-mismatch with its version, n
   assert.equal(pc.named('blender').length, 0);
 });
 
-test('the pinned version outside the known folder still is not the one the add-on step can use', async () => {
+test('a pinned version outside the known folder stays external', async () => {
   const pc = fakePc({ blenderInstalls: [elsewhere({ version: PINS.blender, location: '' })] });
   const [result] = (await runChecks(pc.check, BLENDER_ITEM)).results;
   assert.equal(result.status, 'version-mismatch');
@@ -675,143 +675,6 @@ test('a py that exists only as an alias on PATH is found and asked, so no second
   const [result] = (await runChecks(pc.check, [itemById('python')])).results;
   assert.equal(result.status, 'installed');
   assert.equal(pc.named('py')[0].program, `${windowsApps}\\py.exe`);
-});
-
-// --- Finding 12: Blender's offer to import the previous version's settings
-
-const ADDON_BYTES = Buffer.from('# the add-on\n');
-const USER_PREFS = `${APPDATA}\\Blender Foundation\\Blender\\5.2\\config\\userpref.blend`;
-const ADDON_FILE = `${APPDATA}\\Blender Foundation\\Blender\\5.2\\scripts\\addons\\blender_mcp_addon.py`;
-const VERSIONS = `${APPDATA}\\Blender Foundation\\Blender`;
-
-async function withPinnedAddon(body) {
-  const step = itemById('blender-mcp-addon').install.steps[0];
-  const original = step.sha256;
-  step.sha256 = createHash('sha256').update(ADDON_BYTES).digest('hex');
-  try {
-    await body();
-  } finally {
-    step.sha256 = original;
-  }
-}
-
-const isCopy = (request) => request.args.includes(COPY_PREVIOUS_EXPRESSION);
-const isAddon = (request) =>
-  request.args.includes('--python-expr') && !request.args.includes(COPY_PREVIOUS_EXPRESSION);
-
-function addonRun({ versions = [], prefs = false, copy = () => ok() }) {
-  return {
-    present: [BLENDER, ...(prefs ? [USER_PREFS] : [])],
-    folders: { [BLENDER_ROOT]: ['Blender 5.2'], [VERSIONS]: versions },
-    files: prefs ? { [USER_PREFS]: 'BLENDER-v502\0' } : {},
-    fetch: async () => new Response(ADDON_BYTES),
-    on: (request, name, pc) => {
-      if (name !== 'blender') return undefined;
-      if (isCopy(request)) return copy();
-      if (isAddon(request)) {
-        pc.add(ADDON_FILE);
-        pc.files.write(USER_PREFS, Buffer.from('BLENDER-v502\0blender_mcp_addon\0'));
-        return ok();
-      }
-    },
-  };
-}
-const blenderRuns = (pc) =>
-  pc.named('blender').filter((call) => call.args.includes('--python-expr'));
-
-test('no 5.2 prefs and an older folder: settings are copied first, in a run of their own', () =>
-  withPinnedAddon(() =>
-    withRunner(addonRun({ versions: ['4.5', '5.1'] }), async ({ runner, pc }) => {
-      runner.start(auto('blender-mcp-addon'));
-      await runner.settled();
-      const item = itemOf(runner.progress(), 'blender-mcp-addon');
-      assert.equal(item.status, 'done');
-      assert.equal(item.message, undefined);
-      const runs = blenderRuns(pc);
-      assert.equal(runs.length, 2);
-      assert.ok(isCopy(runs[0]), 'the copy comes first');
-      assert.ok(isAddon(runs[1]));
-      assert.deepEqual(runs[0].args, [
-        '-b',
-        '--python-exit-code',
-        '1',
-        '--python-expr',
-        'import bpy\nbpy.ops.preferences.copy_prev()',
-      ]);
-      assert.ok(!runs[0].args.includes('--factory-startup'));
-      assert.ok(runs[0].timeoutMs <= 5 * 60 * 1000, 'it cannot use up the item');
-    }),
-  ));
-
-test('prefs of 5.2 already there: their settings stand, and nothing is copied', () =>
-  withPinnedAddon(() =>
-    withRunner(addonRun({ versions: ['5.1'], prefs: true }), async ({ runner, pc }) => {
-      runner.start(auto('blender-mcp-addon'));
-      await runner.settled();
-      assert.equal(blenderRuns(pc).length, 1);
-      assert.ok(isAddon(blenderRuns(pc)[0]));
-    }),
-  ));
-
-test('no older version folder: nothing to copy', async () => {
-  for (const versions of [[], ['5.2'], ['5.3', '6.0'], ['scripts', 'config']])
-    await withPinnedAddon(() =>
-      withRunner(addonRun({ versions }), async ({ runner, pc }) => {
-        runner.start(auto('blender-mcp-addon'));
-        await runner.settled();
-        assert.equal(blenderRuns(pc).length, 1, versions.join());
-      }),
-    );
-});
-
-test('the copy failing or timing out does not stop the add-on, and the message says so', async () => {
-  for (const copy of [() => exit(1), () => timedOut()])
-    await withPinnedAddon(() =>
-      withRunner(addonRun({ versions: ['5.1'], copy }), async ({ runner, pc }) => {
-        runner.start(auto('blender-mcp-addon'));
-        await runner.settled();
-        const item = itemOf(runner.progress(), 'blender-mcp-addon');
-        assert.equal(item.status, 'done');
-        assert.match(item.message, /이전 버전 Blender의 설정을 가져오지 못했습니다/);
-        assert.equal(blenderRuns(pc).length, 2);
-      }),
-    );
-});
-
-test('a cancel during the copy stays a cancel: the add-on does not start', () =>
-  withPinnedAddon(() =>
-    withRunner(
-      addonRun({
-        versions: ['5.1'],
-        copy: () => ({ code: null, stdout: '', stderr: '', timedOut: false, cancelled: true }),
-      }),
-      async ({ runner, pc }) => {
-        runner.start(auto('blender-mcp-addon'));
-        await until(() => runner.progress().phase === 'waiting');
-        assert.equal(itemOf(runner.progress(), 'blender-mcp-addon').reason, 'CANCELLED');
-        assert.equal(blenderRuns(pc).length, 1);
-      },
-    ),
-  ));
-
-test('a wrong add-on hash changes nothing: not even the settings copy starts', () =>
-  withRunner(
-    { ...addonRun({ versions: ['5.1'] }), fetch: async () => new Response('tampered') },
-    async ({ runner, pc }) => {
-      runner.start(auto('blender-mcp-addon'));
-      await until(() => runner.progress().phase === 'waiting');
-      assert.equal(itemOf(runner.progress(), 'blender-mcp-addon').reason, 'HASH_MISMATCH');
-      assert.equal(blenderRuns(pc).length, 0);
-    },
-  ));
-
-test('older compares numbers, not text', () => {
-  assert.equal(isOlderSeries('5.1', '5.2'), true);
-  assert.equal(isOlderSeries('4.10', '5.2'), true);
-  assert.equal(isOlderSeries('5.10', '5.2'), false);
-  assert.equal(isOlderSeries('5.2', '5.2'), false);
-  assert.equal(isOlderSeries('6.0', '5.2'), false);
-  assert.equal(isOlderSeries('config', '5.2'), false);
 });
 
 // --- Half-installed Git

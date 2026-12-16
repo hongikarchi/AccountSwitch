@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blenderArguments, blenderExpression } from '../src/core/setup/install-blender.ts';
 import { StepStop, realInstallFiles } from '../src/core/setup/install-deps.ts';
 import {
   downloadFileName,
@@ -15,31 +14,23 @@ import {
 } from '../src/core/setup/install-download.ts';
 import { describeCommand, readLogTail, redactLog } from '../src/core/setup/install-log.ts';
 import { applyMarkedBlock } from '../src/core/setup/install-rhino.ts';
-import {
-  addStartupCommand,
-  hasStartupCommand,
-  readOnlyWarningOn,
-  setReadOnlyWarning,
-} from '../src/core/setup/rhino-xml.ts';
-import { CLOSE_TRAY_COMMAND, TRAY_PROCESS } from '../src/core/setup/rhinomcp-tray.ts';
+import { readOnlyWarningOn, setReadOnlyWarning } from '../src/core/setup/rhino-xml.ts';
 import { installEnvironment } from '../src/core/setup/install-steps.ts';
 import {
   appendPathEntry,
   planExecutionPolicy,
   tasklistHas,
 } from '../src/core/setup/install-windows.ts';
-import { catalog, PINS } from '../src/core/setup/manifest.ts';
+import { catalog } from '../src/core/setup/manifest.ts';
 import { memoryFiles } from './setup-install-helpers.mjs';
 
 // --- Hosts (SPEC 3.3)
-
-const ADDON = `https://raw.githubusercontent.com/ahujasid/mcp-for-blender/${PINS.blenderAddon.commit}/addon.py`;
 
 test('every address the catalog downloads from passes the host list', () => {
   const urls = catalog.items
     .flatMap((item) => item.install.steps)
     .flatMap((step) => ('url' in step && step.kind !== 'manual' ? [step.url] : []));
-  assert.ok(urls.length >= 5);
+  assert.equal(urls.length, 4);
   for (const url of urls) assert.equal(isAllowedDownload(url), true, url);
 });
 
@@ -239,8 +230,6 @@ test('a saved installer cannot leave the downloads folder', () => {
 test('the hash check is SHA-256 of the bytes', () => {
   const bytes = Buffer.from('addon');
   assert.equal(sha256Hex(bytes), createHash('sha256').update(bytes).digest('hex'));
-  assert.equal(PINS.blenderAddon.sha256.length, 64);
-  assert.ok(isAllowedDownload(ADDON));
 });
 
 // --- PATH (SPEC 3.5)
@@ -390,118 +379,12 @@ test('an entry of the same name outside FileSettings is not touched, nor read', 
 });
 
 test('a file without Options is left alone', () => {
-  for (const edit of [setReadOnlyWarning, (xml) => addStartupCommand(xml, '_mcpstart')]) {
-    assert.deepEqual(edit('<settings id="2.0"><settings /></settings>'), { problem: 'no-options' });
-    assert.deepEqual(edit('<child key="Options">never closed'), { problem: 'no-options' });
-  }
-});
-
-const GENERAL = (value) =>
-  [
-    '      <child key="General">',
-    `        <entry key="StartupCommands">${value}</entry>`,
-    '      </child>',
-  ].join('\r\n');
-
-test('the start command goes in a General at the end of Options, as Rhino writes it', () => {
-  const before = settingsFile(WARNING('True'));
-  const result = addStartupCommand(before, '_mcpstart');
-  assert.equal(result.changed, true);
-  assert.equal(
-    result.xml,
-    before.replace(
-      '        <entry key="y">1</entry>\r\n      </child>\r\n',
-      `        <entry key="y">1</entry>\r\n      </child>\r\n${GENERAL('_mcpstart')}\r\n`,
-    ),
-  );
-  assert.equal(hasStartupCommand(result.xml, '_mcpstart'), true);
-  assert.equal(hasStartupCommand(before, '_mcpstart'), false);
-  assert.deepEqual(addStartupCommand(result.xml, '_mcpstart'), {
-    xml: result.xml,
-    changed: false,
+  assert.deepEqual(setReadOnlyWarning('<settings id="2.0"><settings /></settings>'), {
+    problem: 'no-options',
   });
-});
-
-test('the user’s start commands stay, and mcpstart in any spelling counts once', () => {
-  const mine = settingsFile(GENERAL('_Grid _Enter'));
-  assert.equal(
-    addStartupCommand(mine, '_mcpstart').xml,
-    settingsFile(GENERAL('_Grid _Enter _mcpstart')),
-  );
-  for (const value of ['mcpstart', '-_McpStart', '_Grid\r\n_mcpstart'])
-    assert.equal(hasStartupCommand(settingsFile(GENERAL(value)), '_mcpstart'), true, value);
-  assert.equal(hasStartupCommand(settingsFile(GENERAL('_mcpstartx')), '_mcpstart'), false);
-  const empty = settingsFile(
-    [
-      '      <child key="General">',
-      '        <entry key="StartupCommands" />',
-      '      </child>',
-    ].join('\r\n'),
-  );
-  assert.equal(addStartupCommand(empty, '_mcpstart').xml, settingsFile(GENERAL('_mcpstart')));
-  const noEntry = settingsFile(
-    ['      <child key="General">', '        <entry key="q">1</entry>', '      </child>'].join(
-      '\r\n',
-    ),
-  );
-  assert.ok(
-    addStartupCommand(noEntry, '_mcpstart').xml.includes(
-      '<entry key="q">1</entry>\r\n        <entry key="StartupCommands">_mcpstart</entry>\r\n      </child>',
-    ),
-  );
-});
-
-test('the tray-closing command is one fixed line Rhino and its settings file take as is', () => {
-  // ADR-013: no XML escapes needed, nothing Rhino's macro reader would cut, and only the tray.
-  assert.doesNotMatch(CLOSE_TRAY_COMMAND, /[<>&"\r\n]/);
-  assert.match(CLOSE_TRAY_COMMAND, /^_-RunPythonScript \(.*\)$/);
-  assert.ok(CLOSE_TRAY_COMMAND.includes(`GetProcessesByName('${TRAY_PROCESS}')`));
-  assert.ok(CLOSE_TRAY_COMMAND.includes('p.SessionId==s'), 'only this Windows session');
-  assert.doesNotMatch(CLOSE_TRAY_COMMAND, /'Rhino'|Rhino\.exe/i, 'never Rhino itself');
-  assert.equal(
-    [...CLOSE_TRAY_COMMAND].filter((c) => c === '(').length,
-    [...CLOSE_TRAY_COMMAND].filter((c) => c === ')').length,
-  );
-});
-
-test('the tray is closed after mcpstart, once, after the user’s own commands', () => {
-  const close = (xml) => addStartupCommand(xml, CLOSE_TRAY_COMMAND, '_mcpstart');
-  const has = (xml) => hasStartupCommand(xml, CLOSE_TRAY_COMMAND, '_mcpstart');
-  const mine = settingsFile(GENERAL('_mcpstart _Grid'));
-  assert.equal(has(mine), false);
-  const result = close(mine);
-  assert.equal(result.xml, settingsFile(GENERAL(`_mcpstart _Grid ${CLOSE_TRAY_COMMAND}`)));
-  assert.equal(has(result.xml), true);
-  assert.deepEqual(close(result.xml), { xml: result.xml, changed: false });
-  // Before mcpstart it would close nothing, so it does not count and goes in again at the end.
-  const early = settingsFile(GENERAL(`${CLOSE_TRAY_COMMAND} _mcpstart`));
-  assert.equal(has(early), false);
-  assert.equal(
-    close(early).xml,
-    settingsFile(GENERAL(`${CLOSE_TRAY_COMMAND} _mcpstart ${CLOSE_TRAY_COMMAND}`)),
-  );
-  // Without mcpstart it does not count either; the install adds mcpstart first.
-  assert.equal(has(settingsFile(GENERAL(CLOSE_TRAY_COMMAND))), false);
-  // Rhino may write the script's quotes as entities.
-  const saved = CLOSE_TRAY_COMMAND.replaceAll("'", '&apos;');
-  assert.equal(has(settingsFile(GENERAL(`_mcpstart ${saved}`))), true);
-  // A changed script is not this one; mcpstart's own check is unaffected by the script's words.
-  assert.equal(has(settingsFile(GENERAL(`_mcpstart ${CLOSE_TRAY_COMMAND.slice(0, -1)}`))), false);
-  assert.equal(hasStartupCommand(settingsFile(GENERAL(CLOSE_TRAY_COMMAND)), '_mcpstart'), false);
-});
-
-test('a General nested deeper is not Options’ own', () => {
-  const nested = settingsFile(
-    [
-      '      <child key="Deeper">',
-      GENERAL('_mcpstart').replace(/^/gm, '  '),
-      '      </child>',
-    ].join('\r\n'),
-  );
-  assert.equal(hasStartupCommand(nested, '_mcpstart'), false);
-  const result = addStartupCommand(nested, '_mcpstart');
-  assert.equal(hasStartupCommand(result.xml, '_mcpstart'), true);
-  assert.ok(result.xml.includes(`  ${GENERAL('_mcpstart').split('\r\n')[1]}`), 'left in place');
+  assert.deepEqual(setReadOnlyWarning('<child key="Options">never closed'), {
+    problem: 'no-options',
+  });
 });
 
 const START = '<!-- accountswitch:start -->';
@@ -546,34 +429,6 @@ test('markers that are not one pair in order leave the file alone', () => {
     `${START}\n${END}\n${START}\n${END}\n`,
   ])
     assert.deepEqual(applyMarkedBlock(broken, START, END, 'x'), { problem: 'markers' }, broken);
-});
-
-// --- Blender (SPEC 3.3)
-
-test('the Blender command keeps the user prefs and saves with telemetry off', () => {
-  const args = blenderArguments('blender_mcp_addon');
-  assert.deepEqual(args.slice(0, 4), ['-b', '--python-exit-code', '1', '--python-expr']);
-  assert.ok(!args.includes('--factory-startup'));
-  assert.ok(!args.join(' ').includes('factory'));
-  const expression = args[4];
-  const order = [
-    'addon_install',
-    "addon_enable(module='blender_mcp_addon')",
-    'telemetry_consent = False',
-    'save_userpref',
-  ].map((part) => expression.indexOf(part));
-  assert.ok(order.every((at) => at >= 0));
-  assert.deepEqual(
-    order,
-    [...order].sort((a, b) => a - b),
-  );
-  // The path travels in the environment: no double quote for Windows to get wrong.
-  assert.ok(!expression.includes('"'));
-  assert.ok(expression.includes("os.environ['ACCOUNTSWITCH_ADDON_FILE']"));
-});
-
-test('a module name that could break out of the expression is refused', () => {
-  assert.throws(() => blenderExpression("x'); import os; ('"), /INVALID_MODULE_NAME/);
 });
 
 // --- Logs (SPEC 3.4)

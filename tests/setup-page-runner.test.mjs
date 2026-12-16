@@ -9,25 +9,24 @@ import { itemOf, ok, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
 const BLENDER_FOLDER = `${PROGRAMS}\\Blender Foundation`;
 const other = (id) => ({ id, status: 'version-mismatch', pinnedVersion: 'x', foundVersion: '1.0' });
 const report = (...results) => ({ results });
+const cleanupIds = ['shared-mcp', 'retired-mcp'];
 
 test('auto mode offers no install over another version, except from the clean-up row', () => {
   for (const item of catalog.items) {
     const { kind } = actionFor(item, other(item.id), 'auto');
-    assert.equal(kind, item.check.kind === 'shared-mcp' ? 'clean-up' : 'none', item.id);
+    assert.equal(kind, cleanupIds.includes(item.id) ? 'clean-up' : 'none', item.id);
   }
 });
 
 test('정리, as the page offers it, is a replace the runner accepts', () =>
   withRunner({}, async ({ runner }) => {
-    const ids = catalog.items
-      .filter((item) => item.check.kind === 'shared-mcp')
-      .map((item) => item.id);
-    const asked = confirmationsFor(catalog, report(...ids.map(other)), ids, 'auto');
-    assert.equal(asked.length, ids.length);
-    const request = runRequest(ids, 'auto', asked);
-    assert.deepEqual(request.replace, ids);
-    assert.doesNotThrow(() => runner.start(request));
-    await runner.settled();
+    for (const id of cleanupIds) {
+      const asked = confirmationsFor(catalog, report(other(id)), [id], 'auto');
+      const request = runRequest([id], 'auto', asked);
+      assert.deepEqual(request.replace, [id]);
+      assert.doesNotThrow(() => runner.start(request));
+      await runner.settled();
+    }
   }));
 
 test('Blender over one elsewhere: the 점검만 button, once agreed to, really installs', () =>

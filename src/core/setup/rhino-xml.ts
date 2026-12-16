@@ -1,11 +1,8 @@
-// Edits of Rhino's settings file for SPEC 3.8 parts 1, 2 and 5, on its text, so every byte outside the
-// edit stays as it was. Shared by the check and the install. Measured on Rhino 8 (2026-11-09):
-// Rhino leaves out an entry that holds its default when it saves, and the read-only warning is on by
-// default, so a missing warning entry means on.
+import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
 
+// Edit only the targeted entry so every other byte stays intact (SPEC 3.8).
 const WARNING_KEY = 'EnableFileLockingOpenWarning';
 const WARNING_ON = `<entry key="${WARNING_KEY}">True</entry>`;
-const STARTUP_KEY = 'StartupCommands';
 
 interface Range {
   /** Where `<child ...>` starts and ends. */
@@ -81,26 +78,6 @@ function findOptions(xml: string) {
   return closeOf(xml, anywhere.index, openEnd);
 }
 
-const lineStart = (text: string, index: number) => text.lastIndexOf('\n', index - 1) + 1;
-
-/** The spaces in front of a tag that starts its own line. */
-function indentOf(text: string, index: number) {
-  const start = lineStart(text, index);
-  const before = text.slice(start, index);
-  return /^[ \t]*$/.test(before) ? { start, indent: before } : undefined;
-}
-
-/** Put a piece of XML just before a closing tag, keeping the file's line ending and indent. */
-function insertBefore(xml: string, closeStart: number, lines: (indent: string) => string[]) {
-  const newline = xml.includes('\r\n') ? '\r\n' : '\n';
-  const own = indentOf(xml, closeStart);
-  if (!own) return xml.slice(0, closeStart) + lines('').join('') + xml.slice(closeStart);
-  const text = lines(own.indent + '  ')
-    .map((line) => line + newline)
-    .join('');
-  return xml.slice(0, own.start) + text + xml.slice(own.start);
-}
-
 /** The entry `key` directly in `child`, with its text (undefined for `<entry ... />`). */
 function findEntry(xml: string, child: Range, key: string) {
   if (child.selfClosing) return undefined;
@@ -155,88 +132,28 @@ export function setReadOnlyWarning(xml: string): Edit {
   return { xml: xml.slice(0, entry.start) + WARNING_ON + xml.slice(entry.end), changed: true };
 }
 
-/** `_mcpstart`, `-_McpStart` and `mcpstart` are one command to Rhino. */
-const bare = (command: string) => command.replace(/^[_\-!']+/, '').toLowerCase();
+// Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD (PLAN 4, #318: fill at release).
+// Rhino may save the apostrophes as entities. Match either spelling without decoding user text.
+const tray = CLOSE_TRAY_COMMAND.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(
+  "'",
+  "(?:'|&apos;)",
+);
+// Preserve quoted arguments, including literal mentions of a retired command.
+const quoted = /((?:"|&quot;).*?(?:"|&quot;|$))/;
+const legacyCommand = new RegExp(
+  quoted.source + '|(?: |(?<!\\S))(?:_mcpstart|' + tray + ')(?!\\S)',
+  'gs',
+);
 
-/** The text of Options → General → StartupCommands, or undefined when there is none. */
-function startupCommands(xml: string) {
+/** Undo the two startup commands appended by earlier releases, only in Options → General. */
+export function removeLegacyStartup(xml: string): string {
   const options = findOptions(xml);
-  if (!options || options.selfClosing) return undefined;
+  if (!options || options.selfClosing) return xml;
   const general = findChild(xml, 'General', options.openEnd, options.closeStart);
-  return general && findEntry(xml, general, STARTUP_KEY);
-}
-
-/** The five entities XML text can hold, read back as characters, in case Rhino writes them. */
-const decode = (text: string) =>
-  text
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-
-/** Where each word that is `command` in any spelling starts. */
-const wordsAt = (value: string, command: string) =>
-  [...value.matchAll(/\S+/g)]
-    .filter((word) => bare(word[0]) === bare(command))
-    .map((word) => word.index);
-
-/** Where each copy of `text` starts. */
-function copiesAt(value: string, text: string) {
-  const at: number[] = [];
-  for (let index = value.indexOf(text); index >= 0; index = value.indexOf(text, index + 1))
-    at.push(index);
-  return at;
-}
-
-/**
- * Parts 2 and 5: whether Rhino runs `command` when it starts. A one-word command counts in any
- * spelling (`_mcpstart`, `McpStart`); one with spaces (part 5's script) only as written. With
- * `after`, it must come after a word that is `after`, because it acts on what `after` started.
- */
-export function hasStartupCommand(xml: string, command: string, after?: string) {
-  const value = decode(startupCommands(xml)?.value ?? '');
-  const at = /\s/.test(command) ? copiesAt(value, command) : wordsAt(value, command);
-  if (after === undefined) return at.length > 0;
-  const first = wordsAt(value, after)[0];
-  return first !== undefined && at.some((index) => index > first);
-}
-
-/**
- * Parts 2 and 5: `command` appended to Rhino's "run these commands every time Rhino starts" list,
- * once, after what the user put there; `after` as in `hasStartupCommand`. The entry and its
- * `General` go where Rhino puts them.
- */
-export function addStartupCommand(xml: string, command: string, after?: string): Edit {
-  const options = findOptions(xml);
-  if (!options || options.selfClosing) return { problem: 'no-options' };
-  if (hasStartupCommand(xml, command, after)) return { xml, changed: false };
-  const entryOf = (value: string) => `<entry key="${STARTUP_KEY}">${value}</entry>`;
-  const general = findChild(xml, 'General', options.openEnd, options.closeStart);
-  if (!general)
-    return {
-      xml: insertBefore(xml, options.closeStart, (indent) => [
-        `${indent}<child key="General">`,
-        `${indent}  ${entryOf(command)}`,
-        `${indent}</child>`,
-      ]),
-      changed: true,
-    };
-  if (general.selfClosing)
-    return {
-      xml:
-        xml.slice(0, general.openStart) +
-        `<child key="General">${entryOf(command)}</child>` +
-        xml.slice(general.closeEnd),
-      changed: true,
-    };
-  const entry = findEntry(xml, general, STARTUP_KEY);
-  if (!entry)
-    return {
-      xml: insertBefore(xml, general.closeStart, (indent) => [`${indent}${entryOf(command)}`]),
-      changed: true,
-    };
-  const mine = entry.value?.trimEnd() ?? '';
-  const value = mine ? `${mine} ${command}` : command;
-  return { xml: xml.slice(0, entry.start) + entryOf(value) + xml.slice(entry.end), changed: true };
+  const entry = general && findEntry(xml, general, 'StartupCommands');
+  if (!entry?.value) return xml;
+  const value = entry.value.replace(legacyCommand, '$1');
+  if (value === entry.value) return xml;
+  const start = xml.indexOf('>', entry.start) + 1;
+  return xml.slice(0, start) + value + xml.slice(start + entry.value.length);
 }

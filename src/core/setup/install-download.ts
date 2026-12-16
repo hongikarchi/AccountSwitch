@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { StepStop, type Fetcher, type InstallFiles } from './install-deps.ts';
-import { PINS } from './manifest.ts';
 
 // Everything the engine downloads itself, only from the hosts of SPEC 3.3, checked on every
 // redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.
@@ -11,7 +10,6 @@ const MAX_INSTALLER_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 
 const anyPath = () => true;
-const ADDON_PATH = `/ahujasid/mcp-for-blender/${PINS.blenderAddon.commit}/addon.py`;
 
 /** Host, then which of its addresses. Exact names only, so `nodejs.org.example.com` is out. */
 const ALLOWED: Record<string, (path: string) => boolean> = {
@@ -34,7 +32,6 @@ const ALLOWED: Record<string, (path: string) => boolean> = {
   'downloads.claude.ai': anyPath,
   'astral.sh': (path) => path.startsWith('/uv/'),
   'releases.astral.sh': anyPath,
-  'raw.githubusercontent.com': (path) => path === ADDON_PATH,
   // The Slack app on macOS: its release lookup and its disk images (SPEC 3.12).
   'slack.com': (path) => path === '/api/desktop.latestRelease',
   'downloads.slack-edge.com': (path) => path.startsWith('/desktop-releases/mac/arm64/'),
@@ -98,7 +95,7 @@ interface DownloadOptions {
   timeoutMs: number;
 }
 
-/** A small file, into memory: an install script or the add-on, looked at before it is saved. */
+/** A small file, into memory: an install script or release metadata, looked at before it is saved. */
 export async function fetchBytes(address: string, options: DownloadOptions) {
   const timedOut = AbortSignal.timeout(Math.max(1, options.timeoutMs));
   const signal = AbortSignal.any([options.cancel, timedOut]);

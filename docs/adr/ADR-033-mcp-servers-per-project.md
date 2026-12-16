@@ -1,5 +1,7 @@
 # ADR-033 Rhino, Grasshopper and Blender connections belong to the project
 
+Superseded for modeling MCP by [ADR-039](ADR-039-retire-modeling-mcp.md).
+
 Status: accepted, 2026-12-14 (#244; SPEC 3.2, 3.3, 3.7, 3.8, 3.11). Amends ADR-003 (both servers stay, but no longer at user scope) and ADR-006 (the wizard no longer registers MCP servers; its one write to `~/.claude.json` is removing its own old entries).
 
 ## Context

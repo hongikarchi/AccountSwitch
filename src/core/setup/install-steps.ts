@@ -18,7 +18,6 @@ import {
   unpackLatest,
 } from './install-mac.ts';
 import { MAC_FOLDERS } from './manifest.ts';
-import { installBlenderAddon, writeBlenderStartup } from './install-blender.ts';
 import { cleanUp, StepStop, type InstallDeps } from './install-deps.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
 import { describeCommand, type SetupLog } from './install-log.ts';
@@ -26,7 +25,7 @@ import { applyPaseoSettings } from './install-paseo.ts';
 import { applyRhinoSettings } from './install-rhino.ts';
 import { applyEnvironment } from './install-windows.ts';
 import { findLatest } from './install-latest.ts';
-import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
+import { removeRetiredMcp } from './retired-mcp.ts';
 import { removeSharedMcp } from './install-shared-mcp.ts';
 import type { CheckResult, InstallStep, SetupItem } from './types.ts';
 import { plainVersion } from './updates.ts';
@@ -493,18 +492,6 @@ async function runUvSelfUpdate(
   return judge(await context.exec({ program, args: ['self', 'update'] }));
 }
 
-async function runYak(context: StepContext, step: Extract<InstallStep, { kind: 'yak' }>) {
-  const program = context.path(step.program);
-  if (!context.deps.check.exists(program))
-    throw new StepStop(
-      'failed',
-      'YAK_MISSING',
-      'Rhino 패키지 관리자를 찾지 못했습니다. Rhino 8이 제대로 설치되어 있는지 확인하세요.',
-    );
-  const version = step.version ? [step.version] : [];
-  return judge(await context.exec({ program, args: ['install', step.package, ...version] }));
-}
-
 export async function executeStep(context: StepContext, step: InstallStep): Promise<StepResult> {
   switch (step.kind) {
     case 'winget': {
@@ -549,24 +536,16 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return applyShellPath(context, step);
     case 'pip':
       return runPip(context, step);
-    case 'yak':
-      return runYak(context, step);
+    case 'remove-retired-mcp':
+      return removeRetiredMcp(context);
     case 'window-control':
       return installControl(context);
     case 'remove-shared-mcp':
       return removeSharedMcp(context);
     case 'environment':
       return applyEnvironment(context, step);
-    case 'blender-addon':
-      return installBlenderAddon(context, step);
-    case 'blender-startup':
-      return writeBlenderStartup(context, step);
     case 'ai-settings':
       return applyAiSettingsStep(context);
-    case 'launcher':
-      context.deps.files.write(context.path(step.file), rhinomcpLauncher());
-      context.log.line('rhinomcp 실행기 넣음');
-      return { ran: true };
     case 'rhino-settings':
       return applyRhinoSettings(context);
     case 'paseo-settings':

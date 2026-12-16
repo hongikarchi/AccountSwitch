@@ -3,6 +3,7 @@ import {
   appendFileSync,
   closeSync,
   copyFileSync,
+  cpSync,
   createReadStream,
   createWriteStream,
   fstatSync,
@@ -41,6 +42,7 @@ export interface InstallFiles {
   /** Replaces the file in one step, creating folders. A symbolic link stays one. */
   write: (path: string, data: Buffer | string) => void;
   copy: (from: string, to: string) => void;
+  copyTree: (from: string, to: string) => void;
   /** Creates the folder and those above it; one that exists is fine. */
   makeFolder: (path: string) => void;
   rename: (from: string, to: string) => void;
@@ -142,6 +144,7 @@ export const realInstallFiles: InstallFiles = {
     renameSync(temporary, target);
   },
   copy: (from, to) => copyFileSync(from, to),
+  copyTree: (from, to) => cpSync(from, to, { recursive: true, force: false, errorOnExist: true }),
   makeFolder: (path) => {
     mkdirSync(path, { recursive: true });
   },

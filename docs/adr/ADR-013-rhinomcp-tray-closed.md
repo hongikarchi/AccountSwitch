@@ -1,5 +1,7 @@
 # ADR-013 Close rhinomcp's tray program when Rhino starts
 
+Superseded for modeling MCP by [ADR-039](ADR-039-retire-modeling-mcp.md).
+
 Status: accepted, 2026-11-26 (#37, SPEC 3.8 part 5)
 
 ## Context

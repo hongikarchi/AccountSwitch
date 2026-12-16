@@ -1,20 +1,16 @@
 // SPEC 3.3, latest by default (#25): the newest installers with their publisher's hash, Node 22 or
-// newer left alone, and rhinomcp following the plugin through the launcher.
+// newer left alone.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks, versionMatches } from '../src/core/setup/checks.ts';
+import { versionMatches } from '../src/core/setup/checks.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { rhinomcpLauncher } from '../src/core/setup/rhinomcp-launcher.ts';
 import {
-  BIN,
   exit,
-  fakePc,
   itemOf,
   LATEST,
   LATEST_URLS,
   latestAnswer,
-  LAUNCHER,
   PRETEND_INSTALLER,
   until,
   withRunner,
@@ -164,46 +160,4 @@ test('the Node item says latest, and leaves any 22 or newer alone', () => {
   const node = catalog.items.find((item) => item.id === 'node');
   assert.equal(node.pinnedVersion, 'latest');
   assert.equal(node.check.acceptVersion, '>=22');
-});
-
-// --- rhinomcp launcher
-
-test('the launcher check wants exactly the current text, in either line ending', async () => {
-  const status = async (text) => {
-    const pc = fakePc(text === undefined ? {} : { files: { [LAUNCHER]: text } });
-    return (
-      await runChecks(
-        pc.check,
-        catalog.items.filter((item) => item.id === 'rhinomcp-launcher'),
-      )
-    ).results[0].status;
-  };
-  assert.equal(await status(rhinomcpLauncher()), 'installed');
-  assert.equal(await status(rhinomcpLauncher().replace(/\n/g, '\r\n')), 'installed');
-  assert.equal(await status('# an older launcher\n'), 'missing');
-  assert.equal(await status(undefined), 'missing');
-});
-
-test('the launcher text reads the plugin, asks PyPI, and runs the server on its own stdio', () => {
-  const text = rhinomcpLauncher();
-  assert.match(text, /McNeel", "Rhinoceros", "packages", "8\.0", PACKAGE/);
-  assert.match(text, /https:\/\/pypi\.org\/pypi\//);
-  assert.match(text, /timeout=3/);
-  assert.match(text, /\[uv, "tool", "run", spec\], stdin=sys\.stdin, stdout=sys\.stdout/);
-  // The standard library only: nothing to install before it can run.
-  const imports = [...text.matchAll(/^import (\S+)/gm)].map((match) => match[1]);
-  assert.deepEqual(imports, [
-    'json',
-    'os',
-    'shutil',
-    'subprocess',
-    'sys',
-    'urllib.error',
-    'urllib.request',
-  ]);
-  // Nothing but the server may write to standard output, which carries MCP.
-  const prints = text.match(/print\(/g) ?? [];
-  assert.ok(prints.length > 0);
-  assert.equal((text.match(/file=sys\.stderr/g) ?? []).length, prints.length);
-  assert.ok(!text.includes(BIN), 'no personal path');
 });

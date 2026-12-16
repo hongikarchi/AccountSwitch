@@ -114,9 +114,9 @@ Do browser work with ego lite, through its `ego-browser` skill and command: open
 - The browser acts on the user's real sign-ins, so a wrong click acts on their account. Before pressing a button that may sign out, delete, buy, send or publish, check what it will do.
 
 ## Rhino, Grasshopper, Blender and ZWCAD
-Read the `app-control` skill before working in an open Rhino, Grasshopper, Blender or ZWCAD window. Use its one-shot commands first. Keep headless file jobs separate.
+Read the `app-control` skill before working in an open Rhino, Grasshopper, Blender or ZWCAD window. Use fast control first and its one-shot scripts as the fallback. Keep headless file jobs separate.
 - Never kill Rhino by process name. In ZWCAD save only when the user says so.
-- Only for a required MCP fallback, follow the skill's project setup and new conversation instructions. Keep registrations project-local and committed. Leave existing registrations in place.
+- Follow the skill to remove old project MCP registrations for these programs when encountered. Keep Design System.
 
 ## Slack
 How to work in Slack, and what must never be done there, is in the `slack-in-project` skill. Use it before reading or posting; do not copy its rules here.

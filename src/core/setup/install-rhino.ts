@@ -1,15 +1,10 @@
 import { StepStop, type InstallFiles } from './install-deps.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 import { isProgramRunning } from './install-windows.ts';
-import { addStartupCommand, setReadOnlyWarning } from './rhino-xml.ts';
+import { setReadOnlyWarning } from './rhino-xml.ts';
 import type { CheckSpec } from './types.ts';
 
-export { setReadOnlyWarning, addStartupCommand };
-
-// The rhino-settings item (SPEC 3.8): parts 1 (the read-only warning), 2 (mcpstart at Rhino
-// start) and 5 (closing rhinomcp's tray, ADR-013) in Rhino's settings file; part 4 is retired (#288).
-// Part 3 is the agent's: the app-control skill tells it how to start Cordyceps. Rhino is only
-// ever looked at, never stopped.
+export { setReadOnlyWarning };
 
 const occurrences = (text: string, part: string) => text.split(part).length - 1;
 
@@ -72,36 +67,22 @@ export function writeWithBackup(files: InstallFiles, path: string, text: string)
   files.write(path, text);
 }
 
-/**
- * Parts 1, 2 and 5 on the real file, in one write: backup before the first change, and only if
- * one. Part 5's command goes after part 2's, because it closes the tray `mcpstart` starts.
- */
-function applySettingsFile(
-  context: StepContext,
-  path: string,
-  spec: Extract<CheckSpec, { kind: 'rhino-settings' }>,
-) {
+/** SPEC 3.8. A missing settings file leaves Rhino's default warning on. */
+function applySettingsFile(context: StepContext, path: string) {
   const { files } = context.deps;
   const file = readForEdit(files, path);
-  if (file.state === 'missing') return 'no-file' as const;
+  if (file.state === 'missing') return 'done' as const;
   if (file.state === 'read-error') return 'read-error' as const;
   if (file.state === 'not-text') return 'unreadable' as const;
   const warning = setReadOnlyWarning(file.text);
   if (warning.problem) return 'unreadable' as const;
-  const startup = addStartupCommand(warning.xml, spec.startupCommand);
-  if (startup.problem) return 'unreadable' as const;
-  const tray = addStartupCommand(startup.xml, spec.trayCloseCommand, spec.startupCommand);
-  if (tray.problem) return 'unreadable' as const;
-  if (!warning.changed && !startup.changed && !tray.changed) return 'done' as const;
+  if (!warning.changed) return 'done' as const;
   try {
-    writeWithBackup(files, path, tray.xml);
+    writeWithBackup(files, path, warning.xml);
   } catch {
     return 'read-error' as const;
   }
-  if (warning.changed) context.log.line('Rhino 읽기 전용 경고 켬');
-  if (startup.changed) context.log.line(`Rhino가 켜질 때 ${spec.startupCommand} 실행하도록 설정함`);
-  if (tray.changed)
-    context.log.line('Rhino가 켜질 때 파일 저장을 막는 rhinomcp 아이콘 프로그램을 닫도록 설정함');
+  context.log.line('Rhino 읽기 전용 경고를 켰습니다.');
   return 'done' as const;
 }
 
@@ -119,18 +100,11 @@ export async function applyRhinoSettings(context: StepContext): Promise<StepResu
       'Rhino를 닫고 다시 시도하세요',
     );
 
-  const open: string[] = [];
-  const warning = applySettingsFile(context, context.path(spec.settingsFile), spec);
-  if (warning === 'no-file')
-    open.push('Rhino를 한 번 켰다가 끄면 설정 파일이 생깁니다. 그다음 다시 시도하세요.');
-  if (warning === 'unreadable')
-    open.push('Rhino 설정 파일의 모양이 예상과 달라서 그대로 뒀습니다.');
-  if (warning === 'read-error')
-    open.push('Rhino 설정 파일을 읽거나 쓰지 못해서 그대로 뒀습니다. 다시 시도해 보세요.');
-
-  if (!open.length) return { ran: true };
-  return {
-    ran: true,
-    needsUser: { reason: 'SETTINGS_PARTS_OPEN', message: open.join(' ') },
-  };
+  const warning = applySettingsFile(context, context.path(spec.settingsFile));
+  if (warning === 'done') return { ran: true };
+  const message =
+    warning === 'unreadable'
+      ? 'Rhino 설정 파일의 모양이 예상과 달라서 그대로 뒀습니다.'
+      : 'Rhino 설정 파일을 읽거나 쓰지 못해서 그대로 뒀습니다. 다시 시도해 보세요.';
+  return { ran: true, needsUser: { reason: 'SETTINGS_PARTS_OPEN', message } };
 }
