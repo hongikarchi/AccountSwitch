@@ -1,6 +1,6 @@
 ---
 name: paseo-workflow
-description: Runs a project the Paseo way — one coordinator tab in the main checkout plus one Paseo worktree workspace (and agent) per task, so each task's diff shows in Paseo's Changes panel. Use when the user asks to set up or use this workflow in a project ("Paseo 방식으로 세팅해줘", "작업 탭 만들어줘", "이거 맡겨"), to hand a task to a new tab, or to archive finished task tabs.
+description: Runs a project the Paseo way. Paseo 방식으로 세팅해줘, 작업 탭 만들어줘, 이거 맡겨. Uses one coordinator tab in the main checkout plus one Paseo worktree workspace (and agent) per task, so each task's diff shows in Paseo's Changes panel. Use when the user asks to set up or use this workflow in a project, to hand a task to a new tab, or to archive finished task tabs.
 ---
 
 # Paseo workflow

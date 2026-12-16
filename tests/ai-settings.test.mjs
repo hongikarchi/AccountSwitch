@@ -73,6 +73,14 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 
 // --- The content
 
+test('every shipped skill has two Korean words in the first 115 description characters', () => {
+  for (const [path, text] of loadAiContent()) {
+    if (!/^claude\/skills\/[^/]+\/SKILL\.md$/.test(path)) continue;
+    const description = /^description: (.*)$/m.exec(text)?.[1] ?? '';
+    assert.match(description.slice(0, 115), /[가-힣]+[^가-힣]+[가-힣]+/, path);
+  }
+});
+
 test('the bundle has rules, settings, thirty-one skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])

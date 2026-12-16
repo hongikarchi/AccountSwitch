@@ -1,6 +1,6 @@
 ---
 name: prompt-in-figma
-description: Works from the text notes people leave above pages on a Figma canvas - lists them back, does them one page at a time, checks each result by picture, and answers each note in place. Use when the user says the requests are written in Figma, or asks to process the notes, comments or red marks on a page. Triggers - 주석 처리해줘, 빨간 주석, 피그마에 적어놨어, 피그마 메모 반영, 코멘트 처리, 주석 읽어봐.
+description: Works from the text notes people leave above pages on a Figma canvas. 주석 처리해줘, 빨간 주석, 피그마에 적어놨어. Lists them back, does them one page at a time, checks each result by picture, and answers each note in place. Use when the user says the requests are written in Figma, or asks to process the notes, comments or red marks on a page. 피그마 메모 반영, 코멘트 처리, 주석 읽어봐.
 ---
 
 # Prompt in Figma
