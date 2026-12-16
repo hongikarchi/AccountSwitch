@@ -6,10 +6,12 @@
 The round trip through DWG runs where the ACadSharp library is found: its path in ACADSHARP_DLL, or the NuGet cache.
 """
 import copy
+import hashlib
 import os
 import pathlib
 import sys
 
+import ezdxf
 import pytest
 import yaml
 
@@ -17,6 +19,7 @@ sys.dont_write_bytecode = True   # before the local imports below: no __pycache_
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import cad_views  # noqa: E402
 import check_dwg  # noqa: E402
+import dwg_to_dxf  # noqa: E402
 import export_dwg  # noqa: E402
 import make_example as ex  # noqa: E402
 from office import Missing, Office, local  # noqa: E402
@@ -29,13 +32,17 @@ def office():
     return Office(ex.records(), copy.deepcopy(PROJECT))
 
 
+def draw(office, name, lists, other=None):
+    def prepare(layers, blocks):
+        doc = export_dwg.template(office, ex.office(), other, layers, blocks[name])
+        cad_views.populate(doc, office.files[name], lists, office)
+        return doc
+    return office.refuse(lists, prepare)
+
+
 @pytest.fixture
 def plan(office):
-    """The plans' X file, as a drawing in memory."""
-    lists = ex.lists()
-    doc = export_dwg.template(office, ex.office(), None, office.refuse(lists))
-    cad_views.populate(doc, office.files["x-plan"], lists, office)
-    return doc
+    return draw(office, "x-plan", ex.lists())
 
 
 def test_a_record_is_chosen_by_its_form(office):
@@ -45,6 +52,7 @@ def test_a_record_is_chosen_by_its_form(office):
 
 
 def test_only_a_missing_tag_goes_on(office):
+    office.parts["level-mark"][0]["missing"] = ["attributes.tag"]
     assert office.of({"kind": "level-mark"})["missing"] == ["attributes.tag"]
     office.parts["level-mark"][0]["missing"].append("attributes.from")
     with pytest.raises(Missing, match="attributes.from of level-mark"):
@@ -52,6 +60,8 @@ def test_only_a_missing_tag_goes_on(office):
 
 
 def test_everything_missing_is_named_at_once_before_writing(office):
+    office.parts["callout"][0]["missing"] = ["block"]
+    office.parts["material"][0]["missing"] = ["pattern"]
     lists = ex.lists()
     lists["01"]["items"] += [{"kind": "callout", "layer": "text", "part": ""}, {"kind": "hatch", "layer": "new", "part": "earth"},
                              {"kind": "lines", "layer": "new", "part": "chimney", "rows": [], "pen": "cut", "dash": None}]
@@ -64,19 +74,20 @@ def test_everything_missing_is_named_at_once_before_writing(office):
 
 def test_a_layer_without_its_values_stops(office):
     office.elements["wall"] = {"layer": "A-LATER"}
+    assert draw(office, "x-plan", ex.lists()).layers.get("A-LATER").dxf.color == 6
+    office.standard["addedLayers"]["A-LATER"] = {}
     with pytest.raises(Missing, match="A-LATER"):
-        export_dwg.template(office, ex.office(), None, office.refuse(ex.lists()))
+        draw(office, "x-plan", ex.lists())
     other = ex.office()
     other.layers.add("A-LATER", color=5)
-    doc = export_dwg.template(office, ex.office(), other, office.refuse(ex.lists()))
+    doc = draw(office, "x-plan", ex.lists(), other)
     assert doc.layers.get("A-LATER").dxf.color == 5
 
 
 def test_an_unfilled_attribute_stops(office):
     office.parts["grid-bubble"][0]["attributes"][0]["from"] = "value:something else"
-    doc = export_dwg.template(office, ex.office(), None, set())
     with pytest.raises(Missing, match="something else"):
-        cad_views.populate(doc, office.files["x-plan"], ex.lists(), office)
+        draw(office, "x-plan", ex.lists())
 
 
 def test_two_alike_share_a_definition(plan):
@@ -86,7 +97,65 @@ def test_two_alike_share_a_definition(plan):
 
 
 def test_the_frames_stay_out_of_an_x_file(plan):
-    assert "FRAME" not in plan.blocks
+    assert all(name not in plan.blocks for name in ("FRAME", "DETAIL", "LEVEL"))
+
+
+def test_callout_uses_the_template_outline_and_plain_segments(office):
+    section = draw(office, "x-section", ex.lists())
+    msp = section.modelspace()
+    (mark,) = msp.query('INSERT[name=="DETAIL"]')
+    assert [(a.dxf.tag, a.dxf.text) for a in mark.attribs] == [("NAME", "나"), ("SHEET", "03")]
+    assert mark.attribs[1].dxf.align_point - mark.dxf.insert == (8, -110, 0)
+    (outline,) = msp.query('LWPOLYLINE[layer=="G-AREA"]')
+    assert outline.closed and outline.dxf.linetype == "DETAIL-90"
+    assert len(msp.query('LINE[layer=="G-MARK"]')) == 2 and not msp.query("LEADER")
+    assert "BUBBLE" not in section.blocks and "ROOM" not in section.blocks
+
+
+def test_material_bands_and_unchanged_greys(office, plan):
+    (grey,) = plan.modelspace().query("HATCH")
+    assert grey.dxf.solid_fill and grey.dxf.color == 253
+    detail = draw(office, "x-detail", ex.lists()).modelspace()
+    assert [(h.dxf.pattern_name, h.dxf.pattern_scale, h.dxf.pattern_angle, h.dxf.color) for h in detail.query('HATCH[layer=="A-MIX"]')] == [
+        ("ANSI31", 0.5, 25, 256), ("ANSI32", 0.75, 0, 252), ("SOLID", 1, 0, 256)]
+    assert len(detail.query('LWPOLYLINE[layer=="A-FILL"]')) == 2
+    assert len(detail.query('LINE[linetype=="BATTING"]')) == 1 and not detail.query('HATCH[layer=="A-FILL"]')
+
+
+def test_unsupported_entries_stop_together_even_with_complete_records(office):
+    lists = ex.lists()
+    items = lists["03"]["items"]
+    next(r for r in items if r.get("k") == 5)["k"] = 12
+    del next(r for r in items if r.get("material") == "batt")["line"]
+    items.append({"kind": "unknown"})
+    with pytest.raises(Missing) as told:
+        office.refuse(lists)
+    assert all(s in str(told.value) for s in ("mix at 1/12", "BATTING", "unknown entry"))
+
+
+def test_inputs_are_not_replaced_with_fallback_patterns(office):
+    office.parts["material"][0]["patterns"]["mix"][0]["hatch"][0]["pattern"] = "UNKNOWN"
+    with pytest.raises(Missing, match="UNKNOWN"):
+        office.refuse(ex.lists())
+
+
+def test_missing_template_linetype_stops_before_writing(office):
+    office.parts["callout"][0]["lines"]["area"]["scales"] = [48]
+    with pytest.raises(Missing, match="DETAIL-48"):
+        draw(office, "x-section", ex.lists())
+
+
+def test_old_pen_and_view_entries_still_work():
+    config = copy.deepcopy(PROJECT)
+    config["pens"]["grey"] = "A-FAR"
+    lists = ex.lists()
+    for view in cad_views.views(lists["04"]):
+        del view["name"]
+    office = Office(ex.records(), config)
+    plan = draw(office, "x-plan", lists)
+    export_dwg.axes(plan, office, office.files["x-plan"], lists)
+    assert {u.dxf.name for u in plan.ucs} == {"평면도", "1층 철거", "2층 철거"}
+    assert len(plan.modelspace().query('LINE[layer=="A-FAR"]')) == 1
 
 
 def test_a_section_mark_keeps_its_name_over_its_number(plan):
@@ -142,14 +211,35 @@ def test_the_set_goes_out_as_dwg_and_is_never_written_over(tmp_path, monkeypatch
     given = ["--cad", str(tmp_path / "ex" / "cad.json"), "--lists", str(tmp_path / "ex" / "lists")]
     run = ["export", project, *given, "--out", str(tmp_path / "out"), "--work", str(tmp_path / "work"), "--date", "300101"]
     monkeypatch.setattr(sys, "argv", run)
+    config = pathlib.Path(project)
+    original = config.read_bytes()
+    invalid = copy.deepcopy(PROJECT)
+    invalid["frame"]["project"] = []
+    config.write_text(yaml.safe_dump(invalid), encoding="utf-8")
+    with pytest.raises(Missing, match="Stopped before writing"):
+        export_dwg.main()
+    assert not (tmp_path / "work").exists() and not (tmp_path / "out").exists()
+    config.write_bytes(original)
     export_dwg.main()
     files = sorted(p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*.dwg"))
     assert files == ["xref/x-detail.dwg", "xref/x-plan.dwg", "xref/x-section.dwg", "보기도면(300101).dwg"]
     for path in (tmp_path / "out").rglob("*.dwg"):
         head = path.read_bytes()[:export_dwg.PAGE.stop]
         assert head[:6] == b"AC1027" and head[export_dwg.PAGE] == b"\x28\x00"          # ANSI_949
-    monkeypatch.setattr(sys, "argv", ["check", project, *given, "--work", str(tmp_path / "work"), "--ctb", str(tmp_path / "ex" / "office.ctb")])
+    readme = (tmp_path / "out" / "README.txt").read_text(encoding="utf-8-sig")
+    assert hashlib.sha256((tmp_path / "ex" / "cad.json").read_bytes()).hexdigest() in readme
+    assert PROJECT["readme"].strip() in readme and "먼 배경 / A-FAR" in readme
+    monkeypatch.setattr(sys, "argv", ["check", project, *given, "--work", str(tmp_path / "work")])
     check_dwg.main()
+    plan = ezdxf.readfile(tmp_path / "work/readback/xref/x-plan.dxf")
+    assert {u.dxf.name for u in plan.ucs} == {"평면도", "아래층", "위층"}
+    assert plan.ucs.get("위층").dxf.origin.x - plan.ucs.get("아래층").dxf.origin.x == pytest.approx(ex.records()["standard"]["cell"][0])
+    converted = tmp_path / "comparison.dxf"
+    monkeypatch.setattr(sys, "argv", ["convert", project, str(tmp_path / "out/xref/x-detail.dwg"), str(converted)])
+    dwg_to_dxf.main()
+    assert sorted(h.dxf.pattern_name for h in ezdxf.readfile(converted).modelspace().query("HATCH")) == ["ANSI31", "ANSI32", "SOLID"]
+    with pytest.raises(SystemExit):
+        dwg_to_dxf.main()
     before = {p: p.read_bytes() for p in (tmp_path / "out").rglob("*.dwg")}
     monkeypatch.setattr(sys, "argv", run)
     with pytest.raises(Missing, match="is not empty"):

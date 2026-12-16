@@ -3,7 +3,7 @@
 Reads the DXF read back from each DWG (<work>/readback), so what is checked is what the DWG holds.
 
     uv run --no-project --python 3.13 --with ezdxf --with fonttools --with shapely --with numpy --with pyyaml \
-        python -B -X utf8 check_dwg.py <project.yaml> --cad <cad.json> --lists <folder> --work <folder> [--ctb <the office's ctb>]
+        python -B -X utf8 check_dwg.py <project.yaml> --cad <cad.json> --lists <folder> --work <folder> [--ctb [<path>]]
 
 Stops on the first file that breaks a rule, and prints for each file the counts a CAD program must show too (SKILL.md, step 6):
 - AutoCAD 2013, millimetres; every layer in use is the template's or one cad.json adds, with its colour and linetype;
@@ -15,7 +15,7 @@ Stops on the first file that breaks a rule, and prints for each file the counts 
   on a mark: the words of a mark are attributes of its block;
 - every dimension is a dimension object that measures what the sheet prints; every leader is a leader object with its arrow;
 - the main file refers to the X files, attached, by a path beside itself, and its frame is the office's to the last value;
-- with --ctb: `weights` of the project's file, groups of parts from the heaviest to the lightest, print in that order.
+- `weights` of the project's file print heaviest to lightest through the CTB in <project>.local.yaml or the path given with --ctb.
 """
 import argparse
 import math
@@ -56,6 +56,8 @@ def words(lists, numbers, office):
                 out.update(["%s %s" % (r["name"], r["h"])] if r["one"] else [r["name"], r["h"]])
             elif k == "section-mark":
                 out.update([r["name"], r["sheet"]])
+            elif k == "callout":
+                out.update([r["top"], r["ref"]])
             elif k == "entrance":
                 out[r["name"] if r["main"] else (r.get("note") or [""])[0]] += 1
             elif k == "title":
@@ -159,8 +161,8 @@ def weights(office, doc, path):
 
     def ink(part):
         """The line's width times how dark it prints."""
-        how = office.elements.get(part)
-        aci = doc.layers.get(how["layer"] if how else office.pens[part]).dxf.color
+        how = office.elements.get(part) or office.pens[part]
+        aci = doc.layers.get(how["layer"]).dxf.color
         style = table[aci]
         dark = 255 if style.has_object_color() else 255 - sum(style.color) / 3
         return table.get_lineweight(aci) * dark / 255 * style.screen / 100
@@ -176,7 +178,7 @@ def main():
     parser.add_argument("project", type=Path)
     for name in ("cad", "lists", "work"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--ctb", type=Path)
+    parser.add_argument("--ctb", type=Path, nargs="?", help="override the CTB in <project>.local.yaml")
     args = parser.parse_args()
     office, lists = of.load(args.project, args.cad), of.sheets(args.lists)
     general = ezdxf.readfile(args.work / "standard" / "template.dxf")
@@ -184,8 +186,7 @@ def main():
     (main_file,) = (args.work / "readback").glob("*.dxf")
     sheet = ezdxf.readfile(main_file)
     fonts = Fonts(sheet)
-    if args.ctb:
-        weights(office, sheet, args.ctb)
+    weights(office, sheet, args.ctb or of.local(args.project, keys=("ctb",))["ctb"])
     for name in office.files:
         check(name, ezdxf.readfile(args.work / "readback" / delivery["folder"] / (name + ".dxf")), lists, office, general, fonts)
     msp = sheet.modelspace()
@@ -202,7 +203,7 @@ def main():
         labels = [(t.dxf.text, t.dxf.style, t.dxf.height, t.dxf.get("width"), tuple(t.dxf.insert)) for t in block.query('TEXT[layer=="%s"]' % record["layer"])]
         return fills, labels
 
-    for name in {record["block"], *office.project["frame"].get("blocks", [])}:
+    for name in {record["block"]} | {n for n in office.project["frame"].get("blocks", []) if n in sheet.blocks}:
         assert fixed(sheet.blocks[name]) == fixed(general.blocks[name]), "the frame block %s is not the office's" % name
     on = {}
     for e in msp.query("INSERT"):

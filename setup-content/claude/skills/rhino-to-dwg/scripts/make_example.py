@@ -17,7 +17,7 @@ from ezdxf.addons import acadctb
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "office-dwg.yaml"
 TEXT = {"style": "NOTE", "layer": "G-TEXT-S", "height": 150}
 LAYERS = {"A-WALL": 4, "A-GLASS": 3, "A-DOOR": 3, "A-FURN": 2, "A-OVER": 8, "A-FAR": 9, "A-DETL": 3, "A-FILL": 254, "G-AXIS": 1, "G-MARK": 7, "G-CELL": 8,
-          "G-DIM": 1, "G-SHEET": 7, "G-TEXT-S": 2, "G-TEXT-L": 3}
+          "G-DIM": 1, "G-SHEET": 7, "G-TEXT-S": 2, "G-TEXT-L": 3, "G-AREA": 2, "A-MIX": 8}
 PENS = {4: 0.30, 3: 0.18, 2: 0.09, 8: 0.05, 9: 0.02, 1: 0.02, 7: 0.13, 10: 0.12}
 
 
@@ -40,22 +40,26 @@ def records():
             "template": "office.dwg", "ctb": "office.ctb", "codepage": "ANSI_949", "version": "AC1027", "units": "mm", "space": "model",
             "cell": [42000, 29700], "ltscale": 100, "textStyle": "NOTE", "dimScales": [10, 20, 50, 100, 200],
             "textSizes": [{"upTo": 2.0, "layer": "G-TEXT-S", "height": 150}, {"upTo": 99, "layer": "G-TEXT-L", "height": 300}],
-            "missing": ["addedLayers.A-LATER"], "addedLayers": {"A-DEMO": {"color": 10, "linetype": "HID-100"}, "A-LATER": {}},
+            "insert": {"numbers": {"box-to-name": 140, "level-apex": 1.8, "level-plan": 295}},
+            "patternScale": {"base": 80},
+            "addedLayers": {"A-DEMO": {"color": 10, "linetype": "HID-100"}, "A-LATER": {"color": 6, "linetype": "Continuous"}},
             "delivery": {"main": "보기도면(<yymmdd>).dwg", "folder": "xref", "files": ["x-plan", "x-elev", "x-section", "x-detail"], "attach": ".\\xref\\<file>.dwg"}},
         "parts": {
             "grid-bubble": [ours("BUBBLE", [word("NAME", "label", [0, 0], 190)], [{"circle": [0, 0, 240]}, {"line": [[0, -240], [0, -470]]}],
                                  rotation="tail-to-axis", upright="place-turns")],
             "section-mark": [ours("SECTION", [word("NAME", "top", [0, 130], 170), word("SHEET", "ref", [0, -130], 140)],
                                   [{"circle": [0, 0, 280]}, {"solid": [[0, 396], [-396, 0], [396, 0]], "minus": [0, 0, 280]}], rotation="look", upright="place-stays")],
-            "callout": [{"object": "block", "missing": ["block", "source", "layer", "attributes", "insert"]}],
+            "callout": [dict(ours("DETAIL", [word("NAME", "top", [0, 120], 140), word("SHEET", "ref", [8, -110], 140)],
+                                  [{"circle": [0, 0, 260]}, {"line": [[-260, 0], [260, 0]]}], base="centre", rotation="none", upright="place-stays"),
+                             lines={"area": {"layer": "G-AREA", "linetype": "DETAIL-{s}", "scales": [25, 90]}, "leader": {"layer": "G-MARK"}})],
             "level-mark": [
                 {"when": {"view": "section"}, "object": "block", "block": "LEVEL", "source": "office", "layer": "G-MARK",
-                 "attributes": [{"from": "name"}, {"from": "height"}], "insert": {"scale": 50}, "missing": ["attributes.tag"]},
+                 "attributes": [{"tag": "NAME", "from": "name"}, {"tag": "H", "from": "height"}], "insert": {"scale": 50}},
                 {"when": {"view": "plan"}, "object": "block", "block": "LEVEL-P", "source": "office", "layer": "G-MARK",
-                 "attributes": [{"from": "height"}, {"from": "name"}], "insert": {"scale": 0.5}, "missing": ["attributes.tag"]}],
+                 "attributes": [{"tag": "FL", "from": "height"}, {"tag": "FL", "from": "name"}], "insert": {"scale": 0.5}}],
             "room-name": [
                 {"when": {"mode": "inside", "lines": "one"}, "object": "block", "block": "ROOM", "source": "office", "layer": "G-MARK",
-                 "attributes": [{"from": "name"}], "insert": {"scale": 50}, "missing": ["attributes.tag"]},
+                 "attributes": [{"tag": "NAME", "from": "name"}], "insert": {"scale": 50}},
                 dict(ours("ROOM-AREA", [word("NAME", "name", [7, 3], 3), word("AREA", "area", [7, -4.5], 2.4)],
                           [{"polyline": [[0, 0], [14, 0], [14, 6], [0, 6]], "closed": True, "color": 1}], {"mode": "inside", "lines": "two"}, scale=50))],
             "view-title": [ours("TITLE", [word("NO", "number", [-130, 130], 550, "right"), word("NAME", "name", [0, 300], 330, "left"),
@@ -70,7 +74,13 @@ def records():
                              "text": {"style": "NOTE", "layer": "G-TEXT-S", "height": 200}}],
             "dimension": [{"when": {"side": side}, "object": "dimension", "layer": "G-DIM", "dimstyle": style} for side, style in (("outer", "DIM_{s}"), ("inner", "DIM_{s}(I)"))],
             "leader-label": [dict(leader, when={"medium": "firm"})],
-            "material": [{"object": "hatch", "layer": "A-FILL", "fills": {"#cccccc": 253}, "missing": ["pattern"]}],
+            "material": [{"object": "hatch", "layer": "A-FILL", "fills": {"#cccccc": 253}, "layers": {"mix": "A-MIX"},
+                          "patterns": {
+                              "mix": [{"max": 5, "hatch": [{"pattern": "ANSI31", "scale": 8, "angle": 25}, {"pattern": "ANSI32", "scale": 12, "angle": 0, "color": 252}]},
+                                      {"min": 20, "max": 40, "hatch": [{"pattern": "SOLID"}]}],
+                              "panel": [{"min": 20, "hatch": []}],
+                              "batt": [{"min": 20, "hatch": [], "line": "BATTING"}],
+                          }}],
         },
     }
 
@@ -82,6 +92,9 @@ def office():
     for family, pattern in (("HID", [0.3, 0.2, -0.1]), ("CEN", [1.2, 0.9, -0.1, 0.1, -0.1])):
         for scale in (10, 20, 50, 100, 200):
             doc.linetypes.add("%s-%02d" % (family, scale), pattern)
+    for scale in (25, 90):
+        doc.linetypes.add("DETAIL-%d" % scale, [0.8, 0.6, -0.2])
+    doc.linetypes.add("BATTING", [0.4, 0.1, -0.3])
     for name, color in LAYERS.items():
         doc.layers.add(name, color=color)
     doc.layers.get("G-CELL").dxf.plot = 0
@@ -114,8 +127,8 @@ def office():
 
 def lists():
     """{sheet number: its list}, in the form of references/sheet-list.md: a one-room house of 6 x 4 m."""
-    def view(k, at, u0, v1, size):
-        return dict(kind="view", layer="text", part="", at=at, size=size, u0=u0, v1=v1, k=k)
+    def view(k, at, u0, v1, size, name=""):
+        return dict(kind="view", layer="text", part="", at=at, size=size, u0=u0, v1=v1, k=k, name=name)
 
     def path(part, points, layer="new", pen="cut", fill="#000"):
         return dict(kind="path", layer=layer, part=part, d="M" + "L".join("%g %g" % p for p in points) + "Z", pen=pen, fill=fill)
@@ -148,12 +161,18 @@ def lists():
         dict(kind="text", layer="text", part="", x=130, y=200, s="가운데 글", size=1.9, anchor="middle", rot=0, fill="#000"),
         title(200, 270, "1", "평면도", "1/100")]
     section = [path("ground", [(60, 150), (200, 150), (200, 151), (60, 151)]),
+               dict(kind="callout", layer="text", part="", x=235, y=96, top="나", ref="03",
+                    area=[[175, 126], [194, 126], [194, 156], [175, 156]], leader=[[194, 126], [224, 96], [232.4, 96]]),
                dict(kind="level-mark", layer="text", part="", x=70, y=120, name="지붕", h="+3,000", one=None), title(200, 270, "1", "단면도", "1/100")]
     detail = [view(20, [40, 40], 0, 2400, [60, 40]), view(20, [40, 120], 0, 200, [60, 40]), view(5, [200, 40], 0, 300, [60, 60]),
               path("wall", [(50, 50), (60, 50), (60, 80), (50, 80)]), path("wall", [(50, 125), (60, 125), (60, 150), (50, 150)]),
               path("wall", [(210, 50), (230, 50), (230, 90), (210, 90)]), lines("paper", [[(150, 20), (150, 260)]], "text"),
+              dict(kind="hatch", layer="new", part="", material="mix", area=[[210, 50], [230, 50], [230, 90], [210, 90]]),
+              dict(kind="hatch", layer="new", part="", material="mix", area=[[50, 50], [60, 50], [60, 80], [50, 80]]),
+              dict(kind="hatch", layer="new", part="", material="panel", area=[[65, 50], [71, 50], [71, 80], [65, 80]]),
+              dict(kind="hatch", layer="new", part="", material="batt", area=[[60, 50], [65, 50], [65, 80], [60, 80]], line=[[62.5, 50], [62.5, 80]]),
               title(60, 270, "1", "벽 상세도", "1/20"), title(220, 270, "2", "창틀 상세도", "1/5")]
-    gone = [view(200, [30, 30], -1000, 9000, [140, 110]), view(200, [180, 30], -1000, 9000, [140, 110]),
+    gone = [view(200, [30, 30], -1000, 9000, [140, 110], "아래층"), view(200, [180, 30], -1000, 9000, [140, 110], "위층"),
             lines("wall", [[(50, 50), (70, 50)]], "demolition", "red", "2 1"), lines("wall", [[(200, 50), (220, 50)]], "demolition", "red", "2 1"),
             dict(kind="text", layer="demolition", part="", x=60, y=60, s="철거", size=1.9, anchor="start", rot=0, fill="#d00000"),
             title(60, 130, "1", "1층 철거", "1/200"), title(210, 130, "2", "2층 철거", "1/200")]

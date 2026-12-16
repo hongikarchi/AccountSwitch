@@ -36,4 +36,11 @@ Every entry has `kind`, `layer` (the group of the sheet, which `groups` of the p
 | `title`        | `x`, `y` (the line's left end), `no`, `name`, `scale` (`1/100`)                                                                                                                                                                                                                                                                                          |
 | `view`         | a drawing's place on a sheet that holds several, or on a detail sheet: `at`: its upper left corner on the paper; `size`; `u0`, `v1`: the model point there; `k`: the scale's number. A sheet with one drawing at 1/100 needs none                                                                                                                        |
 
-`callout`, and `hatch` for a patterned area, are known names without a drawing yet: the design system's records lack them, so the run stops on them.
+With `site_axes`, each plan cell takes its coordinate system name from the view's `name`, falling back to the title in that cell and then the sheet title. Names must be unique within the file.
+
+## Detail callouts and materials
+
+Both use `area`, an ordered polygon of paper points `[[x, y], ...]` with at least three corners. The writer closes it. Give the whole entry in one view. Its drawing scale is the denominator `k`, even where `annotation_scale` changes the notes.
+
+- `callout` takes `x`, `y` at the mark's centre, strings `top` and `ref` for the two attributes, and `leader`, the points from the outline to the edge of the mark, bends included. Each segment is a LINE without an arrow. The area uses the template linetype nearest the drawing scale among the record's `lines.area.scales`.
+- `hatch` takes `material`, a key of the material record's `patterns`. Exactly one inclusive min/max band must cover the scale. All its hatches share the polygon and use the material layer. A pattern's scale is multiplied by `k / standard.patternScale.base`. An empty hatch list draws the outline only. When the band also names `BATTING`, supply `line` as two endpoints along the insulation for that additional line. Keep grey areas as ordinary paths with `fill`.
