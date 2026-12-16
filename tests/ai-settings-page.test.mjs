@@ -82,7 +82,6 @@ test('the AI group is no program card, and its group is known by its item', () =
       '알것',
       'Rhino',
       'Blender',
-      'Slack',
       'ZWCAD',
     ],
   );

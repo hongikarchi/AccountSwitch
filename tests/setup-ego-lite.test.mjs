@@ -84,7 +84,7 @@ test('macOS takes ego’s disk image, held to its signature and bundle id, into 
   assert.match(macItem.description, /한 번 열어 첫 설정을/);
 });
 
-test('only ego’s one address passes the host list, and it needs no lookup', async () => {
+test('only ego’s one address passes the host list, and it needs no lookup', () => {
   assert.equal(isAllowedDownload(IMAGE), true);
   for (const url of [
     'https://cdn.ego.app/setup/macos/x64/egolite.dmg',
@@ -93,7 +93,7 @@ test('only ego’s one address passes the host list, and it needs no lookup', as
     'http://cdn.ego.app/setup/macos/arm64/egolite.dmg',
   ])
     assert.equal(isAllowedDownload(url), false, url);
-  const found = await findSigned('ego-mac', () => assert.fail('nothing to look up'));
+  const found = findSigned('ego-mac');
   assert.deepEqual(found, { url: IMAGE, requirement: REQUIREMENT });
 });
 

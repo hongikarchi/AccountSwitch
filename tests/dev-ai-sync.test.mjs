@@ -58,6 +58,30 @@ function scratch(t) {
 
 const byId = (result) => Object.fromEntries(result.rows.map((row) => [row.id, row]));
 
+test('withdrawal backs up both installations and leaves edits without pending another update', async (t) => {
+  const { home, run, put } = scratch(t);
+  const name = 'slack-in-project';
+  const old = new Map(content);
+  old.set(`claude/skills/${name}/SKILL.md`, 'original');
+  old.set(`claude/skills/${name}/scripts/tool.mjs`, 'tool');
+  await run({ content: old, codex: true });
+  const claude = join(home, '.claude', 'skills', name);
+  const agents = join(home, '.agents', 'skills', name);
+  put(join(agents, 'SKILL.md'), 'edited');
+  put(join(agents, 'mine.md'), 'mine');
+  const planned = byId(await run({ dryRun: true }));
+  for (const prefix of ['skill', 'agents-skill'])
+    assert.equal(planned[`${prefix}:${name}`].action, 'update');
+  const result = await run();
+  assert.equal(existsSync(claude), false);
+  assert.equal(existsSync(join(agents, 'scripts')), false);
+  assert.equal(readFileSync(join(agents, 'SKILL.md'), 'utf8'), 'edited');
+  assert.equal(readFileSync(join(agents, 'mine.md'), 'utf8'), 'mine');
+  assert.equal(existsSync(join(agents, SKILL_MANIFEST)), false);
+  assert.ok(result.backupFolder);
+  assert.ok(!(await run({ dryRun: true })).rows.some((row) => row.id.endsWith(name)));
+});
+
 test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
   const { home, data, run } = scratch(t);
   const result = await run({ dryRun: true });

@@ -43,7 +43,6 @@ export const ROOT_FILES = [
   'CLAUDE.md',
   'AGENTS.md',
   'SKILLS.md',
-  'SLACK.md',
   'CALENDAR.md',
   'LICENSE',
   'paseo.json',
@@ -573,7 +572,7 @@ export function loadTemplates() {
 /** The rules of one part: the general ones, its languages', its template's, its own. */
 function mergeRules(languages, sources) {
   const rules = {
-    rootFiles: new Set(ROOT_FILES),
+    rootFiles: new Set([...ROOT_FILES, 'SLACK.md']), // Accept existing project files only.
     rootPatterns: [],
     rootFolders: new Set(ROOT_FOLDERS),
     strictRoot: false,
