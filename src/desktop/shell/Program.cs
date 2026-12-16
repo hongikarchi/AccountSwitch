@@ -20,8 +20,6 @@ namespace AccountSwitch.Desktop
         {
             // Install/uninstall/update hooks run here and exit before the app starts.
             VelopackApp.Build()
-                // Let the shell refresh a pending package before applying it.
-                .SetAutoApplyOnStartup(false)
                 .OnAfterUpdateFastCallback(_ => ShortcutIcons.Refresh())
                 .OnBeforeUninstallFastCallback(_ => RestoreDefaultLogin())
                 .Run();
