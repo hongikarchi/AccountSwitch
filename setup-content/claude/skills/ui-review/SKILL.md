@@ -1,6 +1,6 @@
 ---
 name: ui-review
-description: Reviews a product's screens (landing page, web app, phone app) for design quality, "looks AI-made" patterns, UX writing and information overload, and reports at most 10 findings, each with a screenshot boxed in red; nothing changes until the user picks items. Use for a design audit or UI review of any project. Triggers - 화면 점검, UI/UX 점검, 디자인 점검, "AI 티" 점검, 정보량 점검.
+description: Reviews a product's screens. 화면 점검, UI/UX 점검, 디자인 점검. Checks landing pages, web and phone apps for design quality, "looks AI-made" patterns, UX writing and information overload, and reports at most 10 findings, each with a screenshot boxed in red; nothing changes until the user picks items. Use for a design audit or UI review of any project. "AI 티" 점검, 정보량 점검.
 ---
 
 # UI review

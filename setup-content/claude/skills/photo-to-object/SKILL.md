@@ -1,6 +1,6 @@
 ---
 name: photo-to-object
-description: Models furniture and equipment as Rhino 8 blocks from photos or a drawing. Use to furnish a room. Triggers - 가구 모델링, 가구 배치해줘, 장비 모델링, 사진 보고 가구 만들어줘, 가구 라이선스. Shelves and appliances too, from known outer sizes, placed in a copy of a room model; says when a ready-made model is better. Building fronts and street things are photo-to-rhino.
+description: Models furniture and equipment as Rhino 8 blocks from photos or a drawing. 가구 모델링, 가구 배치해줘, 장비 모델링. Use to furnish a room. 사진 보고 가구 만들어줘, 가구 라이선스. Shelves and appliances too, from known outer sizes, placed in a copy of a room model; says when a ready-made model is better. Building fronts and street things are photo-to-rhino.
 ---
 
 # Photo to Object

@@ -1,6 +1,6 @@
 ---
 name: media-to-web
-description: Makes the pictures and videos of a web page light so it loads fast - WebP pictures in a small and a large version, videos as a poster, a short preview and a full version - and says how the HTML should load them. Use when building or updating an HTML page, deck or gallery that goes online, or when a published page is slow or heavy. Triggers - 웹 최적화, 이미지 webp로, 썸네일 만들어줘, 영상 용량 줄여서 올리기, 페이지가 무거워.
+description: Makes the pictures and videos of a web page light so it loads fast. 웹 최적화, 이미지 webp로, 썸네일 만들어줘. Uses WebP pictures in a small and a large version, videos as a poster, a short preview and a full version - and says how the HTML should load them. Use when building or updating an HTML page, deck or gallery that goes online, or when a published page is slow or heavy. 영상 용량 줄여서 올리기, 페이지가 무거워.
 ---
 
 # Media to Web

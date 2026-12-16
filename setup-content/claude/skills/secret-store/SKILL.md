@@ -1,6 +1,6 @@
 ---
 name: secret-store
-description: Reads an API key or data-site login from AccountSwitch's 키 tab without printing it - hands a key to a program or GitHub Actions secrets, types a login into that site's form, and sets up Cloudflare deploy tokens and R2. Never asks for or shows a value; never stores a Claude, GitHub or other account. Use when a skill needs a key or site login, or one is missing. Triggers - 키 넣었어, API 키, 인증키, Cloudflare 토큰, 사이트 로그인.
+description: Reads an API key or data-site login from AccountSwitch's 키 tab without printing it. 키 넣었어, API 키. Hands a key to a program or GitHub Actions secrets, types a login into that site's form, and sets up Cloudflare deploy tokens and R2. Never asks for or shows a value; never stores a Claude, GitHub or other account. Use when a skill needs a key or site login, or one is missing. 인증키, Cloudflare 토큰, 사이트 로그인.
 ---
 
 # Secret Store

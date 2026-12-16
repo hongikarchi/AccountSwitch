@@ -1,6 +1,6 @@
 ---
 name: law-db
-description: Fetches Korean laws, decrees, rules, administrative rules and ordinances from the 법제처 Open API into an archive of every version on this PC, then looks up an article by reference on a given date or searches the text. Use when a task needs the text of a Korean law or ordinance, an article, what was in force on a date, what changes soon, or what a law delegates. Triggers - 법령 찾아줘, 조문, 건축법 제61조, 시행령, 조례, 별표, 법규 검토.
+description: Fetches Korean laws. 법령 찾아줘, 조문, 건축법 제61조. Gets decrees, rules, administrative rules and ordinances from the 법제처 Open API into an archive of every version on this PC, then looks up an article by reference on a given date or searches the text. Use when a task needs the text of a Korean law or ordinance, an article, what was in force on a date, what changes soon, or what a law delegates. 시행령, 조례, 별표, 법규 검토.
 ---
 
 # Law DB

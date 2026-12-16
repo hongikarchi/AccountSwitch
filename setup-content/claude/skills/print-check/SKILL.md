@@ -1,6 +1,6 @@
 ---
 name: print-check
-description: Checks a Figma document and the PDF exported from it before printing, and writes a review page with pass or what to fix per page and a crop of each problem (paper size, page order, picture dpi, cut or tiny text, empty picture places, fonts). Project values come from a YAML config. Use before a Figma document goes to a print shop or is submitted as PDF. Triggers - 인쇄 점검, 인쇄 전 검수, PDF 점검, 출력 전 확인, preflight.
+description: Checks a Figma document and the PDF exported from it before printing. 인쇄 점검, 인쇄 전 검수, PDF 점검. Writes a review page with pass or what to fix per page and a crop of each problem (paper size, page order, picture dpi, cut or tiny text, empty picture places, fonts). Project values come from a YAML config. Use before a Figma document goes to a print shop or is submitted as PDF. 출력 전 확인, preflight.
 ---
 
 # Print Check

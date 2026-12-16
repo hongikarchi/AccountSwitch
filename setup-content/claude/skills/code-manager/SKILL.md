@@ -1,6 +1,6 @@
 ---
 name: code-manager
-description: Sets up and keeps the folder tree and documents of any code project (web, Rust, Python, C#, mixed) - chooses each part's language, scaffolds from a template, checks the structure rules, tidies only as approved, and brings a design system into a web project. Use when starting a project, before a pull request, or when a repository has grown untidy. Triggers - 웹 프로젝트 시작해줘, 프로젝트 틀 잡아줘, 폴더 정리해줘, 폴더 구조 점검, 문서 틀 만들어줘, 코드 정리.
+description: Sets up and maintains code project folders and documents. 웹 프로젝트 시작해줘, 프로젝트 틀 잡아줘. For web, Rust, Python, C# or mixed projects, chooses each part's language, scaffolds from a template, checks the structure rules, tidies only as approved, and brings a design system into a web project. Use when starting a project, before a pull request, or when a repository has grown untidy. 폴더 정리해줘, 폴더 구조 점검, 문서 틀 만들어줘, 코드 정리.
 ---
 
 # Code Manager

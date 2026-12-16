@@ -1,6 +1,6 @@
 ---
 name: compress-pdf
-description: Makes any PDF lighter and faster to open without breaking it when zoomed - each large picture is cut to what shows and resampled for its placed size, while text and lines stay vector. Presets for screen or e-mail and for a print shop. Use when a PDF is too large to send or slow to open, or after the figma-to-pdf skill. Triggers - PDF 용량 줄여줘, PDF가 무거워, PDF 압축, 이메일로 보낼 PDF, 열 때 렉.
+description: Makes any PDF lighter and faster to open without breaking it when zoomed. PDF 용량 줄여줘, PDF가 무거워, PDF 압축. Each large picture is cut to what shows and resampled for its placed size, while text and lines stay vector. Presets for screen or e-mail and for a print shop. Use when a PDF is too large to send or slow to open, or after the figma-to-pdf skill. 이메일로 보낼 PDF, 열 때 렉.
 ---
 
 # Compress PDF

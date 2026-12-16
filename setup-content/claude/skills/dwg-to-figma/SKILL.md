@@ -1,6 +1,6 @@
 ---
 name: dwg-to-figma
-description: Puts a CAD team's drawings into the drawing boxes of a Figma document without opening a CAD program - one merged DWG is plotted per box at the box's scale with the firm's ctb and placed at 1:1, the page's own building bright and the rest faint. Use when a newer CAD file comes, or a drawing's scale or line weights change. Triggers - CAD 도면 업데이트, 캐드 반영, 도면 새로 왔어, DWG 넣어줘, ctb, 도면 축척 바꿔.
+description: Puts a CAD team's drawings into the drawing boxes of a Figma document. CAD 도면 업데이트, 캐드 반영, 도면 새로 왔어. Without opening CAD, plots one merged DWG per box at the box's scale with the firm's ctb and places it at 1:1, the page's own building bright and the rest faint. Use when a newer CAD file comes, or a drawing's scale or line weights change. DWG 넣어줘, ctb, 도면 축척 바꿔.
 ---
 
 # DWG to Figma
