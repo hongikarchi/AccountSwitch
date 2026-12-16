@@ -1,6 +1,6 @@
 # ADR-021 Slack: Claude writes as the project's bot, through a tool that calls Slack's Web API
 
-Status: accepted, 2026-12-10 (#102, SPEC 3.11). Follows ADR-019. The user decided the direction (a bot, an English default name, the bot reads too, in release 0.3.16, and Claude's earlier posts moved to it); the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Two connected repositories were moved to the bot from end to end (2026-12-10), one with its earlier posts (11 threads, 32 posts). Both workspaces were on the free plan but inside the trial of a paid plan that Slack gives a new workspace: what was measured is to be measured again after the trial.
+Status: superseded by [ADR-040](ADR-040-withdraw-slack.md), 2026-12-16.
 
 ## Context
 

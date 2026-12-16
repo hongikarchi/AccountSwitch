@@ -1,6 +1,6 @@
 # ADR-022 Slack: a channel's canvas as a status board, kept by the bot
 
-Status: **withdrawn, 2026-12-10** (user; see Withdrawn, at the end). The board is not shipped: no command, no scope, no text in the skill. The rest of this record is kept as it was decided, for the reasons. Accepted earlier the same day (#105, SPEC 3.11). Follows ADR-021. The user decided that a board is wanted, that it holds no "how to use this channel" page, and that forms are dropped; the choices marked "agent" below were made by the agent as the conservative option and are reported to the user. Nothing here has run in a real workspace yet.
+Status: superseded by [ADR-040](ADR-040-withdraw-slack.md), 2026-12-16.
 
 ## Context
 

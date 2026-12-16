@@ -196,7 +196,7 @@ export function installMacApp(context: StepContext, step: Step<'mac-app'>): Prom
 const NOT_SIGNED = '내려받은 설치 파일이 만든 곳의 서명과 맞지 않아서 열지 않았습니다.';
 
 /**
- * In place of a hash, for a publisher that states none (SPEC 3.12, ADR-020): the saved image must
+ * In place of a hash, for a publisher that states none (SPEC 3.12, ADR-031): the saved image must
  * be signed as `requirement` says. The signature seals the whole file, so a changed byte fails it.
  * `--strict` is for the image only: ego's own released app fails it, over Finder attributes its
  * publisher left in a framework (measured 2026-12-14), and the image seals those bytes already.
@@ -215,7 +215,7 @@ async function verifySignature(
     throw new StepStop('failed', 'SIGNATURE_MISMATCH', NOT_SIGNED);
 }
 
-/** The Slack app and ego lite: as Paseo's image, with its signature checked where a hash would be. */
+/** ego lite: as Paseo's image, with its signature checked where a hash would be. */
 export async function installSignedMacApp(
   context: StepContext,
   step: Step<'mac-signed-app'>,
@@ -227,8 +227,8 @@ export async function installSignedMacApp(
       cancel: context.cancelSignal,
       timeoutMs: context.remainingMs(),
     });
-    const latest = await findSigned(step.release, (url) => fetchBytes(url, options()));
-    context.log.line(`${context.item.id}: 최신 ${latest.version ?? '버전'} (${latest.url})`);
+    const latest = findSigned(step.release);
+    context.log.line(`${context.item.id}: 최신 버전 (${latest.url})`);
     const file = await saveDownload(latest.url, directory, files, options());
     const { requirement } = latest;
     const { bundleId } = step;

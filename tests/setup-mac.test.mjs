@@ -76,13 +76,12 @@ test('macOS has the base programs, the terminals, Paseo and the AI settings, in 
       'paseo-settings',
       'ego-lite',
       'design-system',
-      'slack-app',
       'ai-settings',
     ],
   );
   assert.deepEqual(
     mac.groups.map((group) => group.id),
-    ['base', 'claude', 'codex', 'figma', 'kordoc', 'paseo', 'ego', 'design-system', 'slack', 'ai'],
+    ['base', 'claude', 'codex', 'figma', 'kordoc', 'paseo', 'ego', 'design-system', 'ai'],
   );
 });
 
@@ -978,7 +977,7 @@ test('the page offers the cards and installs only what the chosen programs need 
   assert.equal(hasPrograms(mac), true);
   assert.deepEqual(
     cardGroups(mac).map((group) => group.id),
-    ['claude', 'codex', 'figma', 'kordoc', 'paseo', 'ego', 'design-system', 'slack'],
+    ['claude', 'codex', 'figma', 'kordoc', 'paseo', 'ego', 'design-system'],
   );
   assert.deepEqual([...initialPicks(mac)], ['paseo', 'ego']);
   const report = await runChecks(fakeMac({ developerTools: false }).check);

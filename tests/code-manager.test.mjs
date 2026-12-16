@@ -154,8 +154,9 @@ test('init makes the web tree, the documents and the checker, and its own check 
   assert.match(alone.stdout, /structure: 0 errors, 0 warnings, 29 files checked/);
   assert.match(alone.stdout, /part `\.`: the `web` template, node \(stated in structure\.json\)/);
   assert.match(alone.stdout, /note {4}Design system: not set/);
-  // ...and in a git repository.
+  // ...and in a git repository with a legacy project document.
   repo(root);
+  write(root, 'SLACK.md');
   assert.deepEqual(rulesOf(root), []);
 });
 

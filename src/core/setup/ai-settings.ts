@@ -111,6 +111,7 @@ type AiApply =
       stale: StaleFile[];
       former?: { folder: string; stale: StaleFile[] };
     }
+  | { kind: 'withdraw'; former: { folder: string; stale: StaleFile[] } }
   | { kind: 'paseo'; sets: { path: string; value: unknown }[] };
 
 export type PlannedRow = AiSettingsRow & { apply?: AiApply };
@@ -332,11 +333,7 @@ function skillManifest(bytes: Buffer | undefined) {
   }
 }
 
-// Cleanup for versions before 0.3.39, shipped in v0.3.39 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
-function formerSkill(name: string, current: string, reader: AiReader, places: Places) {
-  if (name !== 'app-control') return;
-  const old = 'mcp-in-project';
-  const folder = places.join(current, '..', old);
+function formerSkill(old: string, folder: string, reader: AiReader, places: Places) {
   const read = (relative: string) => reader.read(places.join(folder, ...relative.split('/')));
   const bytes = read(SKILL_MANIFEST);
   const manifest = skillManifest(bytes);
@@ -365,7 +362,11 @@ function skillRow(
   );
   const manifest = skillManifest(reader.read(at(SKILL_MANIFEST)))?.files;
   const stale = staleFiles(name, files, manifest, (relative) => reader.read(at(relative)));
-  const former = formerSkill(name, folder, reader, places);
+  // Cleanup for versions before 0.3.39, shipped in v0.3.39 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
+  const former =
+    name === 'app-control'
+      ? formerSkill('mcp-in-project', places.join(folder, '..', 'mcp-in-project'), reader, places)
+      : undefined;
   const apply: AiApply = { kind: 'skill', folder, files, stale, former };
   if (!there) return { ...base, action: former ? 'update' : 'add', apply };
   const ours =
@@ -502,6 +503,25 @@ export function planAiSettings(
       action: 'skip',
       detail: 'Codex CLI가 없어서 건너뜁니다.',
     });
+  // Cleanup for versions before 0.3.48, shipped in v0.3.48 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  const withdrawn = 'slack-in-project';
+  if (!skills.some(([name]) => name === withdrawn)) {
+    for (const [prefix, root] of [
+      ['skill', places.skills],
+      ['agents-skill', places.agentsSkills],
+    ] as const) {
+      const former = formerSkill(withdrawn, places.join(root, withdrawn), reader, places);
+      if (former)
+        rows.push({
+          id: `${prefix}:${withdrawn}`,
+          part: 'skill',
+          target: places.show(former.folder),
+          action: 'update',
+          detail: '이전 스킬 정리',
+          apply: { kind: 'withdraw', former },
+        });
+    }
+  }
   rows.push(paseoRow(reader, places, content.get('paseo/config.json') ?? '{}'));
   return rows;
 }
@@ -651,24 +671,29 @@ export async function applyAiSettings(
         if (writer.read(apply.path) !== undefined) backup(apply.path);
         writer.write(apply.path, apply.text);
         if (apply.hash) outcome.written[row.id] = apply.hash;
-      } else if (apply.kind === 'skill') {
+      } else if (apply.kind === 'skill' || apply.kind === 'withdraw') {
         // Every file found in the folder, the user's own included; none when it is not there.
-        for (const folder of [apply.folder, apply.former?.folder]) {
+        for (const folder of [
+          apply.kind === 'skill' ? apply.folder : undefined,
+          apply.former?.folder,
+        ]) {
           if (!folder) continue;
           for (const relative of writer.filesUnder(folder))
             backup(places.join(folder, ...relative.split('/')));
         }
-        const hashes: Record<string, string> = {};
-        for (const [relative, text] of apply.files) {
-          writer.write(places.join(apply.folder, ...relative.split('/')), text);
-          hashes[relative] = sha256Hex(text);
+        if (apply.kind === 'skill') {
+          const hashes: Record<string, string> = {};
+          for (const [relative, text] of apply.files) {
+            writer.write(places.join(apply.folder, ...relative.split('/')), text);
+            hashes[relative] = sha256Hex(text);
+          }
+          // Before the manifest, so one that fails is still named there and tried again.
+          removeStale(apply.folder, apply.stale, writer, places);
+          writer.write(
+            places.join(apply.folder, SKILL_MANIFEST),
+            JSON.stringify({ version: 1, files: hashes }, null, 2) + '\n',
+          );
         }
-        // Before the manifest, so one that fails is still named there and tried again.
-        removeStale(apply.folder, apply.stale, writer, places);
-        writer.write(
-          places.join(apply.folder, SKILL_MANIFEST),
-          JSON.stringify({ version: 1, files: hashes }, null, 2) + '\n',
-        );
         if (apply.former) {
           removeStale(apply.former.folder, apply.former.stale, writer, places);
           writer.removeEmptyFolder(apply.former.folder);

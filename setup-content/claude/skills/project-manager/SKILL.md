@@ -1,6 +1,6 @@
 ---
 name: project-manager
-description: Use only for team tasks or unsorted material in project-manager (내 업무 뭐 있어, 업무에 댓글, 미정리 자료 정리), or to connect a folder to it. Propose tasks, comments and meeting notes from chats, mail and documents before posting. Exclude general progress reports, Slack, Calendar, Paseo setup and standalone GitHub issues.
+description: Use only for team tasks or unsorted material in project-manager (내 업무 뭐 있어, 업무에 댓글, 미정리 자료 정리), or to connect a folder to it. Propose tasks, comments and meeting notes from chats, mail and documents before posting. Exclude general progress reports, Calendar, Paseo setup and standalone GitHub issues.
 ---
 
 # project-manager

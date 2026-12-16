@@ -35,9 +35,6 @@ const ALLOWED: Record<string, (path: string) => boolean> = {
   'downloads.claude.ai': anyPath,
   'astral.sh': (path) => path.startsWith('/uv/'),
   'releases.astral.sh': anyPath,
-  // The Slack app on macOS: its release lookup and its disk images (SPEC 3.12).
-  'slack.com': (path) => path === '/api/desktop.latestRelease',
-  'downloads.slack-edge.com': (path) => path.startsWith('/desktop-releases/mac/arm64/'),
   // ego lite on macOS: its one address for the newest disk image (SPEC 3.12).
   'cdn.ego.app': (path) => path === '/setup/macos/arm64/egolite.dmg',
 };

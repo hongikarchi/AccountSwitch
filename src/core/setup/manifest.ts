@@ -57,18 +57,6 @@ const PASEO_RESTART_MESSAGE =
   'Paseo가 켜져 있습니다. Paseo를 완전히 껐다 켜야 새로 설치한 프로그램을 찾습니다.';
 const PASEO_RESTART = { image: 'Paseo.exe', message: PASEO_RESTART_MESSAGE };
 /**
- * Where a Slack app can be seen without elevation (SPEC 3.3): the per-user installer, the
- * machine-wide MSI, and the per-user folder of the MSIX package, which the Microsoft Store installs
- * too. The package's program files are in a folder a standard account cannot list.
- */
-const SLACK_APP_PLACES = [
-  '%LOCALAPPDATA%\\slack\\slack.exe',
-  `${PROGRAM_FILES}\\Slack\\slack.exe`,
-  '%LOCALAPPDATA%\\Packages\\com.tinyspeck.slackdesktop_8yrtsj140pw4g',
-];
-const SLACK_RUNNING =
-  'Slack이 켜져 있어서 설치하지 않았습니다. Slack을 완전히 끈 뒤 다시 시도하세요.';
-/**
  * Where ego lite's `ego.exe` is (SPEC 3.3): its installer's system-level folder (measured), then the
  * per-user folder a Chromium-based installer uses (verify).
  */
@@ -329,12 +317,6 @@ const groups: SetupGroup[] = [
     label: 'Blender',
     description:
       'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치합니다. 빠른 연결은 별도로 선택할 수 있습니다.',
-    optional: true,
-  },
-  {
-    id: 'slack',
-    label: 'Slack',
-    description: '사람이 슬랙 대화를 보고 쓰는 프로그램을 설치합니다.',
     optional: true,
   },
   {
@@ -872,33 +854,6 @@ const items: SetupItem[] = [
     mayElevate: true,
   },
   {
-    // SPEC 3.3, ADR-020: the program a person reads Slack in. Claude Code does not need it.
-    id: 'slack-app',
-    label: 'Slack 프로그램',
-    description: '사람이 슬랙 대화를 보고 쓰는 프로그램입니다. 이미 있으면 그대로 둡니다.',
-    group: 'slack',
-    dependsOn: [],
-    check: { kind: 'file', path: SLACK_APP_PLACES[0], orPaths: SLACK_APP_PLACES.slice(1) },
-    install: {
-      summary: 'winget으로 내 계정에만 설치합니다.',
-      automatic: true,
-      steps: [
-        { kind: 'stop-if-running', image: 'slack.exe', message: SLACK_RUNNING },
-        winget('SlackTechnologies.Slack', '--scope', 'user'),
-        // Slack states no hash for its installer, so none of ours runs behind winget (ADR-020).
-        {
-          kind: 'manual',
-          message:
-            'winget으로 설치하지 못했습니다. Slack 공식 내려받기 페이지에서 직접 설치하세요.',
-          url: 'https://slack.com/downloads/windows',
-        },
-      ],
-    },
-    pinnedVersion: 'latest',
-    mayElevate: false,
-    platforms: ['win32', 'darwin'],
-  },
-  {
     // SPEC 3.3, ADR-004: nothing to install beside uv; the connection is each project's (ADR-033).
     id: 'zwcad',
     label: 'ZWCAD',
@@ -1140,28 +1095,7 @@ const mac: Record<string, MacVariant> = {
       ],
     },
   },
-  'slack-app': {
-    check: {
-      kind: 'file',
-      path: `${MAC_APP_FOLDERS[0]}/Slack.app`,
-      orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/Slack.app`),
-    },
-    install: {
-      summary:
-        'Slack 공식 설치 파일을 받아 서명을 확인한 뒤 내 계정의 응용 프로그램 폴더에 넣습니다.',
-      automatic: true,
-      steps: [
-        { kind: 'stop-if-running', image: 'Slack', message: SLACK_RUNNING },
-        {
-          kind: 'mac-signed-app',
-          release: 'slack-mac',
-          app: 'Slack.app',
-          folder: MAC_APP_FOLDERS[0],
-        },
-      ],
-    },
-  },
-  // No hash from its publisher, so its signature is checked, as Slack's is (SPEC 3.12, ADR-031).
+  // No hash from its publisher, so its signature is checked (SPEC 3.12, ADR-031).
   'ego-lite': {
     description: `AI가 웹사이트를 열고 다루는 브라우저입니다. 설치한 뒤 ${EGO_FIRST_RUN}`,
     check: {

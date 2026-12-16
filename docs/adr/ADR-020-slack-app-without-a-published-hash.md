@@ -1,6 +1,6 @@
 # ADR-020 The Slack app installs without a hash from its publisher: winget only on Windows, a signature check on macOS
 
-Status: accepted, 2026-12-10 (#92, SPEC 3.3 and 3.12). Follows ADR-002 and ADR-016. The two exceptions below were decided by the agent under the user's instruction to choose the safest honest route, and are reported to the user.
+Status: superseded by [ADR-040](ADR-040-withdraw-slack.md), 2026-12-16.
 
 ## Context
 

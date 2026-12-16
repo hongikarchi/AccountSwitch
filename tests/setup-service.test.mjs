@@ -109,7 +109,7 @@ test('a failed check does not stay stuck: the next one starts fresh', () => {
   );
 });
 
-test('a state file naming a withdrawn item opens the tab as before (#113)', () =>
+test('a state file naming a withdrawn item opens the tab as before (#346)', () =>
   withService({}, async ({ service, directory }) => {
     const at = '2026-12-10T00:00:00.000Z';
     writeFileSync(
@@ -118,7 +118,7 @@ test('a state file naming a withdrawn item opens the tab as before (#113)', () =
         version: 1,
         mode: 'auto',
         finishedAt: at,
-        items: { 'slack-plugin': { status: 'needs-user', at } },
+        items: { 'slack-app': { status: 'needs-user', at } },
       }),
     );
     const overview = await service.overview();
@@ -126,13 +126,13 @@ test('a state file naming a withdrawn item opens the tab as before (#113)', () =
     assert.equal(overview.state.mode, 'auto');
     assert.equal(overview.autoOpen.open, false);
     assert.equal(
-      overview.catalog.items.some((item) => item.id === 'slack-plugin'),
+      overview.catalog.items.some((item) => item.id === 'slack-app'),
       false,
     );
     // A check answers without it, and recording it keeps the file readable.
     const report = await service.check({ record: true });
     assert.equal(
-      report.results.some((result) => result.id === 'slack-plugin'),
+      report.results.some((result) => result.id === 'slack-app'),
       false,
     );
     assert.equal((await service.overview()).stateFile, 'ok');
