@@ -21,6 +21,7 @@ type SetupGroupId =
   | 'paseo'
   | 'ego'
   | 'design-system'
+  | 'knowthings'
   | 'rhino'
   | 'blender'
   | 'slack'

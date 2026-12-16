@@ -36,7 +36,17 @@ import {
   until,
 } from './setup-install-helpers.mjs';
 
-const WITH_NEWS = ['git', 'gh', 'node', 'wrangler', 'vercel', 'uv', 'codex', 'design-system'];
+const WITH_NEWS = [
+  'git',
+  'gh',
+  'node',
+  'wrangler',
+  'vercel',
+  'uv',
+  'codex',
+  'design-system',
+  'knowthings',
+];
 
 // --- Versions
 

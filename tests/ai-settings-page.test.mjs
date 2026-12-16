@@ -79,6 +79,7 @@ test('the AI group is no program card, and its group is known by its item', () =
       'Paseo',
       'ego lite',
       'Design System',
+      '알것',
       'Rhino',
       'Blender',
       'Slack',

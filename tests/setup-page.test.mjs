@@ -334,7 +334,7 @@ test('a run item the catalog does not know still gets a row', () => {
 test('counts', () => {
   // Everything else there, so every program group is in use and counts (SPEC 3.2).
   const state = report({ git: missing, node: missing });
-  assert.equal(checkSummary(catalog, state, none), '23개 중 21개 완료');
+  assert.equal(checkSummary(catalog, state, none), '24개 중 22개 완료');
   // Nothing in use yet: the base items and both terminal programs, as listed.
   const fresh = report(without('claude', 'codex', 'paseo', 'rhino', 'blender'));
   assert.equal(checkSummary(catalog, fresh, none), '11개 중 9개 완료');
@@ -438,6 +438,7 @@ test('the cards are the optional groups in order, and the base group comes along
       'Paseo',
       'ego lite',
       'Design System',
+      '알것',
       'Rhino',
       'Blender',
       'Slack',

@@ -82,13 +82,21 @@ const EGO_DOWNLOADS = 'https://github.com/citrolabs/ego-lite';
 const EGO_FIRST_RUN = 'ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const EGO_RUNNING =
   'ego lite가 켜져 있어서 설치하지 않았습니다. ego lite를 완전히 끈 뒤 다시 시도하세요.';
-export const DESIGN_SYSTEM_REPO = 'hongikarchi/design-system';
+export const APP_REPOS = {
+  'design-system': 'hongikarchi/design-system',
+  knowthings: 'hongikarchi/knowthings',
+};
 const DESIGN_SYSTEM = {
   id: 'design-system',
   label: 'Design System',
   description: '웹 화면의 색과 글자 크기를 조정하고 버튼 같은 부품을 관리합니다.',
 } as const;
-const DESIGN_ROOT = '%LOCALAPPDATA%\\DesignSystem.App';
+const KNOWTHINGS = {
+  id: 'knowthings',
+  label: '알것',
+  description:
+    '사내 문서를 찾아 출처와 함께 답합니다. 사내 파일 서버가 필요하며 처음 열 때 이름을 입력합니다.',
+} as const;
 const DESIGN_RUNNING =
   'Design System이 켜져 있어서 설치하지 않았습니다. 완전히 끈 뒤 다시 시도하세요.';
 // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
@@ -160,13 +168,43 @@ function latestMsi(source: LatestSource): InstallStep {
   };
 }
 
-const DESIGN_INSTALLER = {
-  kind: 'download-latest',
-  source: { repo: DESIGN_SYSTEM_REPO, asset: 'DesignSystem.App-win-Setup.exe' },
-  program: FILE,
-  args: ['--silent'],
-  declinedExitCodes: [],
-} satisfies InstallStep;
+/** Velopack uses the package name for both the per-user folder and the release asset. */
+function velopackItem(
+  app: typeof DESIGN_SYSTEM | typeof KNOWTHINGS,
+  packageName: string,
+  image: string,
+  message: string,
+  dependsOn: string[],
+): SetupItem {
+  const root = `%LOCALAPPDATA%\\${packageName}`;
+  const installer = {
+    kind: 'download-latest',
+    source: { repo: APP_REPOS[app.id], asset: `${packageName}-win-Setup.exe` },
+    program: FILE,
+    args: ['--silent'],
+    declinedExitCodes: [],
+  } satisfies InstallStep;
+  return {
+    ...app,
+    group: app.id,
+    dependsOn,
+    check: { kind: 'file', path: `${root}\\current\\${image}`, version: 'velopack' },
+    install: {
+      summary: '공식 설치 파일을 받아 내 계정에만 설치합니다.',
+      automatic: true,
+      steps: [{ kind: 'stop-if-running', image, message }, installer],
+    },
+    pinnedVersion: 'latest',
+    mayElevate: false,
+    update: {
+      newest: { installer: installer.source },
+      folders: [root],
+      inUse: { paths: [under(root)], names: [image] },
+      steps: [installer],
+    },
+  };
+}
+
 const GIT_INSTALLER: InstallStep = {
   kind: 'download-latest',
   source: 'git-for-windows',
@@ -278,6 +316,7 @@ const groups: SetupGroup[] = [
     defaultPicked: true,
   },
   { ...DESIGN_SYSTEM, optional: true },
+  { ...KNOWTHINGS, optional: true },
   {
     id: 'rhino',
     label: 'Rhino',
@@ -756,28 +795,14 @@ const items: SetupItem[] = [
     mayElevate: true,
     platforms: ['win32', 'darwin'],
   },
-  {
-    ...DESIGN_SYSTEM,
-    group: DESIGN_SYSTEM.id,
-    dependsOn: ['git'],
-    check: { kind: 'file', path: `${DESIGN_ROOT}\\current\\DesignSystem.exe`, version: 'velopack' },
-    install: {
-      summary: '공식 설치 파일을 받아 내 계정에만 설치합니다.',
-      automatic: true,
-      steps: [
-        { kind: 'stop-if-running', image: 'DesignSystem.exe', message: DESIGN_RUNNING },
-        DESIGN_INSTALLER,
-      ],
-    },
-    pinnedVersion: 'latest',
-    mayElevate: false,
-    update: {
-      newest: { installer: DESIGN_INSTALLER.source },
-      folders: [DESIGN_ROOT],
-      inUse: { paths: [under(DESIGN_ROOT)], names: ['DesignSystem.exe'] },
-      steps: [DESIGN_INSTALLER],
-    },
-  },
+  velopackItem(DESIGN_SYSTEM, 'DesignSystem.App', 'DesignSystem.exe', DESIGN_RUNNING, ['git']),
+  velopackItem(
+    KNOWTHINGS,
+    'KnowThings.Reader',
+    'KnowThings.exe',
+    '작업 표시줄 알림 영역에서 알것을 종료한 뒤 다시 시도하세요.',
+    [],
+  ),
   {
     id: 'rhino',
     label: `Rhino ${PINS.rhino}`,
@@ -932,7 +957,7 @@ const MAC_PYTHON = `python${PINS.python}`;
 const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
 const DESIGN_MAC = {
   kind: 'mac-app',
-  source: { repo: DESIGN_SYSTEM_REPO, asset: 'DesignSystem.dmg' },
+  source: { repo: APP_REPOS['design-system'], asset: 'DesignSystem.dmg' },
   app: 'Design System.app',
   folder: MAC_APP_FOLDERS[0],
 } satisfies InstallStep;
