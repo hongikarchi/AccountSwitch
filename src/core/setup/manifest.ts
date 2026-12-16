@@ -82,6 +82,15 @@ const EGO_DOWNLOADS = 'https://github.com/citrolabs/ego-lite';
 const EGO_FIRST_RUN = 'ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const EGO_RUNNING =
   'ego lite가 켜져 있어서 설치하지 않았습니다. ego lite를 완전히 끈 뒤 다시 시도하세요.';
+export const DESIGN_SYSTEM_REPO = 'hongikarchi/design-system';
+const DESIGN_SYSTEM = {
+  id: 'design-system',
+  label: 'Design System',
+  description: '웹 화면의 색과 글자 크기를 조정하고 버튼 같은 부품을 관리합니다.',
+} as const;
+const DESIGN_ROOT = '%LOCALAPPDATA%\\DesignSystem.App';
+const DESIGN_RUNNING =
+  'Design System이 켜져 있어서 설치하지 않았습니다. 완전히 끈 뒤 다시 시도하세요.';
 // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
 export const RHINOMCP_LAUNCHER = '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py';
 export const RHINO_SETTINGS =
@@ -151,6 +160,13 @@ function latestMsi(source: LatestSource): InstallStep {
   };
 }
 
+const DESIGN_INSTALLER = {
+  kind: 'download-latest',
+  source: { repo: DESIGN_SYSTEM_REPO, asset: 'DesignSystem.App-win-Setup.exe' },
+  program: FILE,
+  args: ['--silent'],
+  declinedExitCodes: [],
+} satisfies InstallStep;
 const GIT_INSTALLER: InstallStep = {
   kind: 'download-latest',
   source: 'git-for-windows',
@@ -242,6 +258,7 @@ const groups: SetupGroup[] = [
     optional: true,
     defaultPicked: true,
   },
+  { ...DESIGN_SYSTEM, optional: true },
   {
     id: 'rhino',
     label: 'Rhino',
@@ -703,6 +720,28 @@ const items: SetupItem[] = [
     platforms: ['win32', 'darwin'],
   },
   {
+    ...DESIGN_SYSTEM,
+    group: DESIGN_SYSTEM.id,
+    dependsOn: ['git'],
+    check: { kind: 'file', path: `${DESIGN_ROOT}\\current\\DesignSystem.exe`, version: 'velopack' },
+    install: {
+      summary: '공식 설치 파일을 받아 내 계정에만 설치합니다.',
+      automatic: true,
+      steps: [
+        { kind: 'stop-if-running', image: 'DesignSystem.exe', message: DESIGN_RUNNING },
+        DESIGN_INSTALLER,
+      ],
+    },
+    pinnedVersion: 'latest',
+    mayElevate: false,
+    update: {
+      newest: { installer: DESIGN_INSTALLER.source },
+      folders: [DESIGN_ROOT],
+      inUse: { paths: [under(DESIGN_ROOT)], names: ['DesignSystem.exe'] },
+      steps: [DESIGN_INSTALLER],
+    },
+  },
+  {
     id: 'rhino',
     label: `Rhino ${PINS.rhino}`,
     description: '3D 모델링 프로그램입니다. 직접 설치하세요.',
@@ -854,6 +893,12 @@ export const MAC_FOLDERS = [MAC_BIN, MAC_NODE_BIN, '/opt/homebrew/bin', '/usr/lo
 const MAC_PYTHON = `python${PINS.python}`;
 /** The user's own applications folder first: it is where the wizard installs. */
 const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
+const DESIGN_MAC = {
+  kind: 'mac-app',
+  source: { repo: DESIGN_SYSTEM_REPO, asset: 'DesignSystem.dmg' },
+  app: 'Design System.app',
+  folder: MAC_APP_FOLDERS[0],
+} satisfies InstallStep;
 const MAC_PASEO_RESTART = { image: 'Paseo', message: PASEO_RESTART_MESSAGE };
 
 /** What the check looks for is what the install installs, as `pipItem` on Windows. */
@@ -1079,6 +1124,28 @@ const mac: Record<string, MacVariant> = {
     },
     mayElevate: false,
   },
+  [DESIGN_SYSTEM.id]: {
+    check: {
+      kind: 'file',
+      path: `${MAC_APP_FOLDERS[0]}/${DESIGN_MAC.app}`,
+      orPaths: MAC_APP_FOLDERS.slice(1).map((folder) => `${folder}/${DESIGN_MAC.app}`),
+      version: { bundleId: 'com.hongikarchi.design-system' },
+    },
+    install: {
+      summary: '공식 설치 파일을 받아 내 계정의 응용 프로그램 폴더에 넣습니다.',
+      automatic: true,
+      steps: [
+        { kind: 'stop-if-running', image: 'DesignSystem', message: DESIGN_RUNNING },
+        DESIGN_MAC,
+      ],
+    },
+    update: {
+      newest: { installer: DESIGN_MAC.source },
+      folders: MAC_APP_FOLDERS,
+      inUse: { paths: [], names: ['DesignSystem'] },
+      steps: [DESIGN_MAC],
+    },
+  },
   'paseo-settings': {
     check: {
       kind: 'paseo-settings',
@@ -1097,7 +1164,7 @@ export const catalog: SetupCatalog = { groups, items };
 
 const macItems: SetupItem[] = items.flatMap((item) => {
   const variant = Object.hasOwn(mac, item.id) ? mac[item.id] : undefined;
-  // Updates are Windows only for now (SPEC 3.13).
+  // Only a Mac variant's own update steps apply here (SPEC 3.13).
   const { update: _update, ...shared } = item;
   if (variant) return [{ ...shared, ...variant, platforms: ['win32', 'darwin'] }];
   return item.platforms?.includes('darwin') ? [shared] : [];

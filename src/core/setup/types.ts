@@ -18,6 +18,7 @@ type SetupGroupId =
   | 'codex'
   | 'paseo'
   | 'ego'
+  | 'design-system'
   | 'rhino'
   | 'blender'
   | 'slack'
@@ -98,7 +99,7 @@ export type CheckSpec =
   /** macOS: every folder is on the PATH of new terminals (SPEC 3.12). */
   | { kind: 'shell-path'; folders: string[] }
   /** Installed when `path`, or one of `orPaths`, exists. */
-  | { kind: 'file'; path: string; orPaths?: string[] }
+  | { kind: 'file'; path: string; orPaths?: string[]; version?: 'velopack' | { bundleId: string } }
   /**
    * The connections earlier versions registered for every project, in `~/.claude.json` (read inside
    * DefaultLogin.exclusive) and `~/.codex/config.toml`: installed means none is left (SPEC 3.3).
@@ -251,7 +252,8 @@ export type LatestSource =
   | 'paseo'
   | 'node-lts-mac'
   | 'gh-mac'
-  | 'paseo-mac';
+  | 'paseo-mac'
+  | { repo: string; asset: string };
 
 /** Whose disk image `mac-signed-app` looks up (SPEC 3.12). */
 export type SignedRelease = 'slack-mac' | 'ego-mac';
@@ -322,7 +324,7 @@ export interface SetupItem {
   /** `latest`, a series such as `24.x`, an exact version, or null when versions do not apply. */
   pinnedVersion: string | null;
   mayElevate: boolean;
-  /** Windows only for now (SPEC 3.13). */
+  /** Only on platforms offering updates for this item (SPEC 3.13). */
   update?: UpdateSpec;
   /** Without it, Windows only. The engine sends the page only the items of its own platform. */
   platforms?: SetupPlatform[];
@@ -330,7 +332,7 @@ export interface SetupItem {
 
 /** What an item is on macOS, where it differs from Windows (SPEC 3.12). */
 export type MacVariant = Pick<SetupItem, 'check' | 'install'> &
-  Partial<Pick<SetupItem, 'label' | 'description' | 'dependsOn' | 'mayElevate'>>;
+  Partial<Pick<SetupItem, 'label' | 'description' | 'dependsOn' | 'mayElevate' | 'update'>>;
 
 export interface SetupCatalog {
   groups: SetupGroup[];

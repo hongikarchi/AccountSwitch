@@ -283,6 +283,7 @@ export function stepFromGroup(
   lastRun: ReadonlyMap<string, RunItemProgress>,
   mode: SetupMode,
   picked: ReadonlySet<string> = new Set(),
+  news?: ReadonlyMap<string, UpdateNews>,
 ) {
   const results = resultsById(report);
   const items = groupItems(catalog, group.id, usingGroups(catalog, report, picked));
@@ -342,7 +343,7 @@ export function stepFromGroup(
           missing.map((item) => item.id),
         ).items
       : [],
-    attention: failed || other || unknown || said,
+    attention: failed || other || unknown || said || items.some((item) => news?.has(item.id)),
   };
 }
 

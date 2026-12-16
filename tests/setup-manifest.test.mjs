@@ -25,6 +25,7 @@ test('the catalog has every item of the spec, once, in the spec order', () => {
       'paseo',
       'paseo-settings',
       'ego-lite',
+      'design-system',
       'rhino',
       'rhino-settings',
       'blender',
