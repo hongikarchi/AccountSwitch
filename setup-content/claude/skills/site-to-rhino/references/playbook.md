@@ -159,8 +159,7 @@ set_source               the content of W/site-to-rhino/1_importer.py
 3. Make the inputs and outputs as `io.json` says: name, order, access (item, list, tree) and type hint. Add them
    with the zoom-in icon, then right-click each for Access and Type hint.
 
-Whether the `rhino` MCP's Grasshopper tools can create a script component and set its source and type hints was
-not tried from this skill. Until it is, treat that route as "by hand" and check every type hint on the canvas.
+Check every type hint on the canvas.
 
 ### Wiring
 

@@ -76,7 +76,9 @@ function validated(request: RunRequest, own = catalog) {
     throw new DomainError('INVALID_INPUT');
   const replace = request.replace ?? [];
   if (
-    request.items.some((id) => byId.get(id)?.check.kind === 'window-control') &&
+    request.items.some((id) =>
+      ['window-control', 'retired-mcp'].includes(byId.get(id)?.check.kind ?? ''),
+    ) &&
     request.items.length !== 1
   )
     throw new DomainError('INVALID_INPUT');
@@ -84,7 +86,7 @@ function validated(request: RunRequest, own = catalog) {
     replace.some(
       (id) =>
         !request.items.includes(id) ||
-        !['shared-mcp', 'window-control'].includes(byId.get(id)?.check.kind ?? ''),
+        !['shared-mcp', 'retired-mcp', 'window-control'].includes(byId.get(id)?.check.kind ?? ''),
     )
   )
     throw new DomainError('INVALID_INPUT');
@@ -476,7 +478,7 @@ export class SetupRunner {
   private keepExisting(run: Run, item: SetupItem, precheck: CheckResult): Outcome | undefined {
     if (precheck.projectsFirst)
       return { status: 'needs-user', reason: 'PROJECTS_FIRST', message: precheck.message };
-    if (item.check.kind === 'shared-mcp')
+    if (item.check.kind === 'shared-mcp' || item.check.kind === 'retired-mcp')
       return run.replace.has(item.id)
         ? undefined
         : {
@@ -534,6 +536,13 @@ export class SetupRunner {
             message: '빠른 연결 제거를 확인하지 못했습니다.',
           };
         }
+        // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+        if (item.check.kind === 'retired-mcp' && after.status === 'version-mismatch')
+          return {
+            status: 'failed',
+            reason: 'MCP_FAILED',
+            message: '남은 연결이 있습니다. 다시 정리해 주세요.',
+          };
         if (after.status === 'installed' || left) {
           this.unconfirmed.delete(item.id);
           await this.fixPath(context, item);

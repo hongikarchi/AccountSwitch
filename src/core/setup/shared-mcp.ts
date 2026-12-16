@@ -2,7 +2,7 @@
 import { win32 } from 'node:path';
 import { isObject } from './ai-settings.ts';
 import { RHINOMCP_LAUNCHER } from './manifest.ts';
-import { LAUNCHER_RUN } from './rhinomcp-launcher.ts';
+const LAUNCHER_RUN = ['run', '--no-project', '--quiet'];
 
 // SPEC 3.3, ADR-033: the connections earlier versions registered for every project, at user scope in
 // `~/.claude.json` and in `~/.codex/config.toml`. They are recognised by their whole content, `env`
@@ -24,7 +24,7 @@ const PROGRAMS: Record<string, string> = {
 
 export const CORDYCEPS_URL = 'http://127.0.0.1:26929/mcp';
 
-/** The same as the user says them to Claude ("라이노 연결해줘"). */
+/** The same as the user says them to Claude ("라이노 이전 MCP 연결을 지워 주세요"). */
 const SPOKEN: Record<string, string> = {
   rhino: '라이노',
   cordyceps: '그래스호퍼',
@@ -326,7 +326,7 @@ export function leaningMessage(projects: LeaningProject[], hasClaude: boolean) {
     projects.flatMap(({ names }) => names),
   );
   const what = hasClaude
-    ? `그 프로젝트의 Claude Code에서 "${programs} 연결해줘"라고 하세요.`
-    : `다른 폴더의 Codex에서 폴더 이름과 함께 "${programs} 연결해줘"라고 하세요.`;
+    ? `그 프로젝트의 Claude Code에서 "${programs} 이전 MCP 연결을 지워 주세요"라고 하세요.`
+    : `다른 폴더의 Codex에서 폴더 이름과 함께 "${programs} 이전 MCP 연결을 지워 주세요"라고 하세요.`;
   return `공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있습니다: ${list}. ${what}`;
 }

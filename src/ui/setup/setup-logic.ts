@@ -81,7 +81,7 @@ type InstallAction =
   | { kind: 'manual'; message: string; url?: string }
   /** `warning`: shown and confirmed first, because another version was found. */
   | { kind: 'install'; warning?: string }
-  /** Connections an earlier version left for every project: confirmed, then sent in `replace`. */
+  /** Removal is confirmed, then sent in `replace`. */
   | { kind: 'clean-up' };
 
 /** The state is not known, which is not the same as missing. */
@@ -115,13 +115,16 @@ export function actionFor(
 ): InstallAction {
   if (item.check.kind === 'window-control' && result?.status === 'installed')
     return { kind: 'clean-up' };
+  if (isCleanUp(item))
+    return {
+      kind: result?.status === 'version-mismatch' && !result.projectsFirst ? 'clean-up' : 'none',
+    };
   if (result?.status === 'missing') {
     if (item.install.automatic) return { kind: 'install' };
     const step = manualStep(item);
     return step ? { kind: 'manual', message: step.message, url: step.url } : { kind: 'none' };
   }
   if (result?.status === 'version-mismatch') {
-    if (isCleanUp(item)) return { kind: result.projectsFirst ? 'none' : 'clean-up' };
     if (item.install.warnIfOtherVersion && mode === 'check')
       return { kind: 'install', warning: item.install.warnIfOtherVersion };
   }
@@ -142,7 +145,9 @@ export const hasOwnRow = (item: SetupItem) => item.check.kind === 'ai-settings';
  * An item that only removes what an earlier version left (SPEC 3.2): its own press and question, and
  * never part of 전체 설치 or of the count.
  */
-const isCleanUp = (item: SetupItem) => item.check.kind === 'shared-mcp';
+const isCleanUp = (item: SetupItem) =>
+  // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  item.check.kind === 'retired-mcp' || item.check.kind === 'shared-mcp';
 
 /** Its row shows only with something to remove, or in the run that removes it and until the next. */
 export function isOnList(item: SetupItem, result: CheckResult | undefined, inARun: boolean) {
@@ -204,6 +209,7 @@ export function missingItems(
   const programs = visibleItems(catalog, openGroups).filter(
     (item) =>
       item.check.kind !== 'window-control' &&
+      !isCleanUp(item) &&
       !hasOwnRow(item) &&
       results.get(item.id)?.status === 'missing' &&
       !needsClosedGroup(catalog, item, using),
@@ -259,22 +265,14 @@ export function cardDone(
   );
 }
 
-/** ZWCAD that is there but cannot be connected is another edition, not another version (SPEC 3.3). */
-const needsEdition = (item: SetupItem) => item.check.kind === 'zwcad';
-const OTHER_EDITION = '전문가판 필요';
-
 /** What a finished card says beside its check: only ZWCAD's says what was found (DESIGN 5.6). */
 export function cardFound(
   catalog: SetupCatalog,
   report: CheckReport | null | undefined,
   group: string,
 ) {
-  const item = catalog.items.find((entry) => entry.group === group && needsEdition(entry));
-  const result = item && resultsById(report).get(item.id);
-  if (!result) return undefined;
-  return result.status === 'version-mismatch'
-    ? { text: OTHER_EDITION, usable: false }
-    : { text: result.foundVersion ?? '', usable: true };
+  const item = catalog.items.find((entry) => entry.group === group && entry.check.kind === 'zwcad');
+  return item && resultsById(report).get(item.id)?.foundVersion;
 }
 
 /** A program of the cards as one row of the checklist: what it shows and what its button runs. */
@@ -493,7 +491,11 @@ export function confirmationsFor(
       ];
     if (action.kind === 'clean-up') {
       const what = results.get(item.id)?.message ?? '';
-      const text = `${what} 그 프로젝트의 대화에서 AI에게 연결 파일을 먼저 넣어 달라고 하세요.`;
+      // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+      const text =
+        item.check.kind === 'retired-mcp'
+          ? `${what} Rhino와 Blender를 닫아 주세요. 백업한 뒤 지웁니다. 빠른 연결은 유지됩니다.`
+          : `${what} 프로젝트에 남은 이전 연결은 해당 프로젝트에서 AI에게 지워 달라고 하세요.`;
       return [{ id: item.id, label: item.label, text, replace: true }];
     }
     if (action.kind === 'install' && action.warning)
@@ -543,7 +545,6 @@ function checkMeta(item: SetupItem, result: CheckResult) {
       return isPartial(item, result) ? '일부 없음' : '';
     case 'version-mismatch': {
       if (isCleanUp(item)) return '';
-      if (needsEdition(item)) return line(OTHER_EDITION, found);
       const pin = result.pinnedVersion;
       return line(
         '버전 다름',
@@ -668,12 +669,7 @@ export function stepFromCheck(
     ...(news ? { hasNews: true } : {}),
     node,
     meta: news ? line(news.installed, `새 버전 ${news.latest}`) : checkMeta(item, result),
-    state:
-      node === 'mismatch' && isCleanUp(item)
-        ? '정리할 수 있음'
-        : node === 'mismatch' && needsEdition(item)
-          ? OTHER_EDITION
-          : STATE_WORDS[node],
+    state: node === 'mismatch' && isCleanUp(item) ? '정리할 수 있음' : STATE_WORDS[node],
     notes,
     hints,
     parts:

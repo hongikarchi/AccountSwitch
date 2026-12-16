@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import {
-  blendListsModule,
   DEFAULT_TIMEOUTS,
   refreshEnginePath,
   runChecks,
@@ -10,7 +9,6 @@ import {
 } from '../src/core/setup/checks.ts';
 import { expandPath, pathHasFolder, rebuildPath } from '../src/core/setup/environment.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
-import { blenderStartupScript } from '../src/core/setup/blender-startup.ts';
 
 const HOME = 'C:\\Users\\tester';
 const APPDATA = `${HOME}\\AppData\\Roaming`;
@@ -100,11 +98,10 @@ test('nothing installed: everything is missing, and no command runs for what can
   assert.deepEqual(programs, ['powershell.exe']);
   for (const result of report.results) {
     // No connection of an earlier version is left either, so that one is done.
-    if (['env', 'shared-mcp'].includes(result.id)) continue;
+    if (['env', 'shared-mcp', 'retired-mcp', 'rhino-settings'].includes(result.id)) continue;
     assert.equal(result.status, 'missing', result.id);
   }
   assert.deepEqual(statusOf(report, 'codex').waitingFor, ['node']);
-  assert.deepEqual(statusOf(report, 'rhinomcp-plugin').waitingFor, ['rhino']);
   assert.equal(statusOf(report, 'py-packages').missingPackages.length, 15);
 });
 
@@ -292,38 +289,11 @@ test('a group policy that blocks scripts wins over CurrentUser, and the user is 
   assert.match(env.message, /정책/);
 });
 
-test('Rhino plugins take any version, the newest first', async () => {
-  const root = `${APPDATA}\\McNeel\\Rhinoceros\\packages\\8.0`;
-  const { deps } = fakePc({
-    folders: {
-      [`${root}\\rhinomcp`]: ['0.4.1.1', '0.10.0', 'notes'],
-      [`${root}\\cordyceps`]: ['1.4.0', '1.10.0', 'notes'],
-    },
-    files: [`${root}\\cordyceps\\1.10.0\\Cordyceps.gha`],
-  });
-  const report = await runChecks(deps);
-  assert.equal(statusOf(report, 'rhinomcp-plugin').status, 'installed');
-  assert.equal(statusOf(report, 'rhinomcp-plugin').foundVersion, '0.10.0');
-  const none = fakePc({ folders: { [`${root}\\rhinomcp`]: ['notes'] } });
-  assert.equal(statusOf(await runChecks(none.deps), 'rhinomcp-plugin').status, 'missing');
-  assert.equal(statusOf(report, 'cordyceps-plugin').status, 'installed');
-  assert.equal(statusOf(report, 'cordyceps-plugin').foundVersion, '1.10.0');
-});
-
-test('Cordyceps needs its .gha in the newest folder', async () => {
-  const root = `${APPDATA}\\McNeel\\Rhinoceros\\packages\\8.0\\cordyceps`;
-  const folders = { [root]: ['1.5.0'] };
-  const yes = fakePc({ folders, files: [`${root}\\1.5.0\\Cordyceps.gha`] });
-  assert.equal(statusOf(await runChecks(yes.deps), 'cordyceps-plugin').status, 'installed');
-  const no = fakePc({ folders });
-  assert.equal(statusOf(await runChecks(no.deps), 'cordyceps-plugin').status, 'missing');
-});
-
 test('the Rhino check only looks at a file and never starts Rhino', async () => {
   const { deps, calls } = fakePc({ files: [`${PROGRAMS}\\Rhino 8\\System\\Rhino.exe`] });
   const report = await runChecks(deps);
   assert.equal(statusOf(report, 'rhino').status, 'installed');
-  assert.equal(statusOf(report, 'rhinomcp-plugin').waitingFor, undefined);
+  assert.equal(statusOf(report, 'rhino-settings').waitingFor, undefined);
   assert.ok(!calls.some((call) => /rhino|yak/i.test(call.program)));
 });
 
@@ -389,10 +359,7 @@ test('connections of an earlier version are found inside the lock; nothing start
   const report = await runChecks(pc.deps);
   const found = statusOf(report, 'shared-mcp');
   assert.equal(found.status, 'version-mismatch');
-  assert.equal(
-    found.message,
-    '지우면 연결 파일이 없는 프로젝트에서 Rhino·Grasshopper·Blender 연결이 끊깁니다.',
-  );
+  assert.equal(found.message, 'Rhino·Grasshopper·Blender의 이전 공통 연결을 지웁니다.');
   assert.deepEqual(seenInLock, [1]);
   // `claude mcp get` would start the server, and uvx could download it.
   assert.equal(pc.calls.filter((call) => call.args[0] === 'mcp').length, 0);
@@ -494,13 +461,13 @@ test('a project that names a server without its command is named, entry there or
   // Rhino stays for that project, so only Grasshopper can go.
   assert.equal(
     there.message,
-    '공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있습니다: D:\\a. 그 프로젝트의 Claude Code에서 "라이노 연결해줘"라고 하세요. 지우면 연결 파일이 없는 프로젝트에서 Grasshopper 연결이 끊깁니다.',
+    '공통 연결이 없으면 Codex CLI가 열리지 않는 프로젝트가 있습니다: D:\\a. 그 프로젝트의 Claude Code에서 "라이노 이전 MCP 연결을 지워 주세요"라고 하세요. Grasshopper의 이전 공통 연결을 지웁니다.',
   );
   assert.equal(there.projectsFirst, undefined);
   for (const entry of [CODEX_RHINO, '']) {
     const only = await leaning(entry + trust('D:\\a'), { 'D:\\a': ENV_ONLY });
     assert.deepEqual([only.status, only.projectsFirst], ['version-mismatch', true]);
-    assert.match(only.message, /D:\\a\..*라이노 연결해줘/);
+    assert.match(only.message, /D:\\a\..*라이노 이전 MCP 연결을 지워 주세요/);
     assert.doesNotMatch(only.message, /지우면/);
   }
   const alone = await leaning(trust('D:\\a'), { 'D:\\a': ENV_ONLY }, (deps) => {
@@ -664,64 +631,6 @@ test('Blender on PATH alone is not used, and the newest folder is the one that c
   );
 });
 
-const BLENDER_52 = `${PROGRAMS}\\Blender Foundation\\Blender 5.2\\blender.exe`;
-const BLENDER_52_FOLDER = { [`${PROGRAMS}\\Blender Foundation`]: ['Blender 5.2'] };
-
-test('the blender add-on needs the file and the module listed in user prefs', async () => {
-  const user = `${APPDATA}\\Blender Foundation\\Blender\\5.2`;
-  const file = `${user}\\scripts\\addons\\blender_mcp_addon.py`;
-  const prefs = `${user}\\config\\userpref.blend`;
-  const enabled = 'BLENDER17-01v050....blender_mcp_addon\0\0\0';
-  const check = async (files, contents) => {
-    const { deps, calls } = fakePc({
-      files: [...files, BLENDER_52],
-      folders: BLENDER_52_FOLDER,
-      contents,
-    });
-    const result = statusOf(await runChecks(deps), 'blender-mcp-addon');
-    assert.ok(!calls.some((call) => call.args.includes('--python-expr')));
-    return result;
-  };
-  assert.equal((await check([file], { [prefs]: enabled })).status, 'installed');
-  const off = await check([file], { [prefs]: 'BLENDER17-01v050....cycles\0' });
-  assert.equal(off.status, 'missing');
-  assert.deepEqual(
-    off.parts.map((part) => part.ok),
-    [true, false],
-  );
-  assert.equal((await check([], { [prefs]: enabled })).status, 'missing');
-  assert.equal((await check([file], {})).status, 'missing');
-  assert.equal((await check([file], { [prefs]: '\x28\xb5\x2f\xfdcompressed' })).status, 'error');
-  // An earlier release gives its place to ours; ours, changed or newer, is left alone (#26).
-  const release = async (text) => {
-    const result = await check([file], { [prefs]: enabled, [file]: text });
-    return [result.status, result.parts.find((part) => part.id === 'current')?.ok];
-  };
-  const says = (version, protocol) =>
-    `bl_info = {\n    "name": "x",\n    "version": (${version}),\n}\n${protocol ? `ADDON_PROTOCOL_VERSION = ${protocol}\n` : ''}`;
-  assert.deepEqual(await release(says('1, 2')), ['missing', false]);
-  assert.deepEqual(await release(says('2, 4', 18)), ['missing', false]);
-  for (const text of [says('2, 4', 19), says('2, 4, 1', 19), says('2, 10', 25), '# mine\n'])
-    assert.deepEqual(await release(text), ['installed', undefined], text);
-});
-
-test('the blender start script counts only with the current text, in any line endings', async () => {
-  const file = `${APPDATA}\\Blender Foundation\\Blender\\5.2\\scripts\\startup\\accountswitch_blender_mcp.py`;
-  const script = blenderStartupScript('blender_mcp_addon');
-  const check = async (contents) => {
-    const { deps } = fakePc({ files: [BLENDER_52], folders: BLENDER_52_FOLDER, contents });
-    const result = statusOf(await runChecks(deps), 'blender-mcp-start');
-    return result.status;
-  };
-  assert.equal(await check({ [file]: script }), 'installed');
-  assert.equal(await check({ [file]: script.replace(/\n/g, '\r\n') }), 'installed');
-  assert.equal(
-    await check({ [file]: script.replace('first_interval=1.0', 'first_interval=5.0') }),
-    'missing',
-  );
-  assert.equal(await check({}), 'missing');
-});
-
 const options = (inner) =>
   `<settings><settings><child key="Options">${inner}</child></settings></settings>`;
 
@@ -741,22 +650,7 @@ test('rhino-settings reports its parts, from files only', async () => {
   assert.equal(none.status, 'missing');
   assert.deepEqual(parts(none), {
     'read-only-warning': false,
-    'startup-command': false,
-    'tray-close': false,
   });
-  // Set up before ADR-013: mcpstart alone leaves the tray holding the file, so part 5 is open.
-  const before = fakePc({
-    contents: {
-      [settings]: options(
-        '<child key="General"><entry key="StartupCommands">_mcpstart</entry></child>',
-      ),
-    },
-  });
-  before.deps.executable = () => undefined;
-  const older = statusOf(await runChecks(before.deps), 'rhino-settings');
-  assert.equal(older.status, 'missing');
-  assert.equal(parts(older)['startup-command'], true);
-  assert.equal(parts(older)['tray-close'], false);
   const on = fakePc({
     contents: {
       // As Rhino saves it: no warning entry, since on is its default. Rhino may write the quotes
@@ -772,11 +666,7 @@ test('rhino-settings reports its parts, from files only', async () => {
   on.deps.executable = () => 'C:\\c\\cli.exe';
   const both = statusOf(await runChecks(on.deps), 'rhino-settings');
   assert.equal(both.status, 'installed');
-  assert.deepEqual(Object.keys(parts(both)), [
-    'read-only-warning',
-    'startup-command',
-    'tray-close',
-  ]);
+  assert.deepEqual(Object.keys(parts(both)), ['read-only-warning']);
 });
 
 test('a hanging command gives timeout for that item and the rest still answer', async () => {
@@ -870,12 +760,6 @@ test('versionMatches knows latest, a series, and an exact version', () => {
   assert.equal(versionMatches('5.2.3', '5.2.30'), false);
 });
 
-test('blendListsModule reads plain .blend bytes and admits what it cannot read', () => {
-  assert.equal(blendListsModule(Buffer.from('BLENDER17..a\0'), 'a'), true);
-  assert.equal(blendListsModule(Buffer.from('BLENDER17..ab\0'), 'a'), false);
-  assert.equal(blendListsModule(Buffer.from('compressed a\0'), 'a'), undefined);
-});
-
 test('rebuildPath is machine then user, expanded, each folder once', () => {
   const env = { USERPROFILE: HOME };
   assert.equal(
@@ -938,8 +822,7 @@ test('ZWCAD: none, a leftover key, no COM, and an answer that cannot be read', a
   assert.equal((await zwcad([], null)).status, 'missing');
   assert.equal((await zwcad([release('2023')], starts('2023'), [])).status, 'missing');
   const noCom = await zwcad([release('2023'), release('2026')], null);
-  assert.deepEqual([noCom.status, noCom.foundVersion], ['version-mismatch', '2026']);
-  assert.match(noCom.message, /Professional/);
+  assert.deepEqual([noCom.status, noCom.foundVersion], ['installed', '2026']);
   assert.equal((await zwcad(null, null, [])).status, 'error');
   const { deps } = fakePc({ snap: null });
   assert.equal(statusOf(await runChecks(deps), 'zwcad').status, 'error');

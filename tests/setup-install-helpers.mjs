@@ -7,7 +7,6 @@ import { join, win32 } from 'node:path';
 import { realCheckDeps } from '../src/core/setup/checks.ts';
 import { buildInstallDeps } from '../src/core/setup/install-deps.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { rhinomcpLauncher } from '../src/core/setup/rhinomcp-launcher.ts';
 import { SetupRunner } from '../src/core/setup/runner.ts';
 
 export const HOME = 'C:\\Users\\tester';
@@ -22,12 +21,6 @@ export const NOTE = `${HOME}\\.claude\\CLAUDE.md`;
 export const WINGET = `${LOCAL}\\Microsoft\\WindowsApps\\winget.exe`;
 /** The rhinomcp plugin folder, and a plugin there (SPEC 3.3). */
 export const RHINOMCP_ROOT = `${APPDATA}\\McNeel\\Rhinoceros\\packages\\8.0\\rhinomcp`;
-export const RHINOMCP_VERSION = '0.4.1.1';
-/**
- * `folders: RHINOMCP_PLUGIN` stands for a PC this version set up: the plugin, and the launcher its
- * servers run (SPEC 3.3). `launcher: false` leaves the launcher out.
- */
-export const RHINOMCP_PLUGIN = { [RHINOMCP_ROOT]: [RHINOMCP_VERSION] };
 export const LAUNCHER = `${LOCAL}\\AccountSwitch\\mcp\\rhinomcp-launch.py`;
 /** The arguments of `<client> mcp add rhino … --` that run the launcher. */
 export const LAUNCHER_COMMAND = ['uv', 'run', '--no-project', '--quiet', LAUNCHER];
@@ -116,6 +109,10 @@ export function memoryFiles(initial = {}) {
     read: (path) => store.get(path),
     write: (path, data) => store.set(path, Buffer.from(data)),
     copy: (from, to) => store.set(to, store.get(from)),
+    copyTree: (from, to) => {
+      for (const [file, bytes] of store)
+        if (file.startsWith(from + win32.sep)) store.set(to + file.slice(from.length), bytes);
+    },
     makeFolder: () => {},
     rename: (from, to) => {
       if (!store.has(from)) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
@@ -182,12 +179,7 @@ export function fakePc({
   cancelGraceMs,
   // Short, so a test that ends with a command still going does not wait out the real 10 s.
   stopGraceMs = 5,
-  launcher = Object.hasOwn(folders, RHINOMCP_ROOT),
 } = {}) {
-  if (launcher) {
-    present = [...present, LAUNCHER];
-    initialFiles = { [LAUNCHER]: rhinomcpLauncher(), ...initialFiles };
-  }
   const memory = memoryFiles(initialFiles);
   const paths = new Set(present.map(lower));
   // As written, so a listing gives names a test can find again.

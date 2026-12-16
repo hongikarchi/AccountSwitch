@@ -17,8 +17,7 @@ import {
   type Env,
   type WindowsSnapshot,
 } from './environment.ts';
-import { blenderPaths, findBlender, isOlderAddon, isOlderVersion } from './blender-place.ts';
-import { hasBlenderStartupScript } from './blender-startup.ts';
+import { findBlender, isOlderVersion } from './blender-place.ts';
 import { newestFirst, stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
@@ -30,8 +29,8 @@ import {
   type PlannedRow,
 } from './ai-settings.ts';
 import { catalogFor } from './manifest.ts';
-import { hasStartupCommand, readOnlyWarningOn } from './rhino-xml.ts';
-import { rhinomcpLauncher } from './rhinomcp-launcher.ts';
+import { readOnlyWarningOn } from './rhino-xml.ts';
+import { checkRetiredMcp } from './retired-mcp.ts';
 import { keepRunningState } from './paseo-desktop.ts';
 import {
   codexCleanUp,
@@ -171,23 +170,6 @@ const packageKey = (name: string) =>
     .trim()
     .toLowerCase()
     .replace(/[-_.]+/g, '-');
-
-/** The newest version folder under `root`, the folders a Yak package installs into. */
-function newestVersionFolder(listFolders: (path: string) => string[], root: string) {
-  return listFolders(root)
-    .filter((name) => /^\d/.test(name))
-    .sort(newestFirst)[0];
-}
-
-/**
- * Whether userpref.blend lists an add-on module, without starting Blender. Blender keeps a
- * NUL-terminated module name for each enabled add-on (measured on 5.1 and 5.2), so this is a search
- * of the bytes. Undefined: not a plain .blend (a compressed one), so it cannot be told.
- */
-export function blendListsModule(file: Buffer, module: string) {
-  if (file.subarray(0, 7).toString('latin1') !== 'BLENDER') return undefined;
-  return file.includes(Buffer.from(module + '\0', 'latin1'));
-}
 
 interface Context {
   deps: CheckDeps;
@@ -417,28 +399,6 @@ function checkShellPath(
   return { status: parts.every((part) => part.ok) ? 'installed' : 'missing', parts };
 }
 
-function checkVersionedFolder(
-  context: Context,
-  spec: Extract<CheckSpec, { kind: 'versioned-folder' }>,
-): Outcome {
-  const root = context.path(spec.root);
-  if (!spec.version) {
-    const newest = newestVersionFolder(context.deps.listFolders, root);
-    const complete =
-      newest && (!spec.marker || context.deps.exists(win32.join(root, newest, spec.marker)));
-    return complete ? { status: 'installed', foundVersion: newest } : { status: 'missing' };
-  }
-  const wanted = win32.join(root, spec.version, ...(spec.marker ? [spec.marker] : []));
-  if (context.deps.exists(wanted)) return { status: 'installed', foundVersion: spec.version };
-  const others = context.deps
-    .listFolders(root)
-    .filter((name) => /^\d/.test(name) && name !== spec.version)
-    .sort(newestFirst);
-  return others.length
-    ? { status: 'version-mismatch', foundVersion: others[0] }
-    : { status: 'missing' };
-}
-
 /** Inside the account-switch lock, and giving up rather than waiting forever for that lock. */
 function insideLock<T>(deps: CheckDeps, task: () => Promise<T>) {
   return new Promise<T | undefined>((resolve, reject) => {
@@ -486,7 +446,7 @@ async function checkSharedMcp({ deps, path }: Context): Promise<Outcome> {
   if (!names.length && !projects.length) return { status: 'installed' };
   const message = [
     projects.length && leaningMessage(projects, !!deps.executable('claude-cli')),
-    names.length && `지우면 연결 파일이 없는 프로젝트에서 ${programNames(names)} 연결이 끊깁니다.`,
+    names.length && `${programNames(names)}의 이전 공통 연결을 지웁니다.`,
   ];
   return {
     status: 'version-mismatch',
@@ -530,7 +490,7 @@ function blenderElsewhere(
 /**
  * Only the known install folders and only `blender.exe --version`, which prints and exits before
  * any window exists. The file's own version resource would not need a run, but it says only `5.2`
- * (measured). Whatever version is there stays (#26), unless it is too old for the add-on.
+ * (measured). Whatever version is there stays (#26), from 3.0 onward.
  */
 async function checkBlender(
   context: Context,
@@ -569,14 +529,7 @@ function checkZwcad(
     .filter(({ file }) => deps.exists(file))
     .sort((a, b) => newestFirst(a.version, b.version));
   if (!installs.length) return { status: 'missing' };
-  const reached = installs.find(({ file }) => com.includes(file.toLowerCase()));
-  if (!reached)
-    return {
-      status: 'version-mismatch',
-      foundVersion: installs[0].version,
-      message:
-        '이 ZWCAD에는 AI가 연결할 길(COM)이 없습니다. 전문가판(Professional)인지 확인하세요.',
-    };
+  const reached = installs.find(({ file }) => com.includes(file.toLowerCase())) ?? installs[0]!;
   const found = { status: 'installed' as const, foundVersion: reached.version };
   const saved = reached.backup.split(',').filter(Boolean);
   if (!saved.length)
@@ -591,31 +544,8 @@ function checkZwcad(
       message:
         '저장할 때 백업(.bak)을 만들지 않게 되어 있습니다. ZWCAD 명령창에 ISAVEBAK을 입력하고 1로 바꾸세요.',
     };
-  // Said although nothing is wrong, so the row stays open with how to connect a project (SPEC 3.2).
+  // Said although nothing is wrong, so the row stays open with the backup status (SPEC 3.2).
   return { ...found, message: '저장할 때 백업(.bak) 켜짐' };
-}
-
-function checkBlenderAddon(
-  context: Context,
-  spec: Extract<CheckSpec, { kind: 'blender-addon' }>,
-): Outcome {
-  const path = blenderPaths(spec.place, context.deps, context.path);
-  const addon = win32.join(path(spec.addonsFolder), `${spec.module}.py`);
-  const present = context.deps.exists(addon);
-  const text = context.deps.readFile(addon)?.toString('utf8') ?? '';
-  const older = present && isOlderAddon(text, spec);
-  const prefs = context.deps.readFile(path(spec.userPrefs));
-  const listed = prefs && blendListsModule(prefs, spec.module);
-  const parts: CheckPart[] = [
-    { id: 'file', label: '애드온 파일', ok: present },
-    { id: 'enabled', label: 'Blender에서 켜짐', ok: listed === true },
-    ...(older ? [{ id: 'current', label: '새 판', ok: false }] : []),
-  ];
-  // Only a file that exists but cannot be understood leaves the answer unknown.
-  if (prefs && listed === undefined)
-    return { status: 'error', parts, message: 'Blender 설정 파일을 읽지 못했습니다.' };
-  // An older one is ours to bring up to date, like the launcher: it installs with the item's button.
-  return { status: present && listed === true && !older ? 'installed' : 'missing', parts };
 }
 
 /** The plan's rows as a few parts of the row, so thirty skills are one line (SPEC 3.11). */
@@ -669,22 +599,13 @@ function checkRhinoSettings(
   context: Context,
   spec: Extract<CheckSpec, { kind: 'rhino-settings' }>,
 ): Outcome {
-  const settings = context.deps.readFile(context.path(spec.settingsFile))?.toString('utf8') ?? '';
+  const file = context.path(spec.settingsFile);
+  const settings = context.deps.readFile(file)?.toString('utf8');
   const parts: CheckPart[] = [
     {
       id: 'read-only-warning',
       label: '읽기 전용 경고',
-      ok: readOnlyWarningOn(settings),
-    },
-    {
-      id: 'startup-command',
-      label: 'Rhino 켤 때 연결 시작',
-      ok: hasStartupCommand(settings, spec.startupCommand),
-    },
-    {
-      id: 'tray-close',
-      label: 'Rhino 켤 때 저장을 막는 아이콘 닫기',
-      ok: hasStartupCommand(settings, spec.trayCloseCommand, spec.startupCommand),
+      ok: settings === undefined ? !context.deps.exists(file) : readOnlyWarningOn(settings),
     },
   ];
   return { status: parts.every((part) => part.ok) ? 'installed' : 'missing', parts };
@@ -715,8 +636,8 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       const on = keepRunningState(file?.toString('utf8')) === 'on';
       return { status: on ? 'installed' : 'missing' };
     }
-    case 'versioned-folder':
-      return checkVersionedFolder(context, check);
+    case 'retired-mcp':
+      return checkRetiredMcp(context.deps, context.path);
     case 'shared-mcp':
       return checkSharedMcp(context);
     case 'blender':
@@ -729,24 +650,8 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       };
     case 'zwcad':
       return checkZwcad(context, check);
-    case 'blender-addon':
-      return checkBlenderAddon(context, check);
-    case 'blender-startup': {
-      const path = blenderPaths(check.place, context.deps, context.path);
-      const file = context.deps.readFile(path(check.file));
-      const ok = file !== undefined && hasBlenderStartupScript(file.toString('utf8'), check.module);
-      return { status: ok ? 'installed' : 'missing' };
-    }
     case 'ai-settings':
       return checkAiSettings(context);
-    case 'launcher': {
-      // Any other text, an older launcher among it, is written again (SPEC 3.3).
-      const file = context.deps.readFile(context.path(check.file));
-      const ok =
-        file !== undefined &&
-        file.toString('utf8').replace(/\r\n/g, '\n') === rhinomcpLauncher().replace(/\r\n/g, '\n');
-      return { status: ok ? 'installed' : 'missing' };
-    }
     case 'rhino-settings':
       return checkRhinoSettings(context, check);
   }

@@ -21,7 +21,7 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
 - At start the shell writes or deletes the Windows Run entry `AccountSwitch` from `desktop.json` in its data folder. A scratch data folder defaults to autostart off, so a dev window deletes a real entry; a copy of real data with autostart on points the entry at the dev build. Before a dev window on a PC with autostart on, note the entry and restore it afterwards.
 - The checks of a dev window read this PC's programs and sign-ins. For pictures, give it a scratch `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `GH_CONFIG_DIR` too, so that no account shows.
 - Installs are tested in **Windows Sandbox** (Windows 11 Pro feature "Windows Sandbox"; enabling it needs an administrator and a restart, ask the user first). A `.wsb` file maps the portable build read-only. The sandbox resets on close.
-- Rhino cannot be licensed in the sandbox: there, test the "Rhino 8을 먼저 설치하세요" path; test plugin detection on this PC, where both plugins are installed.
+- Test retired plugin removal with a simulated PC. Do not run it against a live installation during development.
 - Never kill Rhino or Blender by name (CLAUDE.md).
 
 ### First real install run (#1), in order
@@ -37,9 +37,9 @@ Windows Sandbox proves (what has run and what has not is in the issue):
 7. `py-packages` installs. Note whether `rtree` builds on 3.13.
 8. `env`: the read-PATH script runs for real, the value stays `REG_EXPAND_SZ` with other entries untouched, the policy is `RemoteSigned`, `PYTHONUTF8=1`.
 9. A new `cmd` window finds git, node, uv, uvx, py, claude and codex.
-10. Blender group: on a PC without Blender the MSI fallback, then the add-on; on one with 5.2 the add-on and the start file go into the 5.2 folder and Blender stays; on one set up before #26 the add-on item reads 일부 없음 (새 판) and its button replaces the old add-on. `userpref.blend` lists the module, the telemetry preference is off, existing preferences survive. `copy_prev` works under `-b` and old settings arrive; note how far back it accepts a version folder. Note the `DisplayName` of an LTS Blender if one can be installed.
-11. No run registers an MCP server: `~/.claude.json` and `~/.codex/config.toml` hold the same servers before and after. On a PC set up by 0.3.27 or older, 정리 removes `rhino`, `cordyceps` and `blender` from both after its question, leaves every other server, and the backup holds the removed ones. With a project Codex CLI knows whose `.codex/config.toml` has only `[mcp_servers.rhino.env]`, Codex's `rhino` stays and the row names the project; after the skill's script ran there, 정리 takes it and Codex CLI opens in the project. In a project with the files of `app-control`, a new conversation reaches Rhino and its server's source is the project.
-12. Rhino missing: `rhino` is `needs-user`, its plugins and settings are `skipped`, and the run finishes.
+10. Blender group: on a PC without Blender check the MSI fallback. On one with 5.2 check that Blender and its preferences stay unchanged. Neither run installs an MCP add-on or startup script.
+11. No run registers an MCP server: `~/.claude.json` and `~/.codex/config.toml` hold the same servers before and after. On a PC set up by 0.3.27 or older, 정리 removes `rhino`, `cordyceps` and `blender` from both after its question, leaves every other server, and the backup holds the removed ones. With a project Codex CLI knows whose `.codex/config.toml` has only `[mcp_servers.rhino.env]`, Codex's `rhino` stays and the row names the project; after removing the old project entry, 정리 takes it and Codex CLI opens in the project.
+12. Rhino missing: `rhino` is `needs-user`, its settings are `skipped`, and the run finishes.
 13. Cancel during a slow install: the tree dies after the grace period, and only that tree. Quit during a run: the dialog, then a gentle stop.
 14. The log has no tokens and no environment values. Note timings.
 15. Paseo (#23): winget is absent, so the `Paseo-Setup-<version>-x64.exe /S /currentuser` fallback runs. It lands in `%LOCALAPPDATA%\Programs\Paseo` with no prompt and does not start Paseo. Start Paseo once, quit it, and `paseo-settings` then turns `keepRunningAfterQuit` on; Paseo's 설정 → 데몬 shows it on. With Paseo running, `paseo-settings` is `needs-user` and the file is unchanged.
@@ -47,8 +47,7 @@ Windows Sandbox proves (what has run and what has not is in the issue):
 The Sandbox cannot prove these; they need the user on a real PC:
 
 - 아니요 on a real prompt for `msiexec` and the Python bundle (1602 or 1223, SPEC 3.6). Reports say the Sandbox runs without a prompt.
-- Yak installs on a PC where Rhino is licensed.
-- Rhino parts 2 and 3 (SPEC 3.8, #3, left out of the wizard for now): set the startup commands once in Rhino Options, close Rhino, diff the settings file; make the starter `.gh` in a real Grasshopper session.
+- In a disposable Windows installation, test #318 with Rhino and Blender closed. Verify all backups before checking the removed Yak packages, Blender scripts and launcher. Check fast control still works.
 - Disable the add-on once and confirm the module name leaves `userpref.blend` (SPEC 3.3).
 
 ### First real install run on macOS (#31), in order

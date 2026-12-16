@@ -323,7 +323,7 @@ function skillManifest(bytes: Buffer | undefined) {
   }
 }
 
-// Cleanup for versions before #307. Record the release tag and six-month cutoff at release (PLAN 4).
+// Cleanup for versions before 0.3.39, shipped in v0.3.39 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
 function formerSkill(name: string, current: string, reader: AiReader, places: Places) {
   if (name !== 'app-control') return;
   const old = 'mcp-in-project';

@@ -1,8 +1,7 @@
 import { win32 } from 'node:path';
 import type { BlenderPlace } from './types.ts';
 
-// SPEC 3.3: the Blender on the PC stays, so its add-on and start script go into that version's own
-// folders. Paths in the manifest name them with `{series}`, such as `5.2`, filled in here.
+// SPEC 3.3: fast control targets the settings folder of the installed Blender series.
 
 interface Disk {
   listFolders: (path: string) => string[];
@@ -43,15 +42,3 @@ export function blenderPaths(
 /** Whether a version such as `4.5` comes before another one. */
 export const isOlderVersion = (version: string, than: string) =>
   compare(numbers(version), numbers(than)) < 0;
-
-/**
- * Whether an add-on file is an earlier release than ours, by the version and the protocol number it
- * states. Ours or a newer one (its own update button fetches those), also with changes, is left alone.
- */
-export function isOlderAddon(text: string, pinned: { version: string; protocol: number }) {
-  const version = /"version":\s*\((\d+(?:\s*,\s*\d+)*)\s*,?\s*\)/.exec(text)?.[1];
-  if (!version) return false;
-  const protocol = Number(/^ADDON_PROTOCOL_VERSION\s*=\s*(\d+)/m.exec(text)?.[1] ?? 0);
-  const found = version.split(',').map(Number);
-  return (compare(found, numbers(pinned.version)) || protocol - pinned.protocol) < 0;
-}

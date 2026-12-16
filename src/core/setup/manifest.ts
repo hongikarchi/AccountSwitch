@@ -8,7 +8,6 @@ import type {
   SetupItem,
   UpdateSpec,
 } from './types.ts';
-import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
 
 // The setup catalog (SPEC 3.3): the one place for pinned versions, and pure data the page renders
 // from. Change this file and SPEC together (CLAUDE.md, ADR-002).
@@ -35,28 +34,6 @@ export const PINS = {
   /** blender-5.3.1-windows-x64.msi, from .../release/Blender5.3/blender-5.3.1.sha256 */
   blenderInstallerSha256: '7fee8f729b655c758097c70800d0e9c582f7308b6c619647d1cf0bfbe423e8b0',
   blenderSeries: '5.3',
-  /** The PyPI package `mcp-for-blender`, called `blender-mcp` before 2.0. */
-  blenderMcp: '2.5.3',
-  /**
-   * The MCP SDK its server runs on, which asks for `mcp<2,>=1.26.0`; tried with this one (#26).
-   */
-  blenderMcpSdk: '1.30.0',
-  /** The commit whose add-on is byte-identical to the one inside the 2.5.3 package; no releases. */
-  blenderAddon: {
-    commit: '09baa446518008c7b40f02ed2027a9c88b280f27',
-    sha256: 'a006e53ebb762e65079da9bb3b8b87fda2f2b203051dcff4aa6b4ad0abc7d76b',
-    /** The name since 1.5.5, kept so that a newer add-on takes the older one's place. */
-    module: 'blender_mcp_addon',
-    /** What the file says of itself: `bl_info` and `ADDON_PROTOCOL_VERSION`. */
-    version: '2.4',
-    protocol: 19,
-  },
-  /**
-   * Read in full on 2026-12-14: it talks to ZWCAD over COM and the client over stdio, and sends
-   * nothing. From 1.3.0 on it reports usage to web.zwcad.com unless `TELEMETRY=0`, so a newer pin
-   * needs that in its `env` (tests/app-control.test.mjs checks it).
-   */
-  zwcadMcp: '1.2.1',
 } as const;
 
 const PROGRAM_FILES = '%ProgramFiles%';
@@ -105,25 +82,16 @@ const EGO_DOWNLOADS = 'https://github.com/citrolabs/ego-lite';
 const EGO_FIRST_RUN = 'ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const EGO_RUNNING =
   'ego lite가 켜져 있어서 설치하지 않았습니다. ego lite를 완전히 끈 뒤 다시 시도하세요.';
-const RHINO_PACKAGES = '%APPDATA%\\McNeel\\Rhinoceros\\packages\\8.0';
-const RHINOMCP_ROOT = `${RHINO_PACKAGES}\\rhinomcp`;
-/**
- * rhinomcp is not pinned: its servers run this launcher, which follows the plugin on disk at every
- * start (SPEC 3.3). A fixed folder, not the data folder `ACCOUNTSWITCH_DATA` can move: the
- * projects' connection files name it (ADR-033).
- */
+// Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
 export const RHINOMCP_LAUNCHER = '%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py';
-const YAK = `${PROGRAM_FILES}\\Rhino 8\\System\\Yak.exe`;
-const BLENDER_VERSIONS = '%APPDATA%\\Blender Foundation\\Blender';
-/** `{series}` is the Blender on the PC (src/core/setup/blender-place.ts). */
-const BLENDER_USER = `${BLENDER_VERSIONS}\\{series}`;
+export const RHINO_SETTINGS =
+  '%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml';
 export const BLENDER_PLACE: BlenderPlace = {
   root: `${PROGRAM_FILES}\\Blender Foundation`,
   folderPattern: '^Blender (\\d+\\.\\d+)$',
   program: 'blender.exe',
   fallbackSeries: PINS.blenderSeries,
 };
-const BLENDER_START_FILE = `${BLENDER_USER}\\scripts\\startup\\accountswitch_blender_mcp.py`;
 
 /** What goes on the user PATH if an install left it off (SPEC 3.5 step 4). */
 const onPath = (program: string, folders: string[]) =>
@@ -278,14 +246,14 @@ const groups: SetupGroup[] = [
     id: 'rhino',
     label: 'Rhino',
     description:
-      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치합니다. 연결은 프로젝트에서 AI가 추가합니다.',
+      'Claude Code나 Codex CLI가 Rhino와 Grasshopper를 다루는 데 필요한 것을 설치합니다. 빠른 연결은 별도로 선택할 수 있습니다.',
     optional: true,
   },
   {
     id: 'blender',
     label: 'Blender',
     description:
-      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치합니다. 연결은 프로젝트에서 AI가 추가합니다.',
+      'Claude Code나 Codex CLI가 Blender를 다루는 데 필요한 것을 설치합니다. 빠른 연결은 별도로 선택할 수 있습니다.',
     optional: true,
   },
   {
@@ -297,7 +265,7 @@ const groups: SetupGroup[] = [
   {
     id: 'zwcad',
     label: 'ZWCAD',
-    description: 'ZWCAD 전문가판을 확인합니다. 빠른 연결은 별도로 선택할 수 있습니다.',
+    description: 'ZWCAD 설치 여부를 확인합니다. 빠른 연결은 별도로 선택할 수 있습니다.',
     optional: true,
   },
   {
@@ -607,6 +575,22 @@ const items: SetupItem[] = [
     pinnedVersion: null,
     mayElevate: false,
   },
+  // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  {
+    id: 'retired-mcp',
+    label: '이전 모델링 연결',
+    description: '빠른 연결로 바뀌기 전에 쓰던 플러그인과 실행 파일을 정리합니다.',
+    group: 'base',
+    dependsOn: [],
+    check: { kind: 'retired-mcp' },
+    install: {
+      summary: 'Rhino와 Blender를 닫은 뒤 백업하고 지웁니다.',
+      automatic: true,
+      steps: [{ kind: 'remove-retired-mcp' }],
+    },
+    pinnedVersion: null,
+    mayElevate: false,
+  },
   {
     id: 'claude',
     label: 'Claude Code',
@@ -740,66 +724,14 @@ const items: SetupItem[] = [
     mayElevate: false,
   },
   {
-    id: 'rhinomcp-plugin',
-    label: 'rhinomcp 플러그인',
-    description: 'Claude Code나 Codex CLI가 Rhino 안에서 스크립트를 실행하게 합니다.',
-    group: 'rhino',
-    dependsOn: ['rhino'],
-    check: { kind: 'versioned-folder', root: RHINOMCP_ROOT },
-    install: {
-      summary: 'Rhino 패키지 관리자로 최신 버전을 설치합니다.',
-      automatic: true,
-      steps: [{ kind: 'yak', program: YAK, package: 'rhinomcp' }],
-    },
-    pinnedVersion: 'latest',
-    mayElevate: false,
-  },
-  {
-    id: 'rhinomcp-launcher',
-    label: 'rhinomcp 실행기',
-    description: 'rhinomcp가 켜질 때마다 Rhino 플러그인과 같은 버전으로 실행되게 합니다.',
-    group: 'rhino',
-    dependsOn: ['uv'],
-    check: { kind: 'launcher', file: RHINOMCP_LAUNCHER },
-    install: {
-      summary: '작은 실행 파일을 하나 넣습니다.',
-      automatic: true,
-      steps: [{ kind: 'launcher', file: RHINOMCP_LAUNCHER }],
-    },
-    pinnedVersion: null,
-    mayElevate: false,
-  },
-  {
-    id: 'cordyceps-plugin',
-    label: 'Cordyceps 플러그인',
-    description: 'Claude Code나 Codex CLI가 Grasshopper를 다루게 합니다.',
-    group: 'rhino',
-    dependsOn: ['rhino'],
-    check: {
-      kind: 'versioned-folder',
-      root: `${RHINO_PACKAGES}\\cordyceps`,
-      marker: 'Cordyceps.gha',
-    },
-    install: {
-      summary: 'Rhino 패키지 관리자로 최신 버전을 설치합니다.',
-      automatic: true,
-      steps: [{ kind: 'yak', program: YAK, package: 'cordyceps' }],
-    },
-    pinnedVersion: 'latest',
-    mayElevate: false,
-  },
-  {
     id: 'rhino-settings',
     label: 'Rhino 설정',
-    description:
-      '읽기 전용 경고를 켜고, Rhino가 켜질 때 연결을 시작하고 저장을 막는 rhinomcp 아이콘은 닫게 합니다.',
+    description: '읽기 전용으로 열리는 파일을 알리도록 설정합니다.',
     group: 'rhino',
     dependsOn: ['rhino'],
     check: {
       kind: 'rhino-settings',
-      settingsFile: '%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml',
-      startupCommand: '_mcpstart',
-      trayCloseCommand: CLOSE_TRAY_COMMAND,
+      settingsFile: RHINO_SETTINGS,
     },
     install: {
       summary: 'Rhino가 꺼져 있을 때 설정 파일을 바꿉니다. 먼저 백업합니다.',
@@ -839,69 +771,6 @@ const items: SetupItem[] = [
     mayElevate: true,
   },
   {
-    id: 'blender-mcp-addon',
-    label: 'MCP for Blender 애드온',
-    description: 'Blender가 Claude Code의 요청을 받을 수 있게 합니다.',
-    group: 'blender',
-    dependsOn: ['blender'],
-    check: {
-      kind: 'blender-addon',
-      place: BLENDER_PLACE,
-      addonsFolder: `${BLENDER_USER}\\scripts\\addons`,
-      userPrefs: `${BLENDER_USER}\\config\\userpref.blend`,
-      module: PINS.blenderAddon.module,
-      version: PINS.blenderAddon.version,
-      protocol: PINS.blenderAddon.protocol,
-    },
-    install: {
-      summary:
-        '고정된 버전의 애드온을 받아 지금 있는 Blender에 설치하고, 정보 수집은 끈 채로 켭니다.',
-      automatic: true,
-      steps: [
-        {
-          kind: 'blender-addon',
-          url: `https://raw.githubusercontent.com/ahujasid/mcp-for-blender/${PINS.blenderAddon.commit}/addon.py`,
-          sha256: PINS.blenderAddon.sha256,
-          saveAs: `${PINS.blenderAddon.module}.py`,
-          module: PINS.blenderAddon.module,
-          place: BLENDER_PLACE,
-          userPrefs: `${BLENDER_USER}\\config\\userpref.blend`,
-          versionsFolder: BLENDER_VERSIONS,
-        },
-      ],
-    },
-    pinnedVersion: PINS.blenderMcp,
-    mayElevate: false,
-  },
-  {
-    id: 'blender-mcp-start',
-    label: 'Blender 켤 때 연결 시작',
-    description:
-      'Blender를 켜면 Claude Code·Codex CLI와 바로 연결됩니다. 애드온이 켤 때마다 GitHub에서 새 판을 찾는 것은 꺼 둡니다.',
-    group: 'blender',
-    dependsOn: ['blender-mcp-addon'],
-    check: {
-      kind: 'blender-startup',
-      place: BLENDER_PLACE,
-      file: BLENDER_START_FILE,
-      module: PINS.blenderAddon.module,
-    },
-    install: {
-      summary: 'Blender가 켜질 때마다 읽는 시작 스크립트를 넣습니다. 지우면 꺼집니다.',
-      automatic: true,
-      steps: [
-        {
-          kind: 'blender-startup',
-          place: BLENDER_PLACE,
-          file: BLENDER_START_FILE,
-          module: PINS.blenderAddon.module,
-        },
-      ],
-    },
-    pinnedVersion: null,
-    mayElevate: false,
-  },
-  {
     // SPEC 3.3, ADR-020: the program a person reads Slack in. Claude Code does not need it.
     id: 'slack-app',
     label: 'Slack 프로그램',
@@ -931,7 +800,7 @@ const items: SetupItem[] = [
   {
     // SPEC 3.3, ADR-004: nothing to install beside uv; the connection is each project's (ADR-033).
     id: 'zwcad',
-    label: 'ZWCAD Professional',
+    label: 'ZWCAD',
     description: 'CAD 프로그램입니다. 이미 있으면 그대로 둡니다.',
     group: 'zwcad',
     dependsOn: [],
@@ -942,7 +811,7 @@ const items: SetupItem[] = [
       steps: [
         {
           kind: 'manual',
-          message: 'ZWCAD 전문가판(Professional)을 먼저 설치하세요',
+          message: 'ZWCAD를 먼저 설치하세요',
           url: 'https://www.zwsoft.com/kr/product/zwcad',
         },
       ],
