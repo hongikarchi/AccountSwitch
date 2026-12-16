@@ -28,8 +28,6 @@ from office import BLACK, Missing
 
 NUMBER = re.compile(r"[-+]?\d*\.?\d+(?:e[-+]?\d+)?")
 HALIGN = {"start": 0, "middle": 1, "end": 2}
-MARGIN = 150                   # what a room's box is wider than its name (cad.json, insert.stretch box-to-name)
-APEX, PLAN_LEVEL = 1.73, 295   # cad.json, insert.base level-apex and level-plan, in block units
 
 
 @dataclass(frozen=True)
@@ -189,6 +187,35 @@ class Drawing:
                 hatch.paths.add_polyline_path(list(part.exterior.coords)[:-1], is_closed=True, flags=1)
                 for hole in part.interiors:
                     hatch.paths.add_polyline_path(list(hole.coords)[:-1], is_closed=True, flags=0)
+
+    def callout(self, rec, place):
+        lines = self.office.of(rec)["lines"]
+        area = lines["area"]
+        scale = min(area["scales"], key=lambda s: abs(s - place.k))
+        linetype = area["linetype"].format(s=scale)
+        if linetype not in self.doc.linetypes:
+            raise Missing("the template has no linetype " + linetype)
+        self.polyline([place.at(p) for p in rec["area"]], True, {"layer": area["layer"], "linetype": linetype})
+        for a, b in zip(rec["leader"], rec["leader"][1:]):
+            self.count(self.msp.add_line(place.at(a), place.at(b), dxfattribs={"layer": lines["leader"]["layer"]}))
+        self.mark(rec, place.at((rec["x"], rec["y"])), place, {"top": rec["top"], "ref": rec["ref"]})
+
+    def hatch(self, rec, place):
+        layer, band = self.office.pattern(rec, place.k)
+        points = [place.at(p) for p in rec["area"]]
+        if not band["hatch"]:
+            self.polyline(points, True, {"layer": layer})
+        for h in band["hatch"]:
+            color = h.get("color", 256)
+            hatch = self.count(self.msp.add_hatch(color=color, dxfattribs={"layer": layer}))
+            if h["pattern"] != "SOLID":
+                scale = h["scale"] * place.k / self.office.standard["patternScale"]["base"]
+                hatch.set_pattern_fill(h["pattern"], color=color, scale=scale, angle=h["angle"])
+            hatch.paths.add_polyline_path(points, is_closed=True, flags=1)
+        if "line" in band:
+            if band["line"] not in self.doc.linetypes:
+                raise Missing("the template has no linetype " + band["line"])
+            self.polyline([place.at(p) for p in rec["line"]], False, {"layer": layer, "linetype": band["line"]})
 
     # ---- words
     def justified(self, s, at, height, halign, middle, rot, style=None):
@@ -419,6 +446,10 @@ class Drawing:
                 self.count(self.msp.add_arc(place.at(rec["c"]), rec["r"] * place.k, a0, a1, dxfattribs=self.attribs(how, place, rec["dash"])))
             elif kind == "text":
                 self.words(rec, pick((rec["x"], rec["y"])))
+            elif kind == "callout":
+                self.callout(rec, pick((rec["x"], rec["y"])))
+            elif kind == "hatch":
+                self.hatch(rec, pick(rec["area"][0]))
             elif kind == "bubble":
                 place = pick((rec["x"], rec["y"]))
                 way = tails.get((rec["x"], rec["y"], rec["r"]), (0.0, -1.0))
@@ -431,20 +462,21 @@ class Drawing:
                 scale = place.n(how["insert"]["scale"])
                 _, _, w, h = self.drawn(rec)
                 height = self.doc.blocks[how["block"]].query("ATTDEF").first.dxf.height
-                wide = max(1.0, (self.fonts.width(self.style, rec["s"], height * scale) + place.n(MARGIN)) / (w * scale))
+                margin = self.office.standard["insert"]["numbers"]["box-to-name"]
+                wide = max(1.0, (self.fonts.width(self.style, rec["s"], height * scale) + place.n(margin)) / (w * scale))
                 self.mark(rec, (x - w * scale * wide / 2, y - h * scale / 2), place, {"name": rec["s"], "area": rec["sub"]}, wide=wide)
             elif kind == "level":
                 place = pick((rec["x"], rec["y"]))
                 x, y = place.at((rec["x"], rec["y"]))
                 scale = place.n(self.office.of(rec)["insert"]["scale"])
-                self.mark(rec, (x - PLAN_LEVEL * scale, y), place, {"height": rec["down"], "name": rec["up"]})
+                self.mark(rec, (x - self.office.standard["insert"]["numbers"]["level-plan"] * scale, y), place, {"height": rec["down"], "name": rec["up"]})
             elif kind == "level-mark":
                 place = pick((rec["x"], rec["y"]))
                 x, y = place.at((rec["x"], rec["y"]))
                 scale = place.n(self.office.of(rec)["insert"]["scale"])
                 both = "%s %s" % (rec["name"], rec["h"])
                 name, height = (rec["name"], rec["h"]) if not rec["one"] else (both, "") if rec["one"] == "over" else ("", both)
-                self.mark(rec, (x - APEX * scale, y), place, {"name": name, "height": height})
+                self.mark(rec, (x - self.office.standard["insert"]["numbers"]["level-apex"] * scale, y), place, {"name": name, "height": height})
             elif kind == "section-mark":
                 place = pick((rec["x"], rec["y"]))
                 look = {"up": 0.0, "left": 90.0, "down": 180.0, "right": 270.0}[rec["look"]]
@@ -517,7 +549,7 @@ class Drawing:
             self.text(row, place.off(rec["pts"][-1], 0.9 * side, i * self.office.paper["leader_line"]), place.n(m["text"]["height"]), text_layer, HALIGN[rec["side"]])
 
 
-def marks(doc, office):
+def marks(doc, office, blocks):
     """The blocks of ours (cad.json, `source` ours), made from their records at their size for 1/100 where the template lacks them."""
     fonts, halign = Fonts(doc), {"left": 0, "center": 1, "right": 2}
 
@@ -529,7 +561,7 @@ def marks(doc, office):
                 "insert": (x - long * halign[of["justify"]] / 2, y - of["height"] / 2)}
 
     for r in office.blocks():
-        if r.get("source") != "ours" or r["block"] in doc.blocks:
+        if r.get("source") != "ours" or r["block"] not in blocks or r["block"] in doc.blocks:
             continue
         block, on, style = doc.blocks.new(r["block"]), {"layer": r["lineLayer"]}, r["text"]["style"]
         for piece in r["definition"]:
@@ -639,6 +671,13 @@ def frame(drawing, office, col, row):
     drawing.polyline([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], True, {"layer": office.project["layers"]["cell"]})
 
 
+def placement(office, spec, data, col=0, row=0):
+    """Pick a view for a paper point. For checking scales alone the cell offset is immaterial."""
+    if "free" in spec:
+        return pieces(spec, data)
+    return quarters(office, data, col, row) if len(views(data)) > 1 else whole(office, col, row)
+
+
 def populate(doc, spec, lists, office):
     """One X file. lists: {sheet number: its list}. Returns what was drawn: by layer and kind of object, and ("block", name) by block."""
     drawing = Drawing(doc, office, detail="free" in spec)
@@ -648,11 +687,7 @@ def populate(doc, spec, lists, office):
         return drawing.used
     for no, col, row in spec["cells"]:
         data = lists[no]
-        if len(views(data)) > 1:
-            for i in range(len(views(data))):
-                frame(drawing, office, col + i, row)
-            drawing.sheet(data, quarters(office, data, col, row))   # a title stays where its sheet has it: the sheet file shows the view cut to its part of the paper
-        else:
-            frame(drawing, office, col, row)
-            drawing.sheet(data, whole(office, col, row))
+        for i in range(len(views(data)) or 1):
+            frame(drawing, office, col + i, row)
+        drawing.sheet(data, placement(office, spec, data, col, row))
     return drawing.used

@@ -13,7 +13,10 @@ files: # which sheets each X file holds; a file the project has no drawing for i
     zero: 0 # the model's height that is the details' 0
 
 plan_origin: [-1000, 9000] # the model point at the upper left corner of a plan's field, for a sheet of several plans
+site_axes: { file: x-plan, turn: 12, move: [750, 360] } # optional: one site coordinate system per plan cell; turn from model axes to site axes (degrees), site zero in the model (mm)
+annotation_scale: { '04': 100 } # optional: on a sheet of several plans, size notes and label the scale for the individual cells (1/100 here); geometry still uses each view's k
 sheet_pitch: 45000 # from one sheet to the next in the main file, model mm
+# field is the reference clip box [left, top, right, bottom]; its upper left also locates plan_origin in each plan cell.
 paper: { height: 297, field: [18, 12, 350, 284], leader_line: 3 } # paper mm: the drawing's part of the sheet, the pitch of a note's lines
 
 layers: { cell: G-CELL, key: G-MARK, xref: '0' } # the cells' frames (not plotted), a filled key map, the references
@@ -30,8 +33,9 @@ elements: # a part of the building in the lists -> the office's layer; null: lef
   paving: null
   paper: null
 detail_elements: # where a detail takes another layer
-  wall: { layer: A-DETL }
-pens: { grey: A-FAR } # a line whose part is not above: by the pen it was drawn with
+  wall: { layer: A-DETL, name: 상세도 벽 }
+pens: # a line whose part is not above: by the pen it was drawn with. A layer name alone also works.
+  grey: { layer: A-FAR, name: 먼 배경 }
 groups: { demolition: A-DEMO } # a group of the sheets that has one layer of its own, words too
 dash_linetype: HID # a dashed line whose part names no linetype
 fills: { skip: ['#eeeeee'], grey: {} } # grey areas left out; a grey cad.json has no colour number for
@@ -50,3 +54,7 @@ frame: # the office's frame block
   date: '2030.01'
 
 weights: [[wall, ground], [glass, door], [furniture], [beam-over], [grey]] # check_dwg.py --ctb: heaviest to lightest
+
+readme: | # optional text for README.txt
+  x-plan에는 평면도와 철거 계획도가 함께 있습니다.
+  벽은 상세도에서 별도 레이어를 씁니다.

@@ -4,11 +4,15 @@ cad.json says what each drawing part is in the office's files: block, attributes
 only the project knows: which sheets go where, which layer a part of its building lies on, its frame's words. Nothing is guessed: what
 neither says, and what cad.json lists under `missing`, stops the run before anything is written, all of it named at once (`refuse`).
 """
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import yaml
+from ezdxf import DXFError
+from ezdxf.tools.pattern import ISO_PATTERN
+from shapely.geometry import Polygon
 
 # An entry of a sheet's list -> the catalogue part it is, and the form of that part its records are told apart by
 PARTS = {
@@ -44,7 +48,8 @@ class Office:
         self.cell, self.style = self.standard["cell"], self.standard["textStyle"]
         self.paper = p["paper"]
         self.elements, self.details = p["elements"], p.get("detail_elements", {})
-        self.pens, self.groups = p.get("pens", {}), p.get("groups", {})
+        self.pens = {key: {"layer": v} if isinstance(v, str) else v for key, v in p.get("pens", {}).items()}
+        self.groups = p.get("groups", {})
         self.fills = dict({"skip": [], "black": ["key"]}, **p.get("fills", {}))
         self.fills["skip"] = self.fills["skip"] + PEN_WHITE
         self.families = p["blocks"]["families"]
@@ -89,6 +94,26 @@ class Office:
         """The dimension style of a scale: the nearest of the office's."""
         return record["dimstyle"].replace("{s}", "%d" % min(self.standard["dimScales"], key=lambda v: abs(v - note)))
 
+    def pattern(self, rec, scale):
+        """The material's layer and the one band that covers this drawing scale."""
+        r, name = self.of(rec), rec["material"]
+        bands = [b for b in r["patterns"].get(name, []) if b.get("min", 0) <= scale <= b.get("max", scale)]
+        if len(bands) != 1:
+            raise Missing("cad.json has %d pattern bands for %s at 1/%g" % (len(bands), name, scale))
+        band = bands[0]
+        for h in band["hatch"]:
+            if h["pattern"] != "SOLID":
+                if h["pattern"] not in ISO_PATTERN:  # ezdxf silently substitutes ANSI31
+                    raise Missing("unknown hatch pattern " + h["pattern"])
+                if h["scale"] <= 0 or self.standard["patternScale"]["base"] <= 0:
+                    raise Missing("invalid pattern scale for " + name)
+        if "line" in band:
+            if band["line"] != "BATTING":
+                raise Missing("unsupported hatch line %s" % band["line"])
+            if len(rec.get("line", [])) != 2 or rec["line"][0] == rec["line"][1]:
+                raise Missing("hatch %s needs a BATTING line with two ends" % name)
+        return r.get("layers", {}).get(name, r["layer"]), band
+
     def fill(self, colour, how):
         """(layer, ACI) of a grey area: a solid hatch. None where it is left out."""
         if colour in self.fills["skip"]:
@@ -110,55 +135,86 @@ class Office:
         if part in self.elements:
             return self.elements[part]
         if rec.get("pen") in self.pens:
-            return {"layer": self.pens[rec["pen"]]}
+            return self.pens[rec["pen"]]
         if part == "key":                      # a filled shape of a key map, without a line round it
             return {"layer": self.project["layers"]["key"]}
         raise Missing("no layer for the part %r (pen %r, group %r): `elements`, `pens` or `groups` of the project's file" % (part, rec.get("pen"), group))
 
     # ---- before anything is written
-    def refuse(self, lists):
-        """Stops with everything the sheets need and nobody has said."""
+    def refuse(self, lists, prepare=None):
+        """Collect list errors and per-file block names. The exporter also prepares the whole set in memory here."""
+        from cad_views import placement, rings
         told, layers = set(), set()
+        blocks = {name: set() for name in self.files}
+        blocks["main"] = set()
 
-        def ask(what, *args):
+        def ask(label, what, *args):
             try:
                 return what(*args)
-            except Missing as e:
-                told.add(str(e))
+            except (Missing, DXFError, LookupError, TypeError, ValueError, ArithmeticError, StopIteration, AttributeError) as e:
+                told.add("%s: %s" % (label, str(e) or type(e).__name__))
 
-        def walk(items, detail):
+        def walk(items, target, group=False):
             for rec in items:
-                kind = rec["kind"]
-                if kind == "group":
-                    if rec["part"] not in self.family and rec["part"] != "key":
-                        told.add("no block family for the part %r (`blocks.families` of the project's file)" % rec["part"])
-                    walk(rec["items"], detail)
-                elif kind in PARTS:
-                    r = ask(self.of, rec)
-                    layers.update([r["layer"]] if r and "layer" in r else [])
-                elif kind in LINES:
-                    how = ask(self.layer, rec, detail)
-                    if how:
-                        layers.add(how["layer"])
-                        if rec.get("fill") and rec["fill"] not in BLACK:
-                            row = ask(self.fill, rec["fill"], how)
-                            layers.update([row[0]] if row else [])
-                elif kind not in ("text", "view"):
-                    told.add("an entry of an unknown kind: %r" % kind)
+                ask("sheet %s, %s" % (no, rec.get("kind")), entry, rec, target, group)
 
-        placed = {}
+        def entry(rec, target, group):
+            kind = rec["kind"]
+            if group and kind not in LINES:
+                raise Missing("cannot be drawn inside a block")
+            if kind == "group":
+                key = rec["part"] == "key"
+                if not key and rec["part"] not in self.family:
+                    told.add("no block family for the part %r (`blocks.families` of the project's file)" % rec["part"])
+                walk(rec["items"], "main" if key else target, not key)
+            elif kind in LINES:
+                how = self.layer(rec, "free" in spec)
+                if how:
+                    if kind == "path":
+                        rings(rec["d"])
+                    layers.add(how["layer"])
+                    if rec.get("fill") and rec["fill"] not in BLACK:
+                        row = self.fill(rec["fill"], how)
+                        if row:
+                            layers.add(row[0])
+            elif kind in PARTS:
+                r = self.of(rec)
+                if kind in ("callout", "hatch") and (not rec.get("area") or not Polygon(rec["area"]).is_valid):
+                    raise Missing("invalid area")
+                if kind == "hatch":
+                    layer, _ = self.pattern(rec, pick(rec["area"][0]).k)
+                    layers.add(layer)
+                    return
+                layers.add(r["layer"])
+                if r["object"] == "block":
+                    blocks[target].add(r["block"])
+                if kind == "callout":
+                    if not all(k in rec for k in ("x", "y")) or not all(rec.get(k) for k in ("top", "ref")) or len(rec.get("leader", [])) < 2:
+                        raise Missing("callout needs x, y, top, ref and a leader")
+                    layers.update(r["lines"][k]["layer"] for k in ("area", "leader"))
+                if kind == "leader" and rec["head"] == "dot":
+                    blocks[target].add(r["leader"]["dotBlock"])
+            elif kind not in ("text", "view"):
+                raise Missing("unknown entry")
+
+        placed = set()
         for name, spec in self.files.items():
             for no in numbers(spec):
-                placed[no] = name
+                placed.add(no)
                 if no not in lists:
                     told.add("sheet %s of %s has no list" % (no, name))
                 else:
-                    walk(lists[no]["items"], "free" in spec)
+                    pick = ask("sheet " + no, placement, self, spec, lists[no])
+                    walk(lists[no]["items"], name)
         told.update("sheet %s is in none of `files`" % no for no in lists if no not in placed)
-        ask(lambda: self.frame)
+        frame = ask("sheet-frame", lambda: self.frame)
+        layers.update(family["layer"] for family in self.families.values())
+        if prepare and not told:
+            blocks["main"].add(frame["block"])
+            result = ask("drawing set", prepare, layers, blocks)
         if told:
             raise Missing("Stopped before writing anything:\n- " + "\n- ".join(sorted(told)))
-        return layers | {family["layer"] for family in self.families.values()}
+        return result if prepare else layers
 
 
 BLACK = ("#000", "#000000")
@@ -171,18 +227,21 @@ def numbers(spec):
 
 def load(project, cad):
     """The project's file (YAML) with the design system's records."""
-    return Office(json.loads(Path(cad).read_text(encoding="utf-8")), yaml.safe_load(Path(project).read_text(encoding="utf-8")))
+    raw = Path(cad).read_bytes()
+    office = Office(json.loads(raw), yaml.safe_load(Path(project).read_text(encoding="utf-8")))
+    office.cad_hash = hashlib.sha256(raw).hexdigest()
+    return office
 
 
-def local(project, given=None):
+def local(project, given=None, keys=("template", "ctb", "acadsharp", "layers_from")):
     """This PC's paths: `<project file>.local.yaml` beside the project's file, kept out of git."""
     path = Path(given) if given else Path(project).with_suffix(".local.yaml")
     if not path.exists():
         raise Missing("%s is missing: it names this PC's copies of the office's DWG and CTB (SKILL.md, This PC)" % path)
     rows = yaml.safe_load(path.read_text(encoding="utf-8"))
-    out = {key: Path(os.path.expandvars(value)).expanduser() for key, value in rows.items() if value}
-    for key in ("template", "ctb", "acadsharp"):
-        if key not in out:
+    out = {key: Path(os.path.expandvars(value)).expanduser() for key, value in rows.items() if value and key in keys}
+    for key in keys:
+        if key != "layers_from" and key not in out:
             raise Missing("%s does not say `%s`" % (path, key))
     gone = ["%s: %s" % row for row in out.items() if not row[1].is_file()]
     if gone:

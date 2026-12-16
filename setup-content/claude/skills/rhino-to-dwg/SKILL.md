@@ -21,6 +21,7 @@ The main file attaches the X files by relative paths, so the folder goes out who
 | `scripts/export_dwg.py`                     | Writes the folder                                                                             |
 | `scripts/check_dwg.py`                      | Checks the written files against the standard and the sheets, and prints the counts           |
 | `scripts/plot_dwg.py`                       | Plots windows of a file through a CTB to PDF, to look at the line weights                     |
+| `scripts/dwg_to_dxf.py`                     | Converts a DWG to a new DXF for the same plot                                                 |
 | `scripts/cad_views.py`, `scripts/office.py` | The drawing of a sheet, and the reading of the records; used by the others                    |
 | `scripts/make_example.py`                   | A made-up office and house, to prove the skill on a PC                                        |
 | `examples/office-dwg.yaml`                  | The project's file, every key explained                                                       |
@@ -30,7 +31,7 @@ The main file attaches the X files by relative paths, so the folder goes out who
 ## What goes in
 
 1. **The design system's CAD records**, `cad.json`: what each mark is in the office's files (block, attributes, layer, text, dimension and leader style). Fetch the present one into the work folder: `gh api -H "Accept: application/vnd.github.raw" repos/hongikarchi/design-system/contents/src/lib/catalog/cad.json`. Never edit it, and never fill in a value it lacks: that is a request to the design system.
-2. **The project's file**, from `examples/office-dwg.yaml`: which sheet goes into which X file, which office layer each part of the building lies on, the frame's words.
+2. **The project's file**, from `examples/office-dwg.yaml`: sheet and layer assignments, frame words, and optionally `site_axes`, `annotation_scale`, pen names and extra `readme` text. README.txt records the SHA-256 of the exact cad.json used.
 3. **The sheets' lists**, one JSON a sheet (`references/sheet-list.md`), written by the project's own drawing scripts from its Rhino models. A project without them needs that first: cut the models at the plan heights and section lines, name every line's part, and draw the same lists for its PDF and its CAD.
 4. **This PC's paths** (below).
 
@@ -42,10 +43,10 @@ The main file attaches the X files by relative paths, so the folder goes out who
 template: <the office's standard DWG> # every file starts from its layers, linetypes, styles and blocks
 ctb: <the office's plot style>
 acadsharp: <ACadSharp.dll> # the net8.0 build of the NuGet package ACadSharp 3.8.67 (MIT), and the .NET 8 runtime
-layers_from: # optional: an office DWG that has the layers cad.json names without their values
+layers_from: # optional fallback for older records with an empty addedLayers entry
 ```
 
-Look for the office's two files on the PC first; `standard.template` and `standard.ctb` of `cad.json` say which. When they are not there, ask the user where they are, copy them into a folder of the project that git ignores, and work on the copies. The address of a file server never goes into a tracked file, an issue or a commit.
+Check the local paths first. In cad.json, `standard.template` describes the drawing to look for and `standard.ctb` names the plot style file. If either copy is missing or the template is unclear, ask the user where the originals are, copy them into a folder of the project that git ignores, and work on the copies. The address of a file server never goes into a tracked file, an issue or a commit.
 
 Also needed: Windows with the fonts of the template's text styles, and `uv`.
 
@@ -60,8 +61,9 @@ First time on a PC: `RUN "S/scripts/make_example.py" <new folder> <ACadSharp.dll
 1. **Lists.** Run the project's drawing scripts for today's models.
 2. **Ask** what only the user knows: the frame's project lines and date, and any part of the building whose office layer is not clear. The layer is the one the office's own drawings use for that element, so that the CTB gives the weight.
 3. **Write.** `RUN "S/scripts/export_dwg.py" P --cad W/cad.json --lists W/lists --out <new folder> --work <new folder in W>`. It stops before writing when something is not settled and names all of it: a part without a layer, a mark whose record is incomplete. Tell the user what is missing; do not work around it. Both folders must be new or empty.
-4. **Check.** `RUN "S/scripts/check_dwg.py" P --cad W/cad.json --lists W/lists --work <the same work folder> --ctb <the office's CTB>`. It stops on the first broken rule. Keep its counts for step 6.
-5. **Look.** Plot a plan, a section and an elevation with `plot_dwg.py` (its docstring has the command) and, when the PC has an office drawing of the same kind, that one through the same CTB at the same scale. Put them side by side: what is cut reads heaviest, the surroundings lightest. A wrong weight is a wrong layer in P, never a colour on an object.
+   The ezdxf warning `target document has older DXF version than the source document` means the template is newer than the required 2013 output. Check the saved result in the following steps.
+4. **Check.** `RUN "S/scripts/check_dwg.py" P --cad W/cad.json --lists W/lists --work <the same work folder>`. The CTB comes from the local file unless overridden with `--ctb <path>`. It stops on the first broken rule. Keep its counts for step 6.
+5. **Look.** Plot a plan, a section and an elevation with `plot_dwg.py` (its docstring has the command). For a comparable office drawing, run `RUN "S/scripts/dwg_to_dxf.py" P <drawing.dwg> W/comparison.dxf` and plot that DXF through the same CTB at the same scale. Put them side by side: what is cut reads heaviest, the surroundings lightest. A wrong weight is a wrong layer in P, never a colour on an object.
 6. **Open it in ZWCAD**, following the `app-control` ZWCAD rules. Use its ping first. If ZWCAD is closed, ask the user to open it.
    - Open each X file, then the main file: `zwcad_manage_document` `open` with `read_only: true` and `launch_if_needed: false`. Say first which drawing was active, and make it active again at the end.
    - Count with `zwcad_select_entities` `select`, mode 5 and a `filter`: `INSERT` by `block_name`, `LEADER`, `TEXT` by `textstyle`, and each line type on the layers of fixtures and doors, which must be 0. Compare with step 4.

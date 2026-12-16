@@ -16,6 +16,7 @@ import datetime
 import re
 import shutil
 import sys
+from io import StringIO
 from pathlib import Path
 
 import ezdxf
@@ -51,7 +52,7 @@ def to_dxf(io, dwg, dxf):
     """A DWG as DXF, read by ACadSharp. Returns what it could not read."""
     notes = []
     cad = io.DwgReader.Read(str(dwg), io.NotificationEventHandler(lambda sender, e: notes.append(str(e.Message))))
-    io.DxfWriter.Write(str(dxf), cad, False, None, None)
+    io.DxfWriter.Write(str(dxf) if isinstance(dxf, Path) else dxf, cad, False, None, None)
     return cad, notes
 
 
@@ -93,10 +94,9 @@ def to_dwg(io, dxf, dwg, doc, office):
         file.write(page)
 
 
-def template(office, general, extra, used, frames=False):
-    """A new drawing that holds the office's tables and blocks and nothing else, the layers the template lacks and the marks of ours.
-    The sheet frames, which carry names of people, go into the main file alone. extra: an office drawing that has the layers
-    cad.json names without their values (`layers_from`), or None."""
+def template(office, general, extra, used, blocks):
+    """Copy the office's tables and blocks, which the office goes on drawing with, and the marks of ours this file uses.
+    The sheet frames carry names of people and go only into a file that uses them."""
     doc = ezdxf.new("R2013", units=ezdxf.units.MM)
     plain = ("bylayer", "byblock", "continuous")
     take = xref.Loader(general, doc)
@@ -104,8 +104,9 @@ def template(office, general, extra, used, frames=False):
     take.load_text_styles([s.dxf.name for s in general.styles if s.dxf.name])
     take.load_dim_styles([s.dxf.name for s in general.dimstyles])
     take.load_layers([layer.dxf.name for layer in general.layers])
+    frames = {office.frame["block"], *office.project["frame"].get("blocks", [])} - set(blocks)
     for block in general.blocks:
-        if not block.name.startswith("*") and not block.block.dxf.get("xref_path") and (frames or block.name not in frame_blocks(office)):
+        if not block.name.startswith("*") and block.name not in frames and not block.block.dxf.get("xref_path"):
             take.load_block_layout(block)
     take.execute()
     for name, a in office.standard["addedLayers"].items():
@@ -121,7 +122,7 @@ def template(office, general, extra, used, frames=False):
     if lacking:
         raise Missing("no colour and linetype for the layers %s: not in the template, and cad.json does not give them. An office DWG that has "
                       "them can be named as `layers_from`" % ", ".join(lacking))
-    cad_views.marks(doc, office)
+    cad_views.marks(doc, office, blocks)
     for name in set(general.header.varnames()) & {"$LTSCALE", "$PSLTSCALE", "$MEASUREMENT", "$LUNITS", "$LUPREC", "$MIRRTEXT"}:
         doc.header[name] = general.header[name]
     doc.header["$TEXTSTYLE"] = office.style
@@ -132,11 +133,7 @@ def template(office, general, extra, used, frames=False):
     return doc
 
 
-def frame_blocks(office):
-    return set(office.project["frame"].get("blocks", [])) | {office.frame["block"]}
-
-
-def axes(doc, office, spec):
+def axes(doc, office, spec, lists):
     """A named UCS a cell, `site_axes` of the project's file: the site's east and north, so that its coordinates can be read there.
     turn: degrees from the model's axes to the site's; move: the site's 0 in the model."""
     site, (w, h) = office.project["site_axes"], office.cell
@@ -145,8 +142,13 @@ def axes(doc, office, spec):
     field, plan = office.paper["field"], office.plan_origin
     x0, y0 = field[0] * 100 - plan[0], (office.paper["height"] - field[1]) * 100 - plan[1]
     for no, col, row in spec["cells"]:
-        doc.ucs.new("SITE-" + no, dxfattribs={"origin": (w * col + x0 - c * tx - s * ty, h * row + y0 + s * tx - c * ty, 0),
-                                              "xaxis": (c, -s, 0), "yaxis": (s, c, 0)})
+        data = lists[no]
+        pick = cad_views.placement(office, spec, data, col, row)
+        titles = {pick((r["x"], r["y"])): r["name"] for r in data["items"] if r["kind"] == "title"}
+        for i, view in enumerate(cad_views.views(data) or [{}]):
+            name = view.get("name") or titles.get(pick(view.get("at"))) or data["title"]
+            doc.ucs.new(name, dxfattribs={"origin": (w * (col + i) + x0 - c * tx - s * ty, h * row + y0 + s * tx - c * ty, 0),
+                                         "xaxis": (c, -s, 0), "yaxis": (s, c, 0)})
 
 
 def show(doc):
@@ -233,16 +235,17 @@ def guide(office, main, used, layers, cells, table, template):
          "한 칸은 %d x %d mm(1/100)이고, 각 칸의 테두리는 %s 레이어에 있습니다." % (*office.cell, office.project["layers"]["cell"]), "", "장"]
     for no, title, name, saved, scales in cells:
         L.append("  %s %s: %s, 저장 경로 %s, %d번 참조 (배율 %s)" % (no, title, name, saved, len(scales), ", ".join("%g" % v for v in sorted(set(scales)))))
-    ours = sorted({r["block"] for r in office.blocks() if r.get("source") == "ours"})
+    ours = sorted({r["block"] for r in office.blocks() if r.get("source") == "ours" and any(("block", r["block"]) in counts for counts in used.values())})
     L += ["", "블록",
           "  속성을 달아 새로 만든 표시: %s" % ", ".join(ours),
           "  가구와 문처럼 모양이 같은 것은 한 정의를 같이 씁니다. 다른 물건에 가려 모양이 다르면 번호가 붙은 정의가 따로 생깁니다.",
           "  도각 %s에는 속성이 없어 도면명, 축척, 번호를 블록 위에 글자로 적었습니다." % frame["block"], "",
-          "레이어 (요소 / 레이어 / 색 번호 / 출력)"]
-    rows = dict(office.elements, **{"상세: " + k: v for k, v in office.details.items()})
-    for part, how in rows.items():
+          "레이어 (요소 / 레이어 / 선종류 / 색 번호 / 출력)"]
+    details = {"상세 " + k: v for k, v in office.details.items()}
+    for part, how in [*office.elements.items(), *details.items(), *office.pens.items()]:
         if how:
-            L.append("  %s / %s / %s / %s" % (how.get("name", part), how["layer"], layers[how["layer"]], pen(table, layers[how["layer"]])))
+            color, line = layers[how["layer"]]
+            L.append("  %s / %s / %s / %s / %s" % (how.get("name", part), how["layer"], how.get("linetype", line), color, pen(table, color)))
     for name in office.files:
         count, blocks = {}, {}
         for (layer, kind), n in used[name].items():
@@ -252,7 +255,9 @@ def guide(office, main, used, layers, cells, table, template):
                 count[layer] = count.get(layer, 0) + n
         say = lambda row: ", ".join("%s %d" % (k, v) for k, v in sorted(row.items(), key=lambda kv: kv[0].lower()))
         L += ["", name, "  레이어별 객체 수: " + say(count), "  블록별 참조 수: " + say(blocks)]
-    return "\n".join(L) + "\n"
+    if office.project.get("readme"):
+        L += ["", office.project["readme"].rstrip()]
+    return "\n".join(L + ["", "cad.json SHA-256 " + office.cad_hash]) + "\n"
 
 
 def main():
@@ -264,29 +269,40 @@ def main():
     parser.add_argument("--date", default=datetime.date.today().strftime("%y%m%d"), help="yymmdd of the main file's name")
     args = parser.parse_args()
     office, here, lists = of.load(args.project, args.cad), of.local(args.project, args.local), of.sheets(args.lists)
-    wanted = office.refuse(lists)
     for folder in (args.out, args.work):
         if folder.exists() and any(folder.iterdir()):
             raise Missing("%s is not empty: a set goes into a new folder, never over drawings that are there" % folder)
     io = clr(here["acadsharp"])
-    for folder in ("standard", "dxf", "dwg", "readback"):
-        (args.work / folder).mkdir(parents=True, exist_ok=True)
-    standard = {}
-    for key in ("template", "layers_from"):
-        if key in here:
-            to_dxf(io, here[key], args.work / "standard" / (key + ".dxf"))
-            standard[key] = ezdxf.readfile(args.work / "standard" / (key + ".dxf"))
-    used, layers, cells = {}, {}, []
-    for name in (*office.files, MAIN):
-        doc = template(office, standard["template"], standard.get("layers_from"), wanted, frames=name == MAIN)
-        layers = {layer.dxf.name: layer.dxf.color for layer in doc.layers}
-        if name == MAIN:
-            cells = sheets(doc, office, lists)
-        else:
-            used[name] = cad_views.populate(doc, office.files[name], lists, office)
-            if "site_axes" in office.project and name == office.project["site_axes"]["file"]:
-                axes(doc, office, office.files[name])
-        show(doc)
+
+    def prepare(wanted, blocks):
+        """Draw once in memory so even a problem in the last cell stops the set before its first file."""
+        from System.IO import MemoryStream
+        standard, sources, drawings, used = {}, {}, {}, {}
+        for key in ("template", "layers_from"):
+            if key in here:
+                stream = MemoryStream()
+                to_dxf(io, here[key], stream)
+                sources[key] = bytes(stream.ToArray())
+                standard[key] = ezdxf.read(StringIO(sources[key].decode("utf-8-sig"), newline=None))
+        for name, names in blocks.items():
+            doc = template(office, standard["template"], standard.get("layers_from"), wanted, names)
+            if name == MAIN:
+                cells = sheets(doc, office, lists)
+            else:
+                used[name] = cad_views.populate(doc, office.files[name], lists, office)
+                if name == office.project.get("site_axes", {}).get("file"):
+                    axes(doc, office, office.files[name], lists)
+            show(doc)
+            drawings[name] = doc
+        layers = {layer.dxf.name: (layer.dxf.color, layer.dxf.linetype) for layer in drawings[MAIN].layers}
+        table = acadctb.load(str(here["ctb"]))
+        return sources, drawings, guide(office, named(office, MAIN, args.date), used, layers, cells, table, here["template"].name)
+
+    sources, drawings, readme = office.refuse(lists, prepare)
+    (args.work / "standard").mkdir(parents=True, exist_ok=True)
+    for key, raw in sources.items():
+        (args.work / "standard" / (key + ".dxf")).write_bytes(raw)
+    for name, doc in drawings.items():
         path = named(office, name, args.date)
         made, dwg, back = (args.work / folder / path.parent / (path.name + suffix) for folder, suffix in (("dxf", ".dxf"), ("dwg", ".dwg"), ("readback", ".dxf")))
         for folder in (made, dwg, back):
@@ -300,8 +316,7 @@ def main():
         print(path, dwg.stat().st_size, "bytes,", len(set(notes)), "notes on reading back", flush=True)
         for note in sorted(set(notes))[:8]:
             print("   ", note[:150])
-    table = acadctb.load(str(here["ctb"]))
-    (args.work / "dwg" / "README.txt").write_text(guide(office, named(office, MAIN, args.date), used, layers, cells, table, here["template"].name), encoding="utf-8-sig")
+    (args.work / "dwg" / "README.txt").write_text(readme, encoding="utf-8-sig")
     shutil.copytree(args.work / "dwg", args.out, dirs_exist_ok=True)
     print("written to", args.out)
 
