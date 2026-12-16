@@ -9,12 +9,12 @@ The program reads a project's design system from its folder and writes changes i
 
 ## Before the first call
 
-Call `list_projects`. When that does not work, look at the project's `.mcp.json`:
+Call `list_projects`. When that does not work, look at the repository's `.mcp.json` (Claude) or `.codex/config.toml` (Codex):
 
 | What you find | Do |
 |---|---|
-| `.mcp.json` names `design-system`, but the tools are missing or do not answer | check the tray first. Follow `app-control` under "When Design System does not connect". If stopped, ask the user to start **Design System** and wait. Do not start it yourself, and do not edit the value files instead |
-| `.mcp.json` does not name it | the project is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `app-control` skill. Follow step 3 of "Connect a project" for either connection method. No: this skill does not apply, and the project's own rules say how its look is changed |
+| The file names `design-system`, but the tools are missing or do not answer | check the tray first. Follow `app-control` under "When Design System does not connect". If stopped, ask the user to start **Design System** and wait. Do not start it yourself, and do not edit the value files instead |
+| The file does not name it | this agent is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `app-control` skill. Follow step 3 of "Connect a project" for either connection method. No: this skill does not apply, and the project's own rules say how its look is changed |
 | The program is not on this PC | it is installed from https://github.com/hongikarchi/design-system/releases/latest; the user does that |
 
 Then, in the list:
@@ -27,24 +27,26 @@ Then, in the list:
 
 | To | Call |
 |---|---|
-| see a project at a glance | `get_project` |
+| see a project at a glance | `get_project`: check `preset.problem` before `preset.update`. For `preset.problem.code` = `preset_version_unknown`, say you cannot tell whether a newer version exists, never "up to date" |
 | find the value behind a colour, a size or a gap | `list_values`, then follow `refs` to the value that holds the literal |
 | change values | `update_value`, all changes of one request in one call; `theme` for a theme's own value |
 | add a value | `create_value`; the name has its group's word in it (`--color-…`, `--space-…`) |
 | remove a value or a part | `delete_value`, `delete_part` |
 | see the parts and who uses them | `list_parts` |
 | add a part from the preset | `list_presets`, `get_preset`, then `create_part` |
-| bring the preset's newer version | `update_design_system`, when `get_project` says `preset.update`. What the project changed itself stays (`kept`): show it |
+| bring the preset's newer version | `update_design_system`, when `get_project` says `preset.update`. Only selected files and their dependencies update. Before the second call, show each `needed_files` note (extra files and what needs them). What the project changed itself stays (`kept`): show it |
 | give a project without a design system one | `create_design_system`, with the preset or empty |
 | say where a project's values and parts lie | `update_project_map`; it replaces the whole map, so begin from the one `get_project` gives |
 | find colours and sizes written in the code | `list_code_values`, `list_code_parts`. An entry marked `in_script` was found in a script outside its styles, a guess by its form: list those apart and let the user choose |
 | put the values into Figma | `get_figma_variables`, then write them with the Figma connection (below) |
-| read a file of a change that the preview left out | `get_preview` with the `preview` id: without `path` the files, with a folder the files in it, with a file its diff, a page at a time (`from` is the `next` of the page before) |
+| read a file of a change that the preview left out | `get_preview` with the `project` and `preview` ids: without `path` the files, with a folder the files in it, with a file its diff, a page at a time (`from` is the `next` of the page before) |
 | see what was changed since the program opened | `list_activity` |
 
 **Figma.** `get_figma_variables` writes nothing into Figma. A variable with an `alias` is written as a reference to the variable of that name, not as a copied value. Which Figma file it goes into: the project's notes, else ask the user.
 
 ## Scattered values in code
+
+For `create_values_from_code` and `undo_write`, tell users on older versions to update Design System to 0.8.0 or later.
 
 Start with `list_code_values` for usage counts (`use`), suggested `name` and similar entries (`near`). Prefer `create_values_from_code` over repeated `create_value` calls. One preview and one write add the chosen values, create the design system if missing and replace eligible uses in code.
 
@@ -57,7 +59,7 @@ Start with `list_code_values` for usage counts (`use`), suggested `name` and sim
 `create_project` and `delete_project` change only the program's own list. Every other write goes like this:
 
 1. Call the tool with `dry_run: true`. Nothing is written.
-2. **Show the result in the conversation before the next call:** one line that says what will change and on which branch; the diff, as a `diff` block; what changes with it (`also`); the `notes`; and which files have changes not yet committed. A large change comes as a summary: how many files in `total`, the changed and deleted files by name, the new ones by folder. Show those counts and pass on what `left_out` says is missing. When the user asks about a file that is not shown, or a changed file of the project's own is among what was left out, read it with `get_preview` first. The second call writes the whole change, not only what the summary showed: say so when `left_out` is not null.
+2. **Show the result in the conversation before the next call:** one line that says what will change and on which branch; the diff, as a `diff` block; what changes with it (`also`); the `notes`; and which files have changes not yet committed. A large change comes as a summary: how many files in `total`, added, changed and deleted files by name or folder. Show those counts and pass on what `left_out` says is missing. When the user asks about a file that is not shown, or a changed file of the project's own is among what was left out, read it with `get_preview` first. The second call writes the whole change, not only what the summary showed: say so when `left_out` is not null.
 3. Call the same tool with the same input and the `preview` id. It writes exactly that change. A preview holds for 10 minutes.
 
 Do not put both calls into one step: the user must be able to read the diff in between. Whether to wait for a yes is the user's permission mode; do not ask a second time when the mode already asks. When the diff shows more than was asked for, stop and ask.
@@ -73,7 +75,7 @@ The answer has a `code`, a sentence, `list` (what the sentence names) and `next`
 | Code | Do |
 |---|---|
 | `preview_stale`, `preview_unknown` | make the preview again and show the new diff; it may differ from the one shown before |
-| `in_use` | tell what uses it (`list`); change those first only if the user wants it |
+| `in_use` | `delete_part` also counts pages loading the part by its built URL. Tell what uses it (`list`); change those first only if the user wants it |
 | `no_layout` | the project has no design system yet: offer `create_values_from_code` for scattered values, `create_design_system` for a fresh start, or a map when its values already live in CSS elsewhere. Do not choose for the user |
 | `older_version` | the part needs the preset's newer version: offer `update_design_system`, which is a change of its own |
 | `file_required` | choose the file from `list` by what it holds; ask when it is not clear |
