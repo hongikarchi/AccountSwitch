@@ -81,7 +81,7 @@ test('every shipped skill has two Korean words in the first 115 description char
   }
 });
 
-test('the bundle has rules, settings, thirty-one skills and Paseo, and no personal name', () => {
+test('the bundle has rules, settings, thirty-two skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -111,6 +111,7 @@ test('the bundle has rules, settings, thirty-one skills and Paseo, and no person
     'photo-to-rhino',
     'print-check',
     'progress-report',
+    'project-manager',
     'prompt-in-figma',
     'rhino-to-dwg',
     'rhino-to-render',
