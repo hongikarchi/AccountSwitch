@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Velopack;
 using Velopack.Sources;
@@ -12,11 +14,13 @@ namespace AccountSwitch.Desktop
     internal sealed class Updater
     {
         public const string ReleaseRepository = "https://github.com/hongikarchi/AccountSwitch";
-        private readonly UpdateManager manager;
-        private UpdateInfo pending;
+        private readonly Manager manager;
+        private readonly object gate = new object();
+        private volatile VelopackAsset ready;
         private Task running;
         public string State { get; private set; } = "idle";
-        public string Available { get; private set; }
+        public string Available => ready?.Version.ToString();
+        public string Downloading { get; private set; }
         public string Error { get; private set; }
         public DateTime? CheckedAt { get; private set; }
         public event Action Changed;
@@ -26,15 +30,11 @@ namespace AccountSwitch.Desktop
             try
             {
                 manager = string.IsNullOrWhiteSpace(source)
-                    ? new UpdateManager(new GithubSource(ReleaseRepository, null, false))
-                    : new UpdateManager(source.Trim());
+                    ? new Manager(new GithubSource(ReleaseRepository, null, false))
+                    : new Manager(source.Trim());
                 // A build run outside an installation cannot update itself.
                 if (!manager.IsInstalled) State = "unavailable";
-                else if (manager.UpdatePendingRestart is VelopackAsset ready)
-                {
-                    State = "ready";
-                    Available = ready.Version.ToString();
-                }
+                else if ((ready = manager.UpdatePendingRestart) != null) State = "ready";
             }
             catch (Exception error)
             {
@@ -43,50 +43,86 @@ namespace AccountSwitch.Desktop
             }
         }
 
-        public Task Check()
+        public Task Check(bool automatic = false)
         {
-            if (manager == null || State == "unavailable" || State == "ready") return Task.CompletedTask;
-            if (running != null && !running.IsCompleted) return running;
-            return running = Run();
+            lock (gate)
+            {
+                if (State == "unavailable" || manager.Stopping.IsCancellationRequested) return Task.CompletedTask;
+                if (running != null && !running.IsCompleted) return running;
+                var now = DateTime.UtcNow;
+                if (automatic && now - CheckedAt < TimeSpan.FromHours(1)) return Task.CompletedTask;
+                CheckedAt = now;
+                return running = Task.Run(Run);
+            }
         }
+
+        public Task CheckBeforeRestart() => Task.WhenAny(Check(), Task.Delay(TimeSpan.FromSeconds(5)));
 
         private async Task Run()
         {
-            Set("checking");
+            if (ready == null) Set("checking");
             try
             {
                 var info = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
-                CheckedAt = DateTime.Now;
-                if (info == null)
+                if (info == null || (ready != null && info.TargetFullRelease.Version <= ready.Version))
                 {
-                    Set("current");
+                    if (ready == null) Set("current");
                     return;
                 }
-                Available = info.TargetFullRelease.Version.ToString();
-                Set("downloading");
-                await manager.DownloadUpdatesAsync(info).ConfigureAwait(false);
-                pending = info;
-                Set("ready");
+                manager.Stopping.Token.ThrowIfCancellationRequested();
+                Downloading = info.TargetFullRelease.Version.ToString();
+                Set(ready == null ? "downloading" : "ready");
+                await manager.DownloadUpdatesAsync(info, cancelToken: manager.Stopping.Token).ConfigureAwait(false);
+                ready = info.TargetFullRelease;
             }
             catch (Exception error)
             {
                 Error = error.Message;
-                Set("error");
+                if (ready == null) Set("error");
+            }
+            finally
+            {
+                Downloading = null;
+                if (ready != null) Set("ready");
             }
         }
 
         /// <summary>Replace the program now and start the new version (the caller stops the server first).</summary>
         public void ApplyAndRestart()
         {
-            var asset = pending?.TargetFullRelease ?? manager?.UpdatePendingRestart;
+            var asset = manager?.StopAndGetReady();
             if (asset != null) manager.ApplyUpdatesAndRestart(asset);
         }
 
         /// <summary>At exit: apply a downloaded update after this process ends, without restarting.</summary>
         public void ApplyAtExit()
         {
-            var asset = pending?.TargetFullRelease ?? manager?.UpdatePendingRestart;
+            var asset = manager?.StopAndGetReady();
             if (asset != null) manager.WaitExitThenApplyUpdates(asset, true, false);
+        }
+
+        private sealed class Manager : UpdateManager
+        {
+            public readonly CancellationTokenSource Stopping = new CancellationTokenSource();
+
+            public Manager(IUpdateSource source) : base(source) { }
+            public Manager(string source) : base(source) { }
+
+            public VelopackAsset StopAndGetReady()
+            {
+                Stopping.Cancel();
+                return IsInstalled ? UpdatePendingRestart : null;
+            }
+
+            // Velopack 1.2.158 runs cleanup even on failure. Keep the previous full
+            // package then, and never remove the package selected for exit.
+            protected override void CleanPackagesExcept(string assetToKeep)
+            {
+                if (Stopping.IsCancellationRequested) return;
+                if (!File.Exists(assetToKeep) && UpdatePendingRestart is VelopackAsset previous)
+                    assetToKeep = Path.Combine(Locator.PackagesDir, previous.FileName);
+                base.CleanPackagesExcept(assetToKeep);
+            }
         }
 
         private void Set(string state)

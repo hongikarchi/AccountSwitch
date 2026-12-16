@@ -18,6 +18,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let backgroundItem = NSMenuItem(
         title: "창을 닫아도 메뉴 막대에 남기", action: #selector(toggleBackground), keyEquivalent: "")
 
+    override init() {
+        super.init()
+        // Sparkle can install a staged version without checking for a newer one. Catch up on launch.
+        let sparkle = updater.updater
+        let defaults = UserDefaults.standard
+        let key = "lastUpdateCheckVersion"
+        if sparkle.automaticallyChecksForUpdates && defaults.string(forKey: key) != Paths.version {
+            defaults.set(Paths.version, forKey: key)
+            sparkle.checkForUpdatesInBackground()
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = mainMenu()
         shell = ShellWindow()

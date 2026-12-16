@@ -13,6 +13,7 @@ namespace AccountSwitch.Desktop
         /// <summary>Closing the window keeps the program in the tray.</summary>
         public bool Background { get; set; } = true;
         public bool TrayHintShown { get; set; }
+        public string NotifiedUpdate { get; set; }
         /// <summary>Optional update feed override (folder or URL); empty uses the release feed.</summary>
         public string UpdateSource { get; set; } = "";
         /// <summary>The version whose icon Windows was last told about (ShortcutIcons).</summary>
