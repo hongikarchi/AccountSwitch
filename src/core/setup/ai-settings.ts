@@ -267,6 +267,15 @@ function settingsRow(reader: AiReader, places: Places, content: string) {
     .filter(([key, shipped]) => !Object.hasOwn(ours, key) && Object.is(result[key], shipped))
     .map(([key]) => key);
   for (const key of removed) delete result[key];
+  // Cleanup for versions before 0.3.45, shipped in v0.3.45 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  if (result.autoCompactWindow === 300000 && isObject(result.modelSettings)) {
+    for (const [model, settings] of Object.entries(result.modelSettings)) {
+      if (!isObject(settings) || settings.autoCompactWindow !== 1000000) continue;
+      delete settings.autoCompactWindow;
+      if (!Object.keys(settings).length) delete result.modelSettings[model];
+      removed.push(`modelSettings.${model}.autoCompactWindow`);
+    }
+  }
   changed.push(...removed.map((key) => `${key} 빼기`));
   if (!changed.length) return { ...base, action: 'same' } satisfies PlannedRow;
   const indent = /^([ \t]+)"/m.exec(bytes.toString('utf8'))?.[1] ?? '  ';

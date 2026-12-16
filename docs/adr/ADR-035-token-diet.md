@@ -10,7 +10,7 @@ Use measured on one PC from 2026-12-11 to 12-15: most tokens went to rereading l
 
 - `settings.json` compacts at 300,000 tokens (`autoCompactWindow`), the advisor is off (`advisorModel` unset) and the workflow usage warning is back (`skipWorkflowUsageWarning` unset).
 - `settings.json` stops loading the plugins synced from the claude.ai account (`syncClaudeAiPlugins: false`, user 2026-12-15); the synced skills stay.
-- The settings file is still only filled in, with one exception: a key AccountSwitch shipped and retired is removed when it still holds exactly the shipped value. A value the user chose stays. Without it, a key once shipped could never be taken back.
+- The app fills missing settings and removes retired keys only at their shipped values. A [per-model window](https://code.claude.com/docs/en/settings-reference#modelsettings) overrides the global window in the same file, so SPEC 3.11 removes the million-token overrides that prevented compaction near 300,000 tokens (#330).
 - Skill descriptions say what the skill does, when to use it, and a few Korean triggers, about 300 to 450 characters; the detail lives in the body.
 - The Rhino guidance lives in the `app-control` skill, loaded only when Rhino work starts, and the global rules keep a pointer. The note appended to `CLAUDE.md` and `AGENTS.md` repeated it in every conversation; the next AI-settings run removes it.
 - See the [Paseo notification rule](../../setup-content/claude/skills/paseo-workflow/SKILL.md#L186-L188).
