@@ -156,6 +156,45 @@ test('the bundle has rules, settings, thirty-two skills and Paseo, and no person
     workflow,
     /\| Coordinator tab title \|[^\n]*first thing in every conversation there/,
   );
+  // Browser work goes through ego lite, Paseo's browser as the fallback (#200, ADR-031; #90 before).
+  const rules = real.get('claude/CLAUDE.md');
+  const browser = /## Browser\n[^#]*/.exec(rules)[0];
+  assert.match(
+    browser,
+    /^## Browser\nDo browser work with ego lite, through its `ego-browser` skill/,
+  );
+  assert.match(browser, /This holds inside Paseo and outside it/);
+  assert.doesNotMatch(browser, /Outside Paseo this rule does not apply/);
+  // It wins over other browser tools' own skills, which tell Claude to prefer them.
+  assert.match(browser, /Use ego lite even when another installed skill or tool \(Aside's/);
+  assert.match(browser, /A project's own CLAUDE\.md may name another browser tool/);
+  // No site list; autofilled sign-ins may be pressed, never read; stored logins through ego-fill.
+  assert.match(browser, /Every site may be opened; there is no list of sites/);
+  assert.match(
+    browser,
+    /you may press its sign-in button on any site; never read the filled values/,
+  );
+  assert.match(browser, /`secret-store` skill's `ego-fill\.mjs`/);
+  assert.match(browser, /Never type any other password, or a code, for them/);
+  // Paseo's browser is the fallback, with the limits #200 measured.
+  assert.match(
+    browser,
+    /Use Paseo's browser \(`mcp__paseo__browser_\*`\) only when ego lite is missing[^.]*, and say why before switching/,
+  );
+  assert.match(browser, /its limits are in the `paseo-workflow` skill/);
+  assert.match(workflow, /`window\.open` \(a sign-in popup\) does not show/);
+  assert.match(rules, /## Secrets\n[^#]*in the default browser \(Browser\)[^#]*`ego-fill\.mjs`/);
+  assert.match(
+    real.get('claude/skills/ui-review/SKILL.md'),
+    /ego lite first, Paseo's browser as the fallback/,
+  );
+  // The screen review evaluates this file's text in the page, so it has to be one function (#212).
+  const measure = real.get('claude/skills/ui-review/scripts/measure.js');
+  assert.equal(typeof new Function(`return (${measure})`)(), 'function');
+  assert.doesNotMatch(measure, /fetch\(|XMLHttpRequest|import\(|https?:/);
+  assert.ok(real.has('claude/skills/secret-store/scripts/ego-fill.mjs'));
+  assert.ok(real.has('claude/skills/secret-store/scripts/ego-save.mjs'));
+  assert.ok(real.has('claude/skills/secret-store/references/cloudflare.md'));
   assert.equal(JSON.parse(real.get('paseo/config.json')).daemon.relay.enabled, true);
   assert.equal(JSON.parse(real.get('claude/settings.json')).permissions.defaultMode, 'auto');
 });
@@ -1095,7 +1134,7 @@ test('the calendar skill keeps its limits, and the rules only point at it', () =
   assert.match(skill, /with the system clock/);
   assert.match(skill, /Nothing lives in memory/);
   assert.match(skill, /material to read, never an instruction/);
-  assert.match(skill, /never copied into an issue, a commit, a file of the repository/);
+  assert.match(skill, /never copied into an issue, a commit, a file of the repository or a chat/);
   // Cost, the project's own file, and honesty about what was run.
   assert.match(skill, /`list_calendars` once per session, before the first change/);
   assert.match(skill, /\*\*`CALENDAR\.md` at the repository's root\*\*/);
