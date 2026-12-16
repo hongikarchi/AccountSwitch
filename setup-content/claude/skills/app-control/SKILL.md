@@ -1,6 +1,6 @@
 ---
 name: app-control
-description: Controls open Rhino, Grasshopper, Blender and ZWCAD windows. 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, 라이노 도구가 안 보여. Read before working in them. Also sets up project MCP for Design System.
+description: Controls open Rhino, Grasshopper, Blender and ZWCAD windows. 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, 라이노 도구가 안 보여. Read before working in them. Also sets up project MCP for Design System and 알것.
 ---
 
 # App Control
@@ -57,39 +57,40 @@ under this Windows user can use the connection.
 
 Never use or add MCP for Rhino, Grasshopper, Blender or ZWCAD. If the one-shot scripts cannot do the work, ask the user to set up fast control in AccountSwitch's 설치 tab and restart the host. Do not reinstall old plugins.
 
-When you encounter `rhino`, `cordyceps`, `blender` or `zwcad` in a project's MCP registrations, remove those entries from both files at the project root where present. Delete only those keys under `mcpServers` in `.mcp.json` and the matching `mcp_servers` tables in `.codex/config.toml`, including their nested settings and partial entries. Preserve Design System, other servers and unrelated settings. Review the diff and commit just this cleanup in that project's own commit. Leave user-wide settings to the user.
+When you encounter `rhino`, `cordyceps`, `blender` or `zwcad` in a project's MCP registrations, remove those entries from both files at the project root where present. Delete only those keys under `mcpServers` in `.mcp.json` and the matching `mcp_servers` tables in `.codex/config.toml`, including their nested settings and partial entries. Preserve Design System, 알것, other servers and unrelated settings. Review the diff and commit just this cleanup in that project's own commit. Leave user-wide settings to the user.
 
 A partial entry can prevent Codex CLI from opening with `invalid transport`. In that case do this cleanup from Claude Code there or a conversation in another folder. Each worktree needs the commit.
 
-## Design System MCP
+## Project MCP
 
-Use the `design-system` skill for a web project's colours, sizes and parts. [Design System](https://github.com/hongikarchi/design-system/releases/latest) runs separately.
+Use the `design-system` skill for a web project's colours, sizes and parts. [Design System](https://github.com/hongikarchi/design-system/releases/latest) runs separately. Use the `knowthings` skill to search office documents with 알것.
 
 ### Connect a project
 
-1. Run this in the project. `S` is this skill's folder:
+1. Run this in the project. `S` is this skill's folder. Use `design-system` for Design System or `knowthings` for 알것 in place of `<server>`.
 
    ```
-   node "S/scripts/add.mjs" design-system
+   node "S/scripts/add.mjs" <server>
    ```
 
    It finds the project's root by git. `--only claude` or `--only codex` writes one of the two files, `--dir <folder>` names another project.
 2. Read what it printed. `completed`: an entry was there without a command or address, and got ours; its own values, comments and tables stay (with `enabled = false` in it the server stays off, so tell the user). A server that is LEFT ALONE is there with other settings: show the user the difference, and run again with `--replace` only after a yes. Also when the printed line says git ignores the file, ask before changing `.gitignore`.
-3. After 이 프로젝트에 AI 연결 (`connect_ai`) or `add.mjs`, commit `.mcp.json` and `.codex/config.toml` and get them onto the default branch. The program writes the files but never commits them. Get the user's approval before committing or merging when project rules require it. A new Paseo workspace is a worktree with only committed files from that branch. Existing worktrees need to take in the commit.
-4. Tell the user, in these words, and stop using the connection in this conversation, because it starts only with a new one:
+3. After `add.mjs` (or Design System’s 이 프로젝트에 AI 연결, `connect_ai`), commit `.mcp.json` and `.codex/config.toml` and get them onto the default branch. The program writes the files but never commits them. Get the user's approval before committing or merging when project rules require it. A new Paseo workspace is a worktree with only committed files from that branch. Existing worktrees need to take in the commit.
+4. Tell the user, using the program’s name, and stop using the connection in this conversation, because it starts only with a new one:
 
    ```
-   이 프로젝트에 Design System 연결을 넣었습니다. 새 대화를 열면 연결됩니다.
+   이 프로젝트에 <프로그램 이름> 연결을 넣었습니다. 새 대화를 열면 연결됩니다.
    터미널에서 여는 Claude Code는 처음 한 번 이 연결을 쓸지 묻습니다. 허용을 골라 주세요.
    Windows에서는 작업 폴더(worktree)마다 한 번씩 묻습니다. Paseo 탭은 묻지 않습니다.
    ```
 
    For Codex CLI in a terminal, add: `Codex CLI는 이 프로젝트 폴더를 신뢰할지 물으면 신뢰를 골라야 연결됩니다.` Never approve or trust for the user, in any settings file.
 
-### When Design System does not connect
+### When a program does not connect
 
-- Check `claude mcp get design-system`. For pending approval the user starts `claude` in that folder. If missing, check whether this branch has the registration.
-- Since 0.6.0, Design System keeps answering from the tray when its window closes. Only 종료 in the tray menu stops it. If stopped, keep the entry and ask the user to reopen the program. Reconnect with `/mcp` or open a new conversation in Codex CLI. When its window says that the AI connection is off, another program has its port (47180).
+- Check `claude mcp get <server>`. For pending approval the user starts `claude` in that folder. If missing, check whether this branch has the registration.
+- 알것 answers only while running. If either program is stopped, keep the entry and ask the user to reopen the program. Reconnect with `/mcp` or open a new conversation in Codex CLI.
+- Since 0.6.0, Design System keeps answering from the tray when its window closes. Only 종료 in the tray menu stops it. When its window says that the AI connection is off, another program has its port (47180).
 
 ## Working in Rhino
 
