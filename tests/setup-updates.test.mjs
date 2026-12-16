@@ -36,7 +36,7 @@ import {
   until,
 } from './setup-install-helpers.mjs';
 
-const WITH_NEWS = ['git', 'gh', 'node', 'wrangler', 'vercel', 'uv', 'codex'];
+const WITH_NEWS = ['git', 'gh', 'node', 'wrangler', 'vercel', 'uv', 'codex', 'design-system'];
 
 // --- Versions
 
@@ -77,10 +77,10 @@ test('a folder holds what is under it, in any letter case, and not its namesake'
 
 // --- The catalog
 
-test('seven programs have news, on Windows only; those that update themselves have none', () => {
+test('only Design System offers updates on both platforms', () => {
   const ids = (items) => items.filter((item) => item.update).map((item) => item.id);
   assert.deepEqual(ids(catalog.items).sort(), [...WITH_NEWS].sort());
-  assert.deepEqual(ids(catalogFor('darwin').items), []);
+  assert.deepEqual(ids(catalogFor('darwin').items), ['design-system']);
 });
 
 test('the lookups pass the host list, and nothing beside them does', () => {

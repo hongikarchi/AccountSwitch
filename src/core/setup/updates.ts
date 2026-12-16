@@ -61,6 +61,9 @@ export function isOurs(
   const { update, check } = item;
   if (!update || (update.unlessVariable && getEnv(deps.env, update.unlessVariable))) return false;
   const path = (template: string) => expandPath(template, deps.env, deps.home);
+  // File checks only look at the exact app locations named by the manifest.
+  if (check.kind === 'file')
+    return [check.path, ...(check.orPaths ?? [])].some((file) => deps.exists(path(file)));
   const file =
     check.kind === 'cli'
       ? deps.executable(check.provider)

@@ -64,7 +64,7 @@ async function nodeLts(
 
 type GithubSource = Exclude<LatestSource, NodeSource>;
 
-const RELEASES: Record<GithubSource, { repo: string; asset: RegExp }> = {
+const RELEASES: Record<Extract<GithubSource, string>, { repo: string; asset: RegExp }> = {
   // A build after the first of one Git version has a fourth number: v2.56.1.windows.2 is 2.56.1.2.
   'git-for-windows': {
     repo: 'git-for-windows/git',
@@ -80,15 +80,24 @@ const RELEASES: Record<GithubSource, { repo: string; asset: RegExp }> = {
 
 /** The newest GitHub release's installer asset, by name, with the digest GitHub publishes for it. */
 async function githubRelease(read: ReadText, source: GithubSource): Promise<LatestInstaller> {
-  const { repo, asset } = RELEASES[source];
+  const { repo, asset } = typeof source === 'string' ? RELEASES[source] : source;
   const release = json(await read(`https://api.github.com/repos/${repo}/releases/latest`));
-  const assets = (release as { assets?: unknown } | null)?.assets;
+  const { assets, tag_name: tag } = (release ?? {}) as { assets?: unknown; tag_name?: unknown };
   if (!Array.isArray(assets)) throw unknown();
   for (const entry of assets) {
     const name = typeof entry?.name === 'string' ? entry.name : '';
-    const version = asset.exec(name)?.[1];
+    // Fixed filenames carry the version in the tag instead of the asset name.
+    const version =
+      typeof asset === 'string'
+        ? name === asset && typeof tag === 'string' && /^v?(\d+\.\d+\.\d+)$/.exec(tag)?.[1]
+        : asset.exec(name)?.[1];
     if (!version) continue;
     const url = typeof entry.browser_download_url === 'string' ? entry.browser_download_url : '';
+    if (
+      typeof asset === 'string' &&
+      url !== `https://github.com/${repo}/releases/download/${tag}/${asset}`
+    )
+      throw unknown();
     const sha256 =
       typeof entry.digest === 'string' ? /^sha256:([0-9a-f]{64})$/.exec(entry.digest)?.[1] : '';
     if (!url.startsWith(`https://github.com/${repo}/releases/download/`) || !sha256)

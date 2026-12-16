@@ -224,7 +224,7 @@ export function checklist({
     !news.has(item.id) &&
     isSettled(stepFromCheck(catalog, item, results.get(item.id), { mode: listMode }));
   const groupStep = (group: (typeof programs)[number]) =>
-    stepFromGroup(catalog, group, report, lastByItem, listMode, openGroups);
+    stepFromGroup(catalog, group, report, lastByItem, listMode, openGroups, news);
   const groupSettled = (group: (typeof programs)[number]) => {
     const step = groupStep(group);
     return (
@@ -265,7 +265,7 @@ export function checklist({
       : runs.includes('failed')
         ? { ...step.view, node: 'failed' as const }
         : runs.some((status) => status === 'running' || status === 'pending')
-          ? { ...step.view, node: 'running' as const, meta: '설치 중' }
+          ? { ...step.view, node: 'running' as const, meta: `${what} 중` }
           : step.view;
     const open = step.attention || unfolded.has(group.id) || runs.length > 0;
     return (

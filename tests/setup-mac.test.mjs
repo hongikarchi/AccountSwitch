@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FIND_PACKAGES, runChecks } from '../src/core/setup/checks.ts';
 import { macEnginePath } from '../src/core/setup/environment.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
+import { SetupService } from '../src/core/setup/service.ts';
 import {
   onTerminalPath,
   PROFILE_END,
@@ -20,6 +22,7 @@ import {
   initialPicks,
   missingItems,
 } from '../src/ui/setup/setup-logic.ts';
+import { until } from './setup-install-helpers.mjs';
 import {
   APPS,
   BIN,
@@ -33,6 +36,7 @@ import {
   NODE,
   ok,
   PASEO_SETTINGS,
+  PRETEND_DOWNLOAD,
   runItems,
   SECRET,
   START_PATH,
@@ -69,13 +73,14 @@ test('macOS has the base programs, the terminals, Paseo and the AI settings, in 
       'paseo',
       'paseo-settings',
       'ego-lite',
+      'design-system',
       'slack-app',
       'ai-settings',
     ],
   );
   assert.deepEqual(
     mac.groups.map((group) => group.id),
-    ['base', 'claude', 'codex', 'paseo', 'ego', 'slack', 'ai'],
+    ['base', 'claude', 'codex', 'paseo', 'ego', 'design-system', 'slack', 'ai'],
   );
 });
 
@@ -703,6 +708,98 @@ test('paseo-settings: nothing is written while Paseo runs, or when pgrep cannot 
     );
 });
 
+// --- Design System
+
+const DESIGN_APP = 'Design System.app';
+const DESIGN_DMG =
+  'https://github.com/hongikarchi/design-system/releases/download/v0.10.0/DesignSystem.dmg';
+const designInfo = (version) =>
+  `<key>CFBundleIdentifier</key><string>com.hongikarchi.design-system</string>
+   <key>CFBundleShortVersionString</key><string>${version}</string>`;
+const designMac = {
+  present: ['/usr/bin/git'],
+  fetch: async (url) => {
+    if (url === DESIGN_DMG) return new Response(PRETEND_DOWNLOAD);
+    if (url !== 'https://api.github.com/repos/hongikarchi/design-system/releases/latest')
+      throw new Error(`unexpected address ${url}`);
+    const digest = `sha256:${createHash('sha256').update(PRETEND_DOWNLOAD).digest('hex')}`;
+    return Response.json({
+      tag_name: 'v0.10.0',
+      assets: [{ name: 'DesignSystem.dmg', browser_download_url: DESIGN_DMG, digest }],
+    });
+  },
+  on: ({ args }, name, pc) => {
+    if ((name === 'hdiutil' && args[0] === 'attach') || name === 'ditto') {
+      const app = name === 'ditto' ? args[1] : `${args.at(-1)}/${DESIGN_APP}`;
+      pc.add(`${app}/Contents/MacOS/DesignSystem`);
+      pc.files.write(`${app}/Contents/Info.plist`, designInfo('0.10.0'));
+      return ok();
+    }
+  },
+};
+
+test('Design System installs in the user applications folder from the verified disk image', () =>
+  withMacRunner(designMac, async ({ runner, mac }) => {
+    const run = await runItems(runner, ['design-system']);
+    assert.equal(itemOf(run, 'design-system').status, 'done');
+    assert.equal(mac.text(`${APPS}/${DESIGN_APP}/Contents/Info.plist`), designInfo('0.10.0'));
+    assert.equal(mac.named('hdiutil').at(-1).args[0], 'detach');
+  }));
+
+for (const scenario of ['in place', 'running', 'started during download', 'rename fails']) {
+  test(`Design System update on Mac: ${scenario}`, () => {
+    const app = `/Applications/${DESIGN_APP}`;
+    const info = `${app}/Contents/Info.plist`;
+    return withMacRunner(
+      {
+        ...designMac,
+        on(request, name, pc) {
+          if (scenario === 'started during download' && name === 'ditto')
+            pc.running.add('DesignSystem');
+          return designMac.on(request, name, pc);
+        },
+        present: [...designMac.present, `${app}/Contents/MacOS/DesignSystem`],
+        files: { [info]: designInfo('0.9.0') },
+        running: scenario === 'running' ? ['DesignSystem'] : [],
+      },
+      async ({ mac, directory }) => {
+        const service = new SetupService(directory, mac.check.exclusive, mac.check, mac.overrides);
+        try {
+          await service.check();
+          assert.deepEqual(await service.updates(), [
+            { id: 'design-system', installed: '0.9.0', latest: '0.10.0', ours: true },
+          ]);
+          assert.equal(mac.named('hdiutil').length, 0);
+          const rename = mac.files.rename;
+          if (scenario === 'rename fails')
+            mac.files.rename = (from, to) => {
+              if (to === app && from.includes('.installing-')) throw new Error('rename failed');
+              rename(from, to);
+            };
+          service.startRun({ mode: 'check', items: ['design-system'], update: true });
+          await until(() => service.runProgress().phase !== 'running');
+          const item = itemOf(service.runProgress(), 'design-system');
+          assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
+          if (scenario === 'running' || scenario === 'started during download') {
+            assert.equal(item.reason, 'IN_USE');
+            assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+            assert.equal(
+              mac.calls.some((call) => /kill/.test(call.program)),
+              false,
+            );
+          } else {
+            assert.equal(item.status, scenario === 'in place' ? 'done' : 'failed');
+          }
+          assert.equal(mac.text(info), designInfo(scenario === 'in place' ? '0.10.0' : '0.9.0'));
+          assert.equal(mac.has(`${APPS}/${DESIGN_APP}`), false);
+        } finally {
+          await service.close();
+        }
+      },
+    );
+  });
+}
+
 // --- The terminal PATH
 
 test('the shell profile is .zshrc for zsh, and for bash the file bash already reads', () => {
@@ -879,7 +976,7 @@ test('the page offers the cards and installs only what the chosen programs need 
   assert.equal(hasPrograms(mac), true);
   assert.deepEqual(
     cardGroups(mac).map((group) => group.id),
-    ['claude', 'codex', 'paseo', 'ego', 'slack'],
+    ['claude', 'codex', 'paseo', 'ego', 'design-system', 'slack'],
   );
   assert.deepEqual([...initialPicks(mac)], ['paseo', 'ego']);
   const report = await runChecks(fakeMac({ developerTools: false }).check);

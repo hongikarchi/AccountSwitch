@@ -611,6 +611,26 @@ function checkRhinoSettings(
   return { status: parts.every((part) => part.ok) ? 'installed' : 'missing', parts };
 }
 
+/** The app stays installed even when its version cannot be read. */
+export function appVersion(
+  file: string,
+  version: Extract<CheckSpec, { kind: 'file' }>['version'],
+  read: CheckDeps['readFile'],
+) {
+  if (!version) return undefined;
+  if (version === 'velopack') {
+    const xml = read(win32.join(win32.dirname(file), 'sq.version'))?.toString('utf8');
+    return xml?.match(/<version>\s*([^<\s]+)\s*<\/version>/)?.[1];
+  }
+  const plist = read(posix.join(file, 'Contents/Info.plist'))?.toString('utf8');
+  if (
+    plist?.match(/<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/)?.[1] !==
+    version.bundleId
+  )
+    return undefined;
+  return plist?.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+}
+
 function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome> {
   const { check } = item;
   switch (check.kind) {
@@ -628,8 +648,10 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
       return checkShellPath(context, check);
     case 'file': {
       const paths = [check.path, ...(check.orPaths ?? [])];
-      const found = paths.some((path) => context.deps.exists(context.path(path)));
-      return { status: found ? 'installed' : 'missing' };
+      const found = paths.map(context.path).find(context.deps.exists);
+      if (!found) return { status: 'missing' };
+      const foundVersion = appVersion(found, check.version, context.deps.readFile);
+      return { status: 'installed', ...(foundVersion ? { foundVersion } : {}) };
     }
     case 'paseo-settings': {
       const file = context.deps.readFile(context.path(check.file));

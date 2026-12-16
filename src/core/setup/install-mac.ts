@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join, posix } from 'node:path';
+import { appVersion } from './checks.ts';
+import { isNewer } from './updates.ts';
 import { findProgram, programInFolder } from './environment.ts';
 import { cleanUp, StepStop } from './install-deps.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
@@ -183,7 +185,7 @@ async function detach(context: StepContext, mount: string) {
   }
 }
 
-/** Paseo: the disk image is hashed and attached read only, and its app is copied (SPEC 3.12). */
+/** The disk image is hashed and attached read only, and its app is copied (SPEC 3.12). */
 export function installMacApp(context: StepContext, step: Step<'mac-app'>): Promise<StepResult> {
   return placeMacApp(context, step, async () => {
     const { file, sha256 } = await downloadLatest(context, step.source);
@@ -256,9 +258,15 @@ async function placeMacApp(
   download: () => Promise<SavedImage>,
 ): Promise<StepResult> {
   const { check, files, directory } = context.deps;
-  const folder = context.path(step.folder);
+  const updating = context.precheck.status === 'installed';
+  const folder = updating
+    ? context.item.update?.folders
+        .map(context.path)
+        .find((dir) => check.exists(posix.join(dir, step.app)))
+    : context.path(step.folder);
+  if (!folder) throw unexpected();
   const target = posix.join(folder, step.app);
-  if (check.exists(target)) throw targetExists(target);
+  if (!updating && check.exists(target)) throw targetExists(target);
   const id = randomUUID().slice(0, 8);
   const mount = join(downloadsFolder(directory), `${context.item.id}-mount-${id}`);
   const temporary = `${target}.installing-${id}`;
@@ -281,8 +289,36 @@ async function placeMacApp(
     files.makeFolder(folder);
     const copied = judge(await context.exec({ program: DITTO, args: [source, temporary] }));
     if (copied.failure) return copied;
-    if (check.exists(target)) throw targetExists(target);
-    files.rename(temporary, target);
+    const spec = context.item.check;
+    if (spec.kind === 'file' && spec.version) {
+      const version = appVersion(temporary, spec.version, check.readFile);
+      if (!version || (updating && !isNewer(version, context.precheck.foundVersion)))
+        throw unexpected();
+    }
+    await context.beforeInstaller?.();
+    if (updating) {
+      if (
+        spec.kind !== 'file' ||
+        appVersion(target, spec.version, check.readFile) !== context.precheck.foundVersion
+      )
+        throw new StepStop(
+          'needs-user',
+          'APP_CHANGED',
+          '설치 상태가 바뀌었습니다. 다시 확인하세요.',
+        );
+      const previous = `${target}.previous-${id}`;
+      files.rename(target, previous);
+      try {
+        files.rename(temporary, target);
+      } catch (error) {
+        files.rename(previous, target);
+        throw error;
+      }
+      cleanUp(files, context.log, previous);
+    } else {
+      if (check.exists(target)) throw targetExists(target);
+      files.rename(temporary, target);
+    }
     return { ran: true };
   } finally {
     if (attachTried) await detach(context, mount);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { installControl } from './window-control.ts';
 import { join, posix, win32 } from 'node:path';
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
+import { appVersion } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import type { CommandRequest, CommandResult } from './commands.ts';
 import { expandPath, findProgram, powershellPath } from './environment.ts';
@@ -28,7 +29,7 @@ import { findLatest } from './install-latest.ts';
 import { removeRetiredMcp } from './retired-mcp.ts';
 import { removeSharedMcp } from './install-shared-mcp.ts';
 import type { CheckResult, InstallStep, SetupItem } from './types.ts';
-import { plainVersion } from './updates.ts';
+import { isNewer, plainVersion } from './updates.ts';
 
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
 // its full path whenever it can be known.
@@ -88,7 +89,7 @@ export interface StepContext {
     request: Omit<CommandRequest, 'timeoutMs' | 'signal'>,
     options?: ExecOptions,
   ) => Promise<CommandResult>;
-  /** An update: looks again, right before an installer starts, that nothing is in use (SPEC 3.13). */
+  /** Check again just before launching an installer or replacing an app (SPEC 3.13). */
   beforeInstaller?: () => Promise<void>;
   /** Inside DefaultLogin.exclusive, giving up when the item's time or the run ends (SPEC 3.7). */
   claudeLock: <T>(task: () => Promise<T>) => Promise<T>;
@@ -389,6 +390,12 @@ async function runLatestInstaller(
     step.sameMajor ? plainVersion(context.precheck.foundVersion)?.split('.')[0] : undefined,
   );
   context.log.line(`${context.item.id}: 최신 ${latest.version} (${latest.url})`);
+  if (
+    context.item.check.kind === 'file' &&
+    context.precheck.status === 'installed' &&
+    !isNewer(latest.version, context.precheck.foundVersion)
+  )
+    throw new StepStop('failed', 'LATEST_UNKNOWN', '배포 버전이 바뀌었습니다. 다시 확인하세요.');
   const { source: _source, sameMajor: _sameMajor, ...rest } = step;
   return runInstaller(context, { ...rest, url: latest.url, sha256: latest.sha256 });
 }
@@ -408,6 +415,20 @@ async function runInstaller(context: StepContext, step: Installer) {
   try {
     await context.beforeInstaller?.();
     await verifyInstaller(context, file, step.sha256);
+    const { check } = context.item;
+    if (check.kind === 'file' && check.version) {
+      const path = context.path(check.path);
+      const pc = context.deps.check;
+      if (
+        pc.exists(path) !== (context.precheck.status === 'installed') ||
+        appVersion(path, check.version, pc.readFile) !== context.precheck.foundVersion
+      )
+        throw new StepStop(
+          'needs-user',
+          'APP_CHANGED',
+          '설치 상태가 바뀌었습니다. 다시 확인하세요.',
+        );
+    }
     return judge(
       await context.exec({ program, args: step.args.map(fill) }),
       step.declinedExitCodes,
@@ -521,11 +542,21 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return installMacApp(context, step);
     case 'mac-signed-app':
       return installSignedMacApp(context, step);
-    case 'stop-if-running':
-      // Only a certain yes stops it: the check found no such program (SPEC 3.3, Slack app).
-      if ((await isRunningHere(context, step.image)) === true)
-        throw new StepStop('needs-user', 'APP_RUNNING', step.message);
+    case 'stop-if-running': {
+      const checkClosed = async () => {
+        const running = await isRunningHere(context, step.image);
+        if (running) throw new StepStop('needs-user', 'APP_RUNNING', step.message);
+        if (running === undefined && context.item.update)
+          throw new StepStop(
+            'needs-user',
+            'IN_USE_UNKNOWN',
+            '실행 중인지 확인하지 못해 설치하지 않았습니다. 다시 시도하세요.',
+          );
+      };
+      await checkClosed();
+      if (context.item.update) context.beforeInstaller = checkClosed;
       return { ran: false };
+    }
     case 'uv-python':
       return runUvPython(context, step);
     case 'uv-self-update':

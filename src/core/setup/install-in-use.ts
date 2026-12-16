@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { powershellPath } from './environment.ts';
+import { isRunningHere } from './install-mac.ts';
 import { StepStop } from './install-deps.ts';
 import type { StepContext } from './install-steps.ts';
 import type { UpdateSpec } from './types.ts';
@@ -91,6 +92,12 @@ const notKnown = () =>
 
 /** Ends the item `needs-user` while anything uses what the update replaces, or when that is not known. */
 export async function stopIfInUse(context: StepContext, spec: UpdateSpec) {
+  if (context.deps.check.platform === 'darwin') {
+    const running = await isRunningHere(context, spec.inUse.names[0]);
+    if (running === undefined) throw notKnown();
+    if (running) throw new StepStop('needs-user', 'IN_USE', inUseMessage([context.item.label]));
+    return;
+  }
   const { env, home } = context.deps.check;
   const result = await context.exec(
     {
@@ -112,6 +119,8 @@ export async function stopIfInUse(context: StepContext, spec: UpdateSpec) {
     throw notKnown();
   }
   if (!lines.length) return;
+  if (context.item.check.kind === 'file')
+    throw new StepStop('needs-user', 'IN_USE', inUseMessage([context.item.label]));
   const { names, helpers } = whatToClose(lines);
   context.log.line(`${context.item.id}: 쓰는 프로그램 ${[...names, ...helpers].join(', ')}`);
   throw new StepStop('needs-user', 'IN_USE', inUseMessage(names));

@@ -182,14 +182,14 @@ export class SetupService {
    */
   async updates({ fresh = false }: { fresh?: boolean } = {}): Promise<UpdateNews[]> {
     const report = this.last;
-    if (this.deps.platform !== 'win32' || !report?.supported) return [];
+    if (!report?.supported) return [];
     const {
       files,
       fetch: fetcher,
       now,
     } = buildInstallDeps(this.deps, this.directory, this.installOverrides);
     const log = new SetupLog(files, this.directory, now);
-    return this.finder.find(catalogFor('win32').items, report, this.deps, {
+    return this.finder.find(catalogFor(this.deps.platform).items, report, this.deps, {
       read: (url) =>
         fetchBytes(url, { fetcher, cancel: this.stopLookups.signal, timeoutMs: LOOKUP_MS }),
       now: () => now().getTime(),
