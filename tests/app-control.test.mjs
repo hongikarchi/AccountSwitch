@@ -298,7 +298,7 @@ test('the rules say when, the skill says how, and nothing approves for the user'
   assert.match(skill, /Never approve or trust for the user/);
   assert.match(skill, /Save only when the user says so/);
   assert.match(skill, /Never kill Rhino by process name/);
-  assert.match(skill, /`design-system`\*\*: the Design System program must be open/);
+  assert.match(skill, /Design System keeps answering from the tray when its window closes/);
   // Its own skill sends a project that is not connected here, and never round the program.
   const design = content.get('claude/skills/design-system/SKILL.md');
   assert.match(design, /^---\nname: design-system\ndescription: [A-Z][a-z]+s /);

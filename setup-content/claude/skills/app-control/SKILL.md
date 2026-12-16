@@ -1,6 +1,6 @@
 ---
 name: app-control
-description: Controls the user's open Rhino, Grasshopper, Blender and ZWCAD windows with one-shot commands. Read before working in them. Also sets up project MCP for Design System. Triggers - 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, 라이노 도구가 안 보여.
+description: Controls open Rhino, Grasshopper, Blender and ZWCAD windows. 라이노 연결해줘, 그래스호퍼 연결, 블렌더 연결해줘, 캐드 연결해줘, 라이노 도구가 안 보여. Read before working in them. Also sets up project MCP for Design System.
 ---
 
 # App Control
@@ -75,7 +75,7 @@ Use the `design-system` skill for a web project's colours, sizes and parts. [Des
 
    It finds the project's root by git. `--only claude` or `--only codex` writes one of the two files, `--dir <folder>` names another project.
 2. Read what it printed. `completed`: an entry was there without a command or address, and got ours; its own values, comments and tables stay (with `enabled = false` in it the server stays off, so tell the user). A server that is LEFT ALONE is there with other settings: show the user the difference, and run again with `--replace` only after a yes. Also when the printed line says git ignores the file, ask before changing `.gitignore`.
-3. Commit the two files the project's usual way. A worktree has its own copy, so work already running in another worktree gets them when its branch takes in the commit.
+3. After 이 프로젝트에 AI 연결 (`connect_ai`) or `add.mjs`, commit `.mcp.json` and `.codex/config.toml` and get them onto the default branch. The program writes the files but never commits them. Get the user's approval before committing or merging when project rules require it. A new Paseo workspace is a worktree with only committed files from that branch. Existing worktrees need to take in the commit.
 4. Tell the user, in these words, and stop using the connection in this conversation, because it starts only with a new one:
 
    ```
@@ -89,7 +89,7 @@ Use the `design-system` skill for a web project's colours, sizes and parts. [Des
 ### When Design System does not connect
 
 - Check `claude mcp get design-system`. For pending approval the user starts `claude` in that folder. If missing, check whether this branch has the registration.
-- **`design-system`**: the Design System program must be open; it answers only while its window is. Closed is no fault of the connection, so leave the entry. Once it is open, reconnect with `/mcp`, or open a new conversation in Codex CLI. When its window says that the AI connection is off, another program has its port (47180).
+- Since 0.6.0, Design System keeps answering from the tray when its window closes. Only 종료 in the tray menu stops it. If stopped, keep the entry and ask the user to reopen the program. Reconnect with `/mcp` or open a new conversation in Codex CLI. When its window says that the AI connection is off, another program has its port (47180).
 
 ## Working in Rhino
 

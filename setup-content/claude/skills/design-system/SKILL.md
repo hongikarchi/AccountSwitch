@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: Sees and changes a web project's design system (colours, type sizes, spacing, radii, parts) through the office's Design System program, which writes each change into the code after showing it. Use in a project whose `.mcp.json` names `design-system`, to connect one, to apply the office preset, to find values scattered in code, or to get Figma variables. Triggers - 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 부품 추가해줘, 프리셋 적용해줘, 디자인 시스템 연결해줘.
+description: Manages web design systems. 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 부품 추가해줘, 프리셋 적용해줘, 디자인 시스템 연결해줘, 코드에서 색 찾아줘. Connect a web project to Design System, inspect or change its colours, sizes, spacing and parts, apply a preset, turn scattered code values into shared values or export Figma variables.
 ---
 
 # Design System
@@ -13,8 +13,8 @@ Call `list_projects`. When that does not work, look at the project's `.mcp.json`
 
 | What you find | Do |
 |---|---|
-| `.mcp.json` names `design-system`, but the tools are missing or do not answer | the program is closed. Ask the user to open **Design System**, say that you go on when it is open, and wait. Do not start it yourself, and do not edit the value files instead. Once it is open and the tools are still missing, they have to reconnect: `/mcp` in Claude Code, a new conversation in Codex CLI |
-| `.mcp.json` does not name it | the project is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `app-control` skill, which also says what to tell the user. No: this skill does not apply, and the project's own rules say how its look is changed |
+| `.mcp.json` names `design-system`, but the tools are missing or do not answer | check the tray first. Follow `app-control` under "When Design System does not connect". If stopped, ask the user to start **Design System** and wait. Do not start it yourself, and do not edit the value files instead |
+| `.mcp.json` does not name it | the project is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `app-control` skill. Follow step 3 of "Connect a project" for either connection method. No: this skill does not apply, and the project's own rules say how its look is changed |
 | The program is not on this PC | it is installed from https://github.com/hongikarchi/design-system/releases/latest; the user does that |
 
 Then, in the list:
@@ -44,6 +44,14 @@ Then, in the list:
 
 **Figma.** `get_figma_variables` writes nothing into Figma. A variable with an `alias` is written as a reference to the variable of that name, not as a copied value. Which Figma file it goes into: the project's notes, else ask the user.
 
+## Scattered values in code
+
+Start with `list_code_values` for usage counts (`use`), suggested `name` and similar entries (`near`). Prefer `create_values_from_code` over repeated `create_value` calls. One preview and one write add the chosen values, create the design system if missing and replace eligible uses in code.
+
+- Pass the `project` id and a nonempty `values` array. Each item needs the entry's `kind` (`color`, `type` or `space`), exact `value`, `name` starting with `--` and `group`.
+- Merging unequal values changes the look. Include in each item's optional `merge` array only the same-kind `near` value strings the user chose to merge. Show `from_code.shifts` (before, after, name and use count) before the second call.
+- At the top level, `leave_out` optionally lists file paths to leave untouched. Pass `file` when a target value file must be chosen.
+
 ## Every write takes two calls
 
 `create_project` and `delete_project` change only the program's own list. Every other write goes like this:
@@ -54,7 +62,9 @@ Then, in the list:
 
 Do not put both calls into one step: the user must be able to read the diff in between. Whether to wait for a yes is the user's permission mode; do not ask a second time when the mode already asks. When the diff shows more than was asked for, stop and ask.
 
-After writing, say which files changed. The program does not commit: branch, commit and pull request follow the project's own rules. A written change is undone with git; when a note says git does not know a file that goes (`delete_part`), say so before the second call.
+After writing, say which files changed. The program does not commit: branch, commit and pull request follow the project's own rules. Use git to undo writes. Before confirming `delete_part`, flag any file git cannot restore.
+
+Only `create_values_from_code` also supports `undo_write`. Preview and write with the `project` id and `write` (the id of the written entry) to restore all its files. This works until the program exits and is refused if any file has changed since.
 
 ## When a call is refused
 
@@ -64,7 +74,7 @@ The answer has a `code`, a sentence, `list` (what the sentence names) and `next`
 |---|---|
 | `preview_stale`, `preview_unknown` | make the preview again and show the new diff; it may differ from the one shown before |
 | `in_use` | tell what uses it (`list`); change those first only if the user wants it |
-| `no_layout` | the project has no design system yet: offer `create_design_system`, or a map when its values already live in CSS elsewhere. Do not choose for the user |
+| `no_layout` | the project has no design system yet: offer `create_values_from_code` for scattered values, `create_design_system` for a fresh start, or a map when its values already live in CSS elsewhere. Do not choose for the user |
 | `older_version` | the part needs the preset's newer version: offer `update_design_system`, which is a change of its own |
 | `file_required` | choose the file from `list` by what it holds; ask when it is not clear |
 | `invalid_value` | fix the value (a size needs its unit, a colour must be one) |
