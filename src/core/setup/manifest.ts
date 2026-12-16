@@ -18,7 +18,7 @@ import { CLOSE_TRAY_COMMAND } from './rhinomcp-tray.ts';
  * default). Everything not named here installs latest.
  */
 export const PINS = {
-  control: '1.0.0',
+  control: { rhino: '1.0.1', zwcad: '1.0.0', blender: '1.0.0' },
   /**
    * Codex CLI asks for Node 16 or newer, vercel for 22 (`engines` of vercel 69); a Node from this
    * major on is left alone.
@@ -360,7 +360,7 @@ function controlItem(host: 'rhino' | 'zwcad' | 'blender', name: string): SetupIt
       automatic: true,
       steps: [{ kind: 'window-control' }],
     },
-    pinnedVersion: PINS.control,
+    pinnedVersion: PINS.control[host],
     mayElevate: false,
   };
 }

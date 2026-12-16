@@ -12,7 +12,7 @@ import {
   stepFromGroup,
   missingItems,
 } from '../src/ui/setup/setup-logic.ts';
-import { memoryFiles, HOME, ok } from './setup-install-helpers.mjs';
+import { APPDATA, LOCAL, memoryFiles, HOME, ok } from './setup-install-helpers.mjs';
 
 const controls = catalog.items.filter((item) => item.check.kind === 'window-control');
 test('only the three explicit control rows can install or remove the listeners', () => {
@@ -20,7 +20,7 @@ test('only the three explicit control rows can install or remove the listeners',
   const report = { results: catalog.items.map(({ id }) => ({ id, status: 'missing' })) };
   const picked = new Set(['claude', 'rhino', 'blender', 'zwcad']);
   for (const item of controls) {
-    assert.equal(item.pinnedVersion, PINS.control);
+    assert.equal(item.pinnedVersion, PINS.control[item.check.host]);
     assert.equal(actionFor(item, { status: 'missing' }).kind, 'install');
     assert.deepEqual(installPlan(catalog, report, [item.id]), {
       items: [item.id],
@@ -116,6 +116,51 @@ test('a matching file without an install receipt remains unowned', async () => {
   files.write(path, 'control.exe');
   await assert.rejects(apply(item));
   assert.deepEqual([...files.store.keys()], [path]);
+});
+
+test('upgrade the released Rhino package beside a loaded copy and roll back a failed switch', async () => {
+  const { files, apply, installed } = pc();
+  const rhino = controls.find((x) => x.group === 'rhino');
+  const blender = controls.find((x) => x.group === 'blender');
+  const root = APPDATA + '\\McNeel\\Rhinoceros\\packages\\8.0\\accountswitch-control';
+  const base = LOCAL + '\\AccountSwitch\\control';
+  const marker = base + '\\rhino.json';
+  const pointer = root + '\\manifest.txt';
+  const old = root + '\\1.0.0\\net8.0\\Control.rhp';
+  const metadata = root + '\\1.0.0\\manifest.yml';
+  await apply(blender);
+  files.write(old, 'loaded');
+  files.write(metadata, 'version: 1.0.0\n');
+  files.write(pointer, '1.0.0\n');
+  const hashes = await Promise.all(
+    [base + '\\control.exe', old, metadata, pointer].map(files.hash),
+  );
+  files.write(marker, JSON.stringify({ version: '1.0.0', hashes }));
+  assert.equal(installed(rhino), false);
+
+  const before = new Map(files.store);
+  files.write(pointer, 'other\n');
+  await assert.rejects(apply(rhino), /WINDOW_CONTROL/);
+  assert.equal(files.read(pointer).toString(), 'other\n');
+  files.write(pointer, before.get(pointer));
+
+  const write = files.write;
+  files.write = (file, data) => {
+    if (file === marker && data !== before.get(marker)) throw new Error('locked');
+    write(file, data);
+  };
+  await assert.rejects(apply(rhino), /locked/);
+  assert.deepEqual(files.store, before);
+  files.write = write;
+
+  await apply(rhino);
+  assert.ok(installed(rhino));
+  assert.equal(files.read(pointer).toString(), PINS.control.rhino + '\n');
+  assert.equal(files.read(old).toString(), 'loaded');
+  await apply(rhino, true);
+  assert.ok(installed(blender));
+  await apply(blender, true);
+  assert.equal(files.store.size, 0);
 });
 
 test('a locked library leaves the complete installation in place', async () => {

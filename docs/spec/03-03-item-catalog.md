@@ -2,7 +2,7 @@
 
 **Windows window control (ADR-038, #313).** Three separate, per-user,
 explicit-press-only rows: `rhino-control`, `zwcad-control`, `blender-control`
-(each pinned to 1.0.0 in the manifest). They require the respective host,
+(Rhino pinned to 1.0.1, ZWCAD and Blender to 1.0.0 in the manifest). They require the respective host,
 share a single sender, and install only their own listener. Rhino 8 also
 serves Grasshopper. Load on the next normal host start using Rhino's user
 package folder, ZWCAD's per-user Applications registration or Blender's
@@ -10,6 +10,11 @@ user startup folder. Do not start a host, elevate, or change another
 integration. Removal undoes only that row's files and registration and
 removes the shared sender on last removal. Already loaded code can remain
 until exit. No registration of a project or global MCP is involved.
+
+Rhino explicitly selects Python 3 or C# from `--lang`. The Rhino row offers
+installation again for 1.0.0. On a press, stage the new Yak package beside
+the loaded version and switch the verified package manifest for the next
+start. Keep both versions in the removal receipt.
 
 The catalog is data in `src/core/setup/manifest.ts`: id, Korean label and one-line description, group, `dependsOn`, check, install, pinned version, `mayElevate`. The page renders from the catalog; adding an item does not need UI code.
 
