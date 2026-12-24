@@ -231,7 +231,7 @@ test('a Codex window says how long it is; none shorter than a week leaves no ses
 
 test('a removed default login is neither listed nor chosen by auto switch', async (t) => {
   const { service, second, profiles, usage } = await fixture(t);
-  profiles.select('codex-cli', second.id, () => {});
+  profiles.select('codex-cli', second.id, () => () => {});
   profiles.remove('codex-cli', 'default');
   const rows = await service.all();
   assert.deepEqual(

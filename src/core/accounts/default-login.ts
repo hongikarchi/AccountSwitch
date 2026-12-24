@@ -379,10 +379,11 @@ export class DefaultLogin {
     return undefined;
   }
   /**
-   * Put the installed login back in `from` (its owner's folder) and install the one in `to`.
-   * Account folders use the CLI's own layout, so the CLI can still use and refresh them there.
+   * Put the installed login back in `from` (its owner's folder); call the result to install the
+   * one in `to` over it. Account folders use the CLI's own layout, so the CLI can still use and
+   * refresh them there.
    */
-  swap(provider: Provider, from: string, to: string) {
+  swap(provider: Provider, from: string, to: string): () => void {
     const parts = partsOf(provider, this.options.platform);
     const { root } = this.options;
     const read = (folder?: string) =>
@@ -406,16 +407,18 @@ export class DefaultLogin {
       mkdirSync(keep);
     }
     write(keep, installed);
-    try {
-      write(undefined, target);
-    } catch (error) {
-      // Put back what was there; the owner's folder already has it too.
+    return () => {
       try {
-        write(undefined, installed);
-      } catch {
-        /* Reported as the first failure. */
+        write(undefined, target);
+      } catch (error) {
+        // Put back what was there; the owner's folder already has it too.
+        try {
+          write(undefined, installed);
+        } catch {
+          /* Reported as the first failure. */
+        }
+        throw error;
       }
-      throw error;
-    }
+    };
   }
 }

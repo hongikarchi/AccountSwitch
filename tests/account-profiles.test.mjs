@@ -15,7 +15,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AccountProfiles, accountIds } from '../src/core/accounts/account-profiles.ts';
 const swaps = [];
-const swap = (from, to) => swaps.push([from, to]);
+const swap = (from, to) => {
+  swaps.push([from, to]);
+  return () => {};
+};
 test('profile metadata persists, provider identities stay separate and a switch moves the login', () => {
   // The real path: on macOS the temporary folder is a link (/var -> /private/var).
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-profiles-')));

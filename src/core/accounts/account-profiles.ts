@@ -185,23 +185,27 @@ export class AccountProfiles {
     return this.list();
   }
   /**
-   * Make an account the default login: `swap` moves the installed login back to the folder of
-   * `from` and installs the one in `to`, then the choice is saved.
+   * Make an account the default login: `swap` puts the installed login back in the folder of
+   * `from`, then the choice is saved, then what `swap` returned installs the login in `to`.
+   * Saved in between, so a switch that stops at any point leaves both logins whole.
    */
-  select(provider: Provider, id: string, swap: (from: string, to: string) => void) {
+  select(provider: Provider, id: string, swap: (from: string, to: string) => () => void) {
     this.check(provider, id);
     const current = this.data.active[provider];
     if (current === id) return this.list();
     this.assertIdle(provider);
-    const from = this.folder(provider, current);
-    const to = this.folder(provider, id);
-    swap(from, to);
+    const install = swap(this.folder(provider, current), this.folder(provider, id));
     this.data.active[provider] = id;
+    this.save();
     try {
-      this.save();
+      install();
     } catch (error) {
-      // The choice stays the old one, so its login goes back too: no login may be in two places.
-      swap(to, from);
+      this.data.active[provider] = current;
+      try {
+        this.save();
+      } catch {
+        /* Reported as the first failure. */
+      }
       throw error;
     }
     return this.list();
