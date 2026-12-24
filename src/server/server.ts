@@ -412,7 +412,11 @@ export async function startServer({
             verify: async () => {
               const state = await accountStatus(input.provider, input.id);
               if (!folder && state.available)
-                defaultLogin.adopt(input.provider, profiles.folder(input.provider, input.id));
+                try {
+                  defaultLogin.adopt(input.provider, profiles.folder(input.provider, input.id));
+                } catch {
+                  /* The sign-in worked all the same; the next switch sets this login aside. */
+                }
               return state;
             },
           }),

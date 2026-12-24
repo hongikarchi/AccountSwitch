@@ -384,10 +384,14 @@ export class DefaultLogin {
    */
   adopt(provider: Provider, folder: string) {
     const parts = partsOf(provider, this.options.platform);
-    const noted = parts.map((part) => this.store.read(part, this.place(part, folder)));
-    if (!owner(provider, parts, noted)) return;
-    for (const part of parts)
-      this.store.write(part, this.place(part, folder), this.store.read(part, this.place(part)));
+    const read = (from?: string) =>
+      parts.map((part) => this.store.read(part, this.place(part, from)));
+    if (!owner(provider, parts, read(folder))) return;
+    const installed = read();
+    // The name is the last part and goes first: if a token cannot be written after it, the next
+    // swap still knows the owner and writes the whole login; the other way round it would not.
+    for (let i = parts.length - 1; i >= 0; i--)
+      this.store.write(parts[i], this.place(parts[i], folder), installed[i]);
   }
   /**
    * Put the installed login back in `from` (its owner's folder) and install the one in `to`.

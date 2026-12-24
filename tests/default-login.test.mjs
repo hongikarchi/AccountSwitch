@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import fs, {
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -11,6 +11,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
@@ -46,6 +47,24 @@ const claudeLogin = (folder, token, account, extra = {}) => {
   put(join(folder, '.credentials.json'), { claudeAiOauth: { accessToken: token }, ...extra });
   put(join(folder, '.claude.json'), { oauthAccount: { accountUuid: account }, ...extra });
 };
+
+/** `file` cannot be replaced, as while another program holds it on Windows; call to let go. */
+function hold(t, file) {
+  const { renameSync } = fs;
+  const held = realpathSync(file);
+  fs.renameSync = (from, to) => {
+    if (existsSync(to) && realpathSync(to) === held)
+      throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    renameSync(from, to);
+  };
+  syncBuiltinESMExports();
+  const release = () => {
+    fs.renameSync = renameSync;
+    syncBuiltinESMExports();
+  };
+  t.after(release);
+  return release;
+}
 
 test('Claude: a switch moves only the login, and a refreshed login goes back to its owner', (t) => {
   const { home, data, profiles, select } = fixture(t);
@@ -144,6 +163,63 @@ test('Codex: a login the app made for the account in use stays with that account
   assert.deepEqual(get(auth), codex('mine'));
   assert.deepEqual(get(join(data, p.id, 'auth.json')), codex('new'));
   assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
+});
+
+test('a sign-in in the app that cannot be noted whole never mixes two logins', (t) => {
+  // The file that cannot be written, and whose login the account has after switching away and back.
+  for (const [name, expected] of [
+    ['.claude.json', 'old'], // Not noted: set aside, like a login made outside the app.
+    ['.credentials.json', 'new'], // The name is noted: the next switch writes the token.
+  ]) {
+    const { home, data, profiles, login, select } = fixture(t);
+    const terminal = () => [
+      get(join(home, '.claude', '.credentials.json')).claudeAiOauth.accessToken,
+      get(join(home, '.claude.json')).oauthAccount.accountUuid,
+    ];
+    const signIn = (who) => {
+      put(join(home, '.claude', '.credentials.json'), { claudeAiOauth: { accessToken: who } });
+      put(join(home, '.claude.json'), { oauthAccount: { accountUuid: who } });
+    };
+    signIn('mine');
+    const p = profiles.add('claude-cli', 'P');
+    const folder = join(data, p.id);
+    claudeLogin(folder, 'old', 'old');
+    select('claude-cli', p.id);
+
+    signIn('new');
+    const release = hold(t, join(folder, name));
+    assert.throws(() => login.adopt('claude-cli', folder), { code: 'DEFAULT_LOGIN_LOCKED' });
+    release();
+    select('claude-cli', 'default');
+    select('claude-cli', p.id);
+    assert.deepEqual(terminal(), [expected, expected], name);
+  }
+});
+
+test('signed in again in the app, then in the terminal as someone else: the account keeps the first', (t) => {
+  const { home, data, profiles, login, select } = fixture(t);
+  const credentials = join(home, '.claude', '.credentials.json');
+  const signIn = (who) => {
+    put(credentials, { claudeAiOauth: { accessToken: who } });
+    put(join(home, '.claude.json'), { oauthAccount: { accountUuid: who } });
+  };
+  signIn('mine');
+  const p = profiles.add('claude-cli', 'P');
+  claudeLogin(join(data, p.id), 'old', 'old');
+  select('claude-cli', p.id);
+
+  signIn('new');
+  login.adopt('claude-cli', join(data, p.id));
+  signIn('outside');
+  select('claude-cli', 'default');
+  select('claude-cli', p.id);
+  // The token and the name of one login: noting the name alone would bring back the old token.
+  assert.equal(get(credentials).claudeAiOauth.accessToken, 'new');
+  assert.equal(get(join(home, '.claude.json')).oauthAccount.accountUuid, 'new');
+  assert.equal(
+    get(join(data, 'set-aside-claude-cli-7', '.credentials.json')).claudeAiOauth.accessToken,
+    'outside',
+  );
 });
 
 test('no switch with a keyring store or an unreadable file', (t) => {
