@@ -48,4 +48,4 @@ A skill ships only text files, so the drawing program cannot be bundled. The scr
 - The first run needs the internet once. When the fetch fails the script says so and writes nothing.
 - Text in the SVG is drawn with the PC's own fonts, so it can differ between PCs. Convert text to outlines first.
 - Small sizes are drawn from the same SVG, not redrawn by hand: thin lines blur at 16 px. A logo that must stay crisp at 16 px needs its own simple drawing, given as `--tray` for the tray, or a separate run for the app icon.
-- Checked on macOS (2026-12-14): macOS reads the `.icns` back with `iconutil`, and opens the `.ico`. Not yet seen as an icon on Windows.
+- Checked on macOS (2026-12-14): macOS reads the `.icns` back with `iconutil`, and opens the `.ico`. Checked on Windows (2026-12-24): every size in the `.ico` files opens (16 to 256), also as a shortcut's icon. `System.Drawing.Icon` in .NET Framework returns a smaller size when asked for 256, for any `.ico`, so use `png/icon-256.png` there.
