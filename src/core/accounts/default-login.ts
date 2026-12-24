@@ -379,6 +379,17 @@ export class DefaultLogin {
     return undefined;
   }
   /**
+   * The account in use signed in again in the app: its folder still names who it was at the last
+   * swap. Note the new login there, or the next swap takes it for one made outside the app.
+   */
+  adopt(provider: Provider, folder: string) {
+    const parts = partsOf(provider, this.options.platform);
+    const noted = parts.map((part) => this.store.read(part, this.place(part, folder)));
+    if (!owner(provider, parts, noted)) return;
+    for (const part of parts)
+      this.store.write(part, this.place(part, folder), this.store.read(part, this.place(part)));
+  }
+  /**
    * Put the installed login back in `from` (its owner's folder) and install the one in `to`.
    * Account folders use the CLI's own layout, so the CLI can still use and refresh them there.
    */

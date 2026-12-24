@@ -126,6 +126,26 @@ test('Codex: auth.json moves whole; a login changed outside the app is set aside
   assert.deepEqual(get(join(data, 'set-aside-codex-cli-7', 'auth.json')), codex('other'));
 });
 
+test('Codex: a login the app made for the account in use stays with that account', (t) => {
+  const { home, data, profiles, login, select } = fixture(t);
+  const auth = join(home, '.codex', 'auth.json');
+  const codex = (token) => ({ tokens: { access_token: token, account_id: 'acct-' + token } });
+  put(auth, codex('mine'));
+  const p = profiles.add('codex-cli', 'P');
+  put(join(data, p.id, 'auth.json'), codex('p'));
+  // Before any switch no folder names an owner, and no copy of the login is made.
+  login.adopt('codex-cli', profiles.folder('codex-cli', 'default'));
+  assert.deepEqual(readdirSync(join(data, 'default-codex-cli')), []);
+  select('codex-cli', p.id);
+
+  put(auth, codex('new'));
+  login.adopt('codex-cli', profiles.folder('codex-cli', p.id));
+  select('codex-cli', 'default');
+  assert.deepEqual(get(auth), codex('mine'));
+  assert.deepEqual(get(join(data, p.id, 'auth.json')), codex('new'));
+  assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
+});
+
 test('no switch with a keyring store or an unreadable file', (t) => {
   const { home, data, profiles, login } = fixture(t);
   writeFileSync(join(home, '.codex', 'config.toml'), 'cli_auth_credentials_store = "keyring"\n');
@@ -262,6 +282,15 @@ test('macOS: the Claude login moves between keychain items; other keys and the f
   });
   assert.deepEqual(item(folder), { claudeAiOauth: { accessToken: 'p-2' } });
   assert.equal(get(join(home, '.claude.json')).oauthAccount.accountUuid, 'mine');
+
+  // Signed in again in the app as someone else while in use: the login stays P's.
+  select(p.id);
+  items.set('Claude Code-credentials', JSON.stringify({ claudeAiOauth: { accessToken: 'new' } }));
+  put(join(home, '.claude.json'), { oauthAccount: { accountUuid: 'new' }, numStartups: 3 });
+  login.adopt('claude-cli', folder);
+  select('default');
+  assert.deepEqual(item(folder), { claudeAiOauth: { accessToken: 'new' } });
+  assert.equal(get(join(folder, '.claude.json')).oauthAccount.accountUuid, 'new');
 });
 
 test('the keychain service name is the one Claude Code derives from CLAUDE_CONFIG_DIR', () => {
