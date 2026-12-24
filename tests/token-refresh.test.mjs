@@ -267,3 +267,16 @@ test('an answer missing fields still keeps the new refresh token (the old one no
   assert.equal(get(claude).claudeAiOauth.refreshToken, 'rotated');
   assert.equal(get(codex).tokens.refresh_token, 'rotated');
 });
+
+test('after close nothing is sent, so quitting cuts no renewal off', async (t) => {
+  const { data, profiles, login } = fixture(t);
+  const p = profiles.add('claude-cli', 'P');
+  const file = join(data, p.id, '.credentials.json');
+  const expired = { accessToken: 'old', refreshToken: 'r1', expiresAt: NOW - 1 };
+  put(file, { claudeAiOauth: expired });
+  const { fetcher, requests } = endpoint(async () => [200, { access_token: 'new' }]);
+  await login.close();
+  assert.equal(await login.refresh('claude-cli', join(data, p.id), fetcher), 'skipped');
+  assert.equal(requests.length, 0);
+  assert.deepEqual(get(file).claudeAiOauth, expired);
+});
