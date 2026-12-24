@@ -187,7 +187,8 @@ export class AccountProfiles {
   /**
    * Make an account the default login: `swap` puts the installed login back in the folder of
    * `from`, then the choice is saved, then what `swap` returned installs the login in `to`, or
-   * calls `undo`. Saved in between, so a switch that stops at any point leaves both logins whole.
+   * calls `undo`. Saved in between, so a switch that stops at any point leaves both logins whole,
+   * until a token is renewed: the login switched away from is then in two places.
    */
   select(
     provider: Provider,
