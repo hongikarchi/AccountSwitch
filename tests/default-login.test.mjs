@@ -147,7 +147,7 @@ test('Codex: a login the app made for the account in use stays with that account
   assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
 });
 
-test('a sign-in in the app that cannot be noted whole never mixes two logins', (t) => {
+test('one file held while a sign-in in the app is noted: switching away and back gives one whole login', (t) => {
   // The file that cannot be written, and whose login the account has after switching away and back.
   for (const [name, expected] of [
     ['.claude.json', 'old'], // Not noted: set aside, like a login made outside the app.
