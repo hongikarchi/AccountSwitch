@@ -109,7 +109,7 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
        }
      }
      ```
-     Several `setup` commands go one per line (`\n` in the JSON; Paseo's docs, not tested), never joined with `&&`: Windows PowerShell refuses it, and the setup then fails without a message in the app.
+     Several `setup` commands go in an array (`["npm ci", "dotnet tool restore"]`), never joined with `&&` (Windows PowerShell refuses it) or by line breaks (a failed first command is hidden). A failed setup is recorded in `~/.paseo/daemon.log`.
      `setup` and `metadataGeneration` take effect for workspaces made after the merge (Paseo reads them from the base branch's committed file). `teardown` is read from the worktree's own `paseo.json` when it is archived, so a worktree made before the merge has none (section 3, by hand). The teardown line is written so that it runs the same in Windows PowerShell, where Paseo runs these commands on Windows, and in bash.
    - **`.worktreeinclude`** at the repo root, gitignore syntax, listing `.env*` and `.claude/settings.local.json` plus other gitignored local files the project needs. It copies only gitignored files that exist in the main checkout, and only after the main checkout has the file.
    - **Cleanup hooks:** if the repo has its own worktree-cleanup hook, make it skip `${PASEO_HOME:-~/.paseo}/worktrees`. Paseo removes those on archive.
