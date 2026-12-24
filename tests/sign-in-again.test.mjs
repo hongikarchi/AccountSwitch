@@ -6,14 +6,13 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  renameSync,
-  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server/server.ts';
+import { hold } from './hold-file.mjs';
 
 // "다시 로그인" on the account in use (SPEC 2.1). A scratch home, logins in files (never the macOS
 // keychain) and a stand-in for Claude Code: no real login is read or written.
@@ -107,21 +106,27 @@ test('an account in use that signs in as someone else in the app keeps that logi
   assert.equal(token(join(home, '.claude')), 'new');
 });
 
-test('a sign-in that worked is not reported as failed when the account folder is busy', async (t) => {
-  const { id, folder, select, signInAgain } = await start(t, 'busy');
-  // The account's own copy cannot be read or replaced while the user signs in.
-  const file = join(folder, '.claude.json');
-  renameSync(file, file + '.kept');
-  mkdirSync(file);
-  assert.equal(await signInAgain(), 'succeeded');
-  rmdirSync(file);
-  renameSync(file + '.kept', file);
+// Another program holds one file of the account's folder while the user signs in, and which login
+// the account has after switching away and back: one login whole, never the token of another.
+for (const [held, expected] of [
+  ['.claude.json', 'old'], // Not noted: the new login is set aside, as before it was noted at all.
+  ['.credentials.json', 'new'], // The name is noted, and the next switch writes the token.
+])
+  test(`a sign-in that worked is not reported as failed while ${held} is held`, async (t) => {
+    const { id, folder, select, signInAgain } = await start(t, 'held' + held);
+    const release = hold(t, join(folder, held));
+    assert.equal(await signInAgain(), 'succeeded');
+    release();
 
-  // As before this was noted at all: the next switch sets the new login aside, whole.
-  await select('default');
-  assert.equal(token(join(home, '.claude')), 'mine');
-  const [aside] = readdirSync(join(folder, '..')).filter((name) => name.startsWith('set-aside-'));
-  assert.equal(token(join(folder, '..', aside)), 'new');
-  await select(id);
-  assert.equal(token(join(home, '.claude')), 'old');
-});
+    await select('default');
+    assert.equal(token(join(home, '.claude')), 'mine');
+    const aside = readdirSync(join(folder, '..')).filter((name) => name.startsWith('set-aside-'));
+    assert.deepEqual(
+      aside.map((name) => token(join(folder, '..', name))),
+      expected === 'old' ? ['new'] : [],
+    );
+    await select(id);
+    assert.equal(token(join(home, '.claude')), expected);
+    const { oauthAccount } = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8'));
+    assert.equal(oauthAccount.accountUuid, expected);
+  });
