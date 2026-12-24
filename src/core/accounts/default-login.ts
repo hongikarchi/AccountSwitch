@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DomainError } from '../errors.ts';
 import { claudeKeychainService, macKeychain, type Keychain } from './keychain.ts';
 import { expiresAt, refreshClaude, refreshCodex } from './token-refresh.ts';
@@ -417,9 +418,15 @@ export class DefaultLogin {
         // Put back what was replaced; the owner's folder has it too. When even that fails, the new
         // choice stays: the next switch then sets the mixed login aside, not over a whole one.
         try {
-          // A file that failed is as it was; a keychain call that timed out may have written.
+          // A file that failed is as it was; a keychain call that failed may have written or not.
           if (parts[i].store === 'file') i--;
-          for (; i >= 0; i--) put(i, undefined, installed);
+          for (; i >= 0; i--)
+            try {
+              put(i, undefined, installed);
+            } catch (again) {
+              const there = this.store.read(parts[i], this.place(parts[i]));
+              if (!isDeepStrictEqual(there, installed[i])) throw again;
+            }
           undo();
         } catch {
           /* Reported as the first failure. */

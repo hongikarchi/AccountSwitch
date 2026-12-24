@@ -126,27 +126,72 @@ for (const held of ['.credentials.json', '.claude.json'])
     assert.equal(start().selected(), id);
   });
 
-test('macOS: a keychain write that timed out but was done is put back, and so is the choice', (t) => {
+/** macOS with a stand-in keychain; `call(name, write)` may refuse a call on the terminal's item. */
+function mac(t, call) {
   const items = new Map();
-  let late = false;
+  const on = (name, service, act) =>
+    service === 'Claude Code-credentials' ? call(name, act) : act();
   const keychain = {
-    get: (service) => items.get(service),
-    delete: (service) => items.delete(service),
-    set(service, value) {
-      items.set(service, value);
-      if (!late || service !== 'Claude Code-credentials') return;
-      late = false;
-      throw new Error('KEYCHAIN_UNAVAILABLE');
-    },
+    get: (service) => on('get', service, () => items.get(service)),
+    set: (service, value) => on('set', service, () => void items.set(service, value)),
+    delete: (service) => on('delete', service, () => void items.delete(service)),
   };
-  const { id, folder, app } = fixture(t, { platform: 'darwin', keychain });
+  const made = fixture(t, { platform: 'darwin', keychain });
   const item = (name) => JSON.stringify({ claudeAiOauth: { accessToken: name } });
   items.set('Claude Code-credentials', item('mine'));
-  items.set(claudeKeychainService(folder), item('p'));
+  items.set(claudeKeychainService(made.folder), item('p'));
+  const token = () => JSON.parse(items.get('Claude Code-credentials')).claudeAiOauth.accessToken;
+  return { ...made, token };
+}
+
+test('macOS: a keychain write that timed out but was done is put back, and so is the choice', (t) => {
+  let late = false;
+  const { id, app, token } = mac(t, (name, act) => {
+    const value = act();
+    if (!late || name !== 'set') return value;
+    late = false;
+    throw new Error('KEYCHAIN_UNAVAILABLE');
+  });
   late = true;
   assert.throws(() => app.select(id), /KEYCHAIN_UNAVAILABLE/);
-  assert.equal(items.get('Claude Code-credentials'), item('mine'));
+  assert.equal(token(), 'mine');
   assert.equal(app.selected(), 'default');
+});
+
+test('macOS: the keychain refuses the new login and the old one again: the choice is the old one', (t) => {
+  let refused = 0;
+  let held = true;
+  const { id, app, start, token } = mac(t, (name, act) => {
+    if (held && name === 'set') throw new Error(`refused ${++refused}`);
+    return act();
+  });
+  assert.throws(() => app.select(id), /refused 1/);
+  assert.equal(refused, 2);
+  assert.equal(token(), 'mine');
+  assert.equal(app.selected(), 'default');
+  assert.equal(start().selected(), 'default');
+  held = false;
+  app.select(id);
+  assert.equal(token(), 'p');
+});
+
+test('macOS: a keychain that then cannot be read either: the first failure is told, both logins are there', (t) => {
+  let refused = 0;
+  let held = true;
+  const { id, app, token } = mac(t, (name, act) => {
+    if (held && (refused || name === 'set')) throw new Error(`refused ${++refused}`);
+    return act();
+  });
+  assert.throws(() => app.select(id), /refused 1/);
+  held = false;
+  // What the terminal holds could not be known, so the new choice stays.
+  for (const [account, expected] of [
+    ['default', 'mine'],
+    [id, 'p'],
+  ]) {
+    app.select(account);
+    assert.equal(token(), expected);
+  }
 });
 
 test('a choice that cannot be saved moves nothing, whatever else is held', (t) => {
