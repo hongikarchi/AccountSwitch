@@ -1,6 +1,6 @@
 # Handing a task to another computer
 
-For a coordinator that hands a task to an agent on another computer. Everything in `SKILL.md` still holds; this file says only what differs. Measured with Paseo 0.22.4 on 2026-12-24 unless a line says "docs" (Paseo's [connected hosts](https://paseo.sh/docs/server/connected-hosts.md)) or "not tested".
+For a coordinator that hands a task to an agent on another computer. Everything in `SKILL.md` still holds; this file says only what differs. Measured with Paseo 0.22.4 on 2026-12-24 unless a line says "docs" (Paseo's [connected hosts](https://paseo.sh/docs/server/connected-hosts.md)).
 
 The **hub** is the computer the coordinator runs on. The **other computer** is the one that does the task.
 
@@ -53,7 +53,7 @@ You cannot answer for an agent on another computer. Paseo refuses: "target must 
 
 Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` takes an address or the secret link, never a saved label or `serverId` (docs). An agent cannot archive the workspace it works in: Paseo stops with "1 agent is still running", and `--force` is not used.
 
-What is left is a **helper agent** there (the route follows from the tools; not tested from start to end):
+What is left is a **helper agent** there:
 
 1. The task agent must be idle.
 2. Create the helper with `serverId` in **another** workspace on that computer: the project's main checkout (`list_workspaces`; if it has none, `create_workspace` with `isolation: "local"` and the checkout's path).

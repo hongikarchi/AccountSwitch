@@ -1,6 +1,6 @@
 {
   "worktree": {
-    "setup": "npm ci && dotnet tool restore",
+    "setup": ["npm ci", "dotnet tool restore"],
     "teardown": "node setup-content/claude/skills/paseo-workflow/scripts/worktree-backup.mjs",
     "teardownTimeoutMs": 300000
   },

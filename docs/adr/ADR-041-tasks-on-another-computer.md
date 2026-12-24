@@ -15,4 +15,4 @@ Paseo lets one computer save others as connected hosts, and its agents can then 
 
 ## Consequences
 
-- Archiving on another computer needs a helper agent there until Paseo's archive tool takes a `serverId`. That route is not tested from start to end.
+- Archiving on another computer needs a helper agent there until Paseo's archive tool takes a `serverId`.
