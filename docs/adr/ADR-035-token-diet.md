@@ -13,7 +13,7 @@ Use measured on one PC from 2026-12-11 to 12-15: most tokens went to rereading l
 - The app fills missing settings and removes retired keys only at their shipped values. A [per-model window](https://code.claude.com/docs/en/settings-reference#modelsettings) overrides the global window in the same file, so SPEC 3.11 removes the million-token overrides that prevented compaction near 300,000 tokens (#330).
 - Skill descriptions say what the skill does, when to use it, and a few Korean triggers, about 300 to 450 characters; the detail lives in the body.
 - The Rhino guidance lives in the `app-control` skill, loaded only when Rhino work starts, and the global rules keep a pointer. The note appended to `CLAUDE.md` and `AGENTS.md` repeated it in every conversation; the next AI-settings run removes it.
-- See the [Paseo notification rule](../../setup-content/claude/skills/paseo-workflow/SKILL.md#L186-L188).
+- See the [Paseo notification rule](../../setup-content/claude/skills/paseo-workflow/SKILL.md#notes).
 
 ## Consequences
 
