@@ -193,9 +193,17 @@ export class AccountProfiles {
     const current = this.data.active[provider];
     if (current === id) return this.list();
     this.assertIdle(provider);
-    swap(this.folder(provider, current), this.folder(provider, id));
+    const from = this.folder(provider, current);
+    const to = this.folder(provider, id);
+    swap(from, to);
     this.data.active[provider] = id;
-    this.save();
+    try {
+      this.save();
+    } catch (error) {
+      // The choice stays the old one, so its login goes back too: no login may be in two places.
+      swap(to, from);
+      throw error;
+    }
     return this.list();
   }
   selected(provider: Provider) {
