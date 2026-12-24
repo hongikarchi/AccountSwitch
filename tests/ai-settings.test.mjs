@@ -148,6 +148,9 @@ test('the bundle has rules, settings, thirty-two skills and Paseo, and no person
   assert.match(real.get('claude/CLAUDE.md'), /uses its repository's name as the prefix/);
   const workflow = real.get('claude/skills/paseo-workflow/SKILL.md');
   assert.match(workflow, /Offer the repository's name first/);
+  // #349: the rules for another computer ship as their own file, which the skill points at.
+  assert.ok(real.has('claude/skills/paseo-workflow/references/several-computers.md'));
+  assert.match(workflow, /`references\/several-computers\.md`/);
   assert.match(workflow, /Never set up \| the repository's name, without asking/);
   assert.match(workflow, /edits only that project's CLAUDE\.md and `paseo\.json`/);
   // #166: every conversation in a set-up project's main checkout takes the coordinator's names.
