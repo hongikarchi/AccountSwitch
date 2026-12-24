@@ -13,7 +13,7 @@ Call `list_projects`. When that does not work, look at the repository's `.mcp.js
 
 | What you find | Do |
 |---|---|
-| The file names `design-system`, but the tools are missing or do not answer | check the tray first. Follow `app-control` under "When Design System does not connect". If stopped, ask the user to start **Design System** and wait. Do not start it yourself, and do not edit the value files instead |
+| The file names `design-system`, but the tools are missing or do not answer | check the tray first. Follow `app-control` under "When a program does not connect". If stopped, ask the user to start **Design System** and wait. Do not start it yourself, and do not edit the value files instead |
 | The file does not name it | this agent is not connected. Ask the user whether this project uses the program. Yes: add `design-system` with the `app-control` skill. Follow step 3 of "Connect a project" for either connection method. No: this skill does not apply, and the project's own rules say how its look is changed |
 | The program is not on this PC | it is installed from https://github.com/hongikarchi/design-system/releases/latest; the user does that |
 
@@ -59,10 +59,10 @@ Start with `list_code_values` for usage counts (`use`), suggested `name` and sim
 `create_project` and `delete_project` change only the program's own list. Every other write goes like this:
 
 1. Call the tool with `dry_run: true`. Nothing is written.
-2. **Show the result in the conversation before the next call:** one line that says what will change and on which branch; the diff, as a `diff` block; what changes with it (`also`); the `notes`; and which files have changes not yet committed. A large change comes as a summary: how many files in `total`, added, changed and deleted files by name or folder. Show those counts and pass on what `left_out` says is missing. When the user asks about a file that is not shown, or a changed file of the project's own is among what was left out, read it with `get_preview` first. The second call writes the whole change, not only what the summary showed: say so when `left_out` is not null.
+2. **Show the result in the conversation before the next call.** The user does not see what a tool returns, so write it out in a message of your own: one line that says what will change and on which branch; the diff, as a `diff` block; what changes with it (`also`); the `notes`; and which files have changes not yet committed. A large change comes as a summary: how many files in `total`, added, changed and deleted files by name or folder. Show those counts and pass on what `left_out` says is missing. When the user asks about a file that is not shown, or a changed file of the project's own is among what was left out, read it with `get_preview` first. The second call writes the whole change, not only what the summary showed: say so when `left_out` is not null.
 3. Call the same tool with the same input and the `preview` id. It writes exactly that change. A preview holds for 10 minutes.
 
-Do not put both calls into one step: the user must be able to read the diff in between. Whether to wait for a yes is the user's permission mode; do not ask a second time when the mode already asks. When the diff shows more than was asked for, stop and ask.
+The order is always preview, message with the diff, write, also when the tools are allowed in advance and nobody has to say yes. A write without that message before it is a mistake, and showing the diff afterwards does not mend it. Showing is required, waiting is not: whether to wait for a yes is the user's permission mode, so without a question from it go on to the write in the same turn. When the diff shows more than was asked for, stop and ask.
 
 After writing, say which files changed. The program does not commit: branch, commit and pull request follow the project's own rules. Use git to undo writes. Before confirming `delete_part`, flag any file git cannot restore.
 
