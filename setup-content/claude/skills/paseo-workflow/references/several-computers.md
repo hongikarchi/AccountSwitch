@@ -17,7 +17,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 
 - When `paseo` is not found: Git Bash on Windows does not see `paseo.cmd`, so use PowerShell. The app also carries the command: `%LOCALAPPDATA%\Programs\Paseo\resources\bin\paseo.cmd`, or `/Applications/Paseo.app/Contents/Resources/bin/paseo`.
 - The computers saved in the Paseo app are a different list, for the person. `paseo host add` is the one agents use.
-- It is one-way and one hop (docs): the other computer cannot reach the hub, nor a third computer through the hub.
+- It is one-way: from the other computer the hub is an "Unknown host". It is one hop (docs): no third computer through the other one.
 
 ## 2. Before handing out
 
@@ -29,7 +29,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 | `gh` is signed in, Claude Code is current, the backup folder is set (`git config paseo-workflow.backupDir`, a per-PC value: `SKILL.md` section 1, step 3) | the first lines of the brief: the agent checks them there and reports what is missing |
 | No `ANTHROPIC_API_KEY` overrides the subscription login | below |
 
-**"Credit balance is too low"** on a computer whose subscription login is fine means that `ANTHROPIC_API_KEY` is set there. Claude uses the key before the login, so signing in again does not help. Paseo takes the variable over when it starts and passes it to its agents. Check only whether it exists, never its value: `Test-Path env:ANTHROPIC_API_KEY` in PowerShell, in a terminal inside Paseo. The user removes the variable and restarts Paseo.
+**"Credit balance is too low"** on a computer whose subscription login is fine means that `ANTHROPIC_API_KEY` is set there. Claude uses the key before the login, so signing in again does not help. Paseo takes the variable over when it starts and passes it to its agents. The agent cannot run there to look, so ask the user: in a terminal inside Paseo on that computer, `Test-Path env:ANTHROPIC_API_KEY` (PowerShell) says only whether it exists, never its value. The user removes the variable and restarts Paseo.
 
 ## 3. Hand it out
 
@@ -42,7 +42,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
   - copy what `.worktreeinclude` missed (section 2, step 4);
   - check that the install ran. A failed `setup` shows nowhere but in that computer's `~/.paseo/daemon.log`;
   - at the end, list what the backup will copy (section 3, step 3.1). It does not archive.
-- The agent cannot message you. Its last reply is its report: ask for everything you need in it, and read it with `get_agent_activity`.
+- You can message the agent, in the middle of its turn too; it cannot message you. Its last reply is its report: ask for everything you need in it, and read it with `get_agent_activity`.
 - Make sure you will be told: when `list_agent_subscriptions` does not show the agent, call `subscribe_agent` with `serverId`.
 
 ## 4. When it asks for permission
@@ -51,7 +51,7 @@ You cannot answer for an agent on another computer. Paseo refuses: "target must 
 
 ## 5. Archive
 
-Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` wants the secret link, not a saved label. An agent cannot archive the workspace it works in: Paseo stops with "1 agent is still running", and `--force` is not used.
+Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` takes an address or the secret link, never a saved label or `serverId` (docs). An agent cannot archive the workspace it works in: Paseo stops with "1 agent is still running", and `--force` is not used.
 
 What is left is a **helper agent** there (the route follows from the tools; not tested from start to end):
 

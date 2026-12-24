@@ -109,7 +109,7 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
        }
      }
      ```
-     Several `setup` commands go one per line (`\n` in the JSON), never joined with `&&`: Windows PowerShell refuses it, and the setup then fails without a message in the app.
+     Several `setup` commands go one per line (`\n` in the JSON; Paseo's docs, not tested), never joined with `&&`: Windows PowerShell refuses it, and the setup then fails without a message in the app.
      `setup` and `metadataGeneration` take effect for workspaces made after the merge (Paseo reads them from the base branch's committed file). `teardown` is read from the worktree's own `paseo.json` when it is archived, so a worktree made before the merge has none (section 3, by hand). The teardown line is written so that it runs the same in Windows PowerShell, where Paseo runs these commands on Windows, and in bash.
    - **`.worktreeinclude`** at the repo root, gitignore syntax, listing `.env*` and `.claude/settings.local.json` plus other gitignored local files the project needs. It copies only gitignored files that exist in the main checkout, and only after the main checkout has the file.
    - **Cleanup hooks:** if the repo has its own worktree-cleanup hook, make it skip `${PASEO_HOME:-~/.paseo}/worktrees`. Paseo removes those on archive.
@@ -145,7 +145,7 @@ Independent tasks can run in parallel. Before handing out two tasks that may cla
 
 1. Verify; don't relay. Check that the PR merged, that every check on its final commit passed (`gh pr view <n> --json statusCheckRollup`), and that the deploy or health check succeeded where relevant. Read the results; do not run the tests again yourself unless the repository has no CI and the agent did not report its own run. If the agent's last reply says it is waiting for CI, it is not finished: send it a message to wait with `gh pr checks <n> --watch` and merge.
 2. Report to the user in plain words: what changed, what they should check, and anything the agent chose for them.
-3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the Changes panel first, wait for their word.
+3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the Changes panel first, wait for their word. A workspace on another computer: `references/several-computers.md`, section 5.
    1. See what will be copied: `node "$HOME/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs" --worktree <worktree> --list`. If it says no backup folder is set on this PC, ask the user and set it (section 1, step 3).
    2. Archive the workspace (`mcp__paseo__archive_workspace`, without `force`). Paseo runs the teardown in the worktree, then removes the worktree only if `git status` shows nothing. The teardown has already deleted the untracked files it backed up and checked, so a worktree that held only outputs is clean by then.
    3. Read the answer:
