@@ -126,6 +126,35 @@ test('Codex: auth.json moves whole; a login changed outside the app is set aside
   assert.deepEqual(get(join(data, 'set-aside-codex-cli-7', 'auth.json')), codex('other'));
 });
 
+test('Codex: another member of the same workspace is another account', (t) => {
+  const { home, data, profiles, select } = fixture(t);
+  const auth = join(home, '.codex', 'auth.json');
+  // account_id is the workspace; only the id token says who of its members signed in.
+  const member = (user, token = user) => {
+    const claims = { chatgpt_account_id: 'workspace', chatgpt_user_id: user };
+    const payload = JSON.stringify({ 'https://api.openai.com/auth': claims });
+    const id_token = ['e30', Buffer.from(payload).toString('base64url'), 'sig'].join('.');
+    return { tokens: { id_token, access_token: token, account_id: 'workspace' } };
+  };
+  put(auth, member('mine'));
+  const p = profiles.add('codex-cli', 'P');
+  put(join(data, p.id, 'auth.json'), member('p'));
+  select('codex-cli', p.id);
+
+  // Signed in to another member in the terminal: P's own login must not be overwritten.
+  put(auth, member('other'));
+  select('codex-cli', 'default');
+  assert.deepEqual(get(auth), member('mine'));
+  assert.deepEqual(get(join(data, p.id, 'auth.json')), member('p'));
+  assert.deepEqual(get(join(data, 'set-aside-codex-cli-7', 'auth.json')), member('other'));
+
+  // The same member with renewed tokens goes back to its own folder.
+  select('codex-cli', p.id);
+  put(auth, member('p', 'p-2'));
+  select('codex-cli', 'default');
+  assert.deepEqual(get(join(data, p.id, 'auth.json')), member('p', 'p-2'));
+});
+
 test('no switch with a keyring store or an unreadable file', (t) => {
   const { home, data, profiles, login } = fixture(t);
   writeFileSync(join(home, '.codex', 'config.toml'), 'cli_auth_credentials_store = "keyring"\n');

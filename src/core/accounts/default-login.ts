@@ -14,6 +14,7 @@ import {
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DomainError } from '../errors.ts';
+import { jwtPayload } from './account-usage.ts';
 import { claudeKeychainService, macKeychain, type Keychain } from './keychain.ts';
 import { expiresAt, refreshClaude, refreshCodex } from './token-refresh.ts';
 import type { Provider } from '../providers.ts';
@@ -189,6 +190,17 @@ function owner(provider: Provider, parts: Part[], values: unknown[]) {
   const id = account?.accountUuid ?? account?.emailAddress;
   return typeof id === 'string' ? id : undefined;
 }
+
+/** A Codex account_id is a whole workspace; the id token says which of its members signed in. */
+function member(values: unknown[]) {
+  const token = record(record(values[0])?.tokens)?.id_token;
+  if (typeof token !== 'string') return undefined;
+  const auth = record(jwtPayload(token)?.['https://api.openai.com/auth']);
+  const id = auth?.chatgpt_user_id ?? auth?.user_id;
+  return typeof id === 'string' ? id : undefined;
+}
+
+const differ = (a?: string, b?: string) => !!a && !!b && a !== b;
 
 interface Options {
   /** Where the app keeps its data: the first original login and set-aside logins go here. */
@@ -398,10 +410,12 @@ export class DefaultLogin {
       write(original, installed);
     }
     // Signed in to another account outside the app: set it aside instead of overwriting the owner.
-    const now = owner(provider, parts, installed);
-    const before = owner(provider, parts, read(from));
+    const before = read(from);
     let keep = from;
-    if (now && before && now !== before) {
+    if (
+      differ(owner(provider, parts, installed), owner(provider, parts, before)) ||
+      differ(member(installed), member(before))
+    ) {
       keep = join(root, `set-aside-${provider}-${this.options.now()}`);
       mkdirSync(keep);
     }
