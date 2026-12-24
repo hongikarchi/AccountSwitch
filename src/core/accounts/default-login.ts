@@ -380,16 +380,18 @@ export class DefaultLogin {
   }
   /**
    * Put the installed login back in `from` (its owner's folder); call the result to install the
-   * one in `to` over it. Account folders use the CLI's own layout, so the CLI can still use and
-   * refresh them there.
+   * one in `to` over it. When that fails the installed login goes back in place, and then `undo`
+   * is called. Account folders use the CLI's own layout, so the CLI can still use and refresh them.
    */
-  swap(provider: Provider, from: string, to: string): () => void {
+  swap(provider: Provider, from: string, to: string): (undo: () => void) => void {
     const parts = partsOf(provider, this.options.platform);
     const { root } = this.options;
     const read = (folder?: string) =>
       parts.map((part) => this.store.read(part, this.place(part, folder)));
-    const write = (folder: string | undefined, values: ReturnType<typeof read>) =>
-      parts.forEach((part, i) => this.store.write(part, this.place(part, folder), values[i]));
+    const put = (i: number, folder: string | undefined, values: ReturnType<typeof read>) =>
+      this.store.write(parts[i], this.place(parts[i], folder), values[i]);
+    const write = (folder: string, values: ReturnType<typeof read>) =>
+      parts.forEach((_, i) => put(i, folder, values));
     const installed = read();
     const target = read(to);
     // The login found at the very first switch is kept once, untouched, to restore by hand.
@@ -407,13 +409,18 @@ export class DefaultLogin {
       mkdirSync(keep);
     }
     write(keep, installed);
-    return () => {
+    return (undo) => {
+      let i = 0;
       try {
-        write(undefined, target);
+        for (; i < parts.length; i++) put(i, undefined, target);
       } catch (error) {
-        // Put back what was there; the owner's folder already has it too.
+        // Put back what was replaced; the owner's folder has it too. When even that fails, the new
+        // choice stays: the next switch then sets the mixed login aside, not over a whole one.
         try {
-          write(undefined, installed);
+          // A file that failed is as it was; a keychain call that timed out may have written.
+          if (parts[i].store === 'file') i--;
+          for (; i >= 0; i--) put(i, undefined, installed);
+          undo();
         } catch {
           /* Reported as the first failure. */
         }
