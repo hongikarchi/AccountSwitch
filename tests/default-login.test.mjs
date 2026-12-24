@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs, {
+import {
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -11,7 +11,6 @@ import fs, {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
@@ -19,6 +18,7 @@ import { DefaultLogin } from '../src/core/accounts/default-login.ts';
 import { restoreDefaultLogins } from '../src/core/accounts/restore.ts';
 import { claudeKeychainService } from '../src/core/accounts/keychain.ts';
 import { createHash } from 'node:crypto';
+import { hold } from './hold-file.mjs';
 
 // Everything runs in a temporary home; the real ~/.claude and ~/.codex are never touched.
 function fixture(t) {
@@ -47,24 +47,6 @@ const claudeLogin = (folder, token, account, extra = {}) => {
   put(join(folder, '.credentials.json'), { claudeAiOauth: { accessToken: token }, ...extra });
   put(join(folder, '.claude.json'), { oauthAccount: { accountUuid: account }, ...extra });
 };
-
-/** `file` cannot be replaced, as while another program holds it on Windows; call to let go. */
-function hold(t, file) {
-  const { renameSync } = fs;
-  const held = realpathSync(file);
-  fs.renameSync = (from, to) => {
-    if (existsSync(to) && realpathSync(to) === held)
-      throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
-    renameSync(from, to);
-  };
-  syncBuiltinESMExports();
-  const release = () => {
-    fs.renameSync = renameSync;
-    syncBuiltinESMExports();
-  };
-  t.after(release);
-  return release;
-}
 
 test('Claude: a switch moves only the login, and a refreshed login goes back to its owner', (t) => {
   const { home, data, profiles, select } = fixture(t);
