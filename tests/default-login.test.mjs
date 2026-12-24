@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import fs, {
   existsSync,
   mkdtempSync,
   mkdirSync,
@@ -11,6 +11,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
@@ -46,6 +47,24 @@ const claudeLogin = (folder, token, account, extra = {}) => {
   put(join(folder, '.credentials.json'), { claudeAiOauth: { accessToken: token }, ...extra });
   put(join(folder, '.claude.json'), { oauthAccount: { accountUuid: account }, ...extra });
 };
+
+/** `file` cannot be replaced, as while another program holds it on Windows; call to let go. */
+function hold(t, file) {
+  const { renameSync } = fs;
+  const held = realpathSync(file);
+  fs.renameSync = (from, to) => {
+    if (existsSync(to) && realpathSync(to) === held)
+      throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    renameSync(from, to);
+  };
+  syncBuiltinESMExports();
+  const release = () => {
+    fs.renameSync = renameSync;
+    syncBuiltinESMExports();
+  };
+  t.after(release);
+  return release;
+}
 
 test('Claude: a switch moves only the login, and a refreshed login goes back to its owner', (t) => {
   const { home, data, profiles, select } = fixture(t);
@@ -126,16 +145,17 @@ test('Codex: auth.json moves whole; a login changed outside the app is set aside
   assert.deepEqual(get(join(data, 'set-aside-codex-cli-7', 'auth.json')), codex('other'));
 });
 
+/** Codex: account_id is the workspace; only the id token says who of its members signed in. */
+const member = (user, token = user) => {
+  const claims = { chatgpt_account_id: 'workspace', chatgpt_user_id: user };
+  const payload = JSON.stringify({ 'https://api.openai.com/auth': claims });
+  const id_token = ['e30', Buffer.from(payload).toString('base64url'), 'sig'].join('.');
+  return { tokens: { id_token, access_token: token, account_id: 'workspace' } };
+};
+
 test('Codex: another member of the same workspace is another account', (t) => {
   const { home, data, profiles, select } = fixture(t);
   const auth = join(home, '.codex', 'auth.json');
-  // account_id is the workspace; only the id token says who of its members signed in.
-  const member = (user, token = user) => {
-    const claims = { chatgpt_account_id: 'workspace', chatgpt_user_id: user };
-    const payload = JSON.stringify({ 'https://api.openai.com/auth': claims });
-    const id_token = ['e30', Buffer.from(payload).toString('base64url'), 'sig'].join('.');
-    return { tokens: { id_token, access_token: token, account_id: 'workspace' } };
-  };
   put(auth, member('mine'));
   const p = profiles.add('codex-cli', 'P');
   put(join(data, p.id, 'auth.json'), member('p'));
@@ -153,6 +173,99 @@ test('Codex: another member of the same workspace is another account', (t) => {
   put(auth, member('p', 'p-2'));
   select('codex-cli', 'default');
   assert.deepEqual(get(join(data, p.id, 'auth.json')), member('p', 'p-2'));
+});
+
+test('Codex: signed in again in the app as another member of the workspace, the account keeps it', (t) => {
+  const { home, data, profiles, login, select } = fixture(t);
+  const auth = join(home, '.codex', 'auth.json');
+  put(auth, member('mine'));
+  const p = profiles.add('codex-cli', 'P');
+  put(join(data, p.id, 'auth.json'), member('p'));
+  select('codex-cli', p.id);
+
+  put(auth, member('new'));
+  login.adopt('codex-cli', profiles.folder('codex-cli', p.id));
+  select('codex-cli', 'default');
+  assert.deepEqual(get(auth), member('mine'));
+  assert.deepEqual(get(join(data, p.id, 'auth.json')), member('new'));
+  assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
+});
+
+test('Codex: a login the app made for the account in use stays with that account', (t) => {
+  const { home, data, profiles, login, select } = fixture(t);
+  const auth = join(home, '.codex', 'auth.json');
+  const codex = (token) => ({ tokens: { access_token: token, account_id: 'acct-' + token } });
+  put(auth, codex('mine'));
+  const p = profiles.add('codex-cli', 'P');
+  put(join(data, p.id, 'auth.json'), codex('p'));
+  // Before any switch no folder names an owner, and no copy of the login is made.
+  login.adopt('codex-cli', profiles.folder('codex-cli', 'default'));
+  assert.deepEqual(readdirSync(join(data, 'default-codex-cli')), []);
+  select('codex-cli', p.id);
+
+  put(auth, codex('new'));
+  login.adopt('codex-cli', profiles.folder('codex-cli', p.id));
+  select('codex-cli', 'default');
+  assert.deepEqual(get(auth), codex('mine'));
+  assert.deepEqual(get(join(data, p.id, 'auth.json')), codex('new'));
+  assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
+});
+
+test('a sign-in in the app that cannot be noted whole never mixes two logins', (t) => {
+  // The file that cannot be written, and whose login the account has after switching away and back.
+  for (const [name, expected] of [
+    ['.claude.json', 'old'], // Not noted: set aside, like a login made outside the app.
+    ['.credentials.json', 'new'], // The name is noted: the next switch writes the token.
+  ]) {
+    const { home, data, profiles, login, select } = fixture(t);
+    const terminal = () => [
+      get(join(home, '.claude', '.credentials.json')).claudeAiOauth.accessToken,
+      get(join(home, '.claude.json')).oauthAccount.accountUuid,
+    ];
+    const signIn = (who) => {
+      put(join(home, '.claude', '.credentials.json'), { claudeAiOauth: { accessToken: who } });
+      put(join(home, '.claude.json'), { oauthAccount: { accountUuid: who } });
+    };
+    signIn('mine');
+    const p = profiles.add('claude-cli', 'P');
+    const folder = join(data, p.id);
+    claudeLogin(folder, 'old', 'old');
+    select('claude-cli', p.id);
+
+    signIn('new');
+    const release = hold(t, join(folder, name));
+    assert.throws(() => login.adopt('claude-cli', folder), { code: 'DEFAULT_LOGIN_LOCKED' });
+    release();
+    select('claude-cli', 'default');
+    select('claude-cli', p.id);
+    assert.deepEqual(terminal(), [expected, expected], name);
+  }
+});
+
+test('signed in again in the app, then in the terminal as someone else: the account keeps the first', (t) => {
+  const { home, data, profiles, login, select } = fixture(t);
+  const credentials = join(home, '.claude', '.credentials.json');
+  const signIn = (who) => {
+    put(credentials, { claudeAiOauth: { accessToken: who } });
+    put(join(home, '.claude.json'), { oauthAccount: { accountUuid: who } });
+  };
+  signIn('mine');
+  const p = profiles.add('claude-cli', 'P');
+  claudeLogin(join(data, p.id), 'old', 'old');
+  select('claude-cli', p.id);
+
+  signIn('new');
+  login.adopt('claude-cli', join(data, p.id));
+  signIn('outside');
+  select('claude-cli', 'default');
+  select('claude-cli', p.id);
+  // The token and the name of one login: noting the name alone would bring back the old token.
+  assert.equal(get(credentials).claudeAiOauth.accessToken, 'new');
+  assert.equal(get(join(home, '.claude.json')).oauthAccount.accountUuid, 'new');
+  assert.equal(
+    get(join(data, 'set-aside-claude-cli-7', '.credentials.json')).claudeAiOauth.accessToken,
+    'outside',
+  );
 });
 
 test('no switch with a keyring store or an unreadable file', (t) => {
@@ -291,6 +404,15 @@ test('macOS: the Claude login moves between keychain items; other keys and the f
   });
   assert.deepEqual(item(folder), { claudeAiOauth: { accessToken: 'p-2' } });
   assert.equal(get(join(home, '.claude.json')).oauthAccount.accountUuid, 'mine');
+
+  // Signed in again in the app as someone else while in use: the login stays P's.
+  select(p.id);
+  items.set('Claude Code-credentials', JSON.stringify({ claudeAiOauth: { accessToken: 'new' } }));
+  put(join(home, '.claude.json'), { oauthAccount: { accountUuid: 'new' }, numStartups: 3 });
+  login.adopt('claude-cli', folder);
+  select('default');
+  assert.deepEqual(item(folder), { claudeAiOauth: { accessToken: 'new' } });
+  assert.equal(get(join(folder, '.claude.json')).oauthAccount.accountUuid, 'new');
 });
 
 test('the keychain service name is the one Claude Code derives from CLAUDE_CONFIG_DIR', () => {

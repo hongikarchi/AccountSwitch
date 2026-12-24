@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startServer } from '../src/server/server.ts';
+
+// "다시 로그인" on the account in use (SPEC 2.1). A scratch home, logins in files (never the macOS
+// keychain) and a stand-in for Claude Code: no real login is read or written.
+Object.defineProperty(process, 'platform', { value: 'win32' });
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-again-')));
+const home = join(root, 'home');
+mkdirSync(join(home, '.claude'), { recursive: true });
+process.env.HOME = process.env.USERPROFILE = home;
+const cwd = process.cwd();
+test.after(() => {
+  process.chdir(cwd);
+  rmSync(root, { recursive: true, force: true });
+});
+
+const put = (file, value) => writeFileSync(file, JSON.stringify(value));
+const token = (folder) =>
+  JSON.parse(readFileSync(join(folder, '.credentials.json'), 'utf8')).claudeAiOauth.accessToken;
+/** The login of an account, in an account folder or in the home folder. */
+function login(name, folder) {
+  put(join(folder ?? join(home, '.claude'), '.credentials.json'), {
+    claudeAiOauth: { accessToken: name },
+  });
+  put(join(folder ?? home, '.claude.json'), { oauthAccount: { accountUuid: name } });
+}
+// `node auth login` and `node auth status` run this file: it signs in as "new" where Claude Code
+// would, and says that somebody is signed in.
+writeFileSync(
+  join(root, 'auth'),
+  `const { writeFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const folder = process.env.CLAUDE_CONFIG_DIR;
+  const put = (file, value) => writeFileSync(file, JSON.stringify(value));
+  if (process.argv[2] === 'login') {
+    put(join(folder ?? join(process.env.HOME, '.claude'), '.credentials.json'), {
+      claudeAiOauth: { accessToken: 'new' },
+    });
+    put(join(folder ?? process.env.HOME, '.claude.json'), { oauthAccount: { accountUuid: 'new' } });
+  } else console.log('{"loggedIn":true,"authMethod":"claude.ai"}');`,
+);
+
+/** The app on its own data folder, with an account P in use that is signed in as "old". */
+async function start(t, name) {
+  process.chdir(root);
+  process.env.ACCOUNTSWITCH_CLAUDE_PATH = process.execPath;
+  const directory = join(root, name);
+  mkdirSync(directory);
+  const app = await startServer({ directory });
+  t.after(() => app.close());
+  const { origin } = new URL(app.url);
+  const headers = { 'Content-Type': 'application/json', Origin: origin };
+  const call = async (path, data) => {
+    const answer = await fetch(origin + '/api/v1/' + path, {
+      headers,
+      ...(data ? { method: 'POST', body: JSON.stringify(data) } : {}),
+    });
+    assert.ok(answer.ok, `${path}: ${answer.status}`);
+    headers.Cookie ??= answer.headers.get('set-cookie')?.split(';')[0];
+    return answer.json();
+  };
+  await call('session', { token: new URL(app.launchUrl).hash.slice(1) });
+  login('mine');
+  const { id } = await call('accounts', { provider: 'claude-cli', label: 'P' });
+  const folder = join(directory, 'profiles', id);
+  login('old', folder);
+  const select = (account) => call('accounts/select', { provider: 'claude-cli', id: account });
+  await select(id);
+  assert.equal(token(join(home, '.claude')), 'old');
+  /** "다시 로그인" on P, to the end; what the page then says about it. */
+  const signInAgain = async () => {
+    await call('accounts/login', { provider: 'claude-cli', id });
+    const deadline = Date.now() + 30_000;
+    let state;
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      [{ state }] = await call('accounts/login');
+    } while (state === 'running' && Date.now() < deadline);
+    assert.equal(token(join(home, '.claude')), 'new');
+    return state;
+  };
+  return { id, folder, select, signInAgain };
+}
+
+test('an account in use that signs in as someone else in the app keeps that login', async (t) => {
+  const { id, select, signInAgain } = await start(t, 'keeps');
+  assert.equal(await signInAgain(), 'succeeded');
+
+  // Away and back: P is the account the user signed in to, not the one it was before.
+  await select('default');
+  assert.equal(token(join(home, '.claude')), 'mine');
+  await select(id);
+  assert.equal(token(join(home, '.claude')), 'new');
+});
+
+test('a sign-in that worked is not reported as failed when the account folder is busy', async (t) => {
+  const { id, folder, select, signInAgain } = await start(t, 'busy');
+  // The account's own copy cannot be read or replaced while the user signs in.
+  const file = join(folder, '.claude.json');
+  renameSync(file, file + '.kept');
+  mkdirSync(file);
+  assert.equal(await signInAgain(), 'succeeded');
+  rmdirSync(file);
+  renameSync(file + '.kept', file);
+
+  // As before this was noted at all: the next switch sets the new login aside, whole.
+  await select('default');
+  assert.equal(token(join(home, '.claude')), 'mine');
+  const [aside] = readdirSync(join(folder, '..')).filter((name) => name.startsWith('set-aside-'));
+  assert.equal(token(join(folder, '..', aside)), 'new');
+  await select(id);
+  assert.equal(token(join(home, '.claude')), 'old');
+});

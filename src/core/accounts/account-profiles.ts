@@ -253,7 +253,7 @@ export class AccountProfiles {
     return this.data.active[provider] === id ? undefined : this.folder(provider, id);
   }
   /** An account's own folder, active or not. */
-  private folder(provider: Provider, id: string) {
+  folder(provider: Provider, id: string) {
     this.check(provider, id);
     const path = join(this.root, id === 'default' ? 'default-' + provider : id);
     if (!existsSync(path)) mkdirSync(path);
