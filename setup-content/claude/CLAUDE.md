@@ -117,6 +117,10 @@ Do browser work with ego lite, through its `ego-browser` skill and command: open
 - Every site may be opened; there is no list of sites to stay away from. ego lite carries the user's Chrome sign-ins.
 - Sign-ins: when ego's autofill has filled a sign-in form, you may press its sign-in button on any site; never read the filled values, and take no snapshot or screenshot that shows them. A login stored in the 키 tab (Secrets) is typed with the `secret-store` skill's `ego-fill.mjs`, which says how. Otherwise let the user sign in once in ego. Never type any other password, or a code, for them.
 - Use Paseo's browser (`mcp__paseo__browser_*`) only when ego lite is missing, its first-run setup is not finished (`ego-browser` says so), or it cannot do the job, and say why before switching; its limits are in the `paseo-workflow` skill. Any other browser tool only when neither can do it.
+- Windows left for the user (user, 2026-12-26). Hand a window over (`handOff()`) only when the user must act now. When its job is done or given up, `finish({ keep: [] })` it in the same turn.
+  - At most one waiting window per session: several sign-ins go into one, a tab each, in order. Its name is in the user's language and says the action, such as "직접 로그인 3개 (왼쪽 탭부터)". Fill in beforehand what you may.
+  - Before handing over, look at `listTaskSpaces()`: finish your own windows that are done or replaced. Leave the user's and other sessions' windows alone; the list does not say which session made one, so go by the names you gave.
+  - Do not hand over a sign-in page that expires within minutes; open one that does not. Deny location and notification prompts in advance (the guide's "Browser permission requests"; the setting lasts only for the round that made it).
 - The browser acts on the user's real sign-ins, so a wrong click acts on their account. Before pressing a button that may sign out, delete, buy, send or publish, check what it will do.
 
 ## Rhino, Grasshopper, Blender and ZWCAD
