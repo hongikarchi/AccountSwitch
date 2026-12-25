@@ -1,8 +1,9 @@
 // Runs in the page (screens_to_figma.py, `freeze`): the screen as the browser shows it, as plain elements that carry
 // their own computed styles, so that several screens fit into one document and nothing depends on the app's CSS,
 // scripts, window or shadow roots.
-// Returns { html, styles, urls, faces, shots, rows, texts, height, notes }: `html` names a style by `class="§n§"`, a file by
-// `⟪u:n⟫` and a picture still to be taken by `⟪s:n⟫`; the caller replaces them.
+// Returns { html, styles, urls, faces, shots, rows, texts, boxes, fonts, height, paint, notes }: `html` names a style by
+// `class="§n§"`, a file by `⟪u:n⟫`, a picture still to be taken by `⟪s:n⟫` and an element's box by `data-box="⟪b:n⟫"`; the
+// caller replaces them. `boxes` is where the elements stand in the app; measure_page.js reads the frozen copy's.
 async () => {
   const SKIP = new Set(['script', 'style', 'template', 'noscript', 'link', 'meta', 'title', 'head', 'base', 'source', 'track', 'param']);
   const VOID = new Set(['img', 'br', 'wbr', 'hr', 'input', 'col']);
@@ -26,13 +27,18 @@ async () => {
     + 'unicode-bidi -webkit-line-clamp -webkit-box-orient -webkit-box-align -webkit-box-pack object-fit object-position aspect-ratio table-layout appearance resize '
     + 'contain fill stroke stroke-width').split(' '));
   const SVG_PROPS = 'fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity transform display visibility font-family font-size font-weight text-anchor dominant-baseline letter-spacing stop-color stop-opacity mix-blend-mode'.split(' ');
-  const notes = new Set(), families = new Set(), styles = [], styleIndex = new Map(), urls = [], shots = [], rows = [], texts = [];
+  const notes = new Set(), families = new Set(), styles = [], styleIndex = new Map(), urls = [], shots = [], rows = [], texts = [], boxes = [];
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const url = (u) => { let i = urls.indexOf(u); if (i < 0) i = urls.push(u) - 1; return `⟪u:${i}⟫`; };
   const files = (css) => css.replace(/url\((?!["']?(?:data:|#|⟪))(["']?)(.*?)\1\)/g, (_, q, u) => `url("${url(new URL(u, document.baseURI).href)}")`);
   const styleRef = (decls) => {
     if (!styleIndex.has(decls)) styleIndex.set(decls, styles.push(decls) - 1);
     return ` class="§${styleIndex.get(decls)}§"`;
+  };
+
+  const boxed = (el) => {
+    const b = el?.getBoundingClientRect();
+    return ` data-box="⟪b:${boxes.push(b ? [b.x + scrollX, b.y + scrollY, b.width, b.height] : null) - 1}⟫"`;
   };
 
   // What the browser gives an element of this kind before any style of the page.
@@ -159,7 +165,10 @@ async () => {
     rows.push([c.name || '', c.file || '', tag, el.id || '', (el.getAttribute('class') || '').slice(0, 80), el.getAttribute('data-testid') || '', own ? 1 : 0]);
     return rows.length;
   };
-  const label = (el, key, name) => ` aria-label="${esc((name || el.getAttribute('aria-label') || el.getAttribute('alt') || '').slice(0, 60))}⟦${key}⟧"`;
+  const NAMED = /^(header|nav|main|aside|footer|section|article|form|fieldset|ul|ol|table|dialog)$/;
+  const nameOf = (el) => component(el).name || el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('data-testid')
+    || (/^(button|a)$/.test(el.localName) && el.textContent.replace(/\s+/g, ' ').trim()) || (/^[a-z][\w-]{2,}$/i.test(el.id) && el.id) || (NAMED.test(el.localName) ? el.localName : '');
+  const label = (el, key) => ` aria-label="${esc(nameOf(el).slice(0, 60))}⟦${key}⟧"${boxed(el)}`;
   const pseudo = (el, which, parent) => {
     const cs = getComputedStyle(el, which), c = cs.content;
     if (c === 'none' || c === 'normal' || cs.display === 'none') return '';
@@ -178,7 +187,7 @@ async () => {
       for (let i = 6; i < run.length; i++) if (run[i] > before || !before) run[i] += more;
       run[0] += words;
     } else if (words.trim()) texts.push([words.trim(), 1, 0, 0, 0, 0]);
-    return `<span${styleRef(difference(s, defaults('span'), parent))} aria-label="${which}⟦0⟧">${inner}</span>`;
+    return `<span${styleRef(difference(s, defaults('span'), parent))} aria-label="${which}⟦0⟧"${boxed()}>${inner}</span>`;
   };
 
   let run = null;   // the row of the text being drawn
@@ -206,7 +215,7 @@ async () => {
     if (el === document.body && s.height !== 'auto') s.height = `${box.height}px`;
     if (/conic-gradient/.test(s['background-image'])) { s['background-image'] = `url("${shot(el, 'background')}")`; s['background-size'] = '100% 100%'; }
     const base = (t) => (['input', 'select', 'textarea', 'button'].includes(t) ? { ...defaults(t, t === 'input' ? el.type : ''), ...PAINTED } : defaults(t));
-    const open = (t, extra = '') => `<${t}${styleRef(difference(s, base(t), parent))}${label(el, key, component(el).name)}${extra}>`;
+    const open = (t, extra = '') => `<${t}${styleRef(difference(s, base(t), parent))}${label(el, key)}${extra}>`;
     const size = () => { s.width = `${box.width}px`; s.height = `${box.height}px`; if (s.display === 'inline') s.display = 'inline-block'; };
 
     if (name === 'svg') {
@@ -215,8 +224,7 @@ async () => {
       for (const a of ['width', 'height', 'class', 'style']) copy.removeAttribute(a);
       copy.setAttribute('width', box.width); copy.setAttribute('height', box.height);
       copy.setAttribute('aria-label', `${el.getAttribute('aria-label') || ''}⟦${key}⟧`);
-      const cls = styleRef(difference(s, defaults('div'), parent));
-      return box.width && box.height ? copy.outerHTML.replace(/^<svg/, `<svg${cls}`) : '';
+      return box.width && box.height ? copy.outerHTML.replace(/^<svg/, `<svg${styleRef(difference(s, defaults('div'), parent))}${boxed(el)}`) : '';
     }
     if (name === 'img') {
       const src = el.currentSrc || el.src;
@@ -269,7 +277,7 @@ async () => {
         texts.push([n.data.replace(/\s+/g, ' ').trim(), ...lineBoxes(range), 0, key]);
       }
     }
-    if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) families.add(cs.fontFamily.split(',')[0].trim());
+    if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) families.add(cs.fontFamily);
     if (VOID.has(tag)) return open(tag);
     const extra = ['colspan', 'rowspan', 'start', 'value'].filter((a) => el.hasAttribute(a)).map((a) => ` ${a}="${esc(el.getAttribute(a))}"`).join('');
     const drawn = `${open(tag, extra)}${pseudo(el, '::before', s)}${kids().map((n) => draw(n, s, holder)).join('')}${pseudo(el, '::after', s)}</${tag}>`;
@@ -288,7 +296,7 @@ async () => {
   let html = draw(document.body, root0, '');
   for (const el of top) {
     const back = getComputedStyle(el, '::backdrop');
-    html += `<div style="position:absolute;inset:0;background:${back.backgroundColor}" aria-label="::backdrop⟦0⟧"></div>${draw(el, root0, 'top')}`;
+    html += `<div style="position:absolute;inset:0;background:${back.backgroundColor}" aria-label="::backdrop⟦0⟧"${boxed()}></div>${draw(el, root0, 'top')}`;
   }
 
   // The web fonts that drew something, once each.
@@ -314,8 +322,20 @@ async () => {
       try { const css = new CSSStyleSheet(); css.replaceSync(await (await fetch(sh.href)).text()); walk(css.cssRules, sh.href); } catch { notes.add(`style sheet not readable: ${sh.href}`); }
     }
   }
+  // Each font list in use whose first font did not come from the page's files: [font, 'installed'] when this computer has it,
+  // else [font, the one that was drawn]. A font that is not there leaves a text as wide as without its name.
+  const GENERIC = /^(serif|sans-serif|monospace|system-ui|ui-.*|-apple-system|BlinkMacSystemFont)$/, fonts = [], pen = document.createElement('canvas').getContext('2d');
+  const wide = (list) => { pen.font = `40px ${list}`; return pen.measureText('가나다 mil WAQ 0123').width; };
   const embedded = faces.map((f) => bare(/font-family:([^;]*)/.exec(f)[1]));
-  for (const f of families) if (!embedded.includes(bare(f)) && !/^(serif|sans-serif|monospace|system-ui|ui-.*|-apple-system|BlinkMacSystemFont)$/.test(f)) notes.add(`FONT ${f} did not load from the page's own files: the lines may break elsewhere`);
+  const state = (f) => (embedded.includes(bare(f)) ? 'page' : ['serif', 'monospace'].some((g) => wide(`${f}, ${g}`) !== wide(g)) ? 'installed' : '');
+  for (const list of families) {
+    const names = list.split(',').map((f) => f.trim()), first = names[0], how = GENERIC.test(first) ? 'page' : state(first);
+    if (how !== 'page' && !fonts.some((f) => f[0] === first.replace(/"/g, ''))) fonts.push([first, how || names.find((f) => GENERIC.test(f) || state(f)) || 'the browser’s own font'].map((f) => f.replace(/"/g, '')));
+  }
+  const failed = [...document.fonts].filter((f) => f.status === 'error').map((f) => `${f.family.replace(/"/g, '')} ${f.weight}`);
+  for (const f of new Set(failed)) notes.add(`font file not loaded: ${f}`);
+  const over = document.documentElement.scrollWidth - innerWidth;
+  if (over > 1) notes.add(`wider than its window by ${over} px, and cut there: was it made for another --width?`);
   blank.remove();
   for (const t of texts) t[0] = t[0].replace(/\s+/g, ' ').trim();
   for (let i = 0; i < urls.length; i++) if (urls[i].startsWith('blob:')) {
@@ -323,5 +343,5 @@ async () => {
     urls[i] = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
   }
   const paint = /, 0\)$|^transparent$/.test(page) ? (/, 0\)$/.test(body) ? '#fff' : body) : page;
-  return { html, styles, urls, faces, shots, rows, texts, height, paint, notes: [...notes] };
+  return { html, styles, urls, faces, shots, rows, texts, boxes, fonts, height, paint, notes: [...notes] };
 }
