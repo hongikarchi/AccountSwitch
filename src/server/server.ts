@@ -586,6 +586,7 @@ export async function startServer({
       await Promise.allSettled([
         setup.close(),
         accountLogin.close(),
+        defaultLogin.close(),
         ...Object.values(connections).map((service) => service.close()),
       ]);
       await new Promise<void>((resolve) => server.close(() => resolve()));

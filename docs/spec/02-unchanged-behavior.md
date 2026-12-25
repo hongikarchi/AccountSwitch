@@ -38,6 +38,7 @@ Each account's usage is read every three minutes with that account's own token, 
 
 - Shown: 5-hour and 7-day use with the reset times (an account for which ChatGPT reports only 7 days shows only that), and for Claude the weekly limits per model that come in `limits`. Auto switch looks at the 5-hour and 7-day use only.
 - **Renewing an expired login.** An account unused for a while has an expired access token, so the app renews it the way the CLI does (Claude `platform.claude.com/v1/oauth/token`, Codex `auth.openai.com/oauth/token`) and saves it at once in that account's folder, on macOS its keychain item. Renewals and switches run one at a time per service, and for Claude under Claude Code's locks, after reading the login again. Codex shares no lock, so the Codex login in use is left to Codex.
+- **Quitting during a renewal.** The app server waits for the answer of a renewal already sent and saves it before it ends (8 s at most, inside the 15 s of 3.4), because the old refresh token no longer works then. It sends no other renewal.
 - A refused renewal (the login itself has ended) shows "다시 로그인하세요", leaves the file alone and is tried again after an hour; a passing failure after 15 minutes.
 - A login renewed but not saved (rare) is left in `profiles\refresh-rescue-<service>-<time>.json`, in plain text, for a person to restore; nothing reads it.
 
