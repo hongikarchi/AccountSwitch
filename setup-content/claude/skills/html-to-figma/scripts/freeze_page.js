@@ -156,7 +156,7 @@ async () => {
     const pic = /^url\("(.*?)"\)/.exec(c);
     if (/counter/.test(c)) notes.add('a CSS counter is not carried');
     saw(el, s, which, pic ? url(pic[1]) : c);
-    if (/^space/.test(parent['justify-content']) && s.width === '0px' && s.height === '0px') s['min-width'] = s['min-height'] = '1px';
+    if (/^space/.test(parent['justify-content']) && (s.width === '0px' || s.height === '0px')) s['min-width'] = s['min-height'] = '1px';
     if (flow && !/^(absolute|fixed)$/.test(cs.position) && (cs.display !== 'inline' || !clear(cs.backgroundColor))) flow.boxes = true;
     const inner = pic ? `<img src="${url(pic[1])}" alt="">` : esc(words);
     return `<span${styleRef(difference(s, defaults('span'), parent))} aria-label="${which}">${inner}</span>`;
@@ -303,8 +303,8 @@ async () => {
     // what nobody sees keeps its room and nothing else: every layer counts
     const hidden = (e) => getComputedStyle(e).visibility !== 'visible';
     if (cs.opacity === '0' || (hidden(el) && [...el.querySelectorAll('*')].every(hidden))) return room();
-    // Figma's import leaves out an empty box without a size, and the others of a spread row then move into its place
-    if (!box.width && !box.height && /^space/.test(parent['justify-content'])) s['min-width'] = s['min-height'] = '1px';
+    // Figma's import leaves out a box without a width or a height, and the others of a spread row then move into its place
+    if (!(box.width && box.height) && /^space/.test(parent['justify-content'])) s['min-width'] = s['min-height'] = '1px';
     // it draws no outline: a box of its own over the screen instead
     if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) && box.width && box.height && cs.visibility === 'visible') {
       const line = parseFloat(cs.outlineWidth), out = line + parseFloat(cs.outlineOffset), round = parseFloat(cs.borderTopLeftRadius);

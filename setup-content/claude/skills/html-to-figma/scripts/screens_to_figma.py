@@ -558,7 +558,7 @@ def cmd_capture(a):
     todo = [d for d in load(out / "plan.json") if any(sent.get(i) != s for i, s in d["screens"].items())]
     done = 0
     with pp.browser() as b:
-        page = served(b, out, "https://mcp.figma.com/", f'<script src="{CAPTURE}/html-to-design/capture.js" async></script>')
+        page = served(b, out, CAPTURE, f'<script src="{CAPTURE}/html-to-design/capture.js" async></script>')
         for d in todo:
             t = time.perf_counter()
             store(out / "open.json", {"id": capture, **d})
