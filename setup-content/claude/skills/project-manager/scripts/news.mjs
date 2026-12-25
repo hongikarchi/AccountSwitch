@@ -3,12 +3,14 @@
 // longer does. Claude Code runs it as a hook (AccountSwitch SPEC 3.11, ADR-045); no agent does.
 //
 //   node news.mjs         the hook: the event on standard input; starts the relay and ends
-//   node news.mjs relay   starts the sender and ends
+//   node news.mjs relay   starts the sender and ends (macOS; on Windows cmd does it)
 //   node news.mjs send    the sender: a process of its own, so no session waits for the network
 //
 // The relay is there because Claude Code, when a session closes, ends the processes its hooks
 // started (measured with 2.1.358 on Windows). It finds them by their parent, and the sender's has
 // ended before the hook does.
+//
+// Each of them ends itself at its limit, whatever it waits for.
 //
 // It always ends with 0 and prints nothing. What leaves the computer: the questions' short headers,
 // the project's id, a time and made-up ids. Never a question's text, its choices or an answer.
@@ -23,6 +25,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HOUR_MS = 60 * 60 * 1000;
+/** Claude Code gives the hooks it waits for 5 seconds. */
+const HOOK_MS = 4000;
+/** The sender's: what it waits for, one after another, is no longer than this together. */
+const SEND_MS = 60_000;
+const GIT_MS = 10_000;
+/** Longer than the 30 seconds secret.mjs gives the program it starts, so that one is not left. */
+const KEY_MS = 40_000;
 const CALL_MS = 5000;
 const SCRIPT = fileURLToPath(import.meta.url);
 /** Programs start from here: a `git.exe` lying in the session's folder must not be the one run. */
@@ -61,11 +70,22 @@ const cleanHeader = (header) =>
     .slice(0, 40)
     .join('') || '질문';
 
+/** The event, as soon as it is whole: nobody promises that standard input is closed after it. */
+async function readEvent() {
+  let input = '';
+  for await (const chunk of process.stdin.setEncoding('utf8')) {
+    input += chunk;
+    try {
+      return JSON.parse(input);
+    } catch {
+      // The rest is still to come.
+    }
+  }
+}
+
 /** The hook: notes the open question, or takes the note away, and hands the rest to the sender. */
 async function hook() {
-  let input = '';
-  for await (const chunk of process.stdin.setEncoding('utf8')) input += chunk;
-  const event = JSON.parse(input);
+  const event = await readEvent();
   const session = sha256(event.session_id).slice(0, 32);
   const note = join(FOLDER, `${session}.json`);
   const sentAt = new Date().toISOString().replace('Z', '+00:00');
@@ -86,14 +106,32 @@ async function hook() {
   relay({ kind: 'settled', ...open, session, sentAt });
 }
 
+/**
+ * On Windows cmd is the relay: Node makes a detached process asleep and then wakes it, and one whose
+ * maker is ended in between sleeps for good (ADR-045). cmd fills the two paths in between quotes, so
+ * nothing in them is read as a command.
+ */
 function relay(news) {
-  spawnSync(process.execPath, [SCRIPT, 'relay'], {
-    cwd: HERE,
-    windowsHide: true,
-    stdio: 'ignore',
-    // Not an argument: any user of the computer can list those.
-    env: { ...process.env, ACCOUNTSWITCH_NEWS: JSON.stringify(news) },
-  });
+  const windows = process.platform === 'win32';
+  const start = '"start "" /b "%ACCOUNTSWITCH_NEWS_NODE%" "%ACCOUNTSWITCH_NEWS_SCRIPT%" send"';
+  spawnSync(
+    windows ? join(process.env.SystemRoot, 'System32', 'cmd.exe') : process.execPath,
+    windows ? ['/d', '/s', '/c', start] : [SCRIPT, 'relay'],
+    {
+      cwd: HERE,
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+      stdio: 'ignore',
+      timeout: Math.max(1, Math.round(HOOK_MS - performance.now())),
+      env: {
+        ...process.env,
+        // Not an argument: any user of the computer can list those.
+        ACCOUNTSWITCH_NEWS: JSON.stringify(news),
+        ACCOUNTSWITCH_NEWS_NODE: process.execPath,
+        ACCOUNTSWITCH_NEWS_SCRIPT: SCRIPT,
+      },
+    },
+  );
 }
 
 function startSender() {
@@ -107,7 +145,7 @@ function repositoryOf(cwd) {
     cwd: HERE,
     encoding: 'utf8',
     windowsHide: true,
-    timeout: 60_000,
+    timeout: GIT_MS,
   });
   const [, owner, name] =
     /^(?:(?:https?|ssh):\/\/[^/]+\/|[^/:]+:)([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(
@@ -123,7 +161,7 @@ function readReceiver() {
     cwd: HERE,
     encoding: 'utf8',
     windowsHide: true,
-    timeout: 60_000,
+    timeout: KEY_MS,
   });
   const text = String(stdout ?? '');
   const [, address, key] = /^(https?:\/\/[^\s/?#@\\]+)\/?#(news_[\w-]{43})$/.exec(text) ?? [];
@@ -196,8 +234,9 @@ async function send() {
   });
 }
 
+const role = process.argv[2];
+setTimeout(() => process.exit(0), role === 'send' ? SEND_MS : HOOK_MS).unref();
 try {
-  const role = process.argv[2];
   if (role === 'relay') startSender();
   else if (role === 'send') {
     await send();

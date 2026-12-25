@@ -14,6 +14,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { executable } from '../src/core/cli.ts';
 import { SecretStore } from '../src/core/secret-store.ts';
 import { setQuestionNews } from '../src/core/setup/question-news.ts';
 
@@ -92,7 +93,7 @@ writeFileSync(settings.off, '{}');
 /** A session as a host such as Paseo runs it: the question comes here, and is met in one way. */
 async function session(way, hooks) {
   const child = spawn(
-    'claude',
+    executable('claude-cli'),
     [
       ...['-p', '--model', 'haiku', '--verbose', '--no-session-persistence'],
       ...['--input-format', 'stream-json', '--output-format', 'stream-json'],
