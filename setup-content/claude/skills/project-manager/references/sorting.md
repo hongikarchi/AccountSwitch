@@ -47,7 +47,7 @@ Before proposing: `list_tasks` (open ones), and for each matter `search_tasks` w
 For each matter in the material, in this order:
 1. nothing new: leave it out;
 2. an 업무 on it exists: **a comment there**;
-3. something to decide or reach that no 업무 holds: a new 업무;
+3. something to decide or reach that no 업무 holds: a new 업무, written by `writing.md`;
 4. a meeting: notes.
 
 Sum up, in the project's words; do not copy a chat or mail whole. A comment says where it is from and when ("12/10 카톡, 현장 단톡방"), then what was said or decided.
@@ -58,15 +58,24 @@ Sum up, in the project's words; do not copy a chat or mail whole. A comment says
 
 ## 4. The proposal
 
-In the chat, everything, in full. Nobody is put on an 업무 or called unless the person said so.
+In the chat, everything, in full. Show who is put on each 업무; who may be is in `SKILL.md`, "People".
+
+A new 업무 is written by `writing.md`. `sort_drops` takes only its title, body, status, people and due date, so the question, why, the answers with their effects and the recommendation are the first lines of the body, as below.
 
 ```
 미정리 자료 3개를 읽었습니다. 이렇게 올리려고 합니다. 올릴까요?
 
 1. 댓글 → #6 난간 상세
    > 12/10 카톡(현장 단톡방): 난간 높이를 1.2m로 하기로 함. 구청 기준 확인됨.
-2. 새 업무: 외벽 견본 고르기 (시작 전, 12/22까지)
-   > 견본 3종 가운데 하나를 고릅니다. …
+2. 새 업무: 외벽 벽돌 색 (검토 요청, 검토자: 본인, 12/22까지)
+   > 외벽 벽돌을 어떤 색으로 할까요?
+   > 12/22까지 주문해야 1월 공사에 맞출 수 있습니다.
+   > - 밝은 회색 — 바로 받을 수 있습니다. 때가 잘 보입니다.
+   > - 짙은 갈색 — 2주 더 걸립니다. 때가 덜 보입니다.
+   >
+   > 추천: 밝은 회색
+   >
+   > 12/11 메일로 견본 2종을 받았습니다. …
 3. 회의록: 12/9 설계 회의
    > …
 
