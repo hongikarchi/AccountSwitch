@@ -87,6 +87,11 @@ class Layer:
         return ("상자" if PLAIN.match(kind) or kind.startswith("::") else CALLED.get(kind, kind)) + (words or f" ({self.width:g}×{self.height:g})")
 
     @property
+    def place(self):
+        """Where it stands in its parent; None when the parent's flow puts it there."""
+        return None if self.parent.look.get("flow") and not self.look.get("free") else f"{self.x:g}, {self.y:g}"
+
+    @property
     def path(self):
         up, names = self.parent, [self.label]
         while up:
@@ -214,7 +219,7 @@ def said(what, value, other=None):
         four = [str(v or 0).split() * (1 if " " in str(v) else 4) for v in (value, other)]
         return ", ".join(f"{side} {a}" for side, a, b in zip(SIDES[what], *four) if a != b) + " px"
     if value is None:
-        return "없음"
+        return "차례대로 놓임" if what == "position" else "없음"
     if what == "shadow" and other is None:
         return "있음"
     if what in COLOURS + ("shadow",):
@@ -242,9 +247,10 @@ def compare(was, now):
     of a layer that is as large as its content or fills its parent, the place of what a flow puts there, all that is in an
     added or removed one."""
     old, new, rows = {x.id: x for x in was.all()}, {x.id: x for x in now.all()}, []
+    left = lambda x: [c for c in x.all() if c.id in new and c.parent.id not in new]   # of a box that was taken away around them
     for i, x in old.items():
-        if i not in new and (x.parent is None or x.parent.id in new) and not any(c.id in new for c in x.all()):
-            rows.append((x, "removed", x.label, None))
+        if i not in new and (x.parent is None or x.parent.id in new or left(x.parent)):
+            rows.append((x, "removed", x.label, f"지움 (안에 있던 것 {len(left(x))}개는 남음)" if left(x) else None))
     for i, x in new.items():
         o = old.get(i)
         if o is None:
@@ -268,8 +274,8 @@ def compare(was, now):
         if x.parent.id != o.parent.id:
             if x.parent.id in old and o.parent.id in new:   # else it is said with the box that was added or removed around it
                 rows.append((o, "moved", o.parent.label, x.parent.label))
-        elif max(abs(x.x - o.x), abs(x.y - o.y)) >= 1 and not drawn and not (x.parent.look.get("flow") and not x.look.get("free")) and not (o.parent.look.get("flow") and not o.look.get("free")):
-            rows.append((o, "position", f"{o.x:g}, {o.y:g}", f"{x.x:g}, {x.y:g}"))
+        elif not drawn and (max(abs(x.x - o.x), abs(x.y - o.y)) >= 1 if x.place and o.place else x.place != o.place and x.parent.look.get("flow") == o.parent.look.get("flow")):
+            rows.append((o, "position", o.place, x.place))
         if x.look.get("flow"):
             a, b = [c.id for c in o.inside if c.id in new and new[c.id].parent is x], [c.id for c in x.inside if c.id in old and old[c.id].parent is o]
             if a != b:
@@ -385,7 +391,7 @@ def table(rows):
         if r["what"] == "added":
             new = brief(json.loads(r["new"]))
         elif r["what"] == "removed":
-            old, new = "있음", "지움"
+            old, new = "있음", r["new"] or "지움"
         screens, places = r["same"]
         more = f"화면 {screens}개, {places}곳" if places > len(r["places"]) else ""
         lines.append(f"| {n} | {cell(where)}{' (코드도 그사이 바뀜)' if r['code_changed_too'] else ''} | {cell(what)}: {SAYS[r['what']]} | {cell(old)} | {cell(new)} | {more} |")
@@ -480,6 +486,8 @@ def asks_for(r, now, was, mine):
     alike = sum((m["at"]["what"], m["old"], m["new"]) == (what, r["old"], r["new"]) for m in mine)
     if what == "text":
         return {"what": "words", "words": r["new"]}, min(count(now, r["new"]), count(was, r["new"]) + alike), False
+    if what == "removed" and r["new"]:
+        return None
     if what in ("removed", "hidden"):
         return ({"what": "words", "words": o.words}, max(count(now, o.words), count(was, o.words) - alike), True) if o and o.words else None
     if x is None:

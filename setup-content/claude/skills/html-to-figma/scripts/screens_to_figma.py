@@ -578,7 +578,7 @@ def cmd_capture(a):
     settled(out, a.last)
     sent, known, plan = load(out / "sent.json"), load(out / "fonts.json"), load(out / "plan.json")
     log = out / "changes.jsonl"
-    picked = {r["at"]["key"] for r in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if r["html"] == "todo"} if log.exists() else set()
+    picked = {r["at"]["key"] for r in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if r.get("at") and r["html"] == "todo"} if log.exists() else set()
     if any(i in picked for d in plan for i in d["screens"]):
         sys.exit("changes made in Figma were picked for these screens and are not seen in the code yet: figma_changes.py check")
     if any(0 < sum(sent.get(i) == s for i, s in d["screens"].items()) < len(d["screens"]) for d in plan):

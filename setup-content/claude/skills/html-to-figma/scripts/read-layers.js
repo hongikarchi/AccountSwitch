@@ -129,7 +129,7 @@ for (let i = ASK.from; i < found.length; i++) {
   const [title, area, section, s] = found[i], l = layer(s), hash = sum(JSON.stringify([l[2], ...l.slice(5)]));   // where the screen itself stands says nothing
   if (known.get(s.id) === hash) same++; else changed.push([i, [title, area, section, s.id, hash, l]]);
 }
-for (let some = changed.length, answer; ; some = Math.floor(some * 0.95 * MOST / answer.length)) {   // what does not fit is for another call
+for (let some = changed.length, answer; ; some = Math.max(1, Math.floor(some * 0.95 * MOST / answer.length))) {   // what does not fit is for another call
   answer = pack(JSON.stringify({ ...small(changed.slice(0, some).map((c) => c[1])), same, missing, next: some < changed.length ? changed[some][0] : 0 }));
-  if (answer.length <= MOST) return answer;
+  if (answer.length <= MOST || some < 2) return answer;
 }
