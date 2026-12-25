@@ -31,7 +31,7 @@ const HOOK_MS = 4000;
 const SEND_MS = 60_000;
 const GIT_MS = 10_000;
 /** Longer than the 30 seconds secret.mjs gives the program it starts, so that one is not left. */
-const KEY_MS = 40_000;
+const KEY_MS = 35_000;
 const CALL_MS = 5000;
 const SCRIPT = fileURLToPath(import.meta.url);
 /** Programs start from here: a `git.exe` lying in the session's folder must not be the one run. */
@@ -89,6 +89,7 @@ async function hook() {
   const session = sha256(event.session_id).slice(0, 32);
   const note = join(FOLDER, `${session}.json`);
   const sentAt = new Date().toISOString().replace('Z', '+00:00');
+  const noted = readJson(note);
   if (event.hook_event_name === 'PreToolUse') {
     const { questions } = event.tool_input;
     if (event.tool_name !== 'AskUserQuestion' || !questions.length) return;
@@ -96,14 +97,15 @@ async function hook() {
     mkdirSync(FOLDER, { recursive: true });
     writeFileSync(note, JSON.stringify(open));
     const headers = questions.slice(0, 4).map((question) => cleanHeader(question?.header));
-    return relay({ kind: 'asked', ...open, session, sentAt, headers });
+    // A host refused the one before, and Claude asked again in the same turn.
+    const over = noted?.id === open.id ? undefined : noted?.id;
+    return relay({ kind: 'asked', ...open, session, sentAt, headers, over });
   }
   // Every other event the switch registers ends the question: an answer, or what follows when it
   // was dismissed. Only an answer names its question.
-  const open = readJson(note);
-  if (!open || (event.tool_use_id && !open.id.endsWith(`:${event.tool_use_id}`))) return;
+  if (!noted || (event.tool_use_id && !noted.id.endsWith(`:${event.tool_use_id}`))) return;
   rmSync(note, { force: true });
-  relay({ kind: 'settled', ...open, session, sentAt });
+  relay({ kind: 'settled', ...noted, session, sentAt });
 }
 
 /**
@@ -214,7 +216,9 @@ function dropOldNotes() {
 }
 
 async function send() {
-  const { kind, id, cwd, session, sentAt, headers } = JSON.parse(process.env.ACCOUNTSWITCH_NEWS);
+  const { kind, id, cwd, session, sentAt, headers, over } = JSON.parse(
+    process.env.ACCOUNTSWITCH_NEWS,
+  );
   const repository = repositoryOf(cwd);
   if (!repository) return;
   const receiver = readReceiver();
@@ -223,15 +227,11 @@ async function send() {
   const listed = projects.find((entry) => entry.repository.toLowerCase() === repository);
   if (!listed) return;
   // Field by field, never a copy of the tool's input: a new field there cannot get out by itself.
-  await call(receiver, '/api/send_news', {
-    version: 1,
-    kind,
-    id,
-    project: listed.project,
-    session,
-    sentAt,
-    ...(kind === 'asked' ? { questions: headers.map((header) => ({ header })) } : {}),
-  });
+  const { project } = listed;
+  const base = { version: 1, project, session, sentAt };
+  if (over) await call(receiver, '/api/send_news', { ...base, kind: 'settled', id: over });
+  const questions = kind === 'asked' ? { questions: headers.map((header) => ({ header })) } : {};
+  await call(receiver, '/api/send_news', { ...base, kind, id, ...questions });
 }
 
 const role = process.argv[2];

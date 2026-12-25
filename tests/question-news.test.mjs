@@ -232,6 +232,25 @@ test('a dismissed question is settled by what follows it, and only once', () =>
     }),
   ));
 
+test('a question asked again in the same turn settles the one before it', async () => {
+  const { calls, address } = await receiver();
+  const pc = await setUp(`${address}/#${KEY}`);
+  const news = () =>
+    calls.flatMap(({ body }) => (body ? [[body.kind, body.id.split(':')[2]]] : []));
+  await pc.hook('PreToolUse', QUESTION);
+  await until(() => news().length === 1);
+  await pc.hook('PreToolUse', { ...QUESTION, tool_use_id: 'toolu_2' });
+  await until(() => news().length === 3);
+  await pc.hook('Stop');
+  await until(() => news().length === 4);
+  assert.deepEqual(news(), [
+    ['asked', 'toolu_1'],
+    ['settled', 'toolu_1'],
+    ['asked', 'toolu_2'],
+    ['settled', 'toolu_2'],
+  ]);
+});
+
 test('what is not a question leaves no trace, and broken input is silent', async () => {
   const pc = await setUp();
   for (const answer of [

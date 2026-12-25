@@ -52,7 +52,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 The first 115 characters of each shipped skill's `description` state its purpose and include at least two Korean words from common trigger phrases, since Claude Code may truncate the rest.
 
 - `paseo-workflow` carries `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014, ADR-025; what it copies and deletes is the skill's section 3). Its `references/several-computers.md` holds the rules for handing a task to another computer (#349, ADR-041).
-- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/question-news.test.mjs`, `tests/account-command.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
+- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/question-news*.test.mjs`, `tests/account-command.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
 - Design System (ADR-033) and 알것 are installed separately from the wizard and connected per project through `app-control`.
 
 **Calendar and the setup wizard.**
@@ -155,7 +155,7 @@ Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file
 
   | Event | Matcher | Runs | Says |
   |---|---|---|---|
-  | `PreToolUse` | `AskUserQuestion` | in the background (`async`) | a question waits |
+  | `PreToolUse` | `AskUserQuestion` | in the background (`async`) | a question waits, and one of the same session that was still open does not any more |
   | `PostToolUse` | `AskUserQuestion` | in the background | it was answered |
   | `Stop` | | in the background | the turn went on without an answer: a host such as Paseo refuses a dismissed question, and nothing else fires |
   | `Interrupt` | | Claude Code waits for it | dismissed with Esc. The event has no `async` |

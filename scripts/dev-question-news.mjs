@@ -146,7 +146,11 @@ async function session(way, hooks) {
       });
     }
     if (type === 'user') row.answerMs ??= since();
-    if (type === 'result' && WAYS[way]) end();
+    if (type === 'result' && WAYS[way]) {
+      // A person closes a moment after the turn; at once would add Claude Code's wait for `Stop`.
+      await new Promise((done) => setTimeout(done, 1000));
+      end();
+    }
   }
   await closed;
   clearTimeout(stop);
