@@ -1359,18 +1359,23 @@ test('stopped before the sign-in, it starts none', { timeout: 60_000 }, async (t
 
 test('a start whose answer got lost is cancelled only when it is surely its own', async (t) => {
   const met = await ledApp(t);
-  const lost = async (other) => {
+  const lost = async (other, behind = 0) => {
     met.posted = [];
     met.start = (request) => {
-      met.rows = other ? [met.row(other)] : [];
+      const startedAt = new Date(Date.now() - behind).toISOString();
+      met.rows = other ? [met.row({ startedAt, ...other })] : [];
       request.socket.destroy();
     };
     const { code, err } = await met.command('login', '계정').ended;
     assert.equal(code, 1);
     return err;
   };
-  assert.match(await lost({}), /연결이 끊겨 로그인을 시작하지 못했습니다\. 다시 하세요\.\n$/);
-  assert.deepEqual(met.posted, ['cancel']);
+  // The app's clock can be a little behind the command's, as between two processes on Windows.
+  for (const behind of [0, 30]) {
+    const said = await lost({}, behind);
+    assert.match(said, /연결이 끊겨 로그인을 시작하지 못했습니다\. 다시 하세요\.\n$/);
+    assert.deepEqual(met.posted, ['cancel']);
+  }
   for (const other of [
     undefined,
     { startedAt: new Date(Date.now() - 1000).toISOString() },
