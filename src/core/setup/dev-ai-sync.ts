@@ -47,7 +47,7 @@ type DevSyncVerdict = 'apply' | 'same' | 'skip' | 'changed' | 'out-of-scope';
 interface DevSyncRow {
   id: string;
   target: string;
-  /** The app's action; undefined for the Paseo row, whose config is not read here. */
+  /** The app's action; undefined for Paseo's rows, whose config is not read here. */
   action?: AiSettingsAction;
   verdict: DevSyncVerdict;
   detail?: string;
@@ -63,7 +63,7 @@ interface DevSyncResult {
 
 const APPLIED: AiSettingsAction[] = ['add', 'update', 'fill'];
 
-/** Only the rule files and the skills; `settings` and `paseo` stay with the app's button. */
+/** Only the rule files and the skills; `settings` and Paseo's rows stay with the app's button. */
 const inScope = (row: PlannedRow) => row.part === 'rules' || row.part === 'skill';
 
 function verdictOf(row: PlannedRow, replace: boolean): DevSyncVerdict {
@@ -83,7 +83,7 @@ export function parseDevSyncArgs(argv: string[]) {
 export async function devAiSync(options: DevSyncOptions): Promise<DevSyncResult> {
   const prefsPath = join(options.dataFolder, PREFS_FILE);
   const prefs = parsePrefs(options.read(prefsPath));
-  // Paseo's config is out of scope, so its CLI is not run: the row is planned as missing.
+  // Paseo's config is out of scope, so its CLI is not run: its rows are planned as missing.
   const planned = planAiSettings(
     options.content,
     {
@@ -99,9 +99,9 @@ export async function devAiSync(options: DevSyncOptions): Promise<DevSyncResult>
   const rows: DevSyncRow[] = planned.map((row) => ({
     id: row.id,
     target: row.target,
-    action: row.id === 'paseo' ? undefined : row.action,
+    action: row.part === 'paseo' ? undefined : row.action,
     verdict: verdictOf(row, options.replace),
-    detail: row.id === 'paseo' ? undefined : row.detail,
+    detail: row.part === 'paseo' ? undefined : row.detail,
   }));
   const chosen = planned.filter((row) => verdictOf(row, options.replace) === 'apply');
   if (options.dryRun || !chosen.length) return { rows };

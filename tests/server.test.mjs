@@ -298,6 +298,26 @@ test('the AI work settings: no plan and no choices to save, only the check and a
   }
 });
 
+test('the switch for waiting questions: read, turned, and nothing else in the body (SPEC 3.11)', async () => {
+  const server = await setupServer();
+  try {
+    const answer = async (...args) => {
+      const response = await server.api('/setup/question-news', ...args);
+      return [response.status, await response.json()];
+    };
+    assert.deepEqual(await answer(), [200, { on: false }]);
+    assert.deepEqual(await answer('PUT', { on: false }), [200, { on: false }]);
+    // No Claude Code on this pretend PC; what turning it on writes is in question-news-switch.
+    const [status, { code }] = await answer('PUT', { on: true });
+    assert.equal(code, 'QUESTION_NEWS_CLAUDE_OLD');
+    assert.ok(status >= 400);
+    for (const body of [{}, { on: 'yes' }, { on: false, script: 'x' }])
+      assert.equal((await answer('PUT', body))[1].code, 'INVALID_INPUT');
+  } finally {
+    await server.close();
+  }
+});
+
 test('GET /api/v1/setup gives the catalog, the state, and whether the wizard opens', async () => {
   const server = await setupServer();
   try {

@@ -10,6 +10,7 @@ The rules, settings and skills for working with Claude Code, Codex CLI and Paseo
 | `claude/settings.json` | `~/.claude/settings.json` | key by key (below) |
 | `claude/skills/<name>/…` | `~/.claude/skills/<name>/`; also `~/.agents/skills/<name>/` when Codex CLI is installed | folder by folder (below) |
 | `paseo/config.json` | Paseo's daemon config | key by key, through Paseo's own CLI (below) |
+| `paseo/plugins/accountswitch-archive-merged/…` | `accountswitch/accountswitch-archive-merged/` beside Paseo's `config.json` | the files, then registered as a plugin through Paseo's own CLI (below) |
 
 The skills (#70; the eleven after the first three were published for anyone, user 2026-12-07; `calendar-in-project` added by #106; `figma-to-html` and `html-to-figma` added by #72; `code-manager` added by #125; `rhino-to-render` added by #136; `site-to-rhino` added by #135; `secret-store` added by #151; `app-icons` added by #188; `law-db` added by #159; `app-control` introduced by #244 and renamed by #307; `design-system` added by #237; `photo-to-rhino` and `photo-to-object` added by #274; `account-switch` added by #361). What each skill does and how lives only in its own `SKILL.md`; this list names them:
 
@@ -52,7 +53,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 The first 115 characters of each shipped skill's `description` state its purpose and include at least two Korean words from common trigger phrases, since Claude Code may truncate the rest.
 
 - `paseo-workflow` carries `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014, ADR-025; what it copies and deletes is the skill's section 3). Its `references/several-computers.md` holds the rules for handing a task to another computer (#349, ADR-041).
-- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/account-command.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
+- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/question-news*.test.mjs`, `tests/account-command.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
 - Design System (ADR-033) and 알것 are installed separately from the wizard and connected per project through `app-control`.
 
 **Calendar and the setup wizard.**
@@ -66,7 +67,7 @@ The content has no placeholder: the files are written as they are (user, 2026-12
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣습니다."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.
 
-**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm, no switch to keep a row and no second button.
+**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm, no switch to keep a row and no second button. The one switch under it, for waiting questions (below), is no part of applying them.
 
 **One way to apply** (user, 2026-12-10). The two modes, 채워 넣기 and 바꾸기, and switching single rows to 내 것 유지 are gone. What replaces them differs by kind of target, and nothing is asked:
 
@@ -88,11 +89,12 @@ The plan has one row per target, made when the row is checked and again at the p
 **What the row says** (plain Korean, from the engine; `planSummary` and `resultSummary` in `src/core/setup/ai-settings.ts`):
 
 - **Before the press**, as the check's `message`: what a press would do, counted by action, then the targets found changed, by name, since that is the one thing a user may want to know first. "새로 넣기 12개 · 새 버전 2개. 고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿉니다." Only the targets found changed are named, up to three names and then "외 N개" (user, 2026-12-14, #217). That replaced files are first copied to `~/.claude/backups/` is the line's tooltip, the result's `detail`. It is a line to read, not a step: nothing waits for it.
-- **Its parts**, at most six lines instead of one per skill: 전체 규칙, Codex CLI 규칙, Claude 설정, 스킬, Codex CLI 스킬, Paseo 설정, each 됨 or 아직 안 됨 (a check or an empty ring, DESIGN 5.9), a part of several rows with its count ("스킬 17개 중 2개 남음"). A part whose program is missing is left out.
+- **Its parts**, at most six lines instead of one per skill: 전체 규칙, Codex CLI 규칙, Claude 설정, 스킬, Codex CLI 스킬, Paseo 설정, each 됨 or 아직 안 됨 (a check or an empty ring, DESIGN 5.9), a part of several rows with its count ("스킬 17개 중 2개 남음"). A part whose program is missing is left out. The Paseo plugin counts under Paseo 설정.
+- **What the Paseo plugin does**, as one more sentence of the first and the third line while that row is to be added or was just added, because it archives workspaces by itself: "Paseo 플러그인은 병합이 끝난 작업 탭을 백업한 뒤 자동으로 정리합니다." It goes on with "Paseo의 플러그인 기능도 켭니다." when that switch is unset and the run turns it on, or with "Paseo의 플러그인 기능이 꺼져 있어서, 직접 켤 때까지는 정리하지 않습니다." when it is off.
 - **After the run**, as the item's `done` line, which stays on the row until the next run (3.2): what was put in by the same words, with the names of the new versions, which targets were found changed and were backed up and replaced ("고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿨습니다."), and where the backup is ("백업은 ~/.claude/backups/accountswitch-ai-settings-20261210-153000 에 있습니다."). The log holds one line per target.
 - **Installed**, with nothing left: a plain installed row with no line. It still never folds (3.2).
 
-What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. Nothing else is saved: there is no choice to remember. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode's 다음 run the item too, as the last of their run (3.2, ADR-032); it is planned, backed up and reported the same way there.
+What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. There is no choice to remember. The one other key, `newsMade`, belongs to the switch for waiting questions (below), and every write of the file keeps it. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode's 다음 run the item too, as the last of their run (3.2, ADR-032); it is planned, backed up and reported the same way there.
 
 **A PC that saved choices before #114** has `"mode"` and `"keep"` in that file. Neither is read, whatever its value: a row once kept by hand is planned like any other row (so it shows as left to do, and the row names it before the press), and both are gone the next time the file is written. Covered by tests of the parser, of a run and of the check (`tests/ai-settings.test.mjs`, `tests/server.test.mjs`).
 
@@ -146,14 +148,61 @@ A map with names for keys, `agents.providers`, is different (measured: "Unknown 
 
 Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file while it runs. The phone relay is on in the content (`daemon.relay.enabled: true`, user 2026-12-10, #131; it replaces the off of 2026-11-26). It follows the same rule as every leaf: only an unset relay is turned on. A PC where it is already set to off, by the user or by an earlier AccountSwitch version that put the old off there, stays off; AccountSwitch never flips a set value. The user turns it on in Paseo itself, with Paseo's own setting or `paseo daemon config set daemon.relay.enabled true`. `pluginsEnabled: true` is Paseo's 설정 → Plugins → Enable plugins (#44). Without it Paseo's built-in `worktree-include` plugin does not run, and that plugin is what copies the gitignored files a project lists in `.worktreeinclude` into a new worktree (measured with Paseo 0.17.4, 2026-11-26: on, a new worktree got the listed `.env`). It follows the same rule: unset is turned on, and a `false` the user chose stays. "종료 후에도 데몬 계속 실행" is a desktop-app setting, not part of this config: the `paseo-settings` item of 3.3.
 
-**Routes.** None of its own (#114). The row's lines come with the check (`POST /api/v1/setup/check`, the item's `message` and `parts`), and the press is `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own, so applying the settings does not change how the 설치 tab opens next time. `GET` and `PUT /api/v1/setup/ai-settings`, which served the panel its plan and saved its choices, are gone and answer 404 like any unknown path. The plan with what it would write never leaves the engine.
+**Paseo plugin: archives merged task workspaces** (#375, ADR-046). `paseo/plugins/accountswitch-archive-merged/` runs in Paseo's daemon and archives a task's workspace after its pull request was merged, so the coordinator does not have to. Paseo's own switch for this, `daemon.autoArchiveAfterMerge`, is not in the content and is never set.
+
+It asks Paseo for an ordinary archive, never a forced one, only when all of this holds:
+- the workspace is a worktree Paseo made, and Paseo has not taken it from a fork's pull request;
+- the plugin saw the pull request open and then merged, so a workspace that was already merged when the plugin started, or that was taken back out of the archive, stays;
+- the `paseo.json` in that worktree has a `worktree.teardown` that runs `worktree-backup`;
+- no agent there is running, waiting or failed, nothing is uncommitted, and the worktree's last commit is the last commit of the pull request.
+
+Anything it cannot read counts as no. It looks again at every change Paseo reports for the workspace, so one that was refused goes once the reason is gone. When the folder stays behind because the backup failed, it sends a Paseo notification that names the folder. When it is off, missing or has crashed, nothing is archived.
+
+Its row, `paseo-plugin`, is planned from `plugins.accountswitch-archive-merged` in the config already read:
+- not registered: 추가. The files are written and `paseo plugin install <folder>` registers it. When that fails, usually because Paseo is closed, the entry is added to the config's `plugins` map as the user's other plugins are kept, and Paseo starts it the next time it opens. A Paseo older than the plugin's `requirements` refuses to start it and nothing is archived.
+- registered from our folder with other files: 새 버전. The old files are backed up, the new ones written, then `paseo plugin reload`.
+- registered from another folder: 건너뜀.
+- switched off by the user in Paseo: its files are still kept up to date, and it is never switched on again. That is how a user keeps it off; one removed in Paseo's settings is offered again, like a skill that was deleted.
+
+It is never marked as required (`paseo plugin require`): Paseo does not start without a required plugin. `pluginsEnabled` follows the rule above, so a `false` the user chose stays, and the row's line says what that means.
+
+**Routes.** Applying has none of its own (#114). The row's lines come with the check (`POST /api/v1/setup/check`, the item's `message` and `parts`), and the press is `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own, so applying the settings does not change how the 설치 tab opens next time. `GET` and `PUT /api/v1/setup/ai-settings`, which served the panel its plan and saved its choices, are gone and answer 404 like any unknown path. The plan with what it would write never leaves the engine.
+
+**Waiting questions, a switch that is off** (#374, ADR-045). When Claude Code asks the user a choice question (`AskUserQuestion`), project-manager shows that a question waits in that repository, and the entry closes once the question is answered or dismissed. Claude Code's hooks run a script of the `project-manager` skill, so no agent thinks of it and no tokens are used.
+
+- **The switch** is a checkbox under the AI 작업 설정 row, "질문이 기다리면 project-manager에 알리기", on Windows and macOS. Only the user's press turns it on, and it starts no install. Beside it a "?" says what is sent and that the 키 tab needs a key from project-manager under the name `PROJECT_MANAGER_NEWS` (8.); without the key nothing is sent.
+- **On** adds one handler to each of these events in `~/.claude/settings.json`, all running `node` with the installed `project-manager/scripts/news.mjs` as the one argument and no shell:
+
+  | Event | Matcher | Runs | Says |
+  |---|---|---|---|
+  | `PreToolUse` | `AskUserQuestion` | in the background (`async`) | a question waits, and one of the same session that was still open does not any more |
+  | `PostToolUse` | `AskUserQuestion` | in the background | it was answered |
+  | `Stop` | | in the background | the turn went on without an answer: a host such as Paseo refuses a dismissed question, and nothing else fires |
+  | `Interrupt` | | Claude Code waits for it | dismissed with Esc. The event has no `async` |
+  | `SessionEnd` | | Claude Code waits for it | the session closed over its question |
+
+- **Off** removes exactly the handlers whose argument is that script's path, and the lists and the `hooks` object that turning on had to make (`newsMade` in `ai-settings.json`), once they are empty. Every other value of the file, the user's own hooks on the same events included, keeps its place.
+- **The state shown is the file's**: on when a handler of ours is in it. So a file changed by hand, or by another program, is never shown wrong.
+- **It cannot be turned on**, and says why, while the skill's script is not installed (AI 작업 설정 comes first), while Claude Code is older than 2.1.335 (an older one does not know `Interrupt` and opens a dialog at its start about a name it does not know), and during a run. A `settings.json` that is not JSON, or whose `hooks` have another form, is left alone.
+- **Writing** is as above: a backup first (`accountswitch-question-news-…`), the file's indentation, one step. A running Claude Code may write the file at the same moment, so it is read again just before the write; when it changed, the change is worked out again, three times at most.
+- **Routes**: `GET /api/v1/setup/question-news` answers `{ on }`, and `PUT` with `{ on }` sets it and answers the same, or a code: `QUESTION_NEWS_NOT_INSTALLED`, `QUESTION_NEWS_CLAUDE_OLD`, `QUESTION_NEWS_SETTINGS_UNREADABLE`, `QUESTION_NEWS_SETTINGS_BUSY`, `SETUP_RUN_ACTIVE`. The code is `src/core/setup/question-news.ts`.
+
+**What the script sends.** It always ends with 0 and prints nothing. The hook notes the open question of its session, hands the rest to a process of its own and ends, so a session never waits for the network. It ends itself after 4 seconds, whatever it waits for: Claude Code gives the two events it waits for 5. That process ends itself after 60 seconds, with everything it started, and:
+
+- finds the repository from `git remote get-url origin` in the session's folder, as `owner/name` without case, from the https and ssh forms; a user name in the address is dropped. Worktrees give the same. No such address: nothing leaves the PC.
+- reads `PROJECT_MANAGER_NEWS` through the `secret-store` skill: `https://<host>/#news_<43 characters>`. The part after `#` goes to that host as `Authorization: Bearer`, and nowhere else. The address is taken from nowhere but there.
+- asks `GET /api/news_projects` which repositories the receiver knows (`{ "projects": [{ "repository", "project" }] }`), and keeps the answer an hour. A repository not in it: nothing more is sent.
+- posts to `/api/send_news`: `version` 1, `kind` (`asked` or `settled`), `id` (`question:<session>:<tool call id>`), `project` from the list, `session` (a hash, never Claude's own id), `sentAt`, and with `asked` the `questions`, each only its `header`: Claude's title of a word or two, without mail addresses, 40 characters at most. The question's text, its choices and the answer are never sent.
+- waits 5 seconds for each answer, tries nothing twice, follows no redirect and drops anything but a 2xx. After a 401 or 403 it sends nothing until the key in the 키 tab changes.
+
+The open questions, the list and a refused key's hash are in `question-news/` of the data folder. A note older than a day is deleted.
 
 **Bundling.** `setup-content/` is read from disk when the engine runs from source, and from the engine's SEA assets (`setup-content/<path>`, next to `ui/<path>`, `scripts/build-exe.mjs`) when packaged. Its files are listed at build time, so adding a skill needs no code change.
 
-**Backup.** Before a file is first written in a run, it is copied to `~/.claude/backups/accountswitch-ai-settings-<YYYYMMDD-HHMMSS>/`, under `claude/…`, `codex/…`, `agents/…` or `paseo/config.json`. A skill folder is copied whole before it is replaced. A failed backup writes nothing for that target, and the run reports it.
+**Backup.** Before a file is first written in a run, it is copied to `~/.claude/backups/accountswitch-ai-settings-<YYYYMMDD-HHMMSS>/`, under `claude/…`, `codex/…`, `agents/…` or `paseo/…`. A skill folder is copied whole before it is replaced. A failed backup writes nothing for that target, and the run reports it.
 
 **Check.** `installed` when no row is left to write: each is 같음 or 건너뜀. Otherwise `missing`. Either way it carries the line and the parts of "What the row says". Read only, like every check.
 
 **macOS.** `ai-settings` applies there as on Windows. The programs of the 설치 tab on macOS are in 3.12.
 
-**Developer command (#180).** `npm run dev:ai-sync` (`scripts/dev-ai-sync.mjs`, logic in `src/core/setup/dev-ai-sync.ts`) applies this checkout's `setup-content/claude/` to the PC it runs on without a release, through the same `planAiSettings`, `applyAiSettings` and writer as the press, so the app then shows those rows as 같음. It prints every row with its action and writes only the rule-file and skill rows (`rules:*`, `skill:*`, `agents-skill:*`) that are 새로 넣기 or 새 버전. A 바꾸기 row is listed and left alone unless `--replace` is given, and then it is backed up first, exactly as the press does. `settings` and `paseo` are listed as out of scope and never written; Paseo's CLI is not run. `--dry-run` prints only. It does not need the engine and takes no lock: it reads and writes `ai-settings.json` in the installed app's data folder (the engine's own path logic, `src/server/data-folder.ts`), reading it again just before its one atomic write. It runs no install and touches no credential. 3.2's "installs only after a press" is about the app; this is a tool a developer, or the coordinator after a merge, runs by hand.
+**Developer command (#180).** `npm run dev:ai-sync` (`scripts/dev-ai-sync.mjs`, logic in `src/core/setup/dev-ai-sync.ts`) applies this checkout's `setup-content/claude/` to the PC it runs on without a release, through the same `planAiSettings`, `applyAiSettings` and writer as the press, so the app then shows those rows as 같음. It prints every row with its action and writes only the rule-file and skill rows (`rules:*`, `skill:*`, `agents-skill:*`) that are 새로 넣기 or 새 버전. A 바꾸기 row is listed and left alone unless `--replace` is given, and then it is backed up first, exactly as the press does. `settings`, `paseo` and `paseo-plugin` are listed as out of scope and never written; Paseo's CLI is not run. `--dry-run` prints only. It does not need the engine and takes no lock: it reads and writes `ai-settings.json` in the installed app's data folder (the engine's own path logic, `src/server/data-folder.ts`), reading it again just before its one atomic write. It runs no install and touches no credential. 3.2's "installs only after a press" is about the app; this is a tool a developer, or the coordinator after a merge, runs by hand.

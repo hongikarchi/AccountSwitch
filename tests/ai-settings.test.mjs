@@ -31,6 +31,7 @@ const RULES = `${HOME}\\.claude\\CLAUDE.md`;
 const AGENTS = `${HOME}\\.codex\\AGENTS.md`;
 const SETTINGS = `${HOME}\\.claude\\settings.json`;
 const SKILLS = `${HOME}\\.claude\\skills`;
+const PLUGIN = `${HOME}\\.paseo\\accountswitch\\accountswitch-archive-merged`;
 /** The Rhino note SPEC 3.8 part 4 wrote up to 0.3.34; retired by #288, so a rewrite drops it. */
 const RHINO_NOTE =
   '<!-- accountswitch:start -->\n## Rhino tools (written by AccountSwitch)\n\n- Use `rhino`.\n<!-- accountswitch:end -->';
@@ -49,8 +50,10 @@ const content = new Map([
     JSON.stringify({
       daemon: { relay: { enabled: true }, browserTools: { enabled: true } },
       agents: { providers: { muse: { enabled: false } }, resumeOnStartup: true },
+      pluginsEnabled: true,
     }),
   ],
+  ['paseo/plugins/accountswitch-archive-merged/index.server.ts', 'export default 1;\n'],
 ]);
 
 /** A pretend PC: files by full path; Paseo absent unless given. */
@@ -216,6 +219,7 @@ test('on a new PC every target is added, the content as it is; Codex CLI and Pas
       ['skill:demo', 'add'],
       ['agents-skills', 'skip'],
       ['paseo', 'skip'],
+      ['paseo-plugin', 'skip'],
     ],
   );
   const rules = rowOf(rows, 'rules:claude');
@@ -628,10 +632,47 @@ test('Paseo: only what is not set, and its providers map merged and set whole', 
     { path: 'agents.providers', value: { mine: { enabled: true }, muse: { enabled: false } } },
     { path: 'daemon.browserTools.enabled', value: true },
     { path: 'agents.resumeOnStartup', value: true },
+    { path: 'pluginsEnabled', value: true },
   ]);
   // A relay set to off (by the user or an earlier version) stays off.
   assert.ok(!fill.apply.sets.some((set) => set.path === 'daemon.relay.enabled'));
   assert.equal(rowOf(plan(pc({ paseo: { kind: 'unreadable' } })), 'paseo').action, 'skip');
+});
+
+test('the Paseo plugin: registered once, kept up to date, never switched on again', () => {
+  const planned = (config, files) =>
+    rowOf(plan(pc({ files, paseo: { kind: 'ok', config } })), 'paseo-plugin');
+  const mine = { other: { source: 'directory', path: 'D:\\mine' } };
+  const added = planned({ plugins: mine });
+  assert.equal(added.action, 'add');
+  assert.equal(added.target, '~/.paseo/accountswitch/accountswitch-archive-merged');
+  assert.deepEqual(added.apply.files, [['index.server.ts', 'export default 1;\n']]);
+  // The user's own plugins stay in the map.
+  const registered = { source: 'directory', path: PLUGIN };
+  const both = { ...mine, 'accountswitch-archive-merged': registered };
+  assert.deepEqual(added.apply.register, both);
+
+  const files = { [`${PLUGIN}\\index.server.ts`]: 'export default 1;\n' };
+  assert.equal(planned({ plugins: both }, files).action, 'same');
+  const off = { 'accountswitch-archive-merged': { ...registered, enabled: false } };
+  assert.equal(planned({ plugins: off }, files).action, 'same');
+  const older = planned({ plugins: off });
+  assert.equal(older.action, 'update');
+  assert.equal(older.apply.register, undefined);
+  // Another plugin under the same name is not ours to change.
+  const theirs = { 'accountswitch-archive-merged': { source: 'directory', path: 'D:\\theirs' } };
+  assert.equal(planned({ plugins: theirs }).action, 'skip');
+});
+
+test("before the press the row says what the plugin does and what happens to Paseo's switch", () => {
+  const said = (config) => planSummary(plan(pc({ paseo: { kind: 'ok', config } })));
+  assert.match(said({ pluginsEnabled: true }), /자동으로 정리합니다\.$/);
+  assert.match(said({}), /플러그인 기능도 켭니다\.$/);
+  assert.match(said({ pluginsEnabled: false }), /직접 켤 때까지는 정리하지 않습니다\.$/);
+  const off = plan(pc({ paseo: { kind: 'ok', config: { pluginsEnabled: false } } }));
+  assert.ok(!rowOf(off, 'paseo').apply.sets.some(({ path }) => path === 'pluginsEnabled'));
+  assert.match(resultSummary(off, ['paseo-plugin'], undefined), /정리하지 않습니다\.$/);
+  assert.doesNotMatch(resultSummary(off, ['settings'], undefined), /플러그인/);
 });
 
 test("Paseo's CLI runs as Paseo.exe in Node mode, never through its .cmd", () => {
@@ -663,7 +704,7 @@ test("Paseo's CLI runs as Paseo.exe in Node mode, never through its .cmd", () =>
 
 // --- Applying
 
-function writer(machine, calls = [], { failCopy } = {}) {
+function writer(machine, calls = [], { failCopy, paseoClosed } = {}) {
   const lines = [];
   return {
     lines,
@@ -684,6 +725,16 @@ function writer(machine, calls = [], { failCopy } = {}) {
     // A pretend Paseo that keeps what it is set to, as `paseo daemon config set` does.
     paseo: async (args) => {
       calls.push(args);
+      if (args[0] === 'plugin') {
+        if (paseoClosed) return { code: 1 };
+        const id = win32.basename(args[2]);
+        const { config } = machine.reader.paseo;
+        if (args[1] === 'install')
+          config.plugins = {
+            ...config.plugins,
+            [id]: { source: 'directory', path: args[2], enabled: true },
+          };
+      }
       if (args[2] === 'set' && machine.reader.paseo.kind === 'ok') {
         const keys = args[3].split('.');
         let at = machine.reader.paseo.config;
@@ -719,8 +770,9 @@ test('applying backs up what it replaces, writes, records the rule hash and the 
   const manifest = JSON.parse(machine.store.get(`${SKILLS}\\demo\\${SKILL_MANIFEST}`).toString());
   assert.equal(manifest.files['SKILL.md'], sha256('base <prefix>_develop\n'));
   assert.equal(JSON.parse(machine.store.get(SETTINGS).toString()).theme, 'dark');
-  // Paseo: each set as JSON, then a reload.
-  assert.deepEqual(out.calls.at(-1), ['reload']);
+  // Paseo: each set as JSON, then a reload, then the plugin.
+  assert.deepEqual(out.calls.at(-2), ['reload']);
+  assert.deepEqual(out.calls.at(-1), ['plugin', 'install', PLUGIN]);
   assert.ok(
     out.calls.some((args) => args.join(' ') === 'daemon config set daemon.relay.enabled true'),
   );
@@ -730,6 +782,29 @@ test('applying backs up what it replaces, writes, records the rule hash and the 
   const again = planAiSettings(content, machine.reader, prefs({ written: outcome.written }));
   const settled = again.map((row) => [row.id, row.action]);
   assert.deepEqual(pendingRows(again), [], JSON.stringify(settled));
+});
+
+test('the Paseo plugin with Paseo closed goes into its config; a new version is backed up and reloaded', async () => {
+  const mine = { other: { source: 'directory', path: 'D:\\mine' } };
+  const machine = pc({ paseo: { kind: 'ok', config: { plugins: mine } } });
+  const apply = (out) =>
+    applyAiSettings(plan(machine), out, placesOf('win32', HOME), HOME, {}).then((outcome) => {
+      assert.deepEqual(outcome.failed, []);
+      return out;
+    });
+  await apply(writer(machine, [], { paseoClosed: true }));
+  const { plugins } = machine.reader.paseo.config;
+  assert.deepEqual(Object.keys(plugins), ['other', 'accountswitch-archive-merged']);
+  assert.equal(plugins['accountswitch-archive-merged'].path, PLUGIN);
+  assert.equal(rowOf(plan(machine), 'paseo-plugin').action, 'same');
+
+  const file = `${PLUGIN}\\index.server.ts`;
+  machine.store.set(file, Buffer.from('older\n'));
+  const out = await apply(writer(machine));
+  assert.deepEqual(out.calls, [['plugin', 'reload', 'accountswitch-archive-merged']]);
+  assert.equal(machine.store.get(file).toString(), 'export default 1;\n');
+  const kept = 'paseo\\accountswitch\\accountswitch-archive-merged\\index.server.ts';
+  assert.equal(machine.store.get(`${out.backupFolder}\\${kept}`).toString(), 'older\n');
 });
 
 test('a row whose backup fails writes nothing, and the others still go ahead', async () => {
@@ -880,7 +955,8 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     pc.files.store.set(
       prefsPath,
       // A file saved before #83 still names a prefix; it is ignored and then dropped.
-      Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'fill' })),
+      // What the switch for waiting questions made in settings.json (ADR-045) is not a run's to drop.
+      Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'fill', newsMade: ['hooks'] })),
     );
     pc.files.store.set(RULES, Buffer.from('## 언어\n- 한국어\n'));
     runner.start({ items: ['ai-settings'], mode: 'check' });
@@ -907,7 +983,8 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     assert.equal(pc.files.store.get(backupOfRules).toString(), '## 언어\n- 한국어\n');
     const saved = JSON.parse(pc.files.store.get(prefsPath).toString());
     assert.equal(saved.written['rules:claude'], ruleHash(rules));
-    assert.deepEqual(Object.keys(saved), ['version', 'written']);
+    assert.deepEqual(Object.keys(saved), ['version', 'written', 'newsMade']);
+    assert.deepEqual(saved.newsMade, ['hooks']);
     assert.ok(pc.files.store.has(`${SKILLS}\\paseo-workflow\\SKILL.md`));
     // Nothing of Paseo or Codex ran: neither is on this pretend PC.
     assert.equal(pc.calls.filter((call) => /Paseo\.exe$/i.test(call.program)).length, 0);

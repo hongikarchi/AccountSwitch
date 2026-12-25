@@ -38,6 +38,7 @@ import {
   type Confirmation,
 } from './setup-logic.ts';
 import { ConfirmPanel, GroupLabel, StepRow, SummaryBar } from './setup-stepper.tsx';
+import { QuestionNews } from './question-news.tsx';
 import { IconButton } from '../shared/icon.tsx';
 import { PageHead, SetupScreen } from './setup-screens.tsx';
 
@@ -199,7 +200,11 @@ export function checklist({
         업데이트
       </button>
     ) : undefined;
-    return <StepRow key={item.id} view={view} describe={nested} control={control} />;
+    return (
+      <StepRow key={item.id} view={view} describe={nested} control={control}>
+        {hasOwnRow(item) ? <QuestionNews disabled={busy || !!run} /> : null}
+      </StepRow>
+    );
   };
   const nestedRow = (item: SetupItem) => row(item, true);
 

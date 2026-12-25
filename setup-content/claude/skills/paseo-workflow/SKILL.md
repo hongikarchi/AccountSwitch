@@ -75,9 +75,11 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
    - **Work tracking.** Whether tasks are tracked in GitHub issues (recommended when the repository is on GitHub).
    - **Backup folder.** Suggest `<Desktop>\<repo name>-backup`; the user can type another. It holds outputs git does not keep: renders, reference images, drawings such as DWG, uploads. It can be on a network share. Archiving a workspace deletes these files (section 3).
 3. **Backup folder on this PC.** It is a per-PC value, so it is not committed: `git config paseo-workflow.backupDir "<folder>"` in the main checkout. `%USERPROFILE%` and a leading `~` are expanded when it is used. Every worktree of the repository reads it.
-4. **Integration branch, integration flow only.** If `git ls-remote --heads origin <prefix>_develop` prints nothing, create it from the default branch and push it: `git fetch origin`, then `git push origin origin/<default>:refs/heads/<prefix>_develop`. The direct flow creates no branch.
+4. **Branches on GitHub.**
+   - **Integration branch, integration flow only.** If `git ls-remote --heads origin <prefix>_develop` prints nothing, create it from the default branch and push it: `git fetch origin`, then `git push origin origin/<default>:refs/heads/<prefix>_develop`. The direct flow creates no branch.
+   - **Merged branches go by themselves:** `gh repo edit --delete-branch-on-merge`. In the integration flow only when `<prefix>_develop` is protected against deletion, because GitHub would delete it too when its own PR merges. It is protected when `gh api repos/{owner}/{repo}/branches/<prefix>_develop/protection --jq .allow_deletions.enabled` prints `false`, or `gh api repos/{owner}/{repo}/rules/branches/<prefix>_develop --jq '.[].type'` lists `deletion`. Otherwise leave the setting as it is.
 5. **Main checkout.** If `git status --porcelain` is empty, `git fetch` and `git switch <base branch>` (it tracks the remote branch). If it is not clean, do not switch; tell the user which files are in the way. Set the coordinator's workspace title and tab title (Names).
-6. **Plugins.** `.worktreeinclude` is read by Paseo's built-in `worktree-include` plugin, which runs only when Paseo's "Enable plugins" switch is on. Check with `paseo daemon config get pluginsEnabled` (`"value": true`). If it is off, tell the user; AccountSwitch's AI 작업 설정 turns it on.
+6. **Plugins.** `.worktreeinclude` is read by Paseo's built-in `worktree-include` plugin, which runs only when Paseo's "Enable plugins" switch is on. Check with `paseo daemon config get pluginsEnabled` (`"value": true`). If it is off, tell the user; AccountSwitch's AI 작업 설정 turns it on. The same press installs the plugin `accountswitch-archive-merged`, which archives merged task workspaces (section 3, step 4). Never turn on Paseo's own switch for that, `daemon.autoArchiveAfterMerge`: it deletes the ignored files of a worktree without a teardown.
 7. **One small PR from a worktree** (section 2, steps 3 and 5, task `paseo-setup`), targeting the base branch, with:
    - **CLAUDE.md:** a short "Workspaces (Paseo)" rule in the project's style:
      - the prefix, the flow by name (direct or integration) and its base branch, and task branches `<prefix>_<task>`; in the integration flow, also that `<prefix>_develop` reaches the default branch through a PR; for other names, a pointer to this skill's naming table;
@@ -109,11 +111,13 @@ The user says "Paseo 방식으로 세팅해줘", or the first request of a conve
        }
      }
      ```
-     Several `setup` commands go in an array (`["npm ci", "dotnet tool restore"]`), never joined with `&&` (Windows PowerShell refuses it) or by line breaks (a failed first command is hidden). A failed setup is recorded in `~/.paseo/daemon.log`.
+     `setup` is always there: a project with nothing to install gets `"exit 0"`. Without it Paseo keeps asking the user to set up worktree scripts. Several `setup` commands go in an array (`["npm ci", "dotnet tool restore"]`), never joined with `&&` (Windows PowerShell refuses it) or by line breaks (a failed first command is hidden). A failed setup is recorded in `~/.paseo/daemon.log`.
      `setup` and `metadataGeneration` take effect for workspaces made after the merge (Paseo reads them from the base branch's committed file). `teardown` is read from the worktree's own `paseo.json` when it is archived, so a worktree made before the merge has none (section 3, by hand). The teardown line is written so that it runs the same in Windows PowerShell, where Paseo runs these commands on Windows, and in bash.
    - **`.worktreeinclude`** at the repo root, gitignore syntax, listing `.env*` and `.claude/settings.local.json` plus other gitignored local files the project needs. It copies only gitignored files that exist in the main checkout, and only after the main checkout has the file.
    - **Cleanup hooks:** if the repo has its own worktree-cleanup hook, make it skip `${PASEO_HOME:-~/.paseo}/worktrees`. Paseo removes those on archive.
 8. Merge the PR when its checks pass, then fast-forward the main checkout (`git pull --ff-only`) and archive the setup workspace (section 3).
+
+**A `paseo.json` without `worktree.setup` or `worktree.teardown`** (global CLAUDE.md says when to look). The coordinator fills in only what is missing, as in step 7, with one small PR of its own (task `paseo-setup`), and changes no value that is there. Read the install command from the project (lockfile, CI) and do not ask; ask only when it cannot be read. Tell the user in one line. Worktrees that exist already get no teardown from it (section 3, by hand).
 
 Nothing here goes into the assistant's memory: the prefix and the rules are in the project's CLAUDE.md and `paseo.json`, and the backup folder is in the repository's git config.
 
@@ -132,7 +136,7 @@ To an agent on another computer (Paseo's connected hosts, `serverId`): read `ref
    - `path`: the main checkout
    - `background: false`
 4. Check that `.worktreeinclude` copied the gitignored files into the worktree. Copy any that are missing from the main checkout by hand. Never copy secrets you have not been asked to copy.
-5. Create the agent with `mcp__paseo__create_agent`:
+5. Look at this computer's limit of running agents (`references/several-computers.md`, section 2), then create the agent with `mcp__paseo__create_agent`:
    - `workspaceId` from step 3
    - **The model setting that fits the task.** Call `mcp__paseo__list_profiles` and read each profile's `notes`. Pick the one whose notes fit this task (for example a hard task, an everyday task, image work) and copy it: `provider: "<provider>/<model>"`, `settings.modeId`, `settings.thinkingOptionId`, and, when the profile has them, `systemPrompt` as `settings.systemPrompt` and `options` as `settings.features`. When no profile fits, use the one for everyday work. When there are no profiles, use `claude/<model>` with the current default model from `mcp__paseo__list_models` and the `settings.modeId` that matches the user's usual mode.
    - `title` from the naming table
@@ -145,43 +149,50 @@ Independent tasks can run in parallel. Before handing out two tasks that may cla
 
 1. Verify; don't relay. Check that the PR merged, that every check on its final commit passed (`gh pr view <n> --json statusCheckRollup`), and that the deploy or health check succeeded where relevant. Read the results; do not run the tests again yourself unless the repository has no CI and the agent did not report its own run. If the agent's last reply says it is waiting for CI, it is not finished: send it a message to wait with `gh pr checks <n> --watch` and merge.
 2. Report to the user in plain words: what changed, what they should check, and anything the agent chose for them.
-3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the Changes panel first, wait for their word. A workspace on another computer: `references/several-computers.md`, section 5.
+3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the Changes panel first, wait for their word, with the merge too: after it the plugin may archive at once (step 4). A workspace on another computer: `references/several-computers.md`, section 5.
    1. See what will be copied: `node "$HOME/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs" --worktree <worktree> --list`. If it says no backup folder is set on this PC, ask the user and set it (section 1, step 3).
-   2. Archive the workspace (`mcp__paseo__archive_workspace`, without `force`). Paseo runs the teardown in the worktree, then removes the worktree only if `git status` shows nothing. The teardown has already deleted the untracked files it backed up and checked, so a worktree that held only outputs is clean by then.
+   2. Archive the workspace (`mcp__paseo__archive_workspace`, without `force`). Paseo looks first: when an agent is running there or `git status` shows anything, it answers "Archive blocked" and changes nothing. When only untracked files are in the way, run the script with `--clear`, which deletes them after they arrived in the backup, and archive again. Changed tracked files are the user's to decide.
    3. Read the answer:
       - `removedDirectory: true`: done. The local branch stays; Paseo never deletes it.
-      - `removedDirectory: false` with no `directoryLeftBehind.reason`: the teardown failed or ran out of time, and everything is still there. Run the script by hand without `--list` to see why, and fix that.
-      - `removedDirectory: false` with the reason "The worktree has uncommitted changes.": something the teardown did not delete is left (a changed or staged tracked file, or an untracked file in a rebuildable folder).
+      - `removedDirectory: false`: the tab is gone, the folder and everything in it is still there, and `directoryLeftBehind.reason` says why, with what the script wrote when the teardown failed. Fix that.
    4. For a worktree that was left, check it against the backup: `node "$HOME/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs" --worktree <worktree> --verify`. It copies nothing.
       - Exit 0: every untracked and ignored file outside the rebuildable folders is in the backup with the same size, and there is no tracked change or unpushed commit. From the main checkout: `git worktree remove --force <worktree>`, `git worktree prune`, and `git branch -d <branch>` (never `-D`: an unmerged branch is refused, and then you tell the user).
       - Exit 1 or 2: a file is not in the backup. Run the script without `--verify` to copy it, then verify again.
       - Exit 3: it lists changed tracked files or commits no remote holds. The backup does not cover these. Never remove this worktree; tell the user what is there and let them decide.
+      - Exit 4 (every mode of the script ends with it, the teardown too): a secret file is only in this worktree, or differs from the main checkout's. Tell the user the file's name and ask what should happen to it. Never copy it for them and never open it.
    5. Tell the user what was copied and where, and what was left and why. Say so when there was nothing to copy.
 
-   **By hand**, only when the worktree's `paseo.json` has no teardown (a project not set up this way, or a worktree older than the setup): run the script with `--clear` before archiving, and archive only when it exits 0.
+   **By hand**, only when no teardown will run: the worktree's `paseo.json` has none (a project not set up this way, or a worktree older than the setup), or Paseo made the worktree from a fork's pull request. Paseo then deletes the ignored files without a word. Run the script with `--clear` before archiving, and archive only when it exits 0.
+4. **When the tab is already gone.** The plugin `accountswitch-archive-merged` archives a task's workspace by itself, without `force`, once its PR is merged, its `paseo.json` runs the backup, no agent is running there, and nothing is uncommitted or unpushed. It leaves every other workspace to you, also one whose PR merged while Paseo was closed. Steps 1 and 2 stay yours, and then:
+   - Find the backup, `<backup folder>/<task branch>/<YYYY-MM-DD>/`, and tell the user what is in it.
+   - In the main checkout, after the fast-forward pull: `git branch -d <branch>`, never `-D`.
+   - Look for folders that stayed behind: a worktree in `git worktree list` that no workspace in `list_workspaces` has. When a backup fails the tab goes and the folder stays, and only a Paseo notification says so. Go on with step 3.4.
+
+   No tab lives on through several PRs: its PR merges and it goes. The next piece of work is a new task (section 2).
 
 What the script does (`scripts/worktree-backup.mjs`, Node and git only):
 - It copies the worktree's untracked and ignored files to `<backup folder>/<task branch>/<YYYY-MM-DD>/`, keeping relative paths, and checks that every file arrived with the same size.
-- It leaves out folders that an install or a build makes again, at any depth: `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `release`, `.build`, `.next`, `.turbo`, `.cache`, `target`, `.pytest_cache`. It also leaves out the gitignored files that `.worktreeinclude` copied in; the main checkout still has them.
+- It leaves out folders that an install or a build makes again, at any depth: `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `release`, `.build`, `.next`, `.turbo`, `.cache`, `target`, `.pytest_cache`, `.node-build`, `.node-data`. It also leaves out the gitignored files that `.worktreeinclude` copied in; the main checkout still has them.
+- Secret files, which are everything below a `secrets` folder and every `.env*` file, are never copied, because a backup folder may be shared. It prints only their names. When the main checkout has the same content, nothing is lost and it goes on; otherwise it copies the rest, deletes nothing and exits 4, so Paseo keeps the worktree.
 - It never overwrites: a file already there with other content sends the run to `<YYYY-MM-DD>-2`.
 - It exits non-zero when a copy fails, a size differs, or there are files to copy and no backup folder is set. Paseo then keeps the worktree, untouched.
 - Run as Paseo's teardown, after every file arrived, it compares each untracked, not ignored file with its copy by content and then deletes them, so Paseo finds a clean worktree. It deletes nothing when one differs, when a copy failed, or when a tracked file is changed or staged. Ignored files are left for Paseo. `--keep` turns this off; `--clear` turns it on in a run by hand.
 
-What Paseo 0.20.3 does on archive (measured on Windows, 2026-12-10): the teardown runs first in every case, then Paseo checks the worktree.
+What Paseo 0.22.4 does on archive without `force` (measured on Windows, 2026-12-26): it checks first, and only then runs the teardown and removes the worktree.
 
-| Worktree holds | Removed |
+| Worktree holds | Archived |
 |---|---|
-| nothing, or only ignored files | yes |
-| untracked files (before the teardown deleted them) | no, "uncommitted changes" |
-| changed or staged tracked files | no, "uncommitted changes" |
+| nothing, or only ignored files | yes. Without a teardown the ignored files are lost |
+| untracked or changed tracked files | no, "Archive blocked" |
+| a running agent | no, "Archive blocked" |
 | commits not pushed | yes; the local branch keeps them |
 
 `force: true` (MCP) or `--force` (`paseo workspace archive`) removes a worktree with changes, but still keeps it when the teardown fails. It is not used here: it would delete changed tracked files, which no backup holds.
 
-Limits of Paseo's teardown (measured with Paseo 0.18.1 on Windows):
+Limits of Paseo's teardown:
 - All teardown commands share `teardownTimeoutMs` (one minute when it is not set). Raise it in `paseo.json` for a project with heavy outputs or a slow network share.
-- A failed or timed-out teardown is not shown as an error: the workspace is archived either way, and only `removedDirectory: false`, the folder still on disk, and Paseo's `daemon.log` tell.
-- Paseo's source says the app stops waiting for the archive answer after 60 seconds. A longer teardown still runs to its end (the CLI waited 78 seconds for one), but the app may show the archive as failed.
+- A failed or timed-out teardown is not shown as an error: the workspace is archived either way, and only the answer above, the folder still on disk, and Paseo's `daemon.log` tell (0.22.4).
+- Paseo's source (0.18.1) says the app stops waiting for the archive answer after 60 seconds. A longer teardown still runs to its end (the CLI waited 78 seconds for one), but the app may show the archive as failed.
 - The teardown ran for archives made through the MCP tool and the `paseo` CLI. The app's own archive button was not part of the test.
 
 ## Notes

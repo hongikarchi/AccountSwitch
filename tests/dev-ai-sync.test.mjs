@@ -96,6 +96,7 @@ test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
       'skill:other',
       'agents-skills',
       'paseo',
+      'paseo-plugin',
     ],
   );
   assert.equal(rows['rules:claude'].action, 'add');
@@ -104,6 +105,7 @@ test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
   assert.equal(rows.settings.verdict, 'out-of-scope');
   assert.equal(rows.paseo.verdict, 'out-of-scope');
   assert.equal(rows.paseo.action, undefined);
+  assert.equal(rows['paseo-plugin'].verdict, 'out-of-scope');
   assert.equal(existsSync(join(home, '.claude')), false);
   assert.equal(existsSync(data), false);
   const text = formatDevSync(result, true);
@@ -210,13 +212,15 @@ test('dev:ai-sync: a skill changed on this PC is skipped unless --replace, then 
 test('dev:ai-sync: a rules file not written by AccountSwitch is replace, and keeps the saved prefs', async (t) => {
   const { home, data, run, put } = scratch(t);
   put(join(home, '.claude', 'CLAUDE.md'), '# Mine\n');
-  put(join(data, 'ai-settings.json'), JSON.stringify({ written: { 'rules:codex': 'abc' } }));
+  const saved = { written: { 'rules:codex': 'abc' }, newsMade: ['hooks'] };
+  put(join(data, 'ai-settings.json'), JSON.stringify(saved));
   const skipped = await run();
   assert.equal(byId(skipped)['rules:claude'].verdict, 'changed');
   assert.equal(readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8'), '# Mine\n');
   await run({ replace: true });
   const prefs = JSON.parse(readFileSync(join(data, 'ai-settings.json'), 'utf8'));
   assert.equal(prefs.written['rules:codex'], 'abc');
+  assert.deepEqual(prefs.newsMade, ['hooks']);
   assert.ok(prefs.written['rules:claude']);
 });
 

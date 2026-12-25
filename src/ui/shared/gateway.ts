@@ -65,6 +65,13 @@ export const errors: Record<string, string> = {
   SECRET_STORE_LOCKED:
     '저장된 값을 이 사용자로는 열 수 없습니다. 항목을 모두 지운 뒤 다시 입력하세요.',
   SECRET_STORE_UNAVAILABLE: '이 PC에서는 값을 잠가 저장할 수 없습니다. 저장하지 않았습니다.',
+  SETUP_RUN_ACTIVE: '설치가 진행 중입니다. 끝난 뒤 다시 누르세요.',
+  QUESTION_NEWS_NOT_INSTALLED: 'AI 작업 설정을 먼저 설치한 뒤 켜세요.',
+  QUESTION_NEWS_CLAUDE_OLD: 'Claude Code 2.1.335 이상이 필요합니다. 새 버전으로 바꾼 뒤 켜세요.',
+  QUESTION_NEWS_SETTINGS_UNREADABLE:
+    'Claude 설정 파일(settings.json)을 읽을 수 없어 그대로 두었습니다. 파일 내용을 확인하세요.',
+  QUESTION_NEWS_SETTINGS_BUSY:
+    '다른 프로그램이 Claude 설정 파일을 바꾸고 있습니다. 잠시 후 다시 누르세요.',
   REPORT_ADDRESS_INVALID: '주소는 https://로 시작하는 주소여야 합니다.',
   REPORT_COMPUTER_INVALID: '컴퓨터 이름은 40자까지이고 @는 쓸 수 없습니다.',
   REPORT_CODE_REFUSED:
