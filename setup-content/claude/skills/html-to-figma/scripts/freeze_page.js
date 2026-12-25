@@ -308,12 +308,12 @@ async () => {
     // it draws no outline: a box of its own over the screen instead
     if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) && box.width && box.height && cs.visibility === 'visible') {
       const line = parseFloat(cs.outlineWidth), out = line + parseFloat(cs.outlineOffset), round = parseFloat(cs.borderTopLeftRadius);
-      rings.push(`<div aria-label="outline" style="position:absolute;box-sizing:border-box;left:${box.x + scrollX - out}px;top:${box.y + scrollY - out}px;width:${box.width + 2 * out}px;height:${box.height + 2 * out}px;`
+      rings.push(`<div aria-label="outline" style="position:absolute;z-index:2147483647;box-sizing:border-box;left:${box.x + scrollX - out}px;top:${box.y + scrollY - out}px;width:${box.width + 2 * out}px;height:${box.height + 2 * out}px;`
         + `border:${line}px ${cs.outlineStyle === 'auto' ? 'solid' : cs.outlineStyle} ${cs.outlineColor};border-radius:${round ? round + out : 0}px"></div>`);
     }
     s['outline-style'] = 'none';
     // nor an edge drawn as a shadow inward around a box without a colour: a border instead, in the room the box has inside
-    const edge = /(?:^|, )(rgba?\([^()]*\)) 0px 0px 0px ([\d.]+)px inset/.exec(cs.boxShadow), bw = edge && parseFloat(edge[2]);
+    const edge = /(?:^|, )(rgba?\([^()]*\)) 0px 0px 0px ([\d.]+)px inset/.exec(cs.boxShadow), bw = edge && Math.max(1, Math.round(edge[2]));   // a border has whole pixels
     const sides = ['top', 'right', 'bottom', 'left'], pads = sides.map((side) => parseFloat(cs.getPropertyValue(`padding-${side}`)));
     let frame = '';
     if (edge) {
@@ -347,7 +347,7 @@ async () => {
     if (parseFloat(cs.webkitTextStrokeWidth) && el.textContent.trim()) notes.add('letters with an outline (-webkit-text-stroke) come without it');
     if (s['line-height'] === 'normal') s['line-height'] = lineHeight(cs);
     if (s.position === 'sticky') { s.position = 'relative'; s.top = s.right = s.bottom = s.left = 'auto'; }
-    if (holder === 'top') Object.assign(s, { position: 'absolute', left: `${box.x}px`, top: `${box.y}px`, right: 'auto', bottom: 'auto', width: `${box.width}px`, height: `${box.height}px`, 'max-width': 'none', 'max-height': 'none', 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px', transform: 'none', translate: 'none' });
+    if (holder === 'top') Object.assign(s, { position: 'absolute', left: `${box.x}px`, top: `${box.y}px`, right: 'auto', bottom: 'auto', width: `${box.width}px`, height: `${box.height}px`, 'max-width': 'none', 'max-height': 'none', 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px', transform: 'none', translate: 'none', 'z-index': '2147483647' });
     if (holder === 'top') holder = '';
     if (el === document.body && s.height !== 'auto') s.height = `${box.height}px`;
     if (/conic-gradient/.test(s['background-image'])) { s['background-image'] = `url("${shot(el, 'background')}")`; s['background-size'] = '100% 100%'; }
@@ -499,7 +499,7 @@ async () => {
   for (const el of lifted) html += draw(el, root0, 'top');
   for (const el of top) {
     const back = getComputedStyle(el, '::backdrop');
-    html += `<div style="position:absolute;inset:0;background:${back.backgroundColor}" aria-label="::backdrop"></div>${draw(el, root0, 'top')}`;
+    html += `<div style="position:absolute;z-index:2147483647;inset:0;background:${back.backgroundColor}" aria-label="::backdrop"></div>${draw(el, root0, 'top')}`;
   }
   html += rings.join('');
 

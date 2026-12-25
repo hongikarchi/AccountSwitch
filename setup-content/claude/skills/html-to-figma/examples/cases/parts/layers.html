@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Boxes and texts that Figma's import draws in another way than the browser</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #f3f5f3; font: 15px/22px sans-serif; color: #222; }
+  p, h2 { margin: 0 0 12px; width: 260px; background: #fff; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .row > div { flex: 1; min-width: 0; padding: 6px; background: #cfe3d6; }
+  .spread { display: flex; justify-content: space-between; margin-bottom: 12px; }
+  .scroll { overflow-x: auto; margin-bottom: 12px; border: 1px solid #bbb; background: #fff; }
+  table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 13px; }
+  td { padding: 6px 8px; border-top: 1px solid #ddd; }
+  mark { padding: 1px 4px; border-radius: 4px; background: #ffe08a; color: inherit; }
+  .chip { display: inline-block; padding: 0 8px; border-radius: 10px; background: #dbeee3; font-size: 13px; }
+  .edged { padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; box-shadow: inset 0 0 0 1.5px #1f7a55; font: inherit; }
+  .focused { outline: 2px solid #205fd0; outline-offset: 2px; }
+  .fits { width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .card { position: relative; padding: 10px; border: 1px solid #ccc; background: #fff; }
+  .menu { position: absolute; left: 80px; top: 34px; width: 180px; padding: 6px 8px; border: 1px solid #aa8; background: #fffbe8; }
+  ul { margin: 12px 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+</style>
+</head>
+<body>
+<div class="row"><div>하나</div><div>둘 조금 긴</div><div>셋</div></div>
+<div class="spread" id="spread"><i id="empty"></i><b>가운데</b><b>오른쪽</b></div>
+<div class="scroll"><table><tr><td>칸 하나</td><td>칸 둘</td><td>칸 셋</td><td>칸 넷</td><td>칸 다섯</td><td>칸 여섯</td></tr></table></div>
+<p id="plain">그냥 이어지는 글이고 <b>굵은 낱말</b>과 <a href="#">링크</a>가 있어도 한 덩어리의 글로 남아야 한다.</p>
+<p id="marked">이 문장에는 <mark>눈에 띄게 칠한 낱말</mark>이 있고 그 뒤로 글이 이어진다. <mark id="long">두 줄에 걸쳐 칠한 긴 낱말 묶음도 여기에</mark> 있다.</p>
+<p id="chips">상태는 <span class="chip">진행 중</span> 이며 다음 일은 <span class="chip">확인</span> 뒤에 시작한다. 끝나면 알린다.</p>
+<p id="clamped" class="two">두 줄까지만 보이는 글이다. 나머지는 점 세 개로 끝나야 하고, 숨은 낱말이 Figma에 따라오면 안 된다. 그래서 여기는 보이지 않는다.</p>
+<div class="spread"><button id="edged" class="edged">테두리 단추</button><button id="focused" class="edged focused">고른 단추</button><span id="fits" class="fits">딱 맞는 글</span></div>
+<div id="unseen" style="visibility: hidden; height: 10px">보이지 않는 글</div>
+<div style="display: none">없는 글</div>
+<div class="card" style="z-index: 2">첫 카드<div class="menu" id="menu">다음 카드 위의 차림<br>둘째 줄</div></div>
+<div class="card" id="later" style="margin-top: 10px">뒤에 오는 카드<br>둘째 줄<br>셋째 줄</div>
+<ul id="list"><li>짧은 줄 하나</li><li>짧은 줄 둘</li><li>짧은 줄 셋</li></ul>
+</body>
+</html>

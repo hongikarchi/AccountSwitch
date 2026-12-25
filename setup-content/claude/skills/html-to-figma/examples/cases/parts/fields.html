@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>Fields that Figma's import draws in another way than the browser</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #f3f5f3; font: 15px/22px sans-serif; color: #222; }
+  form { display: grid; gap: 10px; }
+  .field { width: 220px; height: 36px; padding: 0 10px; border: 1px solid #bbb; border-radius: 8px; background: #fff; font: inherit; }
+  textarea.field { height: 80px; padding: 8px 10px; resize: none; }
+  .arrow { appearance: none; padding-right: 30px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23333' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center; }
+  .switch { appearance: none; position: relative; width: 40px; height: 22px; margin: 0; border-radius: 11px; background: #ccc; }
+  .switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 9px; background: #fff; }
+  .switch:checked { background: #1f7a55; }
+  .switch:checked::after { left: 20px; }
+  .over { position: relative; width: 220px; }
+  .over input { color: transparent; }
+  .over span { position: absolute; left: 11px; top: 7px; }
+  .grows { display: grid; width: 220px; }
+  .grows::after { content: attr(data-words) " "; visibility: hidden; white-space: pre-wrap; }
+  .grows > textarea, .grows::after { grid-area: 1 / 1; height: auto; padding: 8px 10px; border: 1px solid #bbb; font: inherit; overflow: hidden; }
+</style>
+</head>
+<body>
+<form>
+  <input id="value" class="field" value="적은 글">
+  <input id="long" class="field" value="한 줄 칸에 다 들어가지 않는 아주 긴 값은 잘려 보인다">
+  <input id="hint" class="field" placeholder="이름을 적으세요">
+  <input id="secret" class="field" type="password" value="abcdef">
+  <input id="date" class="field" type="date" value="2026-12-26">
+  <input id="no-date" class="field" type="date">
+  <div class="over"><input id="date-under" class="field" type="date" value="2026-12-27"><span>12월 27일</span></div>
+  <textarea id="lines" class="field">첫 줄
+둘째 줄이 조금 길어서 다음 줄로 넘어간다</textarea>
+  <div class="grows" id="grows" data-words="첫 줄&#10;둘째 줄&#10;셋째 줄"><textarea rows="1">첫 줄
+둘째 줄
+셋째 줄</textarea></div>
+  <select id="select" class="field arrow"><option>첫째</option><option selected>둘째 고르기</option></select>
+  <label><input id="on" class="switch" type="checkbox" role="switch" checked> 켜짐</label>
+  <label><input id="check" type="checkbox" checked> 고름</label>
+  <input id="range" type="range" value="60">
+  <progress id="progress" value="0.6"></progress>
+  <input id="plain" value="꾸미지 않은 칸">
+</form>
+</body>
+</html>

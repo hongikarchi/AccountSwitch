@@ -35,6 +35,7 @@ import prepare_page as pp
 
 HERE = pathlib.Path(__file__).parent
 MOST_BYTES, MOST_LAYERS = 20_000_000, 14_000   # in one document: about a minute of Figma's work (50 MB is the most it takes)
+LAYER_BYTES = 1_400   # what one layer adds to the upload, apart from pictures (900 to 1,500 were seen)
 GAP, PER_ROW = 80, 10
 CAPTURE = "https://mcp.figma.com/mcp"
 FOLDER = "http://screens.localhost/"   # pages on the disk under an address, answered in the browser itself: no port is opened
@@ -316,9 +317,9 @@ def areas(parts, sent, files):
         p["area"] = p["section"].split("/")[0] or "화면"
         if sent.get(p["id"], {}).get("hash") == p["hash"]:
             continue
-        text = p["html"] + "".join(p["styles"] + p["faces"])
-        mine = {n: len(files.data[n][0]) * 4 // 3 for n in FILE.findall(text)}
-        size, layers = len(text.encode()), len(LAYER.findall(p["html"]))
+        mine = {n: len(files.data[n][0]) * 4 // 3 for n in FILE.findall(p["html"] + "".join(p["styles"]))}
+        layers = len(LAYER.findall(p["html"]))
+        size = layers * LAYER_BYTES
         some = docs.setdefault(f'바뀐 화면 {time.strftime("%m-%d")}' if p["area"] in known else p["area"], [])
         if not some or some[-1]["size"] + size + sum({**some[-1]["files"], **mine}.values()) > MOST_BYTES or some[-1]["layers"] + layers > MOST_LAYERS:
             some.append({"parts": [], "size": 0, "layers": 0, "files": {}})
