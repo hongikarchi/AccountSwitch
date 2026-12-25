@@ -355,6 +355,10 @@
   line-height: 16px;
   font-weight: 500;
 }
+/* As high as its button, so the "?" is on the line of the text. */
+.question-news > .hint {
+  display: flex;
+}
 
 /* The program screen (5.6). */
 .program-cards {
