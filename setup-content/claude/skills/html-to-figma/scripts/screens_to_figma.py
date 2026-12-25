@@ -447,7 +447,7 @@ def cmd_freeze(a):
     for f, t in replaced.items():
         print(f"  FONT {f} becomes {t} in Figma")
     if replaced:
-        print(f"  {sum(leaving.values())} lines leave their box with Figma's fonts " + (on(lambda p: p["id"] in leaving) if leaving else ""))
+        print(f"  {sum(leaving.values())} lines leave their box with Figma's fonts" + (" " + on(lambda p: p["id"] in leaving) if leaving else ""))
     now = {r["id"] for r in rows}
     for what, names in (("changed since the upload", [p["name"] for p in parts if p["id"] in sent and sent[p["id"]]["hash"] != p["hash"]]),
                         ("in Figma but no longer in the list", [s["name"] for i, s in sent.items() if i not in now])):
