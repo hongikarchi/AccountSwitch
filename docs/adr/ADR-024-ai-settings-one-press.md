@@ -1,6 +1,6 @@
 # ADR-024 AI 작업 설정 installs with one press, and the shipped rules and skills always win
 
-Status: accepted, 2026-12-10 (#114, SPEC 3.11, DESIGN 5.6); its point on 전체 설치 is replaced by ADR-032 (2026-12-14). Amends ADR-008 (no modes, no panel, a changed file is replaced with a backup) and ADR-017 (the panel it describes is gone). Amended by ADR-035 (2026-12-15, #288): a retired settings key still at its shipped value is removed.
+Status: accepted, 2026-12-10 (#114, SPEC 3.11, DESIGN 5.6); its point on 전체 설치 is replaced by ADR-032 (2026-12-14). Amends ADR-008 (no modes, no panel, a changed file is replaced with a backup) and ADR-017 (the panel it describes is gone). Amended by ADR-035 (2026-12-15, #288): a retired settings key still at its shipped value is removed. [ADR-045](ADR-045-waiting-questions-to-project-manager.md) (2026-12-26, #374) adds one switch under the row, which is no part of applying the settings.
 
 ## Context
 

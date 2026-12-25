@@ -52,7 +52,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 The first 115 characters of each shipped skill's `description` state its purpose and include at least two Korean words from common trigger phrases, since Claude Code may truncate the rest.
 
 - `paseo-workflow` carries `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014, ADR-025; what it copies and deletes is the skill's section 3). Its `references/several-computers.md` holds the rules for handing a task to another computer (#349, ADR-041).
-- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/account-command.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
+- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/question-news.test.mjs`, `tests/account-command.test.mjs`), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
 - Design System (ADR-033) and 알것 are installed separately from the wizard and connected per project through `app-control`.
 
 **Calendar and the setup wizard.**
@@ -66,7 +66,7 @@ The content has no placeholder: the files are written as they are (user, 2026-12
 
 **Item.** `ai-settings`, the one item of a new optional group `ai` ("AI 작업 설정", "Claude Code·Codex CLI·Paseo로 일하는 규칙과 스킬을 넣습니다."), on `win32` and `darwin`. It depends on nothing: each part that needs a program says so in its row and is skipped without it.
 
-**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm, no switch to keep a row and no second button.
+**Screen: one press, nothing to choose** (user, 2026-12-10, #114, ADR-024). These are settings for the whole PC, so there is one way to apply them and no step before the press. The row is an ordinary row of the checklist: while something is left to write it has the usual **설치** at its right, and one press starts the run. There is no panel, no 방식, no plan to confirm, no switch to keep a row and no second button. The one switch under it, for waiting questions (below), is no part of applying them.
 
 **One way to apply** (user, 2026-12-10). The two modes, 채워 넣기 and 바꾸기, and switching single rows to 내 것 유지 are gone. What replaces them differs by kind of target, and nothing is asked:
 
@@ -92,7 +92,7 @@ The plan has one row per target, made when the row is checked and again at the p
 - **After the run**, as the item's `done` line, which stays on the row until the next run (3.2): what was put in by the same words, with the names of the new versions, which targets were found changed and were backed up and replaced ("고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿨습니다."), and where the backup is ("백업은 ~/.claude/backups/accountswitch-ai-settings-20261210-153000 에 있습니다."). The log holds one line per target.
 - **Installed**, with nothing left: a plain installed row with no line. It still never folds (3.2).
 
-What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. Nothing else is saved: there is no choice to remember. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode's 다음 run the item too, as the last of their run (3.2, ADR-032); it is planned, backed up and reported the same way there.
+What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. There is no choice to remember. The one other key, `newsMade`, belongs to the switch for waiting questions (below), and every write of the file keeps it. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode's 다음 run the item too, as the last of their run (3.2, ADR-032); it is planned, backed up and reported the same way there.
 
 **A PC that saved choices before #114** has `"mode"` and `"keep"` in that file. Neither is read, whatever its value: a row once kept by hand is planned like any other row (so it shows as left to do, and the row names it before the press), and both are gone the next time the file is written. Covered by tests of the parser, of a run and of the check (`tests/ai-settings.test.mjs`, `tests/server.test.mjs`).
 
@@ -146,7 +146,36 @@ A map with names for keys, `agents.providers`, is different (measured: "Unknown 
 
 Then `paseo reload`. Paseo's own command is used because Paseo rewrites its file while it runs. The phone relay is on in the content (`daemon.relay.enabled: true`, user 2026-12-10, #131; it replaces the off of 2026-11-26). It follows the same rule as every leaf: only an unset relay is turned on. A PC where it is already set to off, by the user or by an earlier AccountSwitch version that put the old off there, stays off; AccountSwitch never flips a set value. The user turns it on in Paseo itself, with Paseo's own setting or `paseo daemon config set daemon.relay.enabled true`. `pluginsEnabled: true` is Paseo's 설정 → Plugins → Enable plugins (#44). Without it Paseo's built-in `worktree-include` plugin does not run, and that plugin is what copies the gitignored files a project lists in `.worktreeinclude` into a new worktree (measured with Paseo 0.17.4, 2026-11-26: on, a new worktree got the listed `.env`). It follows the same rule: unset is turned on, and a `false` the user chose stays. "종료 후에도 데몬 계속 실행" is a desktop-app setting, not part of this config: the `paseo-settings` item of 3.3.
 
-**Routes.** None of its own (#114). The row's lines come with the check (`POST /api/v1/setup/check`, the item's `message` and `parts`), and the press is `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own, so applying the settings does not change how the 설치 tab opens next time. `GET` and `PUT /api/v1/setup/ai-settings`, which served the panel its plan and saved its choices, are gone and answer 404 like any unknown path. The plan with what it would write never leaves the engine.
+**Routes.** Applying has none of its own (#114). The row's lines come with the check (`POST /api/v1/setup/check`, the item's `message` and `parts`), and the press is `POST /api/v1/setup/run { items: ['ai-settings'], mode }`, `mode` being the screen's own, so applying the settings does not change how the 설치 tab opens next time. `GET` and `PUT /api/v1/setup/ai-settings`, which served the panel its plan and saved its choices, are gone and answer 404 like any unknown path. The plan with what it would write never leaves the engine.
+
+**Waiting questions, a switch that is off** (#374, ADR-045). When Claude Code asks the user a choice question (`AskUserQuestion`), project-manager shows that a question waits in that repository, and the entry closes once the question is answered or dismissed. Claude Code's hooks run a script of the `project-manager` skill, so no agent thinks of it and no tokens are used.
+
+- **The switch** is a checkbox under the AI 작업 설정 row, "질문이 기다리면 project-manager에 알리기", on Windows and macOS. Only the user's press turns it on, and it starts no install. Beside it a "?" says what is sent and that the 키 tab needs a key from project-manager under the name `PROJECT_MANAGER_NEWS` (8.); without the key nothing is sent.
+- **On** adds one handler to each of these events in `~/.claude/settings.json`, all running `node` with the installed `project-manager/scripts/news.mjs` as the one argument and no shell:
+
+  | Event | Matcher | Runs | Says |
+  |---|---|---|---|
+  | `PreToolUse` | `AskUserQuestion` | in the background (`async`) | a question waits |
+  | `PostToolUse` | `AskUserQuestion` | in the background | it was answered |
+  | `Stop` | | in the background | the turn went on without an answer: a host such as Paseo refuses a dismissed question, and nothing else fires |
+  | `Interrupt` | | Claude Code waits for it | dismissed with Esc. The event has no `async` |
+  | `SessionEnd` | | Claude Code waits for it | the session closed over its question |
+
+- **Off** removes exactly the handlers whose argument is that script's path, and the lists and the `hooks` object that turning on had to make (`newsMade` in `ai-settings.json`), once they are empty. Every other value of the file, the user's own hooks on the same events included, keeps its place.
+- **The state shown is the file's**: on when a handler of ours is in it. So a file changed by hand, or by another program, is never shown wrong.
+- **It cannot be turned on**, and says why, while the skill's script is not installed (AI 작업 설정 comes first), while Claude Code is older than 2.1.335 (an older one does not know `Interrupt` and opens a dialog at its start about a name it does not know), and during a run. A `settings.json` that is not JSON, or whose `hooks` have another form, is left alone.
+- **Writing** is as above: a backup first (`accountswitch-question-news-…`), the file's indentation, one step. A running Claude Code may write the file at the same moment, so it is read again just before the write; when it changed, the change is worked out again, three times at most.
+- **Routes**: `GET /api/v1/setup/question-news` answers `{ on }`, and `PUT` with `{ on }` sets it and answers the same, or a code: `QUESTION_NEWS_NOT_INSTALLED`, `QUESTION_NEWS_CLAUDE_OLD`, `QUESTION_NEWS_SETTINGS_UNREADABLE`, `QUESTION_NEWS_SETTINGS_BUSY`, `SETUP_RUN_ACTIVE`. The code is `src/core/setup/question-news.ts`.
+
+**What the script sends.** It always ends with 0 and prints nothing. The hook notes the open question of its session, hands the rest to a process of its own and ends, so a session never waits for the network. That process:
+
+- finds the repository from `git remote get-url origin` in the session's folder, as `owner/name` without case, from the https and ssh forms; a user name in the address is dropped. Worktrees give the same. No such address: nothing leaves the PC.
+- reads `PROJECT_MANAGER_NEWS` through the `secret-store` skill: `https://<host>/#news_<43 characters>`. The part after `#` goes to that host as `Authorization: Bearer`, and nowhere else. The address is taken from nowhere but there.
+- asks `GET /api/news_projects` which repositories the receiver knows (`{ "projects": [{ "repository", "project" }] }`), and keeps the answer an hour. A repository not in it: nothing more is sent.
+- posts to `/api/send_news`: `version` 1, `kind` (`asked` or `settled`), `id` (`question:<session>:<tool call id>`), `project` from the list, `session` (a hash, never Claude's own id), `sentAt`, and with `asked` the `questions`, each only its `header`: Claude's title of a word or two, without mail addresses, 40 characters at most. The question's text, its choices and the answer are never sent.
+- waits 5 seconds for each answer, tries nothing twice, follows no redirect and drops anything but a 2xx. After a 401 or 403 it sends nothing until the key in the 키 tab changes.
+
+The open questions, the list and a refused key's hash are in `question-news/` of the data folder. A note older than a day is deleted.
 
 **Bundling.** `setup-content/` is read from disk when the engine runs from source, and from the engine's SEA assets (`setup-content/<path>`, next to `ui/<path>`, `scripts/build-exe.mjs`) when packaged. Its files are listed at build time, so adding a skill needs no code change.
 
