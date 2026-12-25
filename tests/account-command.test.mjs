@@ -450,7 +450,8 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
   const [id, folder] = ['5f0c', '/invented/folder'];
   const time = '2099-01-02T03:04:05.000Z';
   const past = '2020-01-02T03:04:05.000Z';
-  const base = { signedIn: true, state: 'ok', plan: 'max', folder, checkedAt: past };
+  const read = '2020-02-02T12:00:00.000Z';
+  const base = { signedIn: true, state: 'ok', plan: 'max', folder, checkedAt: read };
   const claude = { provider: 'claude-cli', ...base, email: 'firstperson@example.com' };
   const codex = { provider: 'codex-cli', ...base, email: 'secondperson@example.com' };
   const env = launch(
@@ -490,7 +491,7 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
               state: 'token-expired',
               error: 'LOGIN_EXPIRED',
               loginEndsAt: past,
-              session: { percent: 5, resetsAt: past },
+              session: { percent: 104.2, resetsAt: past },
             },
             { provider: 'claude-cli', id: 'c', signedIn: false, state: 'signed-out' },
             {
@@ -514,77 +515,88 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
   const { code, out, err } = await command(['list', '--json'], { env });
   assert.equal(code, 0, err);
   assert.equal(err, '');
-  const unknown = { percent: null, resetsAt: null };
   assert.deepEqual(JSON.parse(out), {
+    version: 1,
     accounts: [
       {
-        service: 'claude',
         name: 'fi***@example.com',
-        inUse: true,
+        service: 'claude',
+        active: true,
         needsSignIn: false,
-        fiveHour: { percent: 83, resetsAt: time },
-        sevenDay: { percent: 41, resetsAt: null },
-        usageReadAt: null,
+        checkedAt: read,
+        fiveHour: { usedPercent: 83, resetsAt: time },
+        sevenDay: { usedPercent: 41, resetsAt: null },
         signInEndsAt: time,
       },
       {
-        service: 'claude',
         name: '오래된 값',
-        inUse: false,
+        service: 'claude',
+        active: false,
         needsSignIn: true,
-        fiveHour: { percent: 5, resetsAt: past },
-        sevenDay: unknown,
-        usageReadAt: past,
+        checkedAt: read,
+        fiveHour: { usedPercent: 104, resetsAt: past },
+        sevenDay: null,
         signInEndsAt: past,
       },
       {
-        service: 'claude',
         name: '빈 계정',
-        inUse: false,
+        service: 'claude',
+        active: false,
         needsSignIn: true,
-        fiveHour: unknown,
-        sevenDay: unknown,
-        usageReadAt: null,
+        checkedAt: null,
+        fiveHour: null,
+        sevenDay: null,
         signInEndsAt: null,
       },
       {
-        service: 'chatgpt',
         name: '기본 계정',
-        inUse: true,
+        service: 'codex',
+        active: true,
         needsSignIn: false,
-        fiveHour: { percent: 1, resetsAt: time },
-        sevenDay: { percent: 2, resetsAt: time },
-        usageReadAt: null,
+        checkedAt: read,
+        fiveHour: { usedPercent: 1, resetsAt: time },
+        sevenDay: { usedPercent: 2, resetsAt: time },
         signInEndsAt: null,
       },
       {
-        service: 'chatgpt',
         name: '세 시간',
-        inUse: false,
+        service: 'codex',
+        active: false,
         needsSignIn: false,
+        checkedAt: read,
         // Its short limit is one of 3 hours.
-        fiveHour: unknown,
-        sevenDay: unknown,
-        usageReadAt: past,
+        fiveHour: null,
+        sevenDay: null,
         signInEndsAt: null,
       },
     ],
     autoSwitch: { on: true, threshold: 80 },
   });
+
+  // For a person, the time of the numbers is there only when they are old.
+  const text = (await command(['list'], { env })).out;
+  const [fresh, old, empty, short, failed] = text.split(/\n {2}(?! )/).slice(1);
+  for (const part of [fresh, empty, short]) assert.doesNotMatch(part, /마지막으로/);
+  assert.match(old, /104%.+\n.+\n {4}마지막으로 확인한 값 \(.*2\. .+\)\n {4}로그인이 끝남/);
+  assert.match(failed, /3시간 9%.+\n.+\n {4}사용량 확인 실패\n {4}마지막으로 확인한 값 \(/);
 });
 
 test('list --json of the app itself, and nothing on standard output when it fails', async () => {
   const { code, out, err } = await command(['list', '--json']);
   assert.equal(code, 0, err);
-  const { accounts, autoSwitch } = JSON.parse(out);
+  const { version, accounts, autoSwitch } = JSON.parse(out);
+  assert.equal(version, 1);
   assert.equal(typeof autoSwitch.on, 'boolean');
   assert.equal(accounts.length, 8);
   const spent = accounts.find((row) => row.name === '작업 계정');
-  assert.equal(spent.fiveHour.percent, 83);
+  assert.equal(spent.fiveHour.usedPercent, 83);
+  // Fresh, and still said when it was read.
+  assert.ok(Math.abs(Date.now() - Date.parse(spent.checkedAt)) < 600_000);
+  assert.equal(accounts.find((row) => row.name === '빈 계정').checkedAt, null);
   assert.equal(new Date(spent.fiveHour.resetsAt).toISOString(), spent.fiveHour.resetsAt);
   assert.equal(spent.signInEndsAt, '2099-03-04T12:00:00.000Z');
   // The name as `list` shows it, which `use` takes.
-  assert.ok(accounts.some((row) => row.service === 'chatgpt' && row.name === '빨강'));
+  assert.ok(accounts.some((row) => row.service === 'codex' && row.name === '빨강'));
 
   const failed = await command(['list', '--json'], {
     env: { ACCOUNTSWITCH_DATA: join(root, 'nobody') },

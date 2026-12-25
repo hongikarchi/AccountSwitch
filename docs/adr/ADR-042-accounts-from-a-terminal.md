@@ -44,7 +44,7 @@ A command that uses that file has two things to prove: the app has to know that 
 - The check costs a run of `lsof` or `netstat` per connection. The command keeps one connection, so that is usually once.
 - When the system's program is missing or blocked, the command refuses. It never goes on unchecked.
 - A change to these endpoints has to keep installed skills working: the skill and the app are updated separately (3.11).
-- Other programs read `list --json`, so its keys (SPEC 2.6) change only by adding.
+- Other programs read `list --json`, so its keys (SPEC 2.6) change only by adding, or with a new `version`.
 
 ## Rejected
 

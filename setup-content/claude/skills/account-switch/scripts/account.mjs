@@ -269,29 +269,26 @@ function describe({ provider, label, active, now }) {
   else if (provider === 'claude-cli') lines.push(useLine('5시간'));
   lines.push(useLine('7일', now.weekly));
   if (now.state === 'error') lines.push('    사용량 확인 실패');
+  if (now.state !== 'ok' && now.checkedAt)
+    lines.push(`    마지막으로 확인한 값 (${minute.format(new Date(now.checkedAt))})`);
   if (ended(now)) lines.push('    로그인이 끝남. 다시 로그인해야 함');
-  else {
-    if (now.state === 'token-expired') lines.push('    마지막으로 확인한 값');
-    if (now.loginEndsAt)
-      lines.push(`    로그인 끝나는 날: ${day.format(new Date(now.loginEndsAt))}`);
-  }
+  else if (now.loginEndsAt)
+    lines.push(`    로그인 끝나는 날: ${day.format(new Date(now.loginEndsAt))}`);
   return lines;
 }
 
 const iso = (time) => (time ? new Date(time).toISOString() : null);
-const limit = (use) => ({
-  percent: use ? Math.round(use.percent) : null,
-  resetsAt: iso(use?.resetsAt),
-});
+const limit = (use) =>
+  use ? { usedPercent: Math.round(use.percent), resetsAt: iso(use.resetsAt) } : null;
 /** An account in `list --json`. Other programs read these keys: SPEC 2.6 describes each. */
 const record = ({ provider, label, active, now }) => ({
-  service: NAMES[provider].toLowerCase(),
   name: shown(label),
-  inUse: active,
+  service: provider === 'codex-cli' ? 'codex' : 'claude',
+  active,
   needsSignIn: !now.signedIn || ended(now),
-  fiveHour: limit(now.session && hours(now.session) === 5 ? now.session : undefined),
+  checkedAt: iso(now.checkedAt),
+  fiveHour: now.session && hours(now.session) === 5 ? limit(now.session) : null,
   sevenDay: limit(now.weekly),
-  usageReadAt: now.state === 'ok' ? null : iso(now.checkedAt),
   signInEndsAt: iso(now.loginEndsAt),
 });
 
@@ -310,7 +307,11 @@ async function list(json) {
   // Printed at once, so a failure leaves nothing half said.
   if (json)
     return say(
-      JSON.stringify({ accounts: rows.map(record), autoSwitch: { on: autoSwitch, threshold } }),
+      JSON.stringify({
+        version: 1,
+        accounts: rows.map(record),
+        autoSwitch: { on: autoSwitch, threshold },
+      }),
     );
   const lines = Object.entries(NAMES).flatMap(([provider, title]) => [
     title,

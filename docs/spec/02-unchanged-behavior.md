@@ -72,16 +72,18 @@ The shipped skill [`account-switch`](../../setup-content/claude/skills/account-s
 - **다시 로그인 needs a terminal** for its input and its output. It shows the provider's address; the person types Claude's code there, unseen, or enters Codex's one-time code, shown once, on the provider's page. A code is never an argument, an environment variable or piped in. Ctrl+C or closing the terminal cancels the sign-in the command started and no other. A sign-in already running for that service is left alone.
 - **After the sign-in** it says whether the mail address is the one the account had before, or which one it is now when none was known. As on the page, a sign-in as someone else is kept, not refused.
 - The app not running, or answering in a way the command cannot read: one Korean line that says what to do.
-- **`list --json`** prints the same for another program: one JSON document on standard output, or nothing there when the command fails. Messages go to standard error, and the exit codes are the same. It holds exactly these keys, all of them always there; a time is ISO 8601 in UTC. No id, folder, token or mail address is in it.
+- **How old the use is.** `list` says when the numbers were read only when they are old: the last look failed, or the sign-in needs renewing.
+- **`list --json`** prints the same for another program: one JSON document on standard output, or nothing there when the command fails. Messages go to standard error, and the exit codes are the same. It holds exactly these keys, all of them always there, in the words settled for #362. A time is ISO 8601 in UTC. No id, folder, token or mail address is in it.
 
   | Key | What |
   |---|---|
+  | `version` | `1`. A change other than an added key raises it |
   | `accounts` | one entry per account, Claude's first |
-  | `accounts[].service` | `"claude"` or `"chatgpt"`, as the other commands take it |
   | `accounts[].name` | the name the user gave it, a mail address in it masked, as the other commands take it |
-  | `accounts[].inUse` | whether it is the account in use of its service |
+  | `accounts[].service` | `"claude"` or `"codex"`, as the other commands take it |
+  | `accounts[].active` | whether it is the account in use of its service |
   | `accounts[].needsSignIn` | whether it is signed out or its sign-in has ended |
-  | `accounts[].fiveHour`, `accounts[].sevenDay` | `{ "percent", "resetsAt" }` of that limit: whole percent used, and when it starts again. Each is null when unknown, also for a limit the service does not report |
-  | `accounts[].usageReadAt` | when the app read that use, only when it is not fresh (the last look failed or the sign-in needs renewing); null when it is fresh or was never read |
+  | `accounts[].checkedAt` | when the app read the use, whether it is fresh or old; null when it never did |
+  | `accounts[].fiveHour`, `accounts[].sevenDay` | `{ "usedPercent", "resetsAt" }` of that limit: a whole number that may pass 100, and when the limit starts again, null when unknown. The whole entry is null when the use is unknown, and `fiveHour` also when ChatGPT's short limit is not one of five hours |
   | `accounts[].signInEndsAt` | when the sign-in ends, null when unknown (always for ChatGPT) |
   | `autoSwitch` | `{ "on", "threshold" }`: whether auto switch is on, and its threshold in percent |
