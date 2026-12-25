@@ -36,7 +36,7 @@ export default function contribute(server: PluginServerContext) {
   /** The pull request seen open, by workspace: a workspace restored after its merge stays. */
   const open = new Map<string, string>();
   let archiving: string | undefined;
-  let queue = Promise.resolve();
+  let queue: Promise<unknown> = Promise.resolve();
   let following: Promise<unknown> | undefined;
   let stop = () => {};
 
@@ -54,6 +54,7 @@ export default function contribute(server: PluginServerContext) {
     archiving = id;
     // Not forced: Paseo refuses when an agent is running or something is uncommitted by now.
     const answer = await paseo.workspaces.archive(id).finally(() => (archiving = undefined));
+    if (answer.archivedAt) open.delete(id);
     if (!answer.directoryLeftBehind) return;
     await server.notifications.send({
       title: '정리하지 못한 작업 폴더가 있습니다',
@@ -63,15 +64,17 @@ export default function contribute(server: PluginServerContext) {
 
   /** Follows every workspace. The first hook starts it, since only hooks are given `paseo`. */
   const follow = async (_event: unknown, { paseo }: any) => {
-    const next = (workspace: any) => {
-      queue = queue.then(() => look(paseo, workspace)).catch((error) => console.error(error));
+    // One after another, in the order Paseo tells them.
+    const next = (task: () => unknown) => {
+      queue = queue.then(task).then(undefined, (error) => console.error(error));
     };
+    const seen = (workspace: any) => next(() => look(paseo, workspace));
     following ??= (async () => {
       stop = paseo.workspaces.subscribe((update: any) => {
-        if (update.kind === 'upsert') next(update.workspace);
-        else open.delete(update.id);
+        if (update.kind === 'upsert') seen(update.workspace);
+        else next(() => open.delete(update.id));
       });
-      (await paseo.workspaces.list({ subscribe: {} })).entries.forEach(next);
+      (await paseo.workspaces.list({ subscribe: {} })).entries.forEach(seen);
     })().catch((error) => {
       stop();
       following = undefined;
