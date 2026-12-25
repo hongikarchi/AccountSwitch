@@ -60,6 +60,7 @@ const connecting = shape({
 export async function startReceiver(port = 0) {
   const codes = new Map();
   const states = new Map();
+  let keys = 0;
   const receiver = {
     calls: [],
     /** Of every computer that is connected: its key, name and last report. */
@@ -95,7 +96,7 @@ export async function startReceiver(port = 0) {
     if (url === '/api/connect_computer') {
       if (!json || !connecting(body) || !(codes.get(body.code) > Date.now())) return say(400);
       codes.delete(body.code);
-      const key = `invented-key-${states.size + 1}`;
+      const key = `invented-key-${++keys}`;
       states.set(key, { computer: body.computer });
       return say(200, { key });
     }

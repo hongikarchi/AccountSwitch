@@ -34,7 +34,7 @@ Off until the user turns it on. Every minute, a service whose account in use is 
 
 ### 2.3 Usage
 
-Each account's usage is read every three minutes with that account's own token, from addresses without public documentation (`api.anthropic.com/api/oauth/usage`, `chatgpt.com/backend-api/wham/usage`). They are not an official API: they can change or close without notice, and may be a matter under the services' terms. Tokens never reach the log or the page. They are read while the window or auto switch asks for them, and while this computer sends its use (2.7).
+Each account's usage is read every three minutes with that account's own token, from addresses without public documentation (`api.anthropic.com/api/oauth/usage`, `chatgpt.com/backend-api/wham/usage`). They are not an official API: they can change or close without notice, and may be a matter under the services' terms. Tokens never reach the log or the page. They are read while the window or auto switch asks for them, and less often while this computer sends its use (2.7).
 
 - Shown: 5-hour and 7-day use with the reset times (an account for which ChatGPT reports only 7 days shows only that), and for Claude the weekly limits per model that come in `limits`. Auto switch looks at the 5-hour and 7-day use only.
 - **Whose use it is.** An answer is of whoever is signed in to the account when it is given. When somebody else signs in, the numbers read with the earlier login are dropped, also those still on their way, and read anew. The same person signing in again keeps them, and so does a moment in which it cannot be read who is signed in.
@@ -99,8 +99,8 @@ A person with several computers sees on one private page, on the phone, which ac
 
 **On the screen.** One row, 사용량 보내기, under the accounts of the 계정 tab, with the parts of DESIGN 5.8.
 
-- 연결 opens three fields: 주소, 코드 (the one-time code the receiving page shows, valid for ten minutes and once) and 컴퓨터 이름. The name starts empty: the system's own name often holds a person's. Above them it says what is sent and what is not, and that only a code one made oneself belongs there, because whoever made it sees this computer's use.
-- Connected: the computer's name, when it last sent, a problem in plain words when there is one, and 연결 끊기.
+- 연결 opens three fields: 주소, 코드 (the one-time code the receiving page shows, valid for ten minutes and once) and 컴퓨터 이름. The name starts empty: the system's own name often holds a person's. Above them it says what is sent and what is not, where the code comes from, and that only a code one made oneself belongs there, because whoever made it sees this computer's use. After an error the code stays in its field, unless it was sent and is of no more use: refused (400, 429), or given to an address that leads elsewhere (3xx).
+- Connected: the computer's name, when it last sent, a problem in plain words when there is one, and 연결 끊기. That asks once more, with the focus on 취소, so pressing Enter twice disconnects nothing.
 - The page learns only whether it is connected, that name, that time and that problem. Never the key or the address.
 
 **The calls**, all `POST`, over HTTPS, to the origin of the address the user typed (its path is dropped). The form is settled with the receiving side in #362.
@@ -124,9 +124,9 @@ The last two carry `Authorization: Bearer <key>`. A call ends after 15 seconds. 
 
 Never a token, a key, an id, a path, a mail address or the system's name for the computer. An account's name has at most 80 characters and the computer's at most 40, counted as Unicode code points. The computer's name may not hold an `@` either, and is sent only at connecting.
 
-**When it sends.** Right after connecting, then at most every five minutes and only when something changed, otherwise once an hour. `sentAt` and `checkedAt` alone are no change. The window need not be open and auto switch need not be on, but the app has to run.
+**When it sends.** Right after connecting, then at most every five minutes and only when something changed, otherwise once an hour. `sentAt` and `checkedAt` alone are no change. The window need not be open and auto switch need not be on, but the app has to run. A computer's clock that is put back ends every wait, and the numbers are read anew.
 
-**What it costs.** The numbers are the ones of 2.3, through the same memory, so this never reads an account more than once in three minutes. What is added is this: every five minutes the sender asks for them itself, so that they stay fresh with the window hidden and auto switch off. For each account signed in that is up to 12 reads an hour which would otherwise not happen then, and an account whose access token expired is renewed as it is with the window open.
+**What it costs.** The numbers are the ones of 2.3, through the same memory, so this never reads an account more than once in three minutes. What is added is this: with the window hidden and auto switch off, the sender reads the account in use of each service every five minutes, up to 12 times an hour, and every other account once an hour, also when that read failed. The computer on which such an account is in use sends its fresh numbers itself. Numbers the window or auto switch read in between are sent as they are. An account whose access token expired is renewed at its read, as it is with the window open. The key is opened first: while it cannot be, nothing is read.
 
 **What each answer means:**
 
@@ -140,9 +140,9 @@ Never a token, a key, an id, a path, a mail address or the system's name for the
 
 When the key here can no longer be opened, for example after the data folder was copied to another computer, nothing is sent and the user is asked to connect again. It is tried again at every turn, since a locked keychain may open.
 
-At connecting, any answer but 200 with a key leaves everything as it was and is said under the fields: the code was not accepted (400), too many tries (429), an address that leads elsewhere (3xx), or no such receiver there.
+At connecting, any answer but 200 with a key leaves everything as it was and is said under the fields: the code was not accepted (400), too many tries (429), an address that leads elsewhere (3xx), or no such receiver there. Connecting again replaces the connection: once the new key is saved, the old one is disconnected at its own address and deleted here. Whether that call gets through changes nothing for the new connection.
 
-**연결 끊기** makes the call and then deletes the connection here, whatever the answer was. When it did not get through, the page says that the last figures may stay visible until the computer is cut off there. A report still on its way is given up first. Quitting the app gives up a running call too; nothing more is sent.
+**연결 끊기** makes the call and then deletes the connection here, whatever the answer was. When it did not get through, the page says that the last figures may stay visible until the computer is cut off there. A report on its way or being prepared is given up first. Quitting the app gives up a running call too; nothing more is sent.
 
 **The key** is a file of its own, `usage-report.json` in the data folder. The address and the key are sealed in it together, the way 8.2 seals an entry, under a store key of its own. So the address cannot be changed without the key being lost. It is no entry of `secrets.json`: the 키 tab does not list it and the `secret-store` skill's script cannot read it. In plain are the computer's name, the last send, the last problem, and SHA-256 marks of the content last sent and last refused. The code and the key never reach a log, an error text, an address or the page, and neither does the receiving address: a failed call becomes one of the states above, its own error dropped.
 

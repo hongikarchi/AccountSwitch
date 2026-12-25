@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, errors } from '../shared/gateway.ts';
 import { failureMessage } from '../setup/setup-logic.ts';
 import {
+  codeUsed,
   needsReconnect,
   parseReport,
   problemText,
@@ -13,7 +14,7 @@ import {
 
 const message = (error: unknown) => failureMessage(error, errors);
 
-function ConnectForm({
+export function ConnectForm({
   computer: known = '',
   done,
   cancel,
@@ -35,8 +36,7 @@ function ConnectForm({
       done(parseReport(await api('/usage-report/connect', 'POST', { address, code, computer })));
     } catch (failure) {
       setError(message(failure));
-      // It may be used up by now, and a new one is typed anew.
-      setCode('');
+      if (codeUsed(failure)) setCode('');
       setBusy(false);
     }
   };
@@ -47,7 +47,7 @@ function ConnectForm({
         주소는 보내지 않습니다.
       </p>
       <p className="usage-report-note">
-        본인이 만든 코드만 넣으세요. 코드를 만든 사람이 이 컴퓨터의 사용량을 봅니다.
+        받는 화면에서 본인이 만든 코드만 넣으세요. 코드를 만든 사람이 이 컴퓨터의 사용량을 봅니다.
       </p>
       <div className="secret-fields">
         <label className="secret-field">
@@ -99,6 +99,34 @@ function ConnectForm({
         </button>
       </div>
     </form>
+  );
+}
+
+export function ConfirmDisconnect({
+  busy,
+  disconnect,
+  cancel,
+}: {
+  busy: boolean;
+  disconnect: () => void;
+  cancel: () => void;
+}) {
+  return (
+    <>
+      <span className="secret-state">연결을 끊을까요?</span>
+      <button
+        type="button"
+        className="text-button secret-danger"
+        disabled={busy}
+        onClick={disconnect}
+      >
+        {busy ? '끊는 중…' : '연결 끊기'}
+      </button>
+      {/* The focus would stay on the button above, and a second Enter disconnect. */}
+      <button type="button" className="text-button" autoFocus disabled={busy} onClick={cancel}>
+        취소
+      </button>
+    </>
   );
 }
 
@@ -156,25 +184,11 @@ export function UsageReport() {
         </div>
         <div className="secret-actions">
           {view === 'confirm' ? (
-            <>
-              <span className="secret-state">연결을 끊을까요?</span>
-              <button
-                type="button"
-                className="text-button secret-danger"
-                disabled={busy}
-                onClick={() => void disconnect()}
-              >
-                {busy ? '끊는 중…' : '연결 끊기'}
-              </button>
-              <button
-                type="button"
-                className="text-button"
-                disabled={busy}
-                onClick={() => show('row')}
-              >
-                취소
-              </button>
-            </>
+            <ConfirmDisconnect
+              busy={busy}
+              disconnect={() => void disconnect()}
+              cancel={() => show('row')}
+            />
           ) : view === 'row' ? (
             <>
               {!connected || needsReconnect(status) ? (

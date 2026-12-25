@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createDecipheriv } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -12,9 +13,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { inspect } from 'node:util';
+import { build } from 'esbuild';
 import {
   listen,
   signIn,
@@ -35,7 +39,7 @@ const { startServer } = await import('../src/server/server.ts');
 const { SecretStore } = await import('../src/core/secret-store.ts');
 const { UsageSender } = await import('../src/core/usage-report/usage-sender.ts');
 const { sentName, usageReport } = await import('../src/core/usage-report/usage-report.ts');
-const { needsReconnect, parseReport, problemText, sentText } =
+const { codeUsed, needsReconnect, parseReport, problemText, sentText } =
   await import('../src/ui/accounts/usage-report-logic.ts');
 const { errors } = await import('../src/ui/shared/gateway.ts');
 
@@ -225,7 +229,8 @@ async function senderFor({ receiver, directory = mkdtempSync(join(root, 'data-')
       secrets: new SecretStore({ directory, ...store }),
       profiles: { list: data },
       usage: {
-        all: async () => {
+        all: async (...asked) => {
+          use.asked = asked;
           use.looks++;
           await use.before();
           return use.rows;
@@ -240,10 +245,10 @@ async function senderFor({ receiver, directory = mkdtempSync(join(root, 'data-')
   };
   const sender = make();
   const reports = () => receiver.calls.filter(({ url }) => url === '/api/report_usage');
-  const connect = async (it = sender) => {
+  const connect = async (it = sender, to = receiver) => {
     const status = await it.connect({
-      address: receiver.address,
-      code: receiver.code(),
+      address: to.address,
+      code: to.code(),
       computer: '작업용 컴퓨터',
     });
     for (let left = 200; it.looking && left; left--) await sleep(20);
@@ -297,6 +302,7 @@ test('at most every five minutes, only a change, otherwise once an hour', async 
   assert.equal(await after(4), 1, 'not before its turn');
   assert.equal(use.looks, 1, 'and nothing is read before it');
   assert.equal(await after(1), 2);
+  assert.deepEqual(use.asked, [false, 60 * MINUTE], 'accounts not in use: once an hour');
   // Read again, and the reset time wobbles within its minute: no change.
   use.rows[0].checkedAt = '2030-01-01T09:05:00.000Z';
   use.rows[0].session.resetsAt = '2030-01-01T12:00:00.300Z';
@@ -307,6 +313,28 @@ test('at most every five minutes, only a change, otherwise once an hour', async 
   assert.equal(await after(5, again), 3, 'an hour after the last one');
   use.rows[0].session.resetsAt = '2030-01-01T17:00:00.000Z';
   assert.equal(await after(5, again), 4);
+});
+
+test('a clock that is put back holds nothing up, also after a restart', async () => {
+  const NINE_HOURS = 9 * 60;
+  for (const restart of [false, true]) {
+    for (const changed of [false, true]) {
+      const { sender, use, now, connect, after, make } = await senderFor();
+      now.ms += NINE_HOURS * MINUTE;
+      await connect();
+      if (changed) use.rows[0].session.percent = 50;
+      const it = restart ? make() : sender;
+      assert.equal(await after(-NINE_HOURS, it), 2, `restart ${restart}, changed ${changed}`);
+      assert.equal(await after(4, it), 2, 'and its turns are kept from then on');
+    }
+    const { sender, receiver, use, connect, after, make } = await senderFor();
+    await connect();
+    use.rows[0].session.percent = 50;
+    receiver.answer = [429, undefined, { 'Retry-After': '36000' }];
+    assert.equal(await after(5), 2);
+    receiver.answer = undefined;
+    assert.equal(await after(-NINE_HOURS, restart ? make() : sender), 3);
+  }
 });
 
 test('two looks never overlap', async () => {
@@ -492,6 +520,38 @@ test('connecting: what is refused changes nothing', async () => {
   await connect();
 });
 
+test('connecting again disconnects the earlier connection at its own address', async () => {
+  for (const answer of [undefined, [401], [500], 'closed']) {
+    const { sender, receiver, connect } = await senderFor();
+    const items = keychain();
+    await connect();
+    receiver.answer = answer === 'closed' ? undefined : answer;
+    if (answer === 'closed') await receiver.close();
+    const other = await receiverFor();
+    await connect(sender, other);
+    if (answer !== 'closed') {
+      const call = receiver.calls.at(-1);
+      assert.equal(call.url, '/api/disconnect_computer');
+      assert.equal(call.headers.authorization, 'Bearer invented-key-1');
+    }
+    if (!answer) assert.equal(receiver.states.size, 0);
+    assert.ok([...other.states.values()][0].report);
+    assert.equal(sender.status().problem, undefined);
+    assert.equal(keychain(), items + 1, 'and its key is gone here');
+  }
+  // One that does not answer holds up neither the user nor 연결 끊기.
+  const { sender, receiver, connect } = await senderFor();
+  await connect();
+  receiver.answer = 'hold';
+  const other = await receiverFor();
+  const begun = Date.now();
+  await sender.connect({ address: other.address, code: other.code(), computer: '집' });
+  while (receiver.calls.length < 3) await sleep(10);
+  assert.deepEqual(await sender.disconnect(), { connected: false, told: true });
+  assert.ok(Date.now() - begun < 5000);
+  assert.equal(other.states.size, 0);
+});
+
 test('without the switch of the tests http is refused, on this computer too', async () => {
   const { sender, receiver } = await senderFor({ localHttp: undefined });
   await assert.rejects(
@@ -556,7 +616,9 @@ test('연결 끊기 while a report is on its way: it does not come back', async 
   const report = sender.tick();
   while (receiver.calls.length < 3) await sleep(10);
   receiver.answer = undefined;
+  const begun = Date.now();
   assert.deepEqual(await sender.disconnect(), { connected: false, told: true });
+  assert.ok(Date.now() - begun < 5000, 'the running report is given up');
   await report;
   assert.deepEqual(readdirSync(directory), []);
   // And while the numbers are still being read.
@@ -571,6 +633,54 @@ test('연결 끊기 while a report is on its way: it does not come back', async 
   await look;
   assert.equal(receiver.calls.length, calls);
   assert.deepEqual(readdirSync(directory), []);
+});
+
+test('연결 끊기 while the key is being opened: nothing is read or sent any more', async () => {
+  // The first opening is before the numbers are read, the second before they are sent.
+  for (const held of [1, 2]) {
+    const directory = mkdtempSync(join(root, 'opening-'));
+    const secrets = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
+    const { sender, use, now, connect, reports } = await senderFor({ directory, secrets });
+    await connect();
+    const reached = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    let opened = 0;
+    secrets.openApart = async (sealed) => {
+      if (++opened === held) {
+        reached.resolve();
+        await gate.promise;
+      }
+      return SecretStore.prototype.openApart.call(secrets, sealed);
+    };
+    use.rows[0].session.percent = 50;
+    now.ms += 5 * MINUTE;
+    const look = sender.tick();
+    await reached.promise;
+    const { looks } = use;
+    const gone = sender.disconnect();
+    gate.resolve();
+    assert.deepEqual(await gone, { connected: false, told: true });
+    await look;
+    assert.equal(use.looks, looks);
+    assert.equal(reports().length, 1);
+    assert.deepEqual(readdirSync(directory), []);
+  }
+});
+
+test('a call without an answer is given up after 15 seconds', async (t) => {
+  const { sender, receiver, use, now, connect } = await senderFor();
+  await connect();
+  use.rows[0].session.percent = 50;
+  now.ms += 5 * MINUTE;
+  receiver.answer = 'hold';
+  const limit = new AbortController();
+  const asked = t.mock.method(AbortSignal, 'timeout', () => limit.signal);
+  const report = sender.tick();
+  while (receiver.calls.length < 3) await sleep(10);
+  assert.deepEqual(asked.mock.calls.at(-1)?.arguments, [15_000]);
+  limit.abort();
+  await report;
+  assert.equal(sender.status().problem, 'UNSENT');
 });
 
 test('quitting gives up a running report at once and tells of no problem', async () => {
@@ -602,8 +712,11 @@ test('a key that cannot be opened, or a changed file: nothing is sent', async ()
   writeFileSync(file, JSON.stringify({ ...saved, sealed: { ...saved.sealed, value: changed } }));
   use.rows[0].session.percent = 50;
   const next = make();
+  const { looks } = use;
   assert.equal(await after(5, next), 1);
   assert.equal(next.status().problem, 'LOCKED');
+  assert.equal(await after(5, next), 1);
+  assert.equal(use.looks, looks, 'numbers that cannot be sent are not read');
   assert.deepEqual(await next.disconnect(), { connected: false, told: false });
   assert.equal(receiver.calls.length, 2);
   writeFileSync(file, '{ not json');
@@ -619,15 +732,24 @@ test('a store key gone from the keychain: connecting again and 연결 끊기 sti
   };
   await connect();
   use.rows[0].session.percent = 50;
+  const items = readFileSync(process.env.FAKE_KEYCHAIN_FILE);
+  const locked = restarted();
+  assert.equal(await after(5, locked), 1);
+  assert.equal(locked.status().problem, 'LOCKED');
+  // Only locked for a while: the next turn sends.
+  writeFileSync(process.env.FAKE_KEYCHAIN_FILE, items);
+  assert.equal(await after(5, locked), 2);
+  assert.equal(locked.status().problem, undefined);
+  use.rows[0].session.percent = 51;
   const second = restarted();
-  assert.equal(await after(5, second), 1);
+  assert.equal(await after(5, second), 2);
   assert.equal(second.status().problem, 'LOCKED');
   await connect(second);
   assert.equal(second.status().problem, undefined);
-  assert.equal(await after(0, second), 2);
+  assert.equal(await after(0, second), 3);
   assert.deepEqual(await restarted().disconnect(), { connected: false, told: false });
   assert.deepEqual(readdirSync(directory), []);
-  assert.equal(receiver.calls.length, 4, 'two connections and a report of each');
+  assert.equal(receiver.calls.length, 5, 'two connections, and three reports in all');
 });
 
 const script = (path, args, env) =>
@@ -652,10 +774,20 @@ test('beside the 키 store: neither sees nor opens the other', async () => {
   assert.doesNotMatch(told.out + told.err, /invented-key|apart|usage-report/i);
   for (const name of ['apart', 'APART', 'usage-report', 'USAGE_REPORT'])
     assert.notEqual((await script('secret-store/scripts/secret.mjs', ['get', name], env)).code, 0);
+  // What it is sealed as is fixed: with another name every connected computer would lose its key.
+  const { sealed } = JSON.parse(readFileSync(join(directory, 'usage-report.json'), 'utf8'));
+  const { [`accountswitch-secret-store/${sealed.key.account}`]: key } = JSON.parse(
+    readFileSync(process.env.FAKE_KEYCHAIN_FILE, 'utf8'),
+  );
+  const raw = Buffer.from(sealed.value, 'base64');
+  const opening = createDecipheriv('aes-256-gcm', Buffer.from(key, 'hex'), raw.subarray(0, 12));
+  opening.setAAD(Buffer.from('accountswitch-secret-v1\0apart\0value'));
+  opening.setAuthTag(raw.subarray(12, 28));
+  const text = opening.update(raw.subarray(28), undefined, 'utf8') + opening.final('utf8');
+  assert.deepEqual(Object.keys(JSON.parse(text)), ['address', 'key']);
   // Its sealed value put into the store as an entry opens as nothing.
   const file = join(directory, 'secrets.json');
   const before = readFileSync(file, 'utf8');
-  const { sealed } = JSON.parse(readFileSync(join(directory, 'usage-report.json'), 'utf8'));
   const entry = { name: 'MY_KEY', kind: 'key', updatedAt: '', fields: { value: sealed.value } };
   writeFileSync(file, JSON.stringify({ version: 1, key: sealed.key, entries: [entry] }));
   assert.equal(
@@ -703,7 +835,7 @@ test('through the app: the numbers of the app, and no key, code or address anywh
   const logged = [];
   const original = { log: console.log, error: console.error, warn: console.warn };
   for (const name of Object.keys(original))
-    console[name] = (...parts) => logged.push(parts.map(String).join(' '));
+    console[name] = (...parts) => logged.push(inspect(parts, { depth: null }));
   // Logins in files, never in the macOS keychain, as when the app is made on Windows.
   const real = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: 'win32' });
@@ -741,6 +873,11 @@ test('through the app: the numbers of the app, and no key, code or address anywh
     const input = { address: receiver.address, code: 'WRONG-CODE', computer: '작업용 컴퓨터' };
     const wrong = await page('/usage-report/connect', input);
     assert.deepEqual([wrong.status, wrong.body.code], [409, 'REPORT_CODE_REFUSED']);
+    const closed = await receiverFor();
+    await closed.close();
+    const none = await page('/usage-report/connect', { ...input, address: closed.address });
+    assert.deepEqual([none.status, none.body.code], [409, 'REPORT_NO_RECEIVER']);
+    assert.deepEqual(logged, [], 'a failed call is not logged: its error names the address');
     const extra = await page('/usage-report/connect', { ...input, other: 1 });
     assert.equal(extra.status, 400);
     const connected = await page('/usage-report/connect', { ...input, code: receiver.code() });
@@ -811,7 +948,9 @@ test('through the app: the numbers of the app, and no key, code or address anywh
   assert.deepEqual(providers.seen.outside, []);
 });
 
-test('the page: what the row says', () => {
+test('the page: what the row says', (t) => {
+  // What a system calls the halves of the day differs from one version of Node to the next.
+  t.mock.method(Date.prototype, 'toLocaleTimeString', () => 'AM');
   const now = new Date(2030, 0, 2, 9, 0);
   const at = (day, hour) => new Date(2030, 0, day, hour, 5).toISOString();
   const row = (more) => parseReport({ connected: true, computer: '작업용 컴퓨터', ...more });
@@ -841,4 +980,45 @@ test('the page: what the row says', () => {
     'REPORT_NO_RECEIVER',
   ])
     assert.match(errors[code], /[가-힣].*\.$/);
+});
+
+test('the page: a code is kept until it was sent', () => {
+  const after = (code) => codeUsed(Object.assign(new Error('-'), code && { code }));
+  for (const code of ['REPORT_CODE_REFUSED', 'REPORT_TOO_MANY_TRIES', 'REPORT_ADDRESS_MOVED'])
+    assert.equal(after(code), true, code);
+  for (const code of [
+    'REPORT_ADDRESS_INVALID',
+    'REPORT_COMPUTER_INVALID',
+    'REPORT_NO_RECEIVER',
+    'SECRET_STORE_UNAVAILABLE',
+    undefined,
+  ])
+    assert.equal(after(code), false, code);
+});
+
+test('the page: where the code comes from, and Enter twice disconnects nothing', async () => {
+  const outfile = join(root, 'page.cjs');
+  await build({
+    stdin: {
+      contents: `
+        export { ConfirmDisconnect, ConnectForm } from './src/ui/accounts/usage-report.tsx';
+        export { createElement } from 'react';
+        export { renderToStaticMarkup } from 'react-dom/server';`,
+      resolveDir: resolve('.'),
+    },
+    bundle: true,
+    platform: 'node',
+    jsx: 'automatic',
+    outfile,
+  });
+  const { ConfirmDisconnect, ConnectForm, createElement, renderToStaticMarkup } = createRequire(
+    import.meta.url,
+  )(outfile);
+  const drawn = (part) => renderToStaticMarkup(createElement(part, { busy: false }));
+  assert.match(drawn(ConnectForm), /받는 화면에서 본인이 만든 코드만 넣으세요\./);
+  assert.deepEqual(
+    drawn(ConfirmDisconnect).match(/<button[^>]*autofocus.*?<\/button>/gi)?.length,
+    1,
+  );
+  assert.match(drawn(ConfirmDisconnect), /<button[^>]*autofocus[^>]*>취소</i);
 });

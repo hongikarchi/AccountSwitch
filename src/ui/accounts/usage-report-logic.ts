@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { clock } from '../setup/setup-logic.ts';
 
 // 사용량 보내기 (SPEC 2.7), the parts without React. The page gets a name, a time and a problem;
 // never the address, the code or the key.
@@ -38,6 +39,10 @@ export function sentText({ computer, sentAt }: ReportStatus, now = new Date()) {
   const at = new Date(sentAt);
   const day =
     at.toDateString() === now.toDateString() ? '' : `${at.getMonth() + 1}월 ${at.getDate()}일 `;
-  const time = at.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-  return `${computer} · ${day}${time} 보냄`;
+  return `${computer} · ${day}${clock(sentAt)} 보냄`;
 }
+
+const CODE_USED = ['REPORT_CODE_REFUSED', 'REPORT_TOO_MANY_TRIES', 'REPORT_ADDRESS_MOVED'];
+/** After this error of connecting the code was sent and is of no more use. */
+export const codeUsed = (error: unknown) =>
+  CODE_USED.includes((error as { code?: string } | undefined)?.code ?? '');

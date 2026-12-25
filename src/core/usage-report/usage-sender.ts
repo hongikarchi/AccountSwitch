@@ -13,6 +13,8 @@ import { sentName, usageReport, type UsageReport } from './usage-report.ts';
 // failed call becomes a state, and its own error, which names the address, is dropped.
 
 const TURN_MS = 5 * 60_000;
+/** How old the numbers of accounts not in use may be: the limit on reads counts all computers. */
+const OTHERS_MS = 60 * 60_000;
 const UNCHANGED_MS = 60 * 60_000;
 const LONGEST_WAIT_MS = 24 * 60 * 60_000;
 const CALL_MS = 15_000;
@@ -31,7 +33,7 @@ const stateSchema = z.object({
   /** The mark of the content the receiver last refused. */
   refused: z.string().optional(),
   problem: z.enum(['CUT_OFF', 'MOVED', 'REFUSED', 'UNSENT', 'LOCKED']).optional(),
-  nextAt: z.number().optional(),
+  wait: z.object({ from: z.number(), until: z.number() }).optional(),
 });
 type State = z.infer<typeof stateSchema>;
 
@@ -68,14 +70,15 @@ export class UsageSender {
   private queue: Promise<unknown> = Promise.resolve();
   private calls = new AbortController();
   private timer?: ReturnType<typeof setInterval>;
-  private nextAt: number;
+  /** Until the next turn. A time before its start means that the clock was put back: it is over. */
+  private wait: { from: number; until: number };
   private looking = false;
   private closed = false;
 
   constructor(options: Options) {
     this.options = { ...options, now: options.now ?? Date.now };
     this.file = join(options.directory, 'usage-report.json');
-    this.nextAt = this.read()?.nextAt ?? 0;
+    this.wait = this.read()?.wait ?? { from: 0, until: 0 };
   }
 
   /** What the page may know. */
@@ -106,8 +109,13 @@ export class UsageSender {
         throw new DomainError('REPORT_NO_RECEIVER');
       });
       this.write({ version: 1, computer, sealed });
-      if (before) await this.options.secrets.forgetApart(before.sealed);
-      this.nextAt = 0;
+      this.wait = { from: 0, until: 0 };
+      // The user does not wait for the earlier receiver, which may be gone.
+      if (before)
+        void this.serial(async () => {
+          await this.callWithKey(before, 'disconnect_computer');
+          await this.options.secrets.forgetApart(before.sealed);
+        });
     });
     void this.tick().catch(() => {});
     return this.status();
@@ -132,11 +140,15 @@ export class UsageSender {
   async tick() {
     const state = this.read();
     if (this.closed || this.looking || !state || stopped(state)) return;
-    if (this.options.now() < this.nextAt) return;
+    const now = this.options.now();
+    if (now >= this.wait.from && now < this.wait.until) return;
+    // 연결 끊기 and quitting from here on also end what is still being prepared.
+    const { signal } = this.calls;
     this.looking = true;
     try {
-      const rows = await this.options.usage.all();
-      await this.serial(() => this.send(rows));
+      if (!(await this.serial(() => this.opens())) || signal.aborted) return;
+      const rows = await this.options.usage.all(false, OTHERS_MS);
+      await this.serial(() => this.send(rows, signal));
     } finally {
       this.looking = false;
     }
@@ -154,25 +166,44 @@ export class UsageSender {
     await this.queue;
   }
 
-  private async send(rows: AccountUsage[]) {
-    // Read again: the user may have disconnected while the numbers were read.
+  /** Whether there is a key to send with. Without one no numbers are read, and the page says so. */
+  private async opens() {
     const state = this.read();
-    if (this.closed || !state || stopped(state)) return;
+    if (!state) return false;
+    if (await this.connection(state)) return true;
+    this.write({ ...state, wait: this.rest(), problem: 'LOCKED' });
+    return false;
+  }
+
+  private rest(ms = TURN_MS) {
+    const from = this.options.now();
+    return (this.wait = { from, until: from + ms });
+  }
+
+  private async send(rows: AccountUsage[], signal: AbortSignal) {
+    // Read again: the user may have connected anew while the numbers were read.
+    const state = this.read();
+    if (signal.aborted || !state || stopped(state)) return;
     const now = this.options.now();
-    this.nextAt = now + TURN_MS;
+    this.rest();
     const report = usageReport(this.options.profiles.list(), rows, now);
     const content = mark(report);
     if (content === state.refused) {
       if (state.problem !== 'REFUSED') this.write({ ...state, problem: 'REFUSED' });
       return;
     }
-    const recent = now - Date.parse(state.sentAt ?? '') < UNCHANGED_MS;
+    const recent = Math.abs(now - Date.parse(state.sentAt ?? '')) < UNCHANGED_MS;
     if (content === state.sent && recent && !state.problem) return;
-    const { status, redirect, retryAfter } = await this.callWithKey(state, 'report_usage', report);
-    // Given up because the app quits: that is no problem to tell of.
-    if (this.closed && !status) return;
-    if (status === 429) this.nextAt = now + Math.max(TURN_MS, waitOf(retryAfter, now));
-    const next = { ...state, nextAt: this.nextAt };
+    const { status, redirect, retryAfter } = await this.callWithKey(
+      state,
+      'report_usage',
+      signal,
+      report,
+    );
+    // Given up by the user or because the app quits: that is no problem to tell of.
+    if (signal.aborted && !status) return;
+    if (status === 429) this.rest(Math.max(TURN_MS, waitOf(retryAfter, now)));
+    const next = { ...state, wait: this.wait };
     if (status === 204)
       this.write({ ...next, sentAt: report.sentAt, sent: content, problem: undefined });
     else if (status === 400 || status === 413)
@@ -182,22 +213,36 @@ export class UsageSender {
     else this.write({ ...next, problem: status === undefined ? 'LOCKED' : 'UNSENT' });
   }
 
-  /** No `status`: the key could not be opened, and nothing was sent. */
-  private async callWithKey(state: State, name: string, body?: unknown) {
-    let opened: { address: string; key: string };
+  /** The address and the key; undefined when they cannot be opened. */
+  private async connection(state: State): Promise<{ address: string; key: string } | undefined> {
     try {
-      opened = JSON.parse(await this.options.secrets.openApart(state.sealed));
+      return JSON.parse(await this.options.secrets.openApart(state.sealed));
     } catch {
-      return { status: undefined, redirect: false, retryAfter: null };
+      return undefined;
     }
-    return this.call(opened.address, name, { key: opened.key, body });
+  }
+
+  /** No `status`: the key could not be opened, and nothing was sent. */
+  private async callWithKey(
+    state: State,
+    name: string,
+    signal = this.calls.signal,
+    body?: unknown,
+  ) {
+    const opened = await this.connection(state);
+    if (!opened) return { status: undefined, redirect: false, retryAfter: null };
+    return this.call(opened.address, name, { key: opened.key, body, signal });
   }
 
   /** `status` 0: no answer. */
   private async call(
     address: string,
     name: string,
-    { key, body }: { key?: string; body?: unknown },
+    {
+      key,
+      body,
+      signal = this.calls.signal,
+    }: { key?: string; body?: unknown; signal?: AbortSignal },
   ) {
     try {
       const response = await fetch(`${address}/api/${name}`, {
@@ -208,7 +253,7 @@ export class UsageSender {
           ...(key ? { Authorization: `Bearer ${key}` } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.any([this.calls.signal, AbortSignal.timeout(CALL_MS)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_MS)]),
       });
       const { status } = response;
       // Only connecting is answered with something to read.
