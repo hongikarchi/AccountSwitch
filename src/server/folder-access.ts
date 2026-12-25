@@ -102,24 +102,28 @@ async function keepOnWindows(directory: string, targets: string[], profiles: str
     const done = closed(tops[i]);
     const folder = isFolder(target);
     const grant = (sid: string) => `*${sid}${folder ? ':(OI)(CI)F' : ':F'}`;
+    // WebView2 lets its own sandbox into parts of its folder: what it set there stays.
+    const follow = () =>
+      Promise.all(
+        (folder ? readdirSync(target) : [])
+          .filter((name) => name !== 'webview')
+          .map((name) => inherit(join(target, name))),
+      );
     // The user first, so that no step after it can take the user's access away: the folder can be
     // somebody else's.
     if (!done) await system('icacls.exe', target, '/grant', grant(user), '/Q');
     // What is inside next and the folder last, so a start that was cut off is done again.
-    // WebView2 lets its own sandbox into parts of its folder: what it set there stays.
-    if (folder)
-      await Promise.all(
-        readdirSync(target)
-          .filter((name) => name !== 'webview')
-          .map((name) => inherit(join(target, name))),
-      );
+    await follow();
     if (done) continue;
     const grants = [user, 'S-1-5-18', 'S-1-5-32-544'].map(grant);
     await system('icacls.exe', target, '/inheritance:r', '/grant:r', ...grants, '/Q');
-    // What is left are entries of the folder's own. icacls takes the letters for a SID too.
+    // What is left are entries of the folder's own. icacls takes the letters for a SID too. One at a
+    // time: with one it does not know, such as an account of an earlier Windows, it removes none.
     const left = (await permissions(directory, target)).flatMap(([, line]) => others(line));
-    if (left.length)
-      await system('icacls.exe', target, '/remove', ...left.map((name) => '*' + name), '/Q');
+    for (const name of left)
+      await system('icacls.exe', target, '/remove', '*' + name, '/Q').catch(() => {});
+    // Once more, for what was made in the folder just before it was closed.
+    await follow();
   }
 
   const [after, ...now] = await look();

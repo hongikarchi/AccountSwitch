@@ -283,6 +283,50 @@ test('what WebView2 set in its folder stays', onWindows, async () => {
   assert.ok(!names(inner).includes('BU'), 'nothing from the home');
 });
 
+test('a file made while the folder is being closed follows it too', onWindows, async () => {
+  const { root, directory, run } = await home();
+  // Such a file keeps what it got from the folder before; one that is moved in does the same.
+  const old = join(root, 'made.json');
+  const made = join(directory, 'made.json');
+  writeFileSync(old, '{}');
+  const meanwhile = (real) =>
+    Object.assign((...args) => real(...args), {
+      [promisify.custom]: async (program, args, options) => {
+        const done = await real[promisify.custom](program, args, options);
+        if (args.includes('/inheritance:r')) renameSync(old, made);
+        return done;
+      },
+    });
+  await replaced(childProcess, 'execFile', meanwhile, run);
+  assert.deepEqual(names(made), names(directory));
+});
+
+test(
+  'an entry Windows cannot resolve keeps neither the others nor launch.json',
+  onWindows,
+  async () => {
+    const { root, run } = await home();
+    const chosen = join(root, 'chosen');
+    const profiles = join(chosen, 'profiles');
+    mkdirSync(profiles, { recursive: true });
+    // An account of an earlier Windows; icacls itself adds no such entry.
+    const gone = 'S-1-5-21-1111111111-222222222-333333333-1001';
+    const add = `$folder = [IO.DirectoryInfo]$env:FOLDER; $access = $folder.GetAccessControl('Access')
+    $who = New-Object Security.Principal.SecurityIdentifier '${gone}'
+    $access.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule $who, 'Read', 'Allow'))
+    $folder.SetAccessControl($access)`;
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', add], {
+      env: { ...process.env, FOLDER: profiles },
+      stdio: 'pipe',
+    });
+    icacls(profiles, '/grant', `${USERS}:R`, '/grant', '*S-1-1-0:R', '/Q');
+    await assert.rejects(run(chosen), { message: 'Not set: profiles' });
+    const launch = names(join(chosen, 'launch.json'));
+    assert.equal(launch.length, 3);
+    assert.deepEqual(names(profiles), [...launch, gone].sort());
+  },
+);
+
 test(
   'in a chosen folder that holds other things only the app’s own are set',
   onWindows,
