@@ -120,6 +120,8 @@ def mime_of(loc, data):
         return "image/gif"
     if head.startswith(b"RIFF") and b"WEBP" in head[:16]:
         return "image/webp"
+    if head[:4] in (b"wOF2", b"wOFF"):   # Google Fonts gives files whose address has no ending
+        return "font/woff2" if head[:4] == b"wOF2" else "font/woff"
     if head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in data[:2048]):
         return "image/svg+xml"
     return "application/octet-stream"

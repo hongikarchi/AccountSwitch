@@ -34,8 +34,9 @@ One row per change:
 | `kind` | `text`, `layout`, `picture` or `frame` |
 | `old`, `new` | the text before and after (null where it does not apply: a new layer has `old: null`, a removed one `new: null`) |
 | `key` | where the text lives in the HTML source, when the project knows it; else null |
-| `html` | `todo` while the HTML still has to follow, `done` once applied |
+| `html` | `todo` while the HTML still has to follow, `done` once applied, `no` when the user left it out |
 | `note` | what moved, or why |
+| `at` | only in rows of `html-to-figma`, which keeps the changes people make on its uploaded screens in this log: the layer, the screen and the property (its `references/changes-back.md`) |
 
 The field was called `web` in the tool this skill came from. The skill writes `html`; rows that still carry `web` are read as `html`, and `done` marks them in the field they have.
 

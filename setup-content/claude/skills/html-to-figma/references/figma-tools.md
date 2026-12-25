@@ -143,6 +143,9 @@ The claude.ai Figma connector (2026-12-14) has `use_figma`, `upload_assets` and 
 | The return | At most 64,000 bytes. Over it the call fails with "Return value exceeds the 64000-byte limit", and **nothing the script changed is kept**. A return of 52,019 bytes passed. `read.js` stops at 56,000 (`READ_BUDGET`) and says where to go on |
 | The code | At most 50,000 characters (the tool's own description; not sent). A naming script is split at 40,000 (`SCRIPT_CHARS`) |
 | Through the conversation | The code is a parameter of the call and the return comes back as its answer: with these tools both pass through the conversation, and no script inside Figma can read or write a file (no `fetch` either). That, not Figma, sets the time of a large run: 15 to 60 KB per script or read took about 15 minutes for 151 components (**trial**). So the data rides on the canvas instead where it can: the SVG route carries each text block in its group's name and `text.js` holds frame ids only. A read still comes back as a return |
+| Pictures | A call returns up to 5 pictures (`node.screenshot()`), each up to 1,000,000 base64 characters; a larger one is left out and the answer says so. An area of 37 screens at 2,000 px was too large; an overview at 1,000 px and four phone screens in full size passed (2026-12-26) |
+| What is missing in it | `exportAsync` with `JSON_REST_V1`, `TextEncoder`, `CompressionStream`, `crypto`, `fetch`; `figma.base64Encode` is there, so `read-layers.js` packs its answer itself (2026-12-26) |
+| Time | 5,594 layers read with all their properties in one call, no limit met (2026-12-26) |
 | Pages | Every call starts on the file's first page; another page is loaded with `loadAsync` before its layers are read |
 | Annotations | Writable on this plan and seat, on frames and on text layers; read back as `{label, labelMarkdown}`. Other plans and seats: not known; `name.js` reports the error per layer |
 | "Open link" | Takes any text as the address: `index.html`, `./files/plan.pdf`, `#hours`, `/about`, `mailto:` addresses. Read back with `openInNewTab: true` |
@@ -176,5 +179,4 @@ Its read has no continuation: six frames (159 layers) came back in 31,289 bytes,
 | Two map elements with one box (a wrapper and its only child) | Found by their names when both carry one; by box alone they are reported, never guessed; by their place with `--by-order` where the counts agree |
 | Whether annotations can be written on a Starter plan or a View seat | not known |
 | The limits of 50 MB per capture and 10 MB per asset | stated, not reached |
-| Whether a capture can be read back after a person's changes and compared with what was sent | not built yet; reading counts ("What counts") |
 | A deck page or a fixed sheet through the capture | `prepare` pins it to its size and pins the body as what holds fixed elements (`contain: layout`); measured in the browser, not yet captured |

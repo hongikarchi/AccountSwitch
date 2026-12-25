@@ -5,6 +5,7 @@ stand-in for Figma's capture on this PC. Nothing here calls Figma. Run as test_h
 What Figma makes of the frozen parts was looked at in Figma on 2026-12-26 (references/figma-tools.md, "What the import
 draws differently"); here only what is sent is checked.
 """
+import argparse
 import contextlib
 import http.server
 import io
@@ -285,3 +286,34 @@ def test_only_what_changed_goes_again_and_a_newer_skill_changes_nothing(frozen, 
     plan = S.load(out / "plan.json")
     assert "changed since the upload: layers" in said and "in Figma but no longer in the list: fields" in said
     assert len(plan) == 1 and plan[0]["title"].startswith("바뀐 화면") and [s["name"] for s in plan[0]["screens"].values()] == ["layers"]
+
+
+# --- a screen that nobody touched stays the same ----------------------------------------------------------------------------
+def test_a_web_font_without_an_ending_is_known_by_its_first_bytes():
+    assert [S.pp.mime_of("https://fonts.example/l/font?kit=x", head + b"\0" * 20) for head in (b"wOF2", b"wOFF")] == ["font/woff2", "font/woff"]
+
+
+@needs_browser
+def test_the_font_services_first_answer_is_kept(tmp_path, monkeypatch):
+    asked = []
+
+    class Fonts(http.server.BaseHTTPRequestHandler):   # another cut of the same font each time
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(f"body {{ width: {len(asked)}00px }}".encode())
+
+        def log_message(self, *a):
+            pass
+    here = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fonts)
+    threading.Thread(target=here.serve_forever, daemon=True).start()
+    monkeypatch.setattr(S, "GOOGLE", (f"http://127.0.0.1:{here.server_port}/",))
+    a = argparse.Namespace(state=None, root=tmp_path, sheets=tmp_path)
+    with S.pp.browser() as b:
+        for _ in range(2):   # as two runs of `freeze` on the same folder
+            page, _w = S.new_tab(b, a)
+            page.set_content(f'<link rel="stylesheet" href="{S.GOOGLE[0]}css2?family=A"><body></body>', wait_until="load")
+            assert page.evaluate("getComputedStyle(document.body).width") == "100px"
+    here.shutdown()
+    assert len(asked) == 1

@@ -1,5 +1,7 @@
 # Files of a run with a map (role-layers.md)
 
+The files of a run without a map are in `../SKILL.md` ("The run folder") and `changes-back.md`.
+
 ## The map, as this tool reads it
 
 The format of `figma-map.json` is fixed by the build (rules section 8; schema: `../../figma-to-html/references/figma-map.schema.json`). This tool reads version 1 and keeps every key it does not know. How it reads seven things (the prototype's keys are in the next section):

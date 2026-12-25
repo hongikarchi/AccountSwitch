@@ -21,6 +21,7 @@ is read, never copied. Run with `uv run --no-project --with playwright`.
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import html
 import json
@@ -208,6 +209,19 @@ def new_tab(b, a):
         p = on_disk(a.root, route.request.url)
         route.fulfill(path=p) if p else route.fulfill(status=404)
     ctx.route(FOLDER + "**", answer)
+
+    def same_fonts(route):
+        """Google answers one address in about twenty times with another cut of the font, a tenth of a pixel wider or narrower,
+        and a screen that nobody touched would count as changed: the first answer is kept and always used."""
+        p = a.sheets / f"{hashlib.sha1(route.request.url.encode()).hexdigest()[:16]}.css"
+        if not p.exists():
+            res = route.fetch()
+            if not res.ok:
+                return route.fulfill(response=res)
+            with contextlib.suppress(FileExistsError), p.open("xb") as f:   # another tab may have been first
+                f.write(res.body())
+        route.fulfill(path=p, content_type="text/css; charset=utf-8", headers={"access-control-allow-origin": "*"})
+    ctx.route(GOOGLE[0] + "**", same_fonts)
     page, waiting = ctx.new_page(), set()
     page.on("request", lambda r: waiting.add(r))
     page.on("requestfinished", lambda r: waiting.discard(r))
@@ -377,7 +391,8 @@ def store(path, what):
 
 def cmd_freeze(a):
     out, began = pathlib.Path(a.out).resolve(), time.perf_counter()
-    for d in ("_files", "shots"):
+    a.sheets = out / "_fonts"
+    for d in ("_files", "shots", "_fonts"):
         (out / d).mkdir(parents=True, exist_ok=True)
     a.saved = load(pathlib.Path(a.state)) if a.state else {}
     settled(out)
@@ -476,6 +491,13 @@ def served(b, root, may, script=""):
     return page
 
 
+def arrived(out, d):
+    """What Figma has now, and that no snapshot of it was taken yet (figma_changes.py)."""
+    store(out / "sent.json", {**load(out / "sent.json"), **d["screens"]})
+    was = load(out / "figma-was.json")
+    store(out / "figma-was.json", {**was, "waiting": [*was.get("waiting", []), {"title": d["title"], "keys": list(d["screens"]), "t": time.time()}]})
+
+
 def settled(out, last=None):
     """Stops while it is open whether Figma has an upload that got no answer: sent again it would be there twice."""
     was = load(out / "open.json")
@@ -483,7 +505,7 @@ def settled(out, last=None):
         sys.exit(f'"{was["title"]}" was sent and got no answer, so it may be in Figma. Ask generate_figma_design with the captureId {was["id"]} '
                  "(this is not counted), then run: capture DIR NEW-ID --last arrived, or --last lost when it did not complete")
     if was and last == "arrived":
-        store(out / "sent.json", {**load(out / "sent.json"), **was["screens"]})
+        arrived(out, was)
     (out / "open.json").unlink(missing_ok=True)
 
 
@@ -554,9 +576,15 @@ def upload(page, d, capture, fonts, lines):
 def cmd_capture(a):
     out, began, capture = pathlib.Path(a.out).resolve(), time.perf_counter(), a.id
     settled(out, a.last)
-    sent, known = load(out / "sent.json"), load(out / "fonts.json")
+    sent, known, plan = load(out / "sent.json"), load(out / "fonts.json"), load(out / "plan.json")
+    log = out / "changes.jsonl"
+    picked = {r["at"]["key"] for r in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if r.get("at") and r["html"] == "todo"} if log.exists() else set()
+    if any(i in picked for d in plan for i in d["screens"]):
+        sys.exit("changes made in Figma were picked for these screens and are not seen in the code yet: figma_changes.py check")
+    if any(0 < sum(sent.get(i) == s for i, s in d["screens"].items()) < len(d["screens"]) for d in plan):
+        sys.exit("some of these screens are in Figma already: run freeze again")
     fonts, lines = {f: t for f, t in known.get("names", {}).items() if f != t}, known.get("lines", {})
-    todo = [d for d in load(out / "plan.json") if any(sent.get(i) != s for i, s in d["screens"].items())]
+    todo = [d for d in plan if any(sent.get(i) != s for i, s in d["screens"].items())]
     done = 0
     with pp.browser() as b:
         page = served(b, out, CAPTURE, f'<script src="{CAPTURE}/html-to-design/capture.js" async></script>')
@@ -571,13 +599,14 @@ def cmd_capture(a):
                 # the answer also holds an address that opens the file to whoever has it: only the reason is shown
                 print(f'  NOT SENT {d["title"]}: ' + " ".join(str(answer[k]) for k in ("status", "errorCode", "error", "message") if answer.get(k))[:300])
                 break
-            sent.update(d["screens"])
-            store(out / "sent.json", sent)
+            arrived(out, d)
             print(f'  {d["title"]}: {len(d["screens"])} screens, {time.perf_counter() - t:.1f} s, sent as {capture}')
             done, capture = done + 1, answer.get("nextCaptureId")
             if not capture:
                 break
     print(f"{done} of {len(todo)} document(s) sent in {time.perf_counter() - began:.1f} s" + (f"; next capture ID: {capture}" if done and capture else ""))
+    if load(out / "figma-was.json").get("waiting"):
+        print("NEXT, before anyone edits there: the snapshot, with figma_changes.py read")
 
 
 def main():

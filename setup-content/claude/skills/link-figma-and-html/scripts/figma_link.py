@@ -144,12 +144,12 @@ def now():
     return datetime.datetime.now().isoformat(timespec="seconds")
 
 
-def add_row(cfg, doc, frame, layer, kind, old, new, key=None, html="todo", note=""):
+def add_row(cfg, doc, frame, layer, kind, old, new, key=None, html="todo", note="", at=None):
     if kind not in KINDS:
         sys.exit(f"--kind takes {', '.join(KINDS)}")
     cfg.state.mkdir(parents=True, exist_ok=True)
     rec = {"t": now(), "doc": doc, "frame": frame, "layer": layer, "kind": kind, "old": old, "new": new, "key": key,
-           "html": html, "note": note}
+           "html": html, "note": note, **({"at": at} if at else {})}
     with cfg.changes_file.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
