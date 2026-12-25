@@ -11,6 +11,10 @@
 // worktree and removes it. It deletes nothing when any copy or check failed, or when a
 // tracked file is changed or staged (the worktree stays then anyway).
 //
+// Secret files (everything below a `secrets` folder, and `.env*` files) are never copied: the
+// backup folder may be shared. They are only named. One that the main checkout does not hold with
+// the same content would be lost with the worktree, so it makes every mode fail.
+//
 //   node worktree-backup.mjs [--worktree <folder>] [--to <backup folder>]
 //                            [--list | --verify | --clear | --keep]
 //
@@ -24,7 +28,8 @@
 //
 // Exit codes: 0 copied and verified, or nothing to copy. 1 a copy or a check failed.
 // 2 there are files to copy and no backup folder is set. 3 (--verify only) every file is backed
-// up, but the worktree has tracked changes or unpushed commits: it must not be removed.
+// up, but the worktree has tracked changes or unpushed commits: it must not be removed. 4 every
+// other file is safe, but a secret file is only here or differs from the main checkout's.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -47,6 +52,8 @@ const REBUILDABLE = new Set([
   '.cache',
   'target',
   '.pytest_cache',
+  '.node-build',
+  '.node-data',
 ]);
 const CONFIG_KEY = 'paseo-workflow.backupDir';
 const CASE_BLIND = process.platform === 'win32' || process.platform === 'darwin';
@@ -167,6 +174,31 @@ function copiedIn(worktree, source) {
       .filter((rel) => fs.existsSync(path.join(source, rel)))
       .map(key),
   );
+}
+
+function isSecret(relative) {
+  const parts = relative.toLowerCase().split('/');
+  const name = parts.pop();
+  return name.startsWith('.env') || parts.includes('secrets');
+}
+
+// Names the secret files, never what is in them, and returns those that only this worktree holds.
+function nameSecrets(worktree, mainCheckout, secrets) {
+  const main =
+    mainCheckout && realFolder(mainCheckout) !== realFolder(worktree) ? mainCheckout : null;
+  const held = [];
+  for (const rel of secrets) {
+    const there = main && fs.existsSync(path.join(main, rel));
+    const same = there && sameFile(path.join(worktree, rel), path.join(main, rel));
+    if (!same) held.push(rel);
+    const where = same
+      ? 'the main checkout has the same'
+      : there
+        ? "differs from the main checkout's"
+        : 'only in this worktree';
+    console.log(`  secret, not copied (${where}): ${rel}`);
+  }
+  return held;
 }
 
 function sha256(file) {
@@ -293,6 +325,7 @@ function today() {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+// Returns the secret files that keep this worktree from being removed.
 function run() {
   const args = parseArgs(process.argv.slice(2));
   const asked = args.worktree ?? process.env.PASEO_WORKTREE_PATH ?? process.cwd();
@@ -318,7 +351,9 @@ function run() {
     ).map(key),
   );
   const fromMain = copiedIn(worktree, source);
-  const files = untrackedFiles(worktree, tracked).filter((rel) => !fromMain.has(key(rel)));
+  const found = untrackedFiles(worktree, tracked);
+  const files = found.filter((rel) => !isSecret(rel) && !fromMain.has(key(rel)));
+  const held = nameSecrets(worktree, mainCheckout, found.filter(isSecret));
   const configured = args.to ?? gitOrNull(worktree, ['config', '--get', CONFIG_KEY])?.trim();
 
   if (args.verify) {
@@ -337,12 +372,12 @@ function run() {
           `are not in any backup: keep this worktree`,
       );
     }
-    return;
+    return held;
   }
 
   if (files.length === 0) {
     console.log(`worktree-backup: nothing to copy from ${worktree}`);
-    return;
+    return held;
   }
 
   if (!configured) {
@@ -363,7 +398,7 @@ function run() {
   if (args.list) {
     console.log(`worktree-backup: ${files.length} file(s) would be copied to ${target}`);
     for (const rel of files) console.log(`  ${rel}`);
-    return;
+    return held;
   }
 
   let bytes = 0;
@@ -396,12 +431,19 @@ function run() {
   }
   console.log(`worktree-backup: ${files.length} file(s), ${bytes} bytes copied to ${target}`);
   for (const rel of files) console.log(`  ${rel}`);
-  if (!args.keep && (args.clear || Boolean(process.env.PASEO_WORKTREE_PATH)))
-    clearCopied(worktree, target, files);
+  const clear = args.clear || Boolean(process.env.PASEO_WORKTREE_PATH);
+  if (clear && !args.keep && held.length === 0) clearCopied(worktree, target, files);
+  return held;
 }
 
 try {
-  run();
+  const held = run();
+  if (held.length > 0)
+    throw new Stop(
+      4,
+      `${held.length} secret file(s) would be lost with this worktree: ${held.join(', ')}. ` +
+        `Keep it until the user has decided what happens to them`,
+    );
 } catch (error) {
   console.error(`worktree-backup: ${error.message}`);
   process.exitCode = error instanceof Stop ? error.code : 1;

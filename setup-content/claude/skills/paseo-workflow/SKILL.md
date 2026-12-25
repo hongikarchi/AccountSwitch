@@ -156,13 +156,15 @@ Independent tasks can run in parallel. Before handing out two tasks that may cla
       - Exit 0: every untracked and ignored file outside the rebuildable folders is in the backup with the same size, and there is no tracked change or unpushed commit. From the main checkout: `git worktree remove --force <worktree>`, `git worktree prune`, and `git branch -d <branch>` (never `-D`: an unmerged branch is refused, and then you tell the user).
       - Exit 1 or 2: a file is not in the backup. Run the script without `--verify` to copy it, then verify again.
       - Exit 3: it lists changed tracked files or commits no remote holds. The backup does not cover these. Never remove this worktree; tell the user what is there and let them decide.
+      - Exit 4 (every mode of the script ends with it, the teardown too): a secret file is only in this worktree, or differs from the main checkout's. Tell the user the file's name and ask what should happen to it. Never copy it for them and never open it.
    5. Tell the user what was copied and where, and what was left and why. Say so when there was nothing to copy.
 
    **By hand**, only when the worktree's `paseo.json` has no teardown (a project not set up this way, or a worktree older than the setup): run the script with `--clear` before archiving, and archive only when it exits 0.
 
 What the script does (`scripts/worktree-backup.mjs`, Node and git only):
 - It copies the worktree's untracked and ignored files to `<backup folder>/<task branch>/<YYYY-MM-DD>/`, keeping relative paths, and checks that every file arrived with the same size.
-- It leaves out folders that an install or a build makes again, at any depth: `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `release`, `.build`, `.next`, `.turbo`, `.cache`, `target`, `.pytest_cache`. It also leaves out the gitignored files that `.worktreeinclude` copied in; the main checkout still has them.
+- It leaves out folders that an install or a build makes again, at any depth: `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `release`, `.build`, `.next`, `.turbo`, `.cache`, `target`, `.pytest_cache`, `.node-build`, `.node-data`. It also leaves out the gitignored files that `.worktreeinclude` copied in; the main checkout still has them.
+- Secret files, which are everything below a `secrets` folder and every `.env*` file, are never copied, because a backup folder may be shared. It prints only their names. When the main checkout has the same content, nothing is lost and it goes on; otherwise it copies the rest, deletes nothing and exits 4, so Paseo keeps the worktree.
 - It never overwrites: a file already there with other content sends the run to `<YYYY-MM-DD>-2`.
 - It exits non-zero when a copy fails, a size differs, or there are files to copy and no backup folder is set. Paseo then keeps the worktree, untouched.
 - Run as Paseo's teardown, after every file arrived, it compares each untracked, not ignored file with its copy by content and then deletes them, so Paseo finds a clean worktree. It deletes nothing when one differs, when a copy failed, or when a tracked file is changed or staged. Ignored files are left for Paseo. `--keep` turns this off; `--clear` turns it on in a run by hand.
