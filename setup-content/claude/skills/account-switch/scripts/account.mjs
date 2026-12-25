@@ -482,6 +482,13 @@ async function settle(api, { id, provider }, state) {
   }
 }
 
+/**
+ * How much earlier than the request, in ms, the app's time for its start may look. On Windows each
+ * Node process counts on from a system clock that moves in steps of 16 ms, so two of them differ by
+ * up to a step.
+ */
+const CLOCKS_DIFFER = 50;
+
 async function start(api, { provider, id }, signal) {
   const began = Date.now();
   // Ctrl+C leaves the app a moment to answer, as the answer says what to cancel.
@@ -502,7 +509,7 @@ async function start(api, { provider, id }, signal) {
       row.provider === provider &&
       row.profileId === id &&
       row.operation === 'login' &&
-      Date.parse(row.startedAt) >= began,
+      Date.parse(row.startedAt) >= began - CLOCKS_DIFFER,
   );
   const end = job && (await settle(api, job, {}));
   throw new Exit(
