@@ -48,6 +48,10 @@ Tell the person, in these words:
 - "쓰기" off lets you read only: sorting and comments are then refused, and only connecting again with it on changes that.
 - The connection can be taken back any time in the tool: 설정 → 연결.
 
+## Questions that wait
+
+Questions you ask the person with `AskUserQuestion` can show in the tool by themselves. The person turns that on in AccountSwitch, 설치 tab, under AI 작업 설정, with a key the tool gives them for the 키 tab. Claude Code then runs `scripts/news.mjs` as a hook. Nothing for you to do: do not run it, and do not write into the tool that you asked something.
+
 ## When it does not answer
 
 | Seen | Do |
