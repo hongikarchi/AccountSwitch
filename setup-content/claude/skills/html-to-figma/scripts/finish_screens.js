@@ -2,7 +2,7 @@
 // front). What each screen needs is in the data frames on the page, so none of it goes through the chat, and nothing
 // has to be read afterwards: names, text lines, places and the snapshot are done here, and only what needs a person's
 // eye is returned.
-const page = await figma.getNodeByIdAsync(PAGE);
+const began = Date.now(), page = await figma.getNodeByIdAsync(PAGE);
 await figma.setCurrentPageAsync(page);
 const out = { screens: 0, texts: 0, sameLines: 0, spaced: 0, joined: [], broken: [], otherLines: [], lost: [], noFont: {}, otherFont: {}, replaced: 0, leftAsChanged: [] };
 const data = {}, dataFrames = page.children.filter((n) => n.name.includes('⟦data⟧'));
@@ -165,4 +165,4 @@ for (const [frame, d] of placed) {
 }
 dataFrames.forEach((f) => f.remove());
 for (const k of ['joined', 'broken', 'otherLines', 'lost']) if (out[k].length > 40) out[k] = [...out[k].slice(0, 40), `and ${out[k].length - 40} more`];
-return out;
+return { ...out, seconds: (Date.now() - began) / 1000 };
