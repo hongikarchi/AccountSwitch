@@ -227,6 +227,32 @@ test('use is told of whoever is signed in now, never with the numbers of the one
   assert.deepEqual(await get(), ['b@example.com', 22]);
 });
 
+test('a mail address that cannot be read for a moment is not somebody else', async (t) => {
+  const { service, home, calls } = await fixture(t, {
+    refresh: async () => {
+      await writeFile(file, '');
+      return 'failed';
+    },
+  });
+  const file = join(home, '.claude.json');
+  const readable = () =>
+    writeFile(file, JSON.stringify({ oauthAccount: { emailAddress: 'a@example.com' } }));
+  const get = async () => {
+    const { email, session, state } = await service.get('claude-cli', 'default');
+    return [email, session?.percent, state];
+  };
+  assert.deepEqual(await get(), ['a@example.com', 12, 'ok']);
+  await writeFile(file, '');
+  assert.deepEqual(await get(), [undefined, 12, 'ok']);
+  await readable();
+  assert.deepEqual(await get(), ['a@example.com', 12, 'ok']);
+
+  // The same while the login is being renewed, a day later.
+  service.options.now = () => Date.now() + 86_400_000;
+  assert.deepEqual(await get(), ['a@example.com', 12, 'token-expired']);
+  assert.equal(calls.length, 1);
+});
+
 test('auto-switch never moves to an account within 10 points of the threshold', async (t) => {
   const { service, usage } = await fixture(t);
   usage.two = 85;

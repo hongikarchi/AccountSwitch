@@ -96,6 +96,7 @@ const person = (now: { email?: string; account?: string }) =>
   JSON.stringify([now.email, now.account]);
 const loginOf = (now: { email?: string; account?: string; token?: string }) =>
   JSON.stringify([now.email, now.account, now.token]);
+const known = (now: { email?: string; account?: string }) => !!(now.email || now.account);
 export class AccountUsageService {
   private options: Required<Omit<Options, 'profiles' | 'file' | 'claudeCredentials' | 'refresh'>> &
     Options;
@@ -200,9 +201,12 @@ export class AccountUsageService {
   async get(provider: Provider, id: string, force = false): Promise<AccountUsage> {
     const key = this.key(provider, id);
     let identity = this.identity(provider, id);
-    // Somebody else signed in: the numbers so far are not theirs.
-    if (this.people.get(key) !== person(identity)) this.cache.delete(key);
-    this.people.set(key, person(identity));
+    // Somebody else signed in: the numbers so far are not theirs. A file that cannot be read just
+    // now names nobody, and that is not somebody else.
+    if (known(identity)) {
+      if (this.people.get(key) !== person(identity)) this.cache.delete(key);
+      this.people.set(key, person(identity));
+    }
     const cached = this.cache.get(key);
     const base = {
       provider,
@@ -223,7 +227,7 @@ export class AccountUsageService {
     if (identity.expiresAt && identity.expiresAt < this.options.now()) {
       const renewed = await this.renew(provider, id);
       const now = this.identity(provider, id);
-      if (person(now) !== person(identity)) return this.get(provider, id, force);
+      if (known(now) && person(now) !== person(identity)) return this.get(provider, id, force);
       if (renewed === 'refreshed') identity = now;
       if (!identity.expiresAt || identity.expiresAt < this.options.now())
         return this.store(key, {

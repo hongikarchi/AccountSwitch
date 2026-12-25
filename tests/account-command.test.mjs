@@ -1202,16 +1202,21 @@ test('a sign-in that failed after a code: it says who is signed in now', async (
     '로그인을 확인하지 못했습니다. 다시 하세요.\n하지만 로그인은 이미 되었습니다.\n' +
       `  전: fi***@example.com\n  지금: fi***@example.com\n두 메일은 가린 부분이 다릅니다.\n${other}`,
   );
-  // Nobody was signed in, and the mail of the one before was still known.
+  // No login was to be seen before, though the mail was: it can also have been unreadable.
   assert.equal(
     await failed('LOGIN_FAILED', { signedIn: false }, {}),
+    '로그인을 확인하지 못했습니다. 다시 하세요.\n' +
+      '이 계정은 지금 이 메일로 로그인되어 있습니다: fi***@example.com\n뜻한 계정이 맞는지 확인하세요.\n',
+  );
+  assert.equal(
+    await failed('LOGIN_FAILED', { signedIn: false }, { email: 'otherperson@example.com' }),
     '로그인을 확인하지 못했습니다. 다시 하세요.\n하지만 로그인은 이미 되었습니다.\n' +
-      `  전: fi***@example.com · 로그인되어 있지 않음\n  지금: fi***@example.com\n${other}`,
+      `  전: fi***@example.com · 로그인되어 있지 않음\n  지금: ot***@example.com\n${other}`,
   );
   assert.equal(
     await failed('LOGIN_TIMEOUT', { signedIn: false, email: '' }, { email: '' }),
-    '10분 안에 로그인을 마치지 못했습니다. 다시 하세요.\n하지만 로그인은 이미 되었습니다.\n' +
-      `  전: 로그인되어 있지 않음\n  지금: 메일 알 수 없음\n${other}`,
+    '10분 안에 로그인을 마치지 못했습니다. 다시 하세요.\n' +
+      '그 사이 로그인이 되었을 수도 있습니다. list로 확인하세요.\n',
   );
   assert.equal(
     await failed('LOGIN_TIMEOUT'),

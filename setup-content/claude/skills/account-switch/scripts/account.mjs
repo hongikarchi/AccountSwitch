@@ -565,14 +565,13 @@ async function follow(api, { provider, id }, terminal, state) {
 const mailLine = (row) => [row.email, row.plan].filter(Boolean).map(shown).join(' · ');
 const sameMail = (before, after) =>
   !!before?.email && before.email.toLowerCase() === after?.email?.toLowerCase();
+/** For two mail addresses that are known and differ. */
 function bothMails(before, after) {
-  const was = [before.email && shown(before.email), !before.signedIn && '로그인되어 있지 않음'];
   const lines = [
-    `  전: ${was.filter(Boolean).join(' · ')}`,
-    `  지금: ${mailLine(after) || '메일 알 수 없음'}`,
+    `  전: ${shown(before.email)}${before.signedIn ? '' : ' · 로그인되어 있지 않음'}`,
+    `  지금: ${mailLine(after)}`,
   ];
-  if (before.email && after.email && !sameMail(before, after))
-    if (shown(before.email) === shown(after.email)) lines.push('두 메일은 가린 부분이 다릅니다.');
+  if (shown(before.email) === shown(after.email)) lines.push('두 메일은 가린 부분이 다릅니다.');
   return [...lines, '뜻한 계정이 아니면 다시 로그인하세요.'].join('\n');
 }
 
@@ -582,9 +581,10 @@ function whoNow(before, after) {
   if (after?.signedIn === false)
     return '이 계정의 로그인이 보이지 않습니다. 잠시 뒤 list로 확인하세요.';
   const same = sameMail(before, after);
-  if (after && (before?.signedIn === false || (before?.email && after.email && !same)))
+  if (before?.email && after?.email && !same)
     return `하지만 로그인은 이미 되었습니다.\n${bothMails(before, after)}`;
-  if (same)
+  // Without a login before, which can also be one that could not be read, only who it is now is sure.
+  if (same && before.signedIn)
     return `이 계정의 메일은 전과 같습니다: ${mailLine(after)}\n그 사이 새로 로그인되었을 수는 있습니다.`;
   if (after?.email)
     return `이 계정은 지금 이 메일로 로그인되어 있습니다: ${mailLine(after)}\n뜻한 계정이 맞는지 확인하세요.`;
