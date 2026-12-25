@@ -58,7 +58,7 @@ const readJson = (file: string): unknown => {
     return undefined;
   }
 };
-const jwtPayload = (token: string | undefined) => {
+export const jwtPayload = (token: string | undefined) => {
   try {
     return JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString('utf8'));
   } catch {
