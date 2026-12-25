@@ -28,7 +28,7 @@ New features add files and endpoints; they do not edit the account modules excep
 
 Off until the user turns it on. Every minute, a service whose account in use is at or over the threshold (80, 90, 95 or 99 %, 90 by default; the higher of its 5-hour and 7-day use) or at its limit moves to the account with the most headroom, by the same switch as 사용.
 
-- A candidate is signed in, its usage is known, its login was not refused, and it is at least 10 points under the threshold, so that two accounts near it do not take turns. 기본 계정 is a candidate too.
+- A candidate is signed in, its usage is known, its login was not refused, and it is at least 10 points under the threshold, so that two accounts near it do not take turns. 기본 계정 is a candidate too. One whose last reading failed counts only while its numbers are younger than ten minutes, so the hourly readings of 2.7 never lead to a switch on old numbers.
 - At most one switch per service every ten minutes, unless the account in use is at its limit or signed out.
 - The last automatic switch and the last failure show at the bottom of the page.
 
@@ -129,7 +129,7 @@ The last two carry `Authorization: Bearer <key>`. A call ends after 15 seconds. 
 
 Never a token, a key, an id, a path, a mail address or the system's name for the computer. An account's name has at most 80 characters and the computer's at most 40, counted as Unicode code points. The computer's name may not hold an `@` either, and is sent only at connecting.
 
-**When it sends.** Right after connecting, then at most every five minutes and only when something changed, otherwise once an hour. `sentAt` and `checkedAt` alone are no change. The window need not be open and auto switch need not be on, but the app has to run. A computer's clock that is put back ends every wait, and the numbers are read anew.
+**When it sends.** Right after connecting, then at most every five minutes and only when something changed, otherwise once an hour. `sentAt` and `checkedAt` alone are no change. The window need not be open and auto switch need not be on, but the app has to run. A computer's clock that is put back ends the sender's own waits, and numbers read before that are read anew. The wait after a failed renewal (2.3) is not ended by it.
 
 **What it costs.** The numbers are the ones of 2.3, through the same memory, so this never reads an account more than once in three minutes. What is added is this: with the window hidden and auto switch off, the sender reads the account in use of each service every five minutes, up to 12 times an hour, and every other account once an hour, also when that read failed. The computer on which such an account is in use sends its fresh numbers itself. Numbers the window or auto switch read in between are sent as they are. An account whose access token expired is renewed at its read, as it is with the window open. The key is opened first: while it cannot be, nothing is read.
 

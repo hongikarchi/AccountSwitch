@@ -18,6 +18,8 @@ const MIN_INTERVAL_MS = 3 * 60_000;
 const FORCED_INTERVAL_MS = 60_000;
 /** Percentage points below the auto-switch threshold an account must be to be switched to. */
 const HYSTERESIS = 10;
+/** How long auto switch goes by the last numbers of an account that could not be read since. */
+const UNREAD_MS = 10 * 60_000;
 
 export interface UsageWindow {
   percent: number;
@@ -441,8 +443,8 @@ export class AccountUsageService {
   /**
    * The account to use: the current one unless it is signed out, limited or at the threshold;
    * then the signed-in account of the same service with the most headroom, among those whose
-   * usage is known and at least HYSTERESIS below the threshold (so two accounts near the line do
-   * not take turns). `limited`: the current one cannot be used at all.
+   * usage is known, not for long unread, and at least HYSTERESIS below the threshold (so two
+   * accounts near the line do not take turns). `limited`: the current one cannot be used at all.
    */
   async choose(provider: Provider, current: string) {
     const settings = this.settings();
@@ -457,6 +459,8 @@ export class AccountUsageService {
         .map((id) => this.get(provider, id)),
     );
     const known = (usage: AccountUsage) => !!(usage.session || usage.weekly);
+    const age = (usage: AccountUsage) =>
+      Math.abs(this.options.now() - Date.parse(usage.checkedAt ?? ''));
     const best = others
       .filter(
         (usage) =>
@@ -464,6 +468,7 @@ export class AccountUsageService {
           // A login the provider refused looks signed in but fails on first use.
           usage.error !== 'LOGIN_EXPIRED' &&
           known(usage) &&
+          (usage.state === 'ok' || age(usage) < UNREAD_MS) &&
           this.load(usage) < settings.threshold - HYSTERESIS,
       )
       .sort((a, b) => this.load(a) - this.load(b))[0];

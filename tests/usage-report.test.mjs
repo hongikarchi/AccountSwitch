@@ -19,6 +19,8 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { inspect } from 'node:util';
 import { build } from 'esbuild';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   listen,
   signIn,
@@ -717,7 +719,7 @@ test('quitting gives up a running report at once and tells of no problem', async
   assert.equal(receiver.calls.length, 3);
 });
 
-test('a key that cannot be opened, or a changed file: nothing is sent', async () => {
+test('a key that cannot be opened, or a changed file: nothing is sent', async (t) => {
   const { directory, receiver, use, connect, after, make } = await senderFor();
   await connect();
   const file = join(directory, 'usage-report.json');
@@ -728,9 +730,13 @@ test('a key that cannot be opened, or a changed file: nothing is sent', async ()
   use.rows[0].session.percent = 50;
   const next = make();
   const { looks } = use;
+  const opening = t.mock.method(SecretStore.prototype, 'openApart').mock;
   assert.equal(await after(5, next), 1);
   assert.equal(next.status().problem, 'LOCKED');
-  assert.equal(await after(5, next), 1);
+  assert.equal(await after(4, next), 1);
+  assert.equal(opening.callCount(), 1, 'not tried again before the next turn');
+  assert.equal(await after(1, next), 1);
+  assert.equal(opening.callCount(), 2);
   assert.equal(use.looks, looks, 'numbers that cannot be sent are not read');
   assert.deepEqual(await next.disconnect(), { connected: false, told: false });
   assert.equal(receiver.calls.length, 2);
@@ -1011,29 +1017,59 @@ test('the page: a code is kept until it was sent', () => {
     assert.equal(after(code), false, code);
 });
 
-test('the page: where the code comes from, and Enter twice disconnects nothing', async () => {
-  const outfile = join(root, 'page.cjs');
-  await build({
-    stdin: {
-      contents: `
-        export { ConfirmDisconnect, ConnectForm } from './src/ui/accounts/usage-report.tsx';
-        export { createElement } from 'react';
-        export { renderToStaticMarkup } from 'react-dom/server';`,
-      resolveDir: resolve('.'),
-    },
+/** The page's parts, built as the page is. `react` may stand in for the real one. */
+async function pageParts(react = React) {
+  const { outputFiles } = await build({
+    entryPoints: ['src/ui/accounts/usage-report.tsx'],
     bundle: true,
-    platform: 'node',
+    packages: 'external',
+    format: 'cjs',
     jsx: 'automatic',
-    outfile,
+    write: false,
   });
-  const { ConfirmDisconnect, ConnectForm, createElement, renderToStaticMarkup } = createRequire(
-    import.meta.url,
-  )(outfile);
-  const drawn = (part) => renderToStaticMarkup(createElement(part, { busy: false }));
-  assert.match(drawn(ConnectForm), /받는 화면에서 본인이 만든 코드만 넣으세요\./);
-  assert.deepEqual(
-    drawn(ConfirmDisconnect).match(/<button[^>]*autofocus.*?<\/button>/gi)?.length,
-    1,
+  const require = createRequire(import.meta.url);
+  const module = { exports: {} };
+  new Function('module', 'require', outputFiles[0].text)(module, (name) =>
+    name === 'react' ? react : require(name),
   );
+  return module.exports;
+}
+
+test('the page: where the code comes from, and Enter twice disconnects nothing', async () => {
+  const { ConfirmDisconnect, ConnectForm } = await pageParts();
+  const drawn = (part) => renderToStaticMarkup(React.createElement(part, { busy: false }));
+  assert.match(drawn(ConnectForm), /받는 화면에서 본인이 만든 코드만 넣으세요\./);
+  assert.equal(drawn(ConfirmDisconnect).match(/autofocus/gi).length, 1);
   assert.match(drawn(ConfirmDisconnect), /<button[^>]*autofocus[^>]*>취소</i);
+});
+
+test('the page: the code field is emptied only after the code was sent', async (t) => {
+  for (const [code, kept] of [
+    ['REPORT_ADDRESS_INVALID', true],
+    ['REPORT_CODE_REFUSED', false],
+  ]) {
+    // What React does for one part without a browser: it remembers the state and draws it again.
+    const state = [];
+    let at;
+    const useState = (first) => {
+      const place = at++;
+      state[place] ??= first;
+      return [state[place], (next) => (state[place] = next)];
+    };
+    const { ConnectForm } = await pageParts({ ...React, useState });
+    const form = () => {
+      at = 0;
+      return ConnectForm({});
+    };
+    const inputs = (part) =>
+      part?.type === 'input'
+        ? [part]
+        : [part?.props?.children].flat(Infinity).flatMap((it) => (it ? inputs(it) : []));
+    const field = () => inputs(form()).find(({ props }) => props.placeholder === 'ABCD-EFGH').props;
+    field().onChange({ target: { value: 'TEST-0001' } });
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ code }, { status: 409 }));
+    form().props.onSubmit({ preventDefault() {} });
+    while (!renderToStaticMarkup(form()).includes(errors[code])) await sleep(5);
+    assert.equal(field().value, kept ? 'TEST-0001' : '', code);
+  }
 });

@@ -311,6 +311,22 @@ test('auto-switch never moves to an account within 10 points of the threshold', 
   });
 });
 
+for (const [minutes, switched] of [
+  [9, true],
+  [10, false],
+])
+  test(`auto switch, a candidate unread for ${minutes} minutes: ${switched}`, async (t) => {
+    let clock = Date.now();
+    const { service, second, usage } = await fixture(t, { now: () => clock });
+    service.setSettings({ autoSwitch: true, threshold: 90 });
+    // Read for the sender, at 10%. Its next reading fails.
+    await service.all(false, 60 * 60_000);
+    delete usage.two;
+    clock += minutes * 60_000;
+    const choice = await service.choose('codex-cli', 'default');
+    assert.deepEqual([choice.switched, choice.id], [switched, switched ? second.id : 'default']);
+  });
+
 test('auto switch never moves to a login the provider refused', async (t) => {
   let clock = Date.now();
   const { service, profiles, second, usage } = await fixture(t, {
