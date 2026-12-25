@@ -26,7 +26,8 @@ import { setQuestionNews } from '../src/core/setup/question-news.ts';
 // handed over with `--settings`, so ~/.claude/settings.json is neither read for it nor changed; the
 // key, the repository and the receiver are made up and deleted at the end. A row each: how long the
 // question, the answer and the close took with the hooks (on) and without them (off), and what the
-// receiver got. `printed` must be empty.
+// receiver got. `printed` must be empty. A turn is closed a second after its end, as a person does; at
+// once would take about half a second longer with the hooks on (ADR-045, Consequences).
 
 const WAYS = {
   answered: { behavior: 'allow' },
@@ -147,7 +148,6 @@ async function session(way, hooks) {
     }
     if (type === 'user') row.answerMs ??= since();
     if (type === 'result' && WAYS[way]) {
-      // A person closes a moment after the turn; at once would add Claude Code's wait for `Stop`.
       await new Promise((done) => setTimeout(done, 1000));
       end();
     }
