@@ -113,7 +113,7 @@ def cmd_read(a):
         sf.store(out / "figma-was.json", was)
     new, screens = was.get("waiting", []), was.get("screens", {})
     if not new and not screens:
-        sys.exit("nothing was uploaded from this folder yet")
+        sys.exit("no upload from this folder can be read back: none was made, or it was made before this skill took snapshots. Such screens have to go up again, on a new page with a run folder of its own")
     titles = [w["title"] for w in new]
     ask = {"page": was["page"], "from": a.next, "mark": hashlib.sha1(str(time.time_ns()).encode()).hexdigest()[:8],
            "areas": [[t, None, titles[i + 1:].count(t)] for i, t in enumerate(titles)] or [[t, i, 0] for i, t in {s["area"]: s["title"] for s in screens.values()}.items()],

@@ -1,6 +1,6 @@
 ---
 name: link-figma-and-html
-description: Keeps one document in sync as Figma frames and an HTML page. Use when it lives in both. Triggers - 피그마 반영, 피그마에만, 피그마 우선, 웹은 나중에, 웹 따라잡기, HTML과 맞추기. Figma is for print, HTML for the screen; a one-way push of built screens into Figma is html-to-figma. A switch says which side leads, a change log keeps edits made in Figma, and a catch-up brings the HTML up to date.
+description: Keeps one document in sync as Figma frames and an HTML page. Use when it lives in both. Triggers - 피그마 반영, 피그마에만, 피그마 우선, 웹은 나중에, 웹 따라잡기, HTML과 맞추기. Figma is for print, HTML for the screen; an app's screens, up and people's edits back, is html-to-figma. A switch says which side leads, a change log keeps edits made in Figma, and a catch-up brings the HTML up to date.
 ---
 
 # Link Figma and HTML

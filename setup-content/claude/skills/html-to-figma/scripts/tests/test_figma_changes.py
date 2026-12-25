@@ -231,6 +231,8 @@ def test_the_snapshot_is_refused_while_a_screen_is_missing(trial):
 
 @needs_node
 def test_a_late_snapshot_says_so(trial, monkeypatch):
+    trial.out.mkdir()
+    assert "no upload" in run(C, "read", trial.out)[1]
     monkeypatch.setattr(S.time, "time", lambda now=S.time.time: now() - 5 * 3600)
     trial.sent("one", "two")
     monkeypatch.undo()
