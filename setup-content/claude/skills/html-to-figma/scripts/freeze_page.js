@@ -260,6 +260,7 @@ async () => {
         const pen = document.createElement('canvas').getContext('2d');
         pen.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
         flow.last = last;
+        s['overflow-x'] = s['overflow-y'] = 'visible';   // the words are cut already, and another font in Figma may be wider
         flow.edge = box.x + el.clientLeft + el.clientWidth - parseFloat(cs.paddingRight) - pen.measureText('…').width;
       }
     }

@@ -182,7 +182,7 @@ def freeze_one(page, waiting, row, a, files, out):
         s = re.sub(r"⟪u:(\d+)⟫", lambda m: names[int(m[1])], s)
         s = re.sub(r"⟪s:(\d+)⟫", lambda m: shots[int(m[1])], s)
         for old, new in a.font:
-            s = re.sub(r"font-family:[^;}]*", lambda m: re.sub(rf"(?<![\w-] )(?<![\w-]){re.escape(old)}(?=\s*(?:[\"',;]|&quot;|$))", new, m[0]), s)
+            s = re.sub(r"font-family:(?:&quot;|[^;}])*", lambda m: re.sub(rf"(?<![\w-] )(?<![\w-]){re.escape(old)}(?=\s*(?:[\"',;]|&quot;|$))", new, m[0]), s)
         return s
     part = {**row, "html": fill(got["html"]), "styles": [fill(s) for s in got["styles"]], "faces": [fill(f) for f in got["faces"]],
             **{k: got[k] for k in ("fonts", "height", "paint")}, "notes": got["notes"] + [f"file not readable: {u}" for u in lost]}
