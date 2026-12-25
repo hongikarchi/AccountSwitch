@@ -6,12 +6,12 @@
       Then it compares each element's place with the app's and tells what differs, and which fonts did not load.
       Screens that Figma has already and that did not change are left out; what changed or was added in an area that is
       there goes into a document of its own ("바뀐 화면 12-31"), which lands beside the old ones and touches none of them.
-      `--font` gives a font another name in Figma, for one that the account does not have. `--shots` keeps pictures too.
-  capture DIR ID
+      A font that Figma does not have gets the nearest one it has, and the lines that then leave their box are counted.
+      `--font FROM=TO` chooses that font instead, and `--font X=X` says that this account has X. `--shots` keeps pictures too.
+  capture DIR ID [--last arrived|lost]
       sends the documents through Figma's page capture, one after the other. ID is what the tool `generate_figma_design`
       gives for the Figma file; each answer brings the next one, so one is enough. A stopped run goes on where it was.
-  send DIR ADDRESS...
-      the second way: posts one document to each address that the tool `html_to_figma` gave (called without a selector).
+      `--last` says what became of an upload that got no answer, after asking the same tool with that upload's ID.
 
 The list comes from the project: [{"name": "...", "url": "...", "section": "area/section", "width": 390}, ...]; `name` and
 `url` are needed, and a `url` without a server is a file next to the list. A folder holds frozen pages instead:
@@ -28,20 +28,96 @@ import pathlib
 import re
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import prepare_page as pp
 
 HERE = pathlib.Path(__file__).parent
-MOST_BYTES = 45_000_000    # Figma takes 50 MB
+MOST_BYTES, MOST_LAYERS = 20_000_000, 14_000   # in one document: about a minute of Figma's work (50 MB is the most it takes)
 GAP, PER_ROW = 80, 10
 CAPTURE = "https://mcp.figma.com/mcp"
 FOLDER = "http://screens.localhost/"   # pages on the disk under an address, answered in the browser itself: no port is opened
 FILE = re.compile(r"⟪([0-9a-f]{16}\.\w+)⟫")
-BOX = re.compile(r' data-box="[^"]*"')
+LAYER = re.compile(r" data-box=|>(?=[^<]*[^<\s])")   # an element or a text
+GOOGLE = ("https://fonts.googleapis.com/", "https://fonts.gstatic.com/")
+# The families Figma gives every account, as its plugin API listed them on 2026-12-26; one that a person uploaded is not known here.
+FIGMA = {re.sub(r"\s", "", n).lower(): n for n in (HERE / "figma_fonts.txt").read_text(encoding="utf-8").splitlines()}
+# Fonts that Figma has and Google Fonts serves, so that their widths can be compared with the app's font.
+NEAREST = {"mono": ["Roboto Mono", "JetBrains Mono", "Cousine"],
+           "serif": ["Tinos", "Gelasio", "Source Serif 4"],
+           "sans": ["Inter", "Roboto", "Arimo", "Open Sans", "Carlito"],
+           "Korean serif": ["Noto Serif KR", "Gowun Batang"],
+           "Korean sans": ["Noto Sans KR", "IBM Plex Sans KR", "Gothic A1"]}
+FAMILIES = """() => {
+  const out = {};
+  for (const e of document.querySelectorAll('.screen *')) {
+    if (!e.value && ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+    const list = getComputedStyle(e).fontFamily;
+    out[list] ||= /[ㄱ-ㆎ가-힣]/.test(e.value || e.textContent);
+  }
+  return out;
+}"""
+SHEET = """(href) => new Promise((ok) => {
+  const l = document.createElement('link');
+  Object.assign(l, { rel: 'stylesheet', href, onload: () => ok(true), onerror: () => ok(false) });
+  document.head.append(l);
+})"""
+# How much wider or narrower than the app's font each of these is, or null when it did not load.
+WIDTHS = """async ([list, names]) => {
+  const text = '다람쥐 헌 쳇바퀴에 타고파 0123456789 The quick brown fox jumps', pen = document.createElement('canvas').getContext('2d');
+  const wide = async (f) => {
+    const got = await Promise.all([400, 700].map((w) => document.fonts.load(`${w} 40px ${f}`, text).catch(() => [])));
+    return [got.every((g) => g.length), ...[400, 700].map((w) => { pen.font = `${w} 40px ${f}`; return pen.measureText(text).width; })];
+  };
+  const [, a, b] = await wide(list);
+  return Promise.all(names.map(async (n) => { const [there, x, y] = await wide(`"${n}"`); return there ? Math.abs(x / a - 1) + Math.abs(y / b - 1) : null; }));
+}"""
+# How high a line of each font is by itself, per pixel of size. Figma's import puts a text by it, not by the page's line.
+LINE = """async (names) => Promise.all(names.map(async (n) => {
+  await document.fonts.load(`100px "${n}"`, 'Ag').catch(() => []);
+  const e = document.createElement('div');
+  e.style.cssText = `all:initial;position:absolute;font:100px/normal "${n}",monospace`;
+  e.textContent = 'Ag';
+  document.body.append(e);
+  const { width, height } = e.getBoundingClientRect();
+  e.style.fontFamily = 'monospace';
+  const there = e.getBoundingClientRect().width !== width;
+  e.remove();
+  return there ? height / 100 : null;
+}))"""
+# Figma has other files of these than Google Fonts does (read there on 2026-12-26, with some sixty others that agree).
+LINE_THERE = {"Noto Sans KR": 1.2, "Noto Sans JP": 1.2, "NanumGothic": 1.0}
+# The lines that go over the edge of their box when these fonts are drawn instead, per screen. A box as wide as its line grows
+# with it, so the box around it counts. The line ends stay, as in Figma.
+LEAVING = """async (to) => {
+  const first = (e) => getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g, '').trim(), range = document.createRange(), out = [];
+  const box = (n) => { range.selectNodeContents(n); return range.getBoundingClientRect(); };
+  for (const screen of document.querySelectorAll('.screen')) {
+    const lines = [], texts = document.createTreeWalker(screen, NodeFilter.SHOW_TEXT);
+    for (let n; (n = texts.nextNode());) {
+      const e = n.parentElement, r = n.data.trim() && !e.ownerSVGElement && box(n);
+      if (!r || !r.width) continue;
+      let block = e;
+      while (getComputedStyle(block).display === 'inline') block = block.parentElement;
+      let l = lines.at(-1);
+      if (!l || l.block !== block || (r.top + r.bottom) / 2 > l.bottom) lines.push(l = { block, nodes: [], was: 0, left: r.left, right: r.right, bottom: r.bottom });
+      l.nodes.push(n); l.was += r.width; l.left = Math.min(l.left, r.left); l.right = Math.max(l.right, r.right);
+    }
+    for (const l of lines) {
+      let a = l.block;
+      while (a !== screen && a.getBoundingClientRect().width - (l.right - l.left) < 1) a = a.parentElement;
+      const b = a.getBoundingClientRect(), before = l.left - b.left, after = b.right - l.right, how = getComputedStyle(l.block).textAlign;
+      l.free = /center/.test(how) ? 2 * Math.min(before, after) : /right|end/.test(how) ? before : after;
+    }
+    out.push([screen.id.slice(1), lines.filter((l) => l.free > -1)]);
+  }
+  for (const [e, name] of [...document.querySelectorAll('.screen *')].map((e) => [e, to[first(e)]])) if (name) e.style.fontFamily = `"${name}", "Noto Sans KR", sans-serif`;
+  document.head.append(Object.assign(document.createElement('style'), { textContent: '.screen *{text-wrap-mode:nowrap!important}' }));
+  document.body.getBoundingClientRect();
+  await document.fonts.ready;
+  return out.map(([id, lines]) => [id, lines.filter((l) => l.nodes.reduce((w, n) => w + box(n).width, -l.was) > l.free + 1).length]).filter((r) => r[1]);
+}"""
 QUIET = """() => new Promise((ok) => {
   let last = performance.now();
   const seen = new MutationObserver(() => { last = performance.now(); });
@@ -91,11 +167,6 @@ def read_list(where, width):
 def on_disk(root, at):
     p = (root / urllib.parse.unquote(at[len(FOLDER):].split("?")[0].split("#")[0])).resolve()
     return p if p.is_relative_to(root) and p.is_file() else None
-
-
-def data_uri(p):
-    data = p.read_bytes()
-    return f"data:{pp.mime_of(p.name, data)};base64,{base64.b64encode(data).decode()}"
 
 
 class Files:
@@ -180,13 +251,10 @@ def freeze_one(page, waiting, row, a, files, out):
 
     def fill(s):
         s = re.sub(r"⟪u:(\d+)⟫", lambda m: names[int(m[1])], s)
-        s = re.sub(r"⟪s:(\d+)⟫", lambda m: shots[int(m[1])], s)
-        for old, new in a.font:
-            s = re.sub(r"font-family:(?:&quot;|[^;}])*", lambda m: re.sub(rf"(?<![\w-] )(?<![\w-]){re.escape(old)}(?=\s*(?:[\"',;]|&quot;|$))", new, m[0]), s)
-        return s
+        return re.sub(r"⟪s:(\d+)⟫", lambda m: shots[int(m[1])], s)
     part = {**row, "html": fill(got["html"]), "styles": [fill(s) for s in got["styles"]], "faces": [fill(f) for f in got["faces"]],
             **{k: got[k] for k in ("fonts", "height", "paint")}, "notes": got["notes"] + [f"file not readable: {u}" for u in lost]}
-    part["hash"] = hashlib.sha1(json.dumps([BOX.sub("", part["html"])] + [part[k] for k in ("styles", "faces", "height", "width", "paint")]).encode()).hexdigest()
+    part["hash"] = hashlib.sha1(json.dumps([fill("\n".join(got["seen"])), shots, *(part[k] for k in ("faces", "height", "width", "paint"))]).encode()).hexdigest()
     part["seconds"] = [round(b - a, 3) for a, b in zip(t, t[1:])]   # open and settle, freeze, pictures and files
     return part
 
@@ -240,30 +308,26 @@ def pack(title, parts):
 
 def areas(parts, sent, files):
     """What goes into one document each: an area (the first part of the section) that Figma does not have yet; what changed or
-    was added in the others, together; and a next one where the limit of bytes is reached."""
-    known, out, size, held = {s["area"] for s in sent.values()}, {}, {}, {}
+    was added in the others, together. Where a limit is reached the next document begins, and they are numbered (1/2)."""
+    known, docs = {s["area"] for s in sent.values()}, {}
     for p in parts:
         p["area"] = p["section"].split("/")[0] or "화면"
         if sent.get(p["id"], {}).get("hash") == p["hash"]:
             continue
-        title = n = f'바뀐 화면 {time.strftime("%m-%d")}' if p["area"] in known else p["area"]
         text = p["html"] + "".join(p["styles"] + p["faces"])
-        names, more = set(FILE.findall(text)), 2
-        while True:
-            new = names - held.setdefault(n, set())
-            bytes_ = len(text.encode()) + sum(len(files.data[f][0]) * 4 // 3 for f in new)
-            if n not in out or size[n] + bytes_ <= MOST_BYTES:
-                break
-            n, more = f"{title} ({more})", more + 1
-        out.setdefault(n, []).append(p)
-        size[n] = size.get(n, 0) + bytes_
-        held[n] |= new
-    return out
+        mine = {n: len(files.data[n][0]) * 4 // 3 for n in FILE.findall(text)}
+        size, layers = len(text.encode()), len(LAYER.findall(p["html"]))
+        some = docs.setdefault(f'바뀐 화면 {time.strftime("%m-%d")}' if p["area"] in known else p["area"], [])
+        if not some or some[-1]["size"] + size + sum({**some[-1]["files"], **mine}.values()) > MOST_BYTES or some[-1]["layers"] + layers > MOST_LAYERS:
+            some.append({"parts": [], "size": 0, "layers": 0, "files": {}})
+        d = some[-1]
+        d["parts"].append(p)
+        d["size"], d["layers"], d["files"] = d["size"] + size, d["layers"] + layers, {**d["files"], **mine}
+    return {t + (f" ({i}/{len(some)})" if len(some) > 1 else ""): d["parts"] for t, some in docs.items() for i, d in enumerate(some, 1)}
 
 
-def moved(page, at):
+def moved(page):
     """How many elements of each screen in this document stand elsewhere than in the app, and by how much at most."""
-    page.goto(at, wait_until="load")
     return page.evaluate("""async () => {
       await document.fonts.ready;
       return [...document.querySelectorAll('.screen')].map((s) => {
@@ -275,6 +339,28 @@ def moved(page, at):
         return [s.id.slice(1), off.length, Math.round(Math.max(0, ...off))];
       }).filter((r) => r[1]);
     }""")
+
+
+def first(families):
+    return families.split(",")[0].strip(" \"'")
+
+
+def in_figma(page, families, korean, fonts):
+    """The font Figma is to use where the page asks for these: the app's own first one, when Figma has it, else the nearest."""
+    name = first(families)
+    own = FIGMA.get(re.sub(r"\s", "", name).lower())
+    if name not in fonts and not own:
+        ends = name + " " + families.split(",")[-1]
+        kind = "mono" if re.search(r"mono|consol|courier|code", ends, re.I) else "serif" if re.search(r"(?<!sans-)(?<!sans )serif|batang|바탕|myeongjo|명조|georgia|times", ends, re.I) else "sans"
+        some = NEAREST[f"Korean {kind}" if korean and kind != "mono" else kind]
+        page.evaluate(SHEET, google(some))
+        by = [(w, n) for w, n in zip(page.evaluate(WIDTHS, [families, some]), some) if w is not None]
+        own = min(by)[1] if by else some[0]
+    return fonts.setdefault(name, own)
+
+
+def google(names):
+    return f"{GOOGLE[0]}css2?" + "&".join(f"family={urllib.parse.quote_plus(n)}:wght@400;700" for n in sorted(set(names))) + "&display=block"
 
 
 def load(path):
@@ -290,7 +376,7 @@ def cmd_freeze(a):
     for d in ("_files", "shots"):
         (out / d).mkdir(parents=True, exist_ok=True)
     a.saved = load(pathlib.Path(a.state)) if a.state else {}
-    a.font = [f.split("=", 1) for f in a.font]
+    settled(out)
     rows, a.root = read_list(a.screens, a.width)
     sent, files = load(out / "sent.json"), Files(a.root)
 
@@ -312,7 +398,7 @@ def cmd_freeze(a):
     drawn = time.perf_counter()
     for f in out.glob("area-*.html"):
         f.unlink()
-    plan = []
+    plan, replaced = [], {}
     for i, (title, group) in enumerate(areas(parts, sent, files).items(), 1):
         f = out / f"area-{i:02}.html"
         text = pack(title, group)
@@ -321,10 +407,24 @@ def cmd_freeze(a):
         f.write_text(FILE.sub(r"_files/\1", text), encoding="utf-8", newline="\n")
         plan.append({"file": f.name, "title": title, "screens": {p["id"]: {k: p[k] for k in ("hash", "name", "section", "area")} for p in group}})
     store(out / "plan.json", plan)
+    known, off, leaving = load(out / "fonts.json"), {}, {}
+    fonts, lines = {**known.get("names", {}), **dict(f.split("=", 1) for f in a.font)}, {**known.get("lines", {}), **LINE_THERE}
     if plan:
         with pp.browser() as b:
-            page = served(b, out)
-            off = {i: (n, most) for d in plan for i, n, most in moved(page, FOLDER + d["file"])}
+            page = served(b, out, GOOGLE)
+            for d in plan:
+                page.goto(FOLDER + d["file"], wait_until="load")
+                off.update({i: (n, most) for i, n, most in moved(page)})
+                every = {first(f): in_figma(page, f, korean, fonts) for f, korean in page.evaluate(FAMILIES).items()}
+                to = {f: t for f, t in every.items() if f != t}
+                if to:
+                    page.evaluate(SHEET, google(to.values()))
+                names = [t for t in set(every.values()) if t not in lines]
+                lines.update(zip(names, page.evaluate(LINE, names)))
+                if to:
+                    leaving.update(dict(page.evaluate(LEAVING, to)))
+                replaced.update(to)
+        store(out / "fonts.json", {"names": fonts, "lines": lines})
         for p in parts:
             if p["id"] in off:
                 p["notes"].append("{} elements stand elsewhere in the frozen copy, by up to {} px".format(*off[p["id"]]))
@@ -340,6 +440,10 @@ def cmd_freeze(a):
         where = on(lambda p: list(font) in p["fonts"])
         print(f"  FONT {font[0]} is this computer's, not the app's: whoever has no such font sees another one {where}" if font[1] == "installed" else
               f"  FONT {font[0]} DID NOT LOAD, {font[1]} was drawn: widths and line ends are not the app's. Make it load and freeze again {where}")
+    for f, t in replaced.items():
+        print(f"  FONT {f} becomes {t} in Figma")
+    if replaced:
+        print(f"  {sum(leaving.values())} lines leave their box with Figma's fonts " + (on(lambda p: p["id"] in leaving) if leaving else ""))
     now = {r["id"] for r in rows}
     for what, names in (("changed since the upload", [p["name"] for p in parts if p["id"] in sent and sent[p["id"]]["hash"] != p["hash"]]),
                         ("in Figma but no longer in the list", [s["name"] for i, s in sent.items() if i not in now])):
@@ -349,75 +453,127 @@ def cmd_freeze(a):
           f"{sum(len(d['screens']) for d in plan)} to upload in {len(plan)} document(s)")
 
 
-def served(b, root, script=""):
-    """A tab in which the documents of this folder have an address of their own, with `script` at the end of their head."""
+def served(b, root, may, script=""):
+    """A tab in which the documents of this folder have an address of their own, with `script` at the end of their head.
+    Nothing else can be asked for, but what begins as one of `may`."""
     page = b.new_context(viewport={"width": 400, "height": 400}, device_scale_factor=2).new_page()
     page.set_default_timeout(180_000)
 
     def answer(route):
-        p = on_disk(root, route.request.url)
+        at = route.request.url
+        p = on_disk(root, at) if at.startswith(FOLDER) else None
         if p and p.suffix == ".html":
             route.fulfill(body=p.read_text(encoding="utf-8").replace("</head>", script + "</head>", 1), content_type="text/html; charset=utf-8")
+        elif p:
+            route.fulfill(path=p)
         else:
-            route.fulfill(path=p) if p else route.fulfill(status=404)
-    page.route(FOLDER + "**", answer)
+            route.continue_() if at.startswith(may) else route.abort()
+    page.route("**/*", answer)
     return page
 
 
-def waiting_for(out):
-    """The documents not uploaded yet, and a function that notes one as uploaded."""
-    sent = load(out / "sent.json")
+def settled(out, last=None):
+    """Stops while it is open whether Figma has an upload that got no answer: sent again it would be there twice."""
+    was = load(out / "open.json")
+    if was and last not in ("arrived", "lost"):
+        sys.exit(f'"{was["title"]}" was sent and got no answer, so it may be in Figma. Ask generate_figma_design with the captureId {was["id"]} '
+                 "(this is not counted), then run: capture DIR NEW-ID --last arrived, or --last lost when it did not complete")
+    if was and last == "arrived":
+        store(out / "sent.json", {**load(out / "sent.json"), **was["screens"]})
+    (out / "open.json").unlink(missing_ok=True)
 
-    def arrived(d):
-        sent.update(d["screens"])
-        store(out / "sent.json", sent)
-    return [d for d in load(out / "plan.json") if any(sent.get(i) != s for i, s in d["screens"].items())], arrived
+
+def renamed(body, fonts, lines):
+    """The same upload with Figma's fonts named in it. Sizes, places and line ends stay as the app's own font made them: a text
+    is moved up or down by as much as the import, which goes by the font's own line, would set it wrong."""
+    def walk(o):
+        if isinstance(o, list):
+            return [walk(v) for v in o]
+        if isinstance(o, dict):
+            look = o.get("styles") or {}
+            new = {k: walk(v) for k, v in o.items()}
+            name = first(look.get("fontFamily", ""))
+            own = lines.get(fonts.get(name, name))
+            size, line = (float(look.get(k, d).removesuffix("px")) for k, d in (("fontSize", "16px"), ("lineHeight", "0px")))   # what is as in an empty page is left out
+            for c in new.get("childNodes", []) if own and size and line else []:
+                if c.get("rect") and (c.get("nodeType") == 3 or c.get("tag") == "BR"):
+                    c["rect"]["y"] += (c["rect"]["height"] - line * (c.get("lineCount", 1) - 1) - own * size) / 2
+            if name in fonts:
+                new["styles"]["fontFamily"] = f'"{fonts[name]}"'
+            return new
+        if isinstance(o, str) and "font-family:" in o:   # in a vector picture
+            return re.sub(r"font-family:\s*((?:&quot;|[^;}\"<])*)", lambda m: f"font-family:'{fonts[f]}'" if (f := first(m[1].replace("&quot;", '"'))) in fonts else m[0], o)
+        return o
+    outer = json.loads(body)
+    inner = walk(json.loads(outer["payload"]))
+    inner["fonts"] = {k: v for k, v in (inner.get("fonts") or {}).items() if k not in {f.lower() for f in fonts}}
+    return json.dumps({**outer, "payload": json.dumps(inner, ensure_ascii=False)}, ensure_ascii=False)
+
+
+def upload(page, d, capture, fonts, lines):
+    """Opens one document with Figma's script in it and passes on what that sends. Figma's answer, or None when none came: the
+    script gives up after a minute, while Figma goes on with a large document, so the wait is here."""
+    got = []
+
+    def submit(route):
+        body = renamed(route.request.post_data, fonts, lines)
+        for _ in range(5):
+            try:
+                res = route.fetch(post_data=body, timeout=600_000)
+            except Exception:
+                got.append(None)
+                break
+            try:
+                answer = res.json()
+            except ValueError:
+                answer = {}
+            if res.status == 429 and answer.get("retry_after_seconds"):
+                time.sleep(answer["retry_after_seconds"])
+                continue
+            # a server that gave up in between says nothing about what the one behind it did
+            got.append(None if res.status >= 500 else {**answer, "status": res.status})
+            break
+        else:
+            got.append({"status": 429, "error": "still too many at once"})
+        route.abort()
+    page.unroute("**/mcp/capture/**")
+    page.route("**/mcp/capture/**", submit)
+    end = urllib.parse.quote(f"{CAPTURE}/capture/{capture}/submit?bindVariables=false", safe="")
+    page.goto("about:blank")
+    page.goto(f'{FOLDER}{d["file"]}#figmacapture={capture}&figmaendpoint={end}&figmadelay=300')
+    until = time.perf_counter() + 180
+    while not got and time.perf_counter() < until:
+        page.wait_for_timeout(50)
+    return got[0] if got else {"error": "Figma's script sent nothing"}
 
 
 def cmd_capture(a):
-    out, began = pathlib.Path(a.out).resolve(), time.perf_counter()
-    todo, arrived = waiting_for(out)
-    left = list(todo)
+    out, began, capture = pathlib.Path(a.out).resolve(), time.perf_counter(), a.id
+    settled(out, a.last)
+    sent, known = load(out / "sent.json"), load(out / "fonts.json")
+    fonts, lines = {f: t for f, t in known.get("names", {}).items() if f != t}, known.get("lines", {})
+    todo = [d for d in load(out / "plan.json") if any(sent.get(i) != s for i, s in d["screens"].items())]
+    done = 0
     with pp.browser() as b:
-        page, capture = served(b, out, f'<script src="{CAPTURE}/html-to-design/capture.js" async></script>'), a.id
-        while left:
-            d, t = left[0], time.perf_counter()
-            end = urllib.parse.quote(f"{CAPTURE}/capture/{capture}/submit?bindVariables=true", safe="")
-            with page.expect_response(lambda r: "/mcp/capture/" in r.url and r.request.method == "POST") as got:
-                page.goto("about:blank")
-                page.goto(f'{FOLDER}{d["file"]}#figmacapture={capture}&figmaendpoint={end}&figmadelay=300')
-            answer = got.value.json() if got.value.ok else {"error": f"{got.value.status} {got.value.text()[:300]}"}
-            print(f'  {d["title"]}: {len(d["screens"])} screens, {time.perf_counter() - t:.1f} s' + ("" if answer.get("success") else f" | {json.dumps(answer)[:300]}"))
+        page = served(b, out, "https://mcp.figma.com/", f'<script src="{CAPTURE}/html-to-design/capture.js" async></script>')
+        for d in todo:
+            t = time.perf_counter()
+            store(out / "open.json", {"id": capture, **d})
+            answer = upload(page, d, capture, fonts, lines)
+            if answer is None:
+                settled(out)
+            (out / "open.json").unlink()
             if not answer.get("success"):
+                # the answer also holds an address that opens the file to whoever has it: only the reason is shown
+                print(f'  NOT SENT {d["title"]}: ' + " ".join(str(answer[k]) for k in ("status", "errorCode", "error", "message") if answer.get(k))[:300])
                 break
-            arrived(left.pop(0))
-            capture = answer.get("nextCaptureId")
+            sent.update(d["screens"])
+            store(out / "sent.json", sent)
+            done, capture = done + 1, answer.get("nextCaptureId")
+            print(f'  {d["title"]}: {len(d["screens"])} screens, {time.perf_counter() - t:.1f} s')
             if not capture:
                 break
-    print(f"{len(todo) - len(left)} of {len(todo)} document(s) sent in {time.perf_counter() - began:.1f} s" + (f"; next capture ID: {capture}" if capture else ""))
-
-
-def cmd_send(a):
-    out, began = pathlib.Path(a.out).resolve(), time.perf_counter()
-    todo, arrived = waiting_for(out)
-
-    def post(job):
-        d, address = job
-        t = time.perf_counter()
-        page = re.sub(r"_files/([0-9a-f]{16}\.\w+)", lambda m: data_uri(out / "_files" / m[1]), (out / d["file"]).read_text(encoding="utf-8"))
-        req = urllib.request.Request(address, data=page.encode(), headers={"Content-Type": "text/html"})
-        try:
-            with urllib.request.urlopen(req, timeout=600) as r:
-                answer = json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            answer = {"error": f"{e.code} {e.read()[:300]!r}"}
-        return d, answer, time.perf_counter() - t
-    with ThreadPoolExecutor(8) as pool:
-        for d, answer, s in pool.map(post, zip(todo, a.address)):
-            print(f'  {d["title"]}: {len(d["screens"])} screens, {s:.1f} s' + ("" if answer.get("nodeIds") else f" | {json.dumps(answer)[:300]}"))
-            if answer.get("nodeIds"):
-                arrived(d)
-    print(f"sent in {time.perf_counter() - began:.1f} s; {max(0, len(todo) - len(a.address))} document(s) still need an address")
+    print(f"{done} of {len(todo)} document(s) sent in {time.perf_counter() - began:.1f} s" + (f"; next capture ID: {capture}" if done and capture else ""))
 
 
 def main():
@@ -436,11 +592,8 @@ def main():
     p = sub.add_parser("capture")
     p.add_argument("out")
     p.add_argument("id")
+    p.add_argument("--last", choices=["arrived", "lost"])
     p.set_defaults(run=cmd_capture)
-    p = sub.add_parser("send")
-    p.add_argument("out")
-    p.add_argument("address", nargs="+")
-    p.set_defaults(run=cmd_send)
     a = ap.parse_args()
     a.run(a)
 

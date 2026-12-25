@@ -2,9 +2,11 @@
 // their own computed styles, so that several screens fit into one document and nothing depends on the app's CSS,
 // scripts, window or shadow roots.
 // The browser's own line ends are written into the texts, as Figma ends lines by other rules, and what a clamped text hides
-// is cut off; so nothing has to be put right in Figma.
-// Returns { html, styles, urls, faces, shots, fonts, height, paint, notes }: `html` names a style by `class="§n§"`, a file by
+// is cut off; what Figma's import is known to drop is drawn another way. So nothing has to be put right in Figma.
+// Returns { html, styles, seen, urls, faces, shots, fonts, height, paint, notes }: `html` names a style by `class="§n§"`, a file by
 // `⟪u:n⟫` and a picture still to be taken by `⟪s:n⟫`; the caller replaces them. `data-box` is where the app has the element.
+// `seen` is what the browser said about each element before anything here changed it: the same screen gives the same one
+// after this script was changed.
 async () => {
   const SKIP = new Set(['script', 'style', 'template', 'noscript', 'link', 'meta', 'title', 'head', 'base', 'source', 'track', 'param']);
   const VOID = new Set(['img', 'br', 'wbr', 'hr', 'input', 'col']);
@@ -28,7 +30,7 @@ async () => {
     + 'unicode-bidi -webkit-line-clamp -webkit-box-orient -webkit-box-align -webkit-box-pack object-fit object-position aspect-ratio table-layout appearance resize '
     + 'contain fill stroke stroke-width').split(' '));
   const SVG_PROPS = 'fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity transform display visibility font-family font-size font-weight text-anchor dominant-baseline letter-spacing stop-color stop-opacity mix-blend-mode'.split(' ');
-  const notes = new Set(), families = new Set(), styles = [], styleIndex = new Map(), urls = [], shots = [];
+  const notes = new Set(), families = new Set(), styles = [], styleIndex = new Map(), urls = [], shots = [], seen = [], seenStyles = new Map();
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const url = (u) => { let i = urls.indexOf(u); if (i < 0) i = urls.push(u) - 1; return `⟪u:${i}⟫`; };
   const files = (css) => css.replace(/url\((?!["']?(?:data:|#|⟪))(["']?)(.*?)\1\)/g, (_, q, u) => `url("${url(new URL(u, document.baseURI).href)}")`);
@@ -84,6 +86,11 @@ async () => {
       e.remove();
     }
     return normal[font];
+  };
+  const saw = (el, s, ...more) => {
+    const base = defaults(el.localName, el.localName === 'input' ? el.type : ''), look = files([...OWN, ...INHERITED].filter((p) => s[p] !== base[p]).map((p) => `${p}:${s[p]}`).join(';'));
+    if (!seenStyles.has(look)) { seenStyles.set(look, seenStyles.size); seen.push(look); }
+    seen.push([el.localName, boxed(el), seenStyles.get(look), ...more].join(' '));
   };
   const difference = (s, base, parent) => {
     let out = '';
@@ -148,6 +155,8 @@ async () => {
     const words = [...c.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1')).join('');
     const pic = /^url\("(.*?)"\)/.exec(c);
     if (/counter/.test(c)) notes.add('a CSS counter is not carried');
+    saw(el, s, which, pic ? url(pic[1]) : c);
+    if (/^space/.test(parent['justify-content']) && s.width === '0px' && s.height === '0px') s['min-width'] = s['min-height'] = '1px';
     const inner = pic ? `<img src="${url(pic[1])}" alt="">` : esc(words);
     return `<span${styleRef(difference(s, defaults('span'), parent))} aria-label="${which}">${inner}</span>`;
   };
@@ -158,9 +167,9 @@ async () => {
   const range = document.createRange();
   const followed = (el) => [...el.childNodes].every((n) => {
     if (n.nodeType !== 1 || n.localName === 'br' || SKIP.has(n.localName)) return true;
-    const cs = getComputedStyle(n);
-    return !/^inline-|^contents$/.test(cs.display) && (cs.display !== 'inline' || (inline(n) && !n.shadowRoot && onlyText(n)));
+    return getComputedStyle(n).display !== 'contents' && (!inline(n) || (!n.shadowRoot && followed(n)));
   });
+  const single = (el) => /^inline-/.test(getComputedStyle(el).display) || (getComputedStyle(el).display === 'inline' && !inline(el));   // stands in a line as one letter does
   const words = (node) => {
     if (!flow) return esc(node.data);
     const s = node.data, kept = !/^(collapse|)$/.test(getComputedStyle(node.parentElement).whiteSpaceCollapse);
@@ -173,14 +182,31 @@ async () => {
       const next = flow.right !== null && b.left < flow.right && mid - flow.mid > b.height / 3;
       if (next) flow.line++;
       if (flow.last && (flow.line > flow.last || (flow.line === flow.last && b.right > flow.edge))) { flow.done = true; return `${out}${esc(s.slice(from, end))}…`; }
-      if (next && !flow.forced && !(kept && s.slice(end, i).includes('\n'))) { out += `${esc(s.slice(from, end))}<br>`; from = i; }
+      if (next && !flow.forced && !(kept && s.slice(end, i).includes('\n'))) {
+        out += `${esc(s.slice(from, end))}<br>`;
+        from = i;
+        if (flow.after && b.left < flow.start - 1) notes.add('a text begins beside a picture or a chip and goes on below it: in Figma its first line begins as far left as the next');
+        flow.start = b.left;
+      }
+      flow.start ??= b.left;
       Object.assign(flow, { mid, right: b.right, forced: false });
       end = i + 1;
     }
     return flow.done ? '' : out + esc(s.slice(from));
   };
   const draw = (node, parent, holder) => {
-    if (node.nodeType === 3) return words(node);
+    if (!flow || node.nodeType !== 1 || SKIP.has(node.localName) || node.localName === 'br' || !single(node)) return drawn(node, parent, holder);
+    const b = node.getBoundingClientRect(), here = flow;
+    if (here.done) return '';
+    if (!b.width) return drawn(node, parent, holder);
+    const next = here.right !== null && b.left < here.right - 1 && b.top > here.mid;
+    if (next && here.last && ++here.line > here.last) { here.done = true; return '…'; }
+    const out = (next && !here.forced ? '<br>' : '') + drawn(node, parent, holder);
+    Object.assign(here, { mid: (b.top + b.bottom) / 2, right: b.right, forced: false, start: null, after: true });
+    return out;
+  };
+  const drawn = (node, parent, holder) => {
+    if (node.nodeType === 3) { if (node.data.trim()) seen.push(node.data); return words(node); }
     if (node.nodeType !== 1) return '';
     const el = node, name = el.localName;
     if (SKIP.has(name) || el === blank) return '';
@@ -188,21 +214,62 @@ async () => {
     if (name === 'br' || name === 'wbr') { if (flow && name === 'br') flow.forced = true; return flow?.done ? '' : `<${name}>`; }
     const cs = getComputedStyle(el);
     if (cs.display === 'none') return '';
-    if (flow && cs.display !== 'inline' && !/^(absolute|fixed)$/.test(cs.position)) flow.right = null;   // a block between two texts ends the line
+    if (flow && !/^inline/.test(cs.display) && !/^(absolute|fixed)$/.test(cs.position)) flow.right = null;   // a block between two texts ends the line
     const kids = () => [...(el.shadowRoot || el).childNodes];
     if (cs.display === 'contents') return kids().map((n) => draw(n, parent, holder)).join('');
     if (el.matches(':modal') && holder !== 'top') { top.push(el); return ''; }
     if (el.matches(':popover-open') && holder !== 'top') { top.push(el); return ''; }
 
-    const tag = name.includes('-') || ['body', 'dialog', 'details', 'summary', 'iframe', 'object', 'embed', 'video', 'canvas', 'picture', 'form', 'fieldset', 'legend'].includes(name) ? 'div' : name;
+    const tag = name.includes('-') || ['body', 'dialog', 'details', 'summary', 'iframe', 'object', 'embed', 'video', 'canvas', 'picture', 'form', 'fieldset', 'legend', 'input'].includes(name) ? 'div' : name;
     const s = read(el), box = el.getBoundingClientRect();
+    saw(el, s, ['input', 'select', 'textarea'].includes(name) ? JSON.stringify([el.value, el.placeholder, el.checked]) : '');
+    // what nobody sees keeps its room and nothing else: every layer counts
+    const hidden = (e) => getComputedStyle(e).visibility !== 'visible';
+    if (cs.opacity === '0' || (hidden(el) && [...el.querySelectorAll('*')].every(hidden))) {
+      if (/^(absolute|fixed)$/.test(cs.position)) return '';
+      s.width = `${box.width}px`; s.height = `${box.height}px`; s['box-sizing'] = 'border-box'; s.visibility = 'hidden';
+      if (s.display === 'inline') s.display = 'inline-block';
+      const kind = /^(td|th|li)$/.test(name) ? name : 'div';
+      return `<${kind}${styleRef(difference(s, defaults(kind), parent))}></${kind}>`;
+    }
+    // Figma's import leaves out an empty box without a size, and the others of a spread row then move into its place
+    if (!box.width && !box.height && /^space/.test(parent['justify-content'])) s['min-width'] = s['min-height'] = '1px';
+    // it draws no outline: a box of its own over the screen instead
+    if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) && box.width && box.height && cs.visibility === 'visible') {
+      const line = parseFloat(cs.outlineWidth), out = line + parseFloat(cs.outlineOffset), round = parseFloat(cs.borderTopLeftRadius);
+      rings.push(`<div aria-label="outline" style="position:absolute;box-sizing:border-box;left:${box.x + scrollX - out}px;top:${box.y + scrollY - out}px;width:${box.width + 2 * out}px;height:${box.height + 2 * out}px;`
+        + `border:${line}px ${cs.outlineStyle === 'auto' ? 'solid' : cs.outlineStyle} ${cs.outlineColor};border-radius:${round ? round + out : 0}px"></div>`);
+    }
+    s['outline-style'] = 'none';
+    // nor does it know a place counted from the right or the bottom
+    const pic = pictureSizes.get(cs.backgroundImage);
+    if (pic && /calc/.test(cs.backgroundPosition)) {
+      const [w, h] = cs.backgroundSize.split(' ').map(parseFloat), wide = w || pic[0], high = h || (w ? w * pic[1] / pic[0] : pic[1]);
+      const at = (v, room) => `${v.startsWith('calc') ? room * parseFloat(/(-?[\d.]+)%/.exec(v)[1]) / 100 + Number(/([+-]) ([\d.]+)px/.exec(v).slice(1).join('')) : v.endsWith('%') ? room * parseFloat(v) / 100 : parseFloat(v)}px`;
+      s['background-position-x'] = at(cs.backgroundPositionX, el.clientWidth - wide);
+      s['background-position-y'] = at(cs.backgroundPositionY, el.clientHeight - high);
+      s['background-size'] = `${wide}px ${high}px`;
+    }
+    // the browser's own button is drawn with a thinner line than its style says
+    if (s['border-top-style'] === 'outset' && s['background-color'] === defaults('button')['background-color']) {
+      for (const side of ['top', 'right', 'bottom', 'left'])
+        Object.assign(s, { [`border-${side}-width`]: '1px', [`border-${side}-style`]: 'solid', [`border-${side}-color`]: 'rgb(118, 118, 118)', [`padding-${side}`]: `${parseFloat(cs[`padding${side[0].toUpperCase()}${side.slice(1)}`]) + 1}px` });
+      for (const corner of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) s[`border-${corner}-radius`] = '3px';
+    }
+    // and it may cut a text that just fits, as its letters are a little wider there
+    if (s['text-overflow'] === 'ellipsis' && el.scrollWidth <= el.clientWidth) {
+      s['text-overflow'] = 'clip';
+      if (onlyText(el)) { s['overflow-x'] = s['overflow-y'] = 'visible'; if (s['min-width'] === 'auto') s['min-width'] = '0px'; }
+    }
+    if (parseFloat(cs.webkitTextStrokeWidth) && el.textContent.trim()) notes.add('letters with an outline (-webkit-text-stroke) come without it');
     if (s['line-height'] === 'normal') s['line-height'] = lineHeight(cs);
     if (s.position === 'sticky') { s.position = 'relative'; s.top = s.right = s.bottom = s.left = 'auto'; }
     if (holder === 'top') Object.assign(s, { position: 'absolute', left: `${box.x}px`, top: `${box.y}px`, right: 'auto', bottom: 'auto', width: `${box.width}px`, height: `${box.height}px`, 'max-width': 'none', 'max-height': 'none', 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px' });
     if (holder === 'top') holder = '';
     if (el === document.body && s.height !== 'auto') s.height = `${box.height}px`;
     if (/conic-gradient/.test(s['background-image'])) { s['background-image'] = `url("${shot(el, 'background')}")`; s['background-size'] = '100% 100%'; }
-    const base = (t) => (['input', 'select', 'textarea', 'button'].includes(t) ? { ...defaults(t, t === 'input' ? el.type : ''), ...PAINTED } : defaults(t));
+    const boxy = name === 'input' && ['checkbox', 'radio', 'range', 'color', 'file', 'hidden'].includes(el.type);
+    const base = (t) => (['input', 'select', 'textarea', 'button'].includes(t) ? { ...defaults(t, t === 'input' ? (boxy ? el.type : 'text') : ''), ...PAINTED } : defaults(t));
     const open = (t, extra = '') => `<${t}${styleRef(difference(s, base(t), parent))}${label(el)}${extra}>`;
     const size = () => { s.width = `${box.width}px`; s.height = `${box.height}px`; if (s.display === 'inline') s.display = 'inline-block'; };
 
@@ -212,6 +279,7 @@ async () => {
       for (const a of ['width', 'height', 'class', 'style']) copy.removeAttribute(a);
       copy.setAttribute('width', box.width); copy.setAttribute('height', box.height);
       copy.removeAttribute('aria-label');
+      seen.push(copy.innerHTML);
       return box.width && box.height ? copy.outerHTML.replace(/^<svg/, `<svg${styleRef(difference(s, defaults('div'), parent))}${label(el)}`) : '';
     }
     if (name === 'img') {
@@ -219,6 +287,7 @@ async () => {
       if (!src) return '';
       size();
       const from = src.startsWith('data:') ? src : url(src);
+      seen.push(from);
       // Figma's import draws an SVG picture with its own proportions and square corners; as a background it is right
       if (/^data:image\/svg|\.svg([?#]|$)/i.test(src) && s['object-fit'] !== 'fill') {
         Object.assign(s, { 'background-image': `url("${from}")`, 'background-size': s['object-fit'] === 'none' ? 'auto' : s['object-fit'] === 'scale-down' ? 'contain' : s['object-fit'], 'background-position-x': s['object-position'].split(' ')[0], 'background-position-y': s['object-position'].split(' ')[1], 'background-repeat': 'no-repeat' });
@@ -229,16 +298,20 @@ async () => {
     if (name === 'canvas') {
       size();
       let data; try { data = el.toDataURL(); } catch { data = shot(el, 'element'); }
+      seen.push(data);
       return open('img', ` src="${data}" alt=""`);
     }
-    if (['video', 'iframe', 'object', 'embed'].includes(name)) { size(); return open('img', ` src="${shot(el, 'element')}" alt=""`); }
-    if (name === 'input' || name === 'textarea' || name === 'select') {
+    if (['video', 'iframe', 'object', 'embed', 'progress', 'meter'].includes(name) || (name === 'input' && /^(range|file|color)$/.test(el.type))) { size(); return open('img', ` src="${shot(el, 'element')}" alt=""`); }
+    if (name === 'input' && /^(submit|button|reset)$/.test(el.type)) return `${open('button')}${esc(el.value)}</button>`;
+    const drawnByPage = name === 'input' && /^(checkbox|radio)$/.test(el.type) && cs.appearance === 'none';   // a switch: a box like any other
+    if ((name === 'input' && !drawnByPage) || name === 'textarea' || name === 'select') {
+      s.width = cs.width; s.height = cs.height;
       if (el.placeholder && !el.value) s.color = s['-webkit-text-fill-color'] = getComputedStyle(el, '::placeholder').color;
       const shown = name === 'select' ? el.selectedOptions[0]?.text : el.value || el.placeholder;
-      const boxy = name === 'input' && ['checkbox', 'radio', 'range', 'color', 'file', 'hidden'].includes(el.type);
       if (name === 'textarea') return `${open(name)}${esc(shown)}</textarea>`;
       if (name === 'select') return `${open(name)}<option selected>${esc(shown || '')}</option></select>`;
-      const value = el.type === 'password' ? '•'.repeat(el.value.length) : shown;
+      if (/^(date|time|month|week|datetime-local)$/.test(el.type)) notes.add('a date or time field shows its plain value (2026-12-31, 21:30), not in the way and with the little picture of this browser');
+      const value = /, 0\)$/.test(cs.webkitTextFillColor) ? '' : el.type === 'password' ? '•'.repeat(el.value.length) : shown;
       return open(name, ` type="${boxy ? el.type : 'text'}"${boxy && el.type !== 'range' ? '' : ` value="${esc(value)}"`}${el.checked ? ' checked' : ''}`);
     }
 
@@ -251,10 +324,10 @@ async () => {
     }
     if (!said && !/^(none|inset)/.test(cs.clipPath) && box.width && box.height) { size(); s['clip-path'] = 'none'; return open('img', ` src="${shot(el, 'element')}" alt=""`); }
     if (said && PRIVATE.test(said) && !el.children.length) { size(); return open('img', ` src="${shot(el, 'element')}" alt=""`); }
-    const outer = flow, block = cs.display !== 'inline' && said && !el.shadowRoot;
+    const outer = flow, block = cs.display !== 'inline';
     if (block) {
-      const last = Number(cs.webkitLineClamp) || 0;
-      flow = followed(el) ? { mid: 0, right: null, line: 1, forced: false } : null;
+      const last = (said && Number(cs.webkitLineClamp)) || 0;
+      flow = !el.shadowRoot && followed(el) ? { mid: 0, right: null, line: 1, forced: false, start: null, after: false } : null;
       if (last) { s.display = 'block'; s['-webkit-line-clamp'] = 'none'; }
       if (flow && last && el.scrollHeight > el.clientHeight + 1) {
         const pen = document.createElement('canvas').getContext('2d');
@@ -267,13 +340,22 @@ async () => {
     if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) families.add(cs.fontFamily);
     if (VOID.has(tag)) return open(tag);
     const extra = ['colspan', 'rowspan', 'start', 'value'].filter((a) => el.hasAttribute(a)).map((a) => ` ${a}="${esc(el.getAttribute(a))}"`).join('');
-    const drawn = `${open(tag, extra)}${pseudo(el, '::before', s)}${kids().map((n) => draw(n, s, holder)).join('')}${pseudo(el, '::after', s)}</${tag}>`;
+    const whole = `${open(tag, extra)}${pseudo(el, '::before', s)}${kids().map((n) => draw(n, s, holder)).join('')}${pseudo(el, '::after', s)}</${tag}>`;
     if (block) flow = outer;
-    return drawn;
+    return whole;
   };
 
+  // How large the pictures are that a style places from the right or the bottom.
+  const pictureSizes = new Map();
+  await Promise.all([...document.querySelectorAll('*')].map(async (el) => {
+    const cs = getComputedStyle(el), one = /^url\("([^"]*)"\)$/.exec(cs.backgroundImage);
+    if (!one || !/calc/.test(cs.backgroundPosition) || pictureSizes.has(cs.backgroundImage)) return;
+    const im = Object.assign(new Image(), { src: one[1] });
+    try { await im.decode(); pictureSizes.set(cs.backgroundImage, [im.naturalWidth, im.naturalHeight]); } catch { /* not there: nothing is drawn either */ }
+  }));
+
   // A window-high cover (a modal, a sheet over a dimmed page) is a state of the window: the frame is then the window.
-  const top = [];
+  const top = [], rings = [];
   const covers = [...document.body.querySelectorAll('*')].some((el) => {
     const cs = getComputedStyle(el), b = el.getBoundingClientRect();
     return el.matches(':modal') || (cs.position === 'fixed' && cs.visibility !== 'hidden' && cs.opacity !== '0' && b.width >= innerWidth * 0.95 && b.height >= innerHeight * 0.95 && !/^rgba\(.*, 0\)$/.test(cs.backgroundColor));
@@ -285,6 +367,7 @@ async () => {
     const back = getComputedStyle(el, '::backdrop');
     html += `<div style="position:absolute;inset:0;background:${back.backgroundColor}" aria-label="::backdrop"></div>${draw(el, root0, 'top')}`;
   }
+  html += rings.join('');
 
   // The web fonts that drew something, once each.
   const faces = [], loaded = [...document.fonts].filter((f) => f.status === 'loaded');
@@ -329,5 +412,5 @@ async () => {
     urls[i] = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
   }
   const paint = /, 0\)$|^transparent$/.test(page) ? (/, 0\)$/.test(body) ? '#fff' : body) : page;
-  return { html, styles, urls, faces, shots, fonts, height, paint, notes: [...notes] };
+  return { html, styles, seen, urls, faces, shots, fonts, height, paint, notes: [...notes] };
 }
