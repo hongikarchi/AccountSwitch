@@ -608,7 +608,7 @@ test('연결 끊기 deletes the key here whatever the answer is', async () => {
 });
 
 test('연결 끊기 while a report is on its way: it does not come back', async () => {
-  const { sender, receiver, directory, use, now, connect } = await senderFor();
+  const { sender, receiver, directory, use, now, connect, reports } = await senderFor();
   await connect();
   use.rows[0].session.percent = 50;
   now.ms += 5 * MINUTE;
@@ -633,6 +633,21 @@ test('연결 끊기 while a report is on its way: it does not come back', async 
   await look;
   assert.equal(receiver.calls.length, calls);
   assert.deepEqual(readdirSync(directory), []);
+  // Connected anew meanwhile: the next look sends, without a wait left over from the one given up.
+  const second = Promise.withResolvers();
+  use.before = () => second.promise;
+  const { looks } = use;
+  const again = () =>
+    sender.connect({ address: receiver.address, code: receiver.code(), computer: '집' });
+  await again();
+  while (use.looks === looks) await sleep(10);
+  await sender.disconnect();
+  await again();
+  const sent = reports().length;
+  second.resolve();
+  while (sender.looking) await sleep(10);
+  await sender.tick();
+  assert.equal(reports().length, sent + 1);
 });
 
 test('연결 끊기 while the key is being opened: nothing is read or sent any more', async () => {
