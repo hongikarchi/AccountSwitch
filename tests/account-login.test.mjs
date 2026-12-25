@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { AccountLogin } from '../src/core/accounts/account-login.ts';
@@ -177,27 +176,16 @@ test('Claude address mode opens no browser, shows the address and passes the pas
 });
 
 test('a code for a CLI that closed its input and still runs does not end the app', async () => {
-  let child;
-  const { login, input } = fixture({
-    // A real process, as only a real pipe can break. It is no login: it prints an address and waits.
-    spawnProcess: (_file, _args, settings) =>
-      (child = spawn(
-        process.execPath,
-        [
-          '-e',
-          `require('node:fs').closeSync(0);
-          console.log('https://claude.ai/oauth/authorize?state=invented');
-          setInterval(() => {}, 1000);`,
-        ],
-        settings,
-      )),
-    kill: undefined,
+  const { login, input, children } = fixture({
+    kill: async () => children[0].emit('close', null),
   });
-  login.start({ ...input, provider: 'claude-cli', executable: 'claude' });
-  while (!login.list()[0].prompt.url) await tick();
-  const closed = new Promise((resolve) => child.stdin.once('close', resolve));
+  login.start({ ...input, provider: 'claude-cli', executable: 'claude.exe' });
+  children[0].stdout.write('https://claude.ai/oauth/authorize?state=invented');
+  await tick();
   login.submitCode('claude-cli', 'invented-code');
-  await closed;
+  // What writing into a pipe that nobody reads any more comes to.
+  children[0].stdin.destroy(Object.assign(new Error('EPIPE'), { code: 'EPIPE' }));
+  await tick();
   assert.equal(login.list()[0].state, 'running');
   await login.close();
   assert.equal(login.list()[0].state, 'cancelled');

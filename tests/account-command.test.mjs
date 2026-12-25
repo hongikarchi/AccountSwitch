@@ -58,10 +58,12 @@ function signIn(provider, who, folder, more) {
 // person named in the code, asks again after a cut one, and takes a moment to end; Codex as the one
 // in the file `approve`, once that is there. While the file `late` is there Claude gives no address,
 // and while `hold` is there neither says who is signed in; `hold-seen` tells that one was asked.
+// Neither outlives a test that went wrong.
 const CLAUDE_URL = 'https://claude.ai/oauth/authorize?code=true&state=invented';
 const CODEX_URL = 'https://auth.openai.com/codex/device';
 const CODEX_CODE = 'WXYZ-12345';
-const without = `const without = (name, go) => {
+const without = `setTimeout(() => process.exit(1), 60_000).unref();
+  const without = (name, go) => {
     const file = join(${JSON.stringify(root)}, name);
     if (!existsSync(file)) return go();
     writeFileSync(file + '-seen', '');
@@ -182,6 +184,7 @@ const headers = { 'Content-Type': 'application/json', Origin: origin };
 async function page(path, input) {
   const answer = await network(origin + '/api/v1' + path, {
     headers,
+    signal: AbortSignal.timeout(30_000),
     ...(input ? { method: 'POST', body: JSON.stringify(input) } : {}),
   });
   headers.Cookie ??= answer.headers.get('set-cookie')?.split(';')[0];
@@ -197,6 +200,11 @@ async function account(provider, label, who, more) {
 const inUse = async (provider) => (await page('/accounts')).active[provider];
 const job = async (provider) =>
   (await page('/accounts/login')).find((row) => row.provider === provider);
+const until = async (true_) => {
+  for (const limit = Date.now() + 30_000; !(await true_()); await sleep(20))
+    assert.ok(Date.now() < limit, String(true_));
+};
+const cancelled = (provider) => until(async () => (await job(provider)).state === 'cancelled');
 
 /** Everything the command ever printed here; the last test looks for secrets in it. */
 let printed = '';
@@ -210,6 +218,7 @@ function start(args, { env, tty } = {}) {
 }
 function watch(child) {
   children.add(child);
+  const tooLong = setTimeout(() => child.kill('SIGKILL'), 60_000);
   const run = { child, out: '', err: '' };
   child.stdout.setEncoding('utf8').on('data', (text) => {
     run.out += text;
@@ -221,6 +230,7 @@ function watch(child) {
   });
   child.stdin.on('error', () => {});
   run.ended = once(child, 'close').then(([code]) => {
+    clearTimeout(tooLong);
     children.delete(child);
     return Object.assign(run, { code });
   });
@@ -240,10 +250,6 @@ const command = (args, options) => {
   return run.ended;
 };
 const login = (...args) => start(['login', ...args], { tty: terminal });
-const until = async (true_) => {
-  for (const limit = Date.now() + 30_000; !(await true_()); await sleep(20))
-    assert.ok(Date.now() < limit, String(true_));
-};
 
 // Accounts of both services; "공용" is in both. One is named after its mail address.
 signIn('claude-cli', 'firstperson');
@@ -397,7 +403,7 @@ test('nothing is sent to a port that the named process does not hold', async (t)
   const other = await trap(t);
   const url = `http://127.0.0.1:${other.port}/#${token}`;
   // A process of this user that listens nowhere, and one that has ended.
-  const idle = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+  const idle = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)']);
   children.add(idle);
   const ended = spawn(process.execPath, ['-e', '']);
   await once(ended, 'close');
@@ -894,7 +900,7 @@ test('a sign-in that is already running is left alone', async () => {
   assert.equal((await job('claude-cli')).id, id);
   assert.equal((await job('claude-cli')).state, 'running');
   await page('/accounts/login/cancel', { provider: 'claude-cli' });
-  while ((await job('claude-cli')).state !== 'cancelled') await sleep(20);
+  await cancelled('claude-cli');
 });
 
 // Windows has no signals from outside; there the command is told the name.
@@ -925,7 +931,7 @@ for (const [how, stop] of [
       assert.equal((await job('codex-cli')).id, codex.id);
       assert.equal((await job('codex-cli')).state, 'running');
       await page('/accounts/login/cancel', { provider: 'codex-cli' });
-      while ((await job('codex-cli')).state !== 'cancelled') await sleep(20);
+      await cancelled('codex-cli');
     },
   );
 
@@ -933,7 +939,7 @@ test('a sign-in the app started in its place is not cancelled', async () => {
   const run = login('작업 계정');
   await run.shows('붙여 넣고 Enter');
   await page('/accounts/login/cancel', { provider: 'claude-cli' });
-  while ((await job('claude-cli')).state !== 'cancelled') await sleep(5);
+  await cancelled('claude-cli');
   const { id } = await page('/accounts/login', { provider: 'claude-cli', id: mail });
   run.child.stdin.write('good-code-for-otherperson\r\x03');
   assert.equal((await run.ended).code, 1);
@@ -942,7 +948,7 @@ test('a sign-in the app started in its place is not cancelled', async () => {
   assert.equal(now.state, 'running');
   assert.ok(!now.prompt.codeSent);
   await page('/accounts/login/cancel', { provider: 'claude-cli' });
-  while ((await job('claude-cli')).state !== 'cancelled') await sleep(20);
+  await cancelled('claude-cli');
 });
 
 test('what is typed before the address is shown is neither echoed nor sent', async () => {
