@@ -149,7 +149,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | | `dwg-to-figma` | CAD 도면을 Figma에 넣기 |
 | | `link-to-figma` | 공유 폴더의 그림을 Figma에 연결하기 |
 | Figma와 웹 | `figma-to-html` | Figma를 웹 페이지로 바꾸기 |
-| | `html-to-figma` | 웹 페이지를 Figma로 옮기기 |
+| | `html-to-figma` | 앱 화면과 웹 페이지를 Figma로 옮기기 |
 | | `link-figma-and-html` | Figma와 웹 페이지의 내용을 맞추기 |
 | | `media-to-web` | 그림과 영상을 웹용으로 가볍게 만들기 |
 | 건축 | `rhino-to-render` | Rhino 모델로 사진 같은 그림 만들기 |

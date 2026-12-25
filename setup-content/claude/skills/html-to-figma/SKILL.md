@@ -1,108 +1,67 @@
 ---
 name: html-to-figma
-description: Puts built HTML screens on the Figma canvas. Use to see or edit them there. Triggers - HTML을 피그마로, 만든 화면 피그마에 올려줘, 반응형 화면 피그마에 놓기, 코드에서 피그마로. Takes a page, or app screens at phone, pad and PC widths; relinking uploaded pictures is link-to-figma, a two-way sync is link-figma-and-html. Layers get role names, alt text and prototype links, checked by a read-back, so figma-to-html can read them.
+description: Puts an app's screens on the Figma canvas as they are. Triggers - 화면 피그마에 올려줘, HTML을 피그마로, 만든 화면 피그마에 올려줘, 앱 화면 전부 피그마로, 바뀐 화면만 다시 올려줘, 코드에서 피그마로. One command takes a list of addresses or a folder of HTML pages, freezes every screen as the browser draws it, and uploads them by area as editable layers, later only what changed; no AI redraws anything. Relinking uploaded pictures is link-to-figma, a two-way sync of one document is link-figma-and-html.
 ---
 
 # HTML to Figma
 
-Built screens go onto the Figma canvas at the project's widths (by default 390, 820 and 1440), and their layers get the role names of `../figma-to-html/references/rules.md` (sections 2, 3 and 6), so a later Figma to HTML run reads them without guessing.
-
-The tool is `scripts/html_to_figma.py` in this skill folder; its docstring lists the commands and their options. Run it as:
+An app's screens go onto the Figma canvas as the browser draws them: texts stay texts with the browser's line ends, boxes stay boxes. No AI reads or draws a screen, so fifty screens cost as little of the conversation as one. The tool is `scripts/screens_to_figma.py` in this skill folder; its docstring says what each command and option does.
 
 ```
-uv run --no-project --with beautifulsoup4 python -X utf8 "<skill dir>\scripts\html_to_figma.py" <cmd> --map <figma-map.json> --out <folder>
+uv run --no-project --with playwright python -X utf8 "<skill dir>/scripts/screens_to_figma.py" freeze <list.json | folder> --out <folder>
+uv run --no-project --with playwright python -X utf8 "<skill dir>/scripts/screens_to_figma.py" capture <folder> <capture ID>
 ```
 
-`<skill dir>` is the folder holding this file. `--out` is a folder in the project for this run; nothing is written into the skill folder. The tool never calls Figma: the agent runs Figma's tools between the commands, as the steps say.
-
-**Run against live Figma** on 2026-12-10 through the capture (Figma's plugin for Claude Code 2.2.211, Windows) and on 2026-12-14 through the SVG route (the claude.ai Figma connector, macOS), the whole chain on the example each time (a Pro plan, a Full seat); the prototype keys too, on a scratch file on 2026-12-14. `references/figma-tools.md` holds what was measured there, what is still only stated by Figma, and what does not work. Read it before the first upload: both routes behave in ways the steps below depend on.
+It needs `uv`, an installed Edge or Chrome, and Figma's MCP tool `generate_figma_design`. What was measured of Figma's side, and when, is in `references/figma-tools.md`.
 
 ## What the project provides
 
-- The build's `figma-map.json` (rules section 8; its schema is `../figma-to-html/references/figma-map.schema.json`): per page its HTML file, its frames in Figma, and per role element the id, role, name, alt text, href and box at each width. How this tool reads it: `references/formats.md`.
-- The Figma file (`figma.fileKey`) and the page the frames go on (`figma.page`, which must exist).
-- The built pages: files beside the map, or a local server (`--base-url`).
-
-A project lists this skill and the map's path in its `SKILLS.md`, as the other skills do. For a page that never came from Figma, the map has `frames` and `node` empty; the last step fills them.
-
-**Frame names and widths of the project's own.** By default a frame is named `page:<page>@<width>` and the widths are 390, 820 and 1440. A project whose DESIGN.md names frames otherwise (for example `<App> / <Screen> / <Width> / <State>`, with a wide and a phone width only) writes that into the map, and every step then uses it (`references/formats.md`, "The map"):
-- `widths`: the px of each width; `null` for a width the project does not use (`"pad": null`).
-- `figma.frameName`: a template with `{page}`, `{width}` and `{px}`, such as `"Shop / {page} / {px} / Default"`; or per page `frameNames`, `{"pc": "Shop / Home / Wide"}`, for names a template cannot make.
-- Figma to HTML then finds these frames through its config's `pages` list instead of the `page:` prefix (its rules, section 2); `name-js` prints the lines to add there.
-
-**A prototype to click through.** Screens become a mock-up people can play in Figma when the map says three more things (`references/formats.md`, "The prototype"); `name-js` turns them into the scripts, split in parts under `use_figma`'s limit, so no code is written by hand:
-- links: every map element with an `href` already links; a button with no `href` links by its `target` (the key Figma to HTML writes). A dialog or another state of a screen is a page of the map whose `html` carries the state's query (`app.html?dialog=join`) or whose `anchor` names it, and a `target` with that address goes to its frame.
-- `figma.flows`: the prototype's starting points, `[{"name": "Visitor {width}", "page": "home", "width": "pc"}]` (`width` left out: the page's widest frame). A flow a person set is kept.
-- `figma.layout`: the frames in rows in reading order, `{"rows": [["home", "join"], ["about"]], "perRow": 4, "gap": 160}`; pages not in `rows` follow in the map's order, `perRow` to a row.
-
-## Which route
-
-Look at the Figma tools this session has, then pick the route; the steps after the upload are the same for both.
-
-| The session has | Route | Step 2 |
-|---|---|---|
-| `generate_figma_design` (Figma's plugin for Claude Code) | capture: Figma reads the page in a browser | 2a |
-| `html_to_figma` (some clients: an earlier session of a design-system trial had only this one) | the same with the document's text instead of an address (not measured) | 2a, giving the document |
-| only `upload_assets` and `use_figma` (the claude.ai connector, measured 2026-12-14) | SVG: the page is rendered here and uploaded as a file | 2b |
-
-The SVG route needs no browser on Figma's side and its upload passes nothing through the conversation (a script posts the files, and the text script holds frame ids only), so it takes hundreds of frames; it keeps text as text in its font, and boxes, borders, pictures and inline drawings, but not shadows, gradients or auto layout (`references/figma-tools.md`, "The SVG route"). Prefer the capture where it is offered and auto layout matters.
+- **The screens**: a list, `[{"name", "url", "section": "area/section", "width"}]`, of addresses the app answers while its own server runs, or a folder of HTML pages, `<area>/<section>/<name>.html`. Every state that is to be seen in Figma (a dialog, an empty list, an error) needs an address of its own. Write the list from the app's routes once and keep it in the project. `examples/app` is an invented app with its list, `examples/cases` a folder.
+- **A sign-in**, when the screens are behind one: `--state`, a file with the browser's state (Playwright's `storage_state`) of a test account with invented data. It holds a sign-in, so it stays out of git.
+- **The run folder** (`--out`), one for each page in Figma. Its `sent.json` says what Figma has: without it every screen goes up again. Keep `sent.json` and `fonts.json`; the rest is written anew each time and stays out of git.
+- **The Figma file and its page.** One service has one Figma account of its own, and nothing goes through another company's account. The service's project folder has its own entry of Figma's MCP server (Claude Code: `claude mcp add --scope local --transport http <name> https://mcp.figma.com/mcp`), and the user signs in there once with the service's account. Before the first upload, `whoami` says which account it is; never write its address into a file.
 
 ## Steps
 
-1. **Prepare.** `prepare --capture-script` writes `<out>/<page>@<width>.html`, one self-contained document per page and width (the map's widths; 390, 820 and 1440 by default): style sheets and pictures inside, none of the page's scripts, media queries resolved for that width, the root pinned to the width, and Figma's capture script added. Every map element carries its role name as `aria-label` (a picture also as `alt`), the only thing of an element the capture writes into its layer's name. It stops on a map element whose id is not in the page.
-   - A page that scripts build (the output of a TypeScript app): serve it, and add `--base-url <address> --browser` (and `--with playwright` to the `uv` line). The browser also measures each element's box.
-   - A map with empty boxes: `--browser --fill-boxes` writes the measured boxes into it. Layers are found by their box, so a width with no boxes finds little.
-   - Read what it prints: fonts, files on other hosts (not inlined), notes. A font the capturing PC lacks is replaced by the next one of the page's list, and a font Figma lacks is drawn in another font, so text boxes change and neighbours shift (`references/figma-tools.md`, Fonts).
-   - The SVG route: add `--svg` (and `--with playwright`). It also renders each document in the browser and writes `<out>/<page>@<width>.svg`, with each map element as a group named by its role name.
-   - A fixed document (a map page of `kind: document` with a `size`, such as a deck page or a 1920 × 1080 sheet) is one document at its own size, at `pc` only: the root and the body are pinned to that width and height, and the browser draws it in a window of that size, so a stage that scales to its window is drawn at 1. A page with an `anchor` (several pages in one file, as Figma to HTML writes a deck) shows only that page: `#<anchor>` is opened in the browser, and in the document the other elements of its tag beside it are hidden. A long sheet with no fixed height (a component sheet) is a screen at one width: give the map `widths` such as `{"pc": 1920, "pad": null, "phone": null}`.
-   - Fonts: with the browser, `prepare` asks it which font it really drew for each font list of the page, and names each first family this PC lacks (`font not on this PC: JetBrains Mono, drawn in Consolas`): the capture takes the drawn font, so install it or make it a web font of the page first. `fonts-js` then writes `<out>/fonts.js`; run it with `use_figma` and say to the user each family its `missing` lists, which Figma draws in another font.
-2. **Put each document on the canvas.** Create a session on the map's file (`create_session`) and find the id of the map's page (`get_metadata` with no node lists the pages). Then:
+1. **Freeze.** Run `freeze`. It writes one document per area and a plan, and prints what to know. Settle these before the upload:
+   - `FAILED`: the screen did not open. Mend its address or the app and freeze again.
+   - `FONT ... DID NOT LOAD`: another font was drawn, so widths and line ends are not the app's. Make it load and freeze again.
+   - `NOTE`: a part that Figma will show in another way, or `elements stand elsewhere`: look at that screen first in step 4. Add `--shots` to keep the browser's picture of every screen for it.
+   - `FONT ... becomes ... in Figma`: section Fonts. This never stops the run.
+2. **Get one capture ID.** `create_session` with the file's key, then `generate_figma_design` with `fileKey`, `sessionId` and `nodeId` set to the page's id (`0:1` is the first page of a new file; another page's id is in its address as `node-id`). Take only the ID from its answer: do not add the script it shows to the app, and open nothing.
+3. **Capture.** Run `capture <folder> <ID>`. It opens the documents in a hidden browser with Figma's own capture script and sends one after the other; each answer brings the next ID, so one is enough for all areas. Never run two at once on one page: they land on top of each other. While it sends, a document can reach nothing but its own files and Figma. A run that stopped goes on where it was, with a new ID.
+   - **No answer** to an upload does not mean that it failed: Figma goes on with a large document. The command then stops and names the ID. Call `generate_figma_design` with that `captureId`: when it says that the design was added, run `capture` again with a new ID and `--last arrived`, else with `--last lost`. Sending it again unasked would put the area there twice.
+4. **Look at one area.** `capture` prints the ID each area was sent with; `generate_figma_design` with that `captureId` gives the address of the area's frame. Take one `get_screenshot` of it (this one counts, see Limits) and compare it with the browser's pictures in `<folder>/shots` (named by the screen's key in `sent.json`). Then give the user the address and say what the run printed: screens sent, replaced fonts, lines that leave their box, notes.
 
-   **2a, the capture**, with `generate_figma_design` (the table below):
-   - Serve the run folder on this PC, for example `python -m http.server 4175 --bind 127.0.0.1 --directory <out>`. The capture takes no `file://` address.
-   - Per document: call `generate_figma_design` with the file key and `nodeId` set to the page's id, so the frame lands on that page (with no `nodeId` Figma makes a new page). Its answer gives an address, `http://localhost:<port>/<page>@<width>.html#figmacapture=...`. Run `capture-url --url "<that address>"` and open the address it prints in a browser: it turns off the capture's own binding to variables (`bindVariables=false`), which otherwise ties colours, sizes and weights to any local variable of the file with the same value (`references/figma-tools.md`). The window's width does not matter for a prepared document. Call the tool again with the `captureId` until it says completed. Its answer names the new frame (`node-id=14-2`): run `uploaded --page <page> --width <width> --node <id>`.
-   - One document after another: two captures sent at the same moment land on top of each other.
-   - Where the client has `html_to_figma` instead: give it the prepared document's text (and the page's id where it takes one); its answer names the frame, as above. The text passes through the conversation, so a large document (pictures inlined) may not fit; then take the SVG route.
-   - Stop the server when the last document is in.
+**The next time**, run the same two commands. Only what changed goes up: a new area as a document of its own, a changed or added screen of an area that is there in a document `바뀐 화면 <date>` beside the others. Nothing that is in Figma is changed or removed, because people edit there; `freeze` names the screens that are in Figma but no longer in the list, and the user removes what is old. The comparison looks at what the app draws, not at this skill: a newer version of the skill or another `--font` sends nothing again. Freeze on the same computer each time: another one's fonts can move texts, and that counts as a change (not tried).
 
-   **2b, the SVG route**, with `upload_assets`:
-   - Call `upload_assets` with the file key, `currentPageId` set to the page's id and `count` the number of SVG files (at most 60 per call). Save its answer, as it is, as a file, for example `<out>/upload-urls.json`.
-   - `upload --urls <that file>` posts each SVG file to one address and records the frame Figma made from it (`uploads.json`): no `uploaded` per frame. An address works once and expires after 10 minutes; when files are left, it says how many: call `upload_assets` again and run `upload` again.
-   - `text-js` writes `<out>/text.js` (`text.1.js` … for many frames). Run each with `use_figma` and read its return. Figma's import draws each line as its own text layer, rounds a weight to a style it picks, drops letter spacing and draws a family it lacks in Inter without saying so; `text.js` joins each block's lines into one text layer at its width and sets every run's font, size, colour and spacing as the page had them; a family without the weight is drawn in its nearest weight, as the browser draws it (Figma's Noto Sans KR has no Semi Bold: 600 is drawn Bold), before the next family of the list is tried. Its return lists in `fonts` each font the page asked for that Figma lacks and the one used instead: say these to the user.
-3. **Read.** `read-js` writes `<out>/read.js`. It reads inside only this run's frames (`uploads.json`), and of everything else on the page only each top-level layer's place, size and name, so it takes as long as the frames uploaded, however many the page holds. `--hashes` also reads inside every other frame of the page, so `verify` sees a change made inside a person's frame; that is slow on a page of many frames (`references/formats.md`, The read). Load `figma:figma-use`, run the file's text with `use_figma`, and save the return, as it is, as `<out>/before.json`. A return with `next` set stopped at the size limit: run `read-js --from <next>`, run that file too, and keep every part.
-4. **Name.** `name-js --read <out>/before.json` finds each map element's layer (by the role name its layer name carries, else by its words for text, else by its box) and writes `<out>/name.js` and `plan.json`. A text element's name goes to the one text layer inside the layer that carries it. It prints what it did not find; an element with two possible layers is never settled by a guess. Look at the canvas and settle it with `--pick <page>/<width>/<element id>=<layer id>`, then run `name-js` again. An element whose layer the capture left without its name (a wrapper merged with its only child, Rules) is found by its place with `--by-order`, only where the counts agree; it says so for each such element, and `verify` lists each one to look at.
-   Run `name.js` with `use_figma` (several files `name.1.js` …: in order; a long list of links is split under `--script-chars`, and each part carries only the frames it needs) and save each return. Every part is safe to run again: a layer already named, annotated or linked as planned is kept. It moves the new frames onto the map's page if they are elsewhere, places them beside the page's existing frame or to the right of everything there (with `figma.layout`: in its rows, to the right of everything that is not a new frame), names them (`page:<page>@<width>`, or the project's own names), renames the role layers, writes alt text as the layer's annotation (`decorative` for an empty alt), sets a prototype link from each `href` or button `target` (another page of the map: navigate to its frame; anything else: open that link), and, in the last part, sets the flows' starts of `figma.flows` beside the flows already on the page. It also makes plain the names the capture left that would read as roles (the wrappers it calls `<name>:margin`, and the layer that carried a text element's role name). A layer that was renamed since the read, or that already carries another annotation or link, is left as it is and listed.
-5. **Read again.** Run `read.js` once more and save the return as `<out>/after.json`.
-6. **Verify.** `verify --before <out>/before.json --after <out>/after.json` checks every element (layer found, name, box within 2 px, alt text, link), the frames (name, width, over nothing, at the layout's place), the flows' starts, and that nothing else on the page moved, went or was renamed (a person's flows included; inside a person's frames too when both reads were made with `--hashes`). It writes `<out>/verify/review.html` and `result.json`. Open the review page for the user and say, in the user's language, what matched and what is left to fix.
-7. **Record.** After a passing verify, `record` writes the new frame ids and layer ids into the map's empty places.
-8. **Preflight.** Run Figma to HTML's preflight on the new frames: that preflight, not this skill's verify, is the check of the rules (rules section 5). With the project's Figma to HTML config, `figma_to_html.py figma-js` writes its read script, which finds the frames by their `page:` names or by its config's `pages` list; run it with `use_figma`, save the return, and run `figma_to_html.py preflight --read <the saved return>` (`../figma-to-html/SKILL.md` has the commands). Report its findings with this skill's. On the example the six frames came through with nothing to fix; what it lists for a capture is in `references/figma-tools.md`, "After the capture".
+## What arrives
 
-Try it without Figma: `examples/site` is a made-up site with its map, and `examples/fixtures` holds what Figma returned for it on the live run; `scripts/tests` runs the whole chain on them.
+A frame per area, named after it; in it a frame per section, and in that a frame per screen, in rows of ten. They are plain frames, not Figma's sections. Layers carry the name of the component or the label they have in code. Every screen is as wide and as high as in the browser, and with the app's own font its texts stand within a pixel of their place there, also at the foot of a long page.
 
-## Which Figma tool
+Fields are boxes with their words, so that the words can be edited; switches, sliders, progress bars and the like are drawn as boxes or pictures. No component, style, variable or prototype link is made.
 
-| Case | Tool |
-|---|---|
-| A built page to look at and edit, no design system needed | `generate_figma_design` on each prepared document, served on this PC (step 2a); where the session has no such tool, the SVG route (step 2b) |
-| Reviewing derived phone and pad layouts | the same, one document per width; `name.js` places them beside the PC frame |
-| A state of a running app that a frozen page cannot show | `generate_figma_design` on the running page itself: the frame is as wide as the browser window, the fonts are the browser's, and no layer carries a role name unless the app sets `aria-label` so, so layers are found by words and box only |
-| Screens that should use the project's components and variables | `figma:figma-generate-design` and `figma:figma-use`, then build with `use_figma`; pictures come in through `upload_assets` or the parallel capture that skill describes. Name the role layers `<role>:<name>` while building; steps 3 to 8 still apply |
+## Fonts
 
-`send_code_to_figma` is not used: it makes a runnable code layer, with no design layers to name. Which import tool a session has depends on the client: `generate_figma_design` (Figma's plugin for Claude Code), `html_to_figma`, which takes a document instead of an address (seen alone by an earlier session of a design-system trial, 2026-12-11; nothing about it measured), or neither (the claude.ai connector). Where `html_to_figma` is offered, it replaces the server and the browser of step 2a, and the steps after it stay the same.
+- Figma draws with the fonts the account has. When it has the app's font, that one is used. Else the command takes the nearest one Figma has by width, keeps the browser's line ends, and says which font became which and how many lines leave their box. Say this to the user in one line and go on.
+- `--font "App Font=Noto Sans KR"` chooses the replacement instead.
+- For an exact match the user may upload the font to the account: Figma, Settings, Account, "Your uploaded fonts", "Upload fonts" (TTF or OTF, not the web's WOFF). Offer it once and do not wait for it. Only the user does this, never you: Figma asks the person to confirm the right to upload that font. Then freeze with `--font "App Font=App Font"`. What Figma says about it and what is not known is in `references/figma-tools.md`, "Fonts".
 
-## Rules
+## Limits
 
-- The frame carries the page's role: frames are named `page:<page>@phone`, `page:<page>@pad`, `page:<page>@pc` (rules section 2), and no layer inside a frame is named `page:`. A map with its own frame names (above) overrules the name; the `(derived)` mark stays. A frame is `(derived)` when the page has a frame in Figma but none at that width, so nobody drew this layout (rules section 6); `uploaded --derived yes|no` overrules. A derived frame is a review copy and is not written to the map.
-- Role layers are named `<role>:<name>` (rules section 2). A layer with no entry in the map is left alone.
-- A picture layer's name is its file name, `img:<name>`; alt text goes into the layer's annotation (rules F5 and F6).
-- New frames go beside the existing ones. Nothing a person made is moved, renamed or deleted; an empty page Figma made for the import is left for a person to remove.
-- Inside the uploaded frames, a name the capture wrote around a role name (`List - list:hours:margin`, `Heading 1 - h1:title` on the layer around the text) is made plain (`List margin`, `Heading 1`), so only the layers of the map carry role names. A text layer named by words that read as a role prefix (`https://example.org`) gets a space after its colon, because the preflight refuses a prefix it does not know. Nothing else without an entry in the map is renamed.
-- Two map elements with one box (a wrapper and its only child) are one layer after the capture. The layer goes to the element whose name it carries; the other is reported as not found, and the fix is in the page or the map, not in Figma: leave one of the two out of the map, or take the SVG route, which keeps both as layers. A wrapper the capture merged and named by its kind (`Container`) is found by its place with `name-js --by-order`: its parent must be a map element whose layer was found and which holds no words of its own, its parent's layers must be as many as its children in the page (a `:margin` wrapper stands for the layer inside it), every sibling found otherwise must sit at its own place, and the layer must be nobody else's. Whether the capture can be kept from merging (a box of the wrapper's own) is not measured.
-- Which side leads and the change log belong to `link-figma-and-html`; this skill keeps no state apart from the run folder and the map.
+- **Calls.** A free account (and a View or Collab seat) has up to 20 calls of Figma's tools a month. `generate_figma_design`, `create_new_file` and `whoami` do not count; `get_screenshot`, `use_figma`, `html_to_figma` and every tool that reads the file do. So the upload is free of it, and what is left is for looking and for reading people's changes back. Figma may change this: `references/figma-tools.md`, "What counts".
+- **Size.** Figma takes 50 MB at most in one document. The command cuts an area at 20 MB or 14,000 layers and names the parts `(1/2)`, `(2/2)`.
+- **Without `generate_figma_design`** (it is refused, or the session has no such tool) there is one other way that costs no calls: a small plugin of the project's own, imported in Figma's desktop app as a development plugin, that reads the frozen documents from this PC.
+  It is not built; ask the user first (https://help.figma.com/hc/en-us/articles/360042786733, https://developers.figma.com/docs/plugins/manifest/).
+
+## Layers with role names
+
+A project with a `figma-map.json` whose layers must carry the map's role names, alt texts and prototype links, for a later `figma-to-html` run: `references/role-layers.md`. It needs many calls of `use_figma`.
 
 ## Never
 
-- Guess which layer is an element. Report it and let a person pick. Finding a layer by its place (`--by-order`) is no guess: it is asked for, it holds only under the checks above, and `verify` lists it.
-- Change a layer outside the frames recorded with `uploaded`.
-- Open or change a Figma file other than the one the map names.
+- Redraw a screen by hand or with `use_figma` because something looks off. Mend the app or the freeze, and say what stays different.
+- Print or save the `claimUrl` of a capture's answer: it opens the file to whoever has it.
+- Sign in, invite anyone, or change a plan, a seat or sharing in Figma: these are the user's.
+- Change or remove what is in Figma already, or open a file other than the project's.
 - Write into the skill folder.

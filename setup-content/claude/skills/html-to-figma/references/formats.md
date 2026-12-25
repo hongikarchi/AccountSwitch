@@ -1,4 +1,4 @@
-# Files of a run
+# Files of a run with a map (role-layers.md)
 
 ## The map, as this tool reads it
 
@@ -73,4 +73,4 @@ The two reads stay two for now. Figma to HTML's read (`../../figma-to-html/scrip
 | `after.json` | the return of `read.js` after naming |
 | `canvas.json` | the test page's layers before naming (ids, names, kinds, boxes on the page, text, image hashes, annotations), read with a separate dump script; the canvas the test stand-in (`scripts/tests/fake-figma.mjs`) starts from |
 
-The tests run `read.js` and `name.js` on the stand-in and hold their returns to the three saved ones (the reads were made with what is now `read-js --hashes`; the default read gives the same less each top-level layer's `count` and `hash`), so a change to a script that would behave differently on the real page shows. Nothing in the fixtures names the Figma file: a read holds node ids, the page's name and its id only. Reading them again needs a Figma file; the steps are SKILL.md's, on `examples/site`.
+The tests run `read.js` and `name.js` on the stand-in and hold their returns to the three saved ones (the reads were made with what is now `read-js --hashes`; the default read gives the same less each top-level layer's `count` and `hash`), so a change to a script that would behave differently on the real page shows. Nothing in the fixtures names the Figma file: a read holds node ids, the page's name and its id only. Reading them again needs a Figma file; the steps are role-layers.md's, on `examples/site`.

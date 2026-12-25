@@ -48,7 +48,7 @@ Commands, in the order of a run:
 
 The map is read as fixed by the build (version 1); keys this tool does not know are kept. Outputs go to --out, in the
 project, never into the skill folder. Nothing here calls Figma: the agent runs the Figma tools between the commands
-(SKILL.md says which). The final check of a page put on the canvas is Figma to HTML's preflight (rules section 5).
+(references/role-layers.md says which). The final check of a page put on the canvas is Figma to HTML's preflight (rules section 5).
 """
 import argparse
 import html
@@ -412,8 +412,8 @@ def cmd_prepare(a):
     if filled:
         write(a.map, dump(m))
         print(f"{filled} measured boxes written into the empty box places of {a.map}")
-    print(f"{len(docs)} documents -> {out}; next: put each on the canvas (SKILL.md, step 2), then `uploaded` per frame"
-          if not a.svg else f"{len(docs)} SVG files -> {out}; next: upload_assets, then `upload --urls` (SKILL.md, step 2)")
+    print(f"{len(docs)} documents -> {out}; next: put each on the canvas (references/role-layers.md, step 2), then `uploaded` per frame"
+          if not a.svg else f"{len(docs)} SVG files -> {out}; next: upload_assets, then `upload --urls` (references/role-layers.md, step 2)")
     if not a.capture_script and not a.svg:
         print("  the documents carry no capture script: generate_figma_design needs it in a page served locally "
               "(prepare --capture-script, or a server that adds it)")
@@ -510,7 +510,7 @@ def cmd_upload(a):
     if left:
         sys.exit(f"{left} files are not uploaded: call upload_assets with count {min(left, 60)} and run upload again "
                  "(an address is used once and expires after 10 minutes)")
-    print(f"{len(todo)} frames uploaded; next: `text-js`, run text.js with use_figma, then read-js (SKILL.md, step 3)")
+    print(f"{len(todo)} frames uploaded; next: `text-js`, run text.js with use_figma, then read-js (references/role-layers.md, step 3)")
 
 
 # --- text.js (the SVG route) ----------------------------------------------------------------------------------------
@@ -590,7 +590,7 @@ def cmd_text_js(a):
     print(f"{len(svg)} frames -> {', '.join(names)}")
     print("run each with use_figma on the Figma file and read its return: `fonts` names each font the page asked for "
           "that Figma lacks and the one used instead, `missing` a font for which no family of the page's list was "
-          "there, `errors` what was left. Then read-js and the steps after it (SKILL.md, step 3)")
+          "there, `errors` what was left. Then read-js and the steps after it (references/role-layers.md, step 3)")
 
 
 # --- uploaded -------------------------------------------------------------------------------------------------------

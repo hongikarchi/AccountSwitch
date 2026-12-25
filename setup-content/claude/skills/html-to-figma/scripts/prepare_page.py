@@ -395,7 +395,7 @@ def shown_children(t):
 
 def order_of(t, ids):
     """[parent id, index, count] when `t`'s parent is an element of the map and holds no words of its own: the place
-    `name-js --by-order` can find `t`'s layer at when the capture lost its name (SKILL.md, Rules). None otherwise."""
+    `name-js --by-order` can find `t`'s layer at when the capture lost its name (references/role-layers.md, Rules). None otherwise."""
     from bs4 import Comment, NavigableString
     par = t.parent
     if par is None or par.get("id") not in ids:
