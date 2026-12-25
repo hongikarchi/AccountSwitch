@@ -47,7 +47,7 @@ SCROLL = """async () => {
   for (const im of document.images) im.loading = 'eager';
   await Promise.all([...document.images].map((im) => im.decode().catch(() => {})));
   await document.fonts.ready;
-  for (const a of document.getAnimations()) { try { a.finish(); } catch { a.currentTime = 0; a.pause(); } }
+  for (const a of document.getAnimations()) { try { a.finish(); } catch { a.pause(); a.currentTime = 0; } }
   const inner = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientWidth > innerWidth * 0.6 && e.clientHeight > innerHeight * 0.4);
   return Math.max(0, ...inner.map((e) => e.scrollHeight - e.clientHeight));
 }"""
@@ -90,39 +90,52 @@ class Files:
         return self.got[at]
 
 
-def freeze_one(b, row, a, files, out):
+def new_tab(b, a):
+    """One tab per worker, used for all its screens: a new one costs more time than the screen itself."""
+    ctx = b.new_context(storage_state=a.state, reduced_motion="reduce", device_scale_factor=2, bypass_csp=True)
+    ctx.set_default_timeout(90_000)
+    page, waiting = ctx.new_page(), set()
+    page.on("request", lambda r: waiting.add(r))
+    page.on("requestfinished", lambda r: waiting.discard(r))
+    page.on("requestfailed", lambda r: waiting.discard(r))
+    return page, waiting
+
+
+def as_signed_in(page, state):
+    """What a screen left in the browser is taken back, so the next one starts as from the state file."""
+    page.context.clear_cookies()
+    page.context.add_cookies(state.get("cookies", []))
+    page.evaluate("""(origins) => { try { localStorage.clear(); sessionStorage.clear();
+      for (const o of origins) if (o.origin === location.origin) for (const e of o.localStorage) localStorage.setItem(e.name, e.value); } catch { /* a page without storage */ } }""",
+                  state.get("origins", []))
+    page.goto("about:blank")
+
+
+def freeze_one(page, waiting, row, a, files, out):
     t = [time.perf_counter()]
-    ctx = b.new_context(viewport={"width": row["width"], "height": a.window}, storage_state=a.state, reduced_motion="reduce",
-                        device_scale_factor=2, bypass_csp=True)
-    try:
-        ctx.set_default_timeout(90_000)
-        page = ctx.new_page()
-        open_requests = set()
-        page.on("request", lambda r: open_requests.add(r))
-        page.on("requestfinished", lambda r: open_requests.discard(r))
-        page.on("requestfailed", lambda r: open_requests.discard(r))
-        page.goto(row["url"], wait_until="load")
-        until = time.perf_counter() + 10
+    page.set_viewport_size({"width": row["width"], "height": a.window})
+    waiting.clear()
+    page.goto(row["url"], wait_until="load")
+    until = time.perf_counter() + 10
+    page.evaluate(QUIET)
+    while waiting and time.perf_counter() < until:
+        page.wait_for_timeout(50)
         page.evaluate(QUIET)
-        while open_requests and time.perf_counter() < until:
-            page.wait_for_timeout(50)
-            page.evaluate(QUIET)
-        more = page.evaluate(SCROLL)
-        if more:   # a page that scrolls inside a box of its own: a window tall enough to show it whole
-            page.set_viewport_size({"width": row["width"], "height": a.window + more})
-            page.evaluate(SCROLL)
-        t.append(time.perf_counter())
-        got = page.evaluate((HERE / "freeze_page.js").read_text(encoding="utf-8"))
-        t.append(time.perf_counter())
-        shots = [picture(page, i, what) for i, what in enumerate(got["shots"])]
-        if a.shots:
-            page.screenshot(path=str(out / "shots" / f'{row["id"]}.png'), full_page=True, scale="css",
-                            clip={"x": 0, "y": 0, "width": row["width"], "height": got["height"]})
-        uris = [files.uri(ctx, u) for u in got["urls"]]
-        lost = [u for u, d in zip(got["urls"], uris) if not d]
-        t.append(time.perf_counter())
-    finally:
-        ctx.close()
+    more = page.evaluate(SCROLL)
+    if more:   # a page that scrolls inside a box of its own: a window tall enough to show it whole
+        page.set_viewport_size({"width": row["width"], "height": a.window + more})
+        page.evaluate(SCROLL)
+    t.append(time.perf_counter())
+    got = page.evaluate((HERE / "freeze_page.js").read_text(encoding="utf-8"))
+    t.append(time.perf_counter())
+    shots = [picture(page, i, what) for i, what in enumerate(got["shots"])]
+    if a.shots:
+        page.screenshot(path=str(out / "shots" / f'{row["id"]}.png'), full_page=True, scale="css",
+                        clip={"x": 0, "y": 0, "width": row["width"], "height": got["height"]})
+    uris = [files.uri(page.context, u) for u in got["urls"]]
+    lost = [u for u, d in zip(got["urls"], uris) if not d]
+    as_signed_in(page, a.saved)
+    t.append(time.perf_counter())
 
     def fill(s):
         s = re.sub(r"⟪u:(\d+)⟫", lambda m: uris[int(m[1])], s)
@@ -165,7 +178,7 @@ def pack(parts):
         body = re.sub(r"§(\d+)§", lambda m: names[int(m[1])], p["html"])
         sections.append(f'<section class="screen" aria-label="{html.escape(p["name"])}⟦@{p["id"]}⟧" style="position:relative;contain:layout;overflow:hidden;'
                         f'width:{p["width"]}px;height:{p["height"]}px;background:{p["paint"]}">{body}</section>')
-    data = json.dumps({p["id"]: {k: p[k] for k in ("name", "section", "width", "height", "hash", "rows", "texts")} for p in parts},
+    data = json.dumps({p["id"]: {k: p[k] for k in ("order", "name", "section", "hash", "rows", "texts")} for p in parts},
                       ensure_ascii=False, separators=(",", ":"))
     css = "".join(f"@font-face{{{f}}}" for f in faces) + "body{margin:0}" + "".join(f".{c}{{{s}}}" for s, c in styles.items())
     sections.append('<section class="screen" aria-label="⟦data⟧" style="width:400px;height:100px;overflow:hidden;background:#fff"><pre style="margin:0;'
@@ -193,19 +206,24 @@ def load(path):
 def cmd_freeze(a):
     out = pathlib.Path(a.out)
     (out / "shots").mkdir(parents=True, exist_ok=True)
+    a.saved = load(pathlib.Path(a.state)) if a.state else {}
     rows, sent, files, began = read_list(a.screens, a.width), load(out / "uploaded.json"), Files(), time.perf_counter()
 
     def share(k):
-        done = []
+        done, tab = [], None
         with pp.browser() as b:
             for i in range(k, len(rows), a.workers):
                 try:
-                    done.append((i, freeze_one(b, rows[i], a, files, out)))
+                    tab = tab or new_tab(b, a)
+                    done.append(freeze_one(*tab, {**rows[i], "order": i}, a, files, out))
                 except Exception as e:
                     print(f'  FAILED {rows[i]["name"]}: {str(e).splitlines()[0]}')
+                    if tab:
+                        tab[0].context.close()
+                    tab = None
         return done
     with ThreadPoolExecutor(a.workers) as pool:
-        parts = [p for _, p in sorted((x for s in pool.map(share, range(min(a.workers, len(rows)))) for x in s), key=lambda x: x[0])]
+        parts = sorted((p for some in pool.map(share, range(min(a.workers, len(rows)))) for p in some), key=lambda p: p["order"])
     drawn = time.perf_counter()
     new = [p for p in parts if sent.get(p["id"], {}).get("hash") != p["hash"]]
     for f in out.glob("batch-*.html"):

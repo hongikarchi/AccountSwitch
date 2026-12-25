@@ -94,10 +94,9 @@ const finishText = async (t, want, where) => {
   if (linesOf(t) === count) out.sameLines++; else out.otherLines.push([where, t.characters.slice(0, 30), count, linesOf(t)]);
 };
 
-const placed = [];
-for (const frame of [...page.children]) {
-  const id = /⟦@(\w+)⟧/.exec(frame.name)?.[1], d = data[id];
-  if (!d) continue;
+const placed = [], idOf = (frame) => /⟦@(\w+)⟧/.exec(frame.name)?.[1];
+for (const frame of page.children.filter((f) => data[idOf(f)]).sort((a, b) => data[idOf(a)].order - data[idOf(b)].order)) {   // documents arrive in any order
+  const id = idOf(frame), d = data[id];
   const todo = d.texts.map((w) => squash(w[0])), used = new Set(), keys = {}, all = frame.findAll(() => true);
   let next = 0;
   for (const n of all.filter((l) => l.type === 'TEXT')) {
