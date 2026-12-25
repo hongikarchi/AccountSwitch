@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DomainError } from '../errors.ts';
 import { claudeKeychainService, macKeychain, type Keychain } from './keychain.ts';
 import { expiresAt, refreshClaude, refreshCodex } from './token-refresh.ts';
@@ -204,6 +205,9 @@ export class DefaultLogin {
   private options: Required<Omit<Options, 'keychain'>> & Pick<Options, 'keychain'>;
   private store: Store;
   private queue = new Map<Provider, Promise<unknown>>();
+  /** The renewal of each service from its request until its answer is saved; see close(). */
+  private saving = new Map<Provider, Promise<void>>();
+  private closing = false;
   constructor(options: Options) {
     this.options = {
       home: homedir(),
@@ -321,9 +325,12 @@ export class DefaultLogin {
     provider: Provider,
     folder: string | undefined,
     fetcher: typeof fetch,
-  ): Promise<'refreshed' | 'current' | 'none'> {
+  ): Promise<'refreshed' | 'current' | 'none' | 'skipped'> {
     const release = await this.lock(provider, folder, true);
+    let saved = () => {};
+    this.saving.set(provider, new Promise((resolve) => (saved = resolve)));
     try {
+      if (this.closing) return 'skipped';
       const parts = partsOf(provider, this.options.platform).filter((part) =>
         provider === 'codex-cli' ? true : part.keys?.[0] === 'claudeAiOauth',
       );
@@ -363,7 +370,16 @@ export class DefaultLogin {
       return 'refreshed';
     } finally {
       release();
+      saved();
     }
+  }
+  /**
+   * Quitting: send no more renewals, and wait for the answer of one already sent (8 s at most, see
+   * token-refresh.ts). Its old refresh token no longer works, so the process must not end before.
+   */
+  async close() {
+    this.closing = true;
+    await Promise.all(this.saving.values());
   }
   /**
    * The Claude login (claudeAiOauth) of the default login (folder undefined) or an account
@@ -394,16 +410,19 @@ export class DefaultLogin {
       this.store.write(parts[i], this.place(parts[i], folder), installed[i]);
   }
   /**
-   * Put the installed login back in `from` (its owner's folder) and install the one in `to`.
-   * Account folders use the CLI's own layout, so the CLI can still use and refresh them there.
+   * Put the installed login back in `from` (its owner's folder); call the result to install the
+   * one in `to` over it. When that fails the installed login goes back in place, and then `undo`
+   * is called. Account folders use the CLI's own layout, so the CLI can still use and refresh them.
    */
-  swap(provider: Provider, from: string, to: string) {
+  swap(provider: Provider, from: string, to: string): (undo: () => void) => void {
     const parts = partsOf(provider, this.options.platform);
     const { root } = this.options;
     const read = (folder?: string) =>
       parts.map((part) => this.store.read(part, this.place(part, folder)));
-    const write = (folder: string | undefined, values: ReturnType<typeof read>) =>
-      parts.forEach((part, i) => this.store.write(part, this.place(part, folder), values[i]));
+    const put = (i: number, folder: string | undefined, values: ReturnType<typeof read>) =>
+      this.store.write(parts[i], this.place(parts[i], folder), values[i]);
+    const write = (folder: string, values: ReturnType<typeof read>) =>
+      parts.forEach((_, i) => put(i, folder, values));
     const installed = read();
     const target = read(to);
     // The login found at the very first switch is kept once, untouched, to restore by hand.
@@ -421,16 +440,29 @@ export class DefaultLogin {
       mkdirSync(keep);
     }
     write(keep, installed);
-    try {
-      write(undefined, target);
-    } catch (error) {
-      // Put back what was there; the owner's folder already has it too.
+    return (undo) => {
+      let i = 0;
       try {
-        write(undefined, installed);
-      } catch {
-        /* Reported as the first failure. */
+        for (; i < parts.length; i++) put(i, undefined, target);
+      } catch (error) {
+        // Put back what was replaced; the owner's folder has it too. When even that fails, the new
+        // choice stays: the next switch then sets the mixed login aside, not over a whole one.
+        try {
+          // A file that failed is as it was; a keychain call that failed may have written or not.
+          if (parts[i].store === 'file') i--;
+          for (; i >= 0; i--)
+            try {
+              put(i, undefined, installed);
+            } catch (again) {
+              const there = this.store.read(parts[i], this.place(parts[i]));
+              if (!isDeepStrictEqual(there, installed[i])) throw again;
+            }
+          undo();
+        } catch {
+          /* Reported as the first failure. */
+        }
+        throw error;
       }
-      throw error;
-    }
+    };
   }
 }
