@@ -839,7 +839,10 @@ test('Claude: shows the address, takes the code unseen and says it is the same a
   run.child.stdin.write('good-code-for-thirdperson\r\r');
   const { code, out, err } = await run.ended;
   assert.equal(code, 0, err);
-  assert.match(out, /로그인했습니다\. 전과 같은 메일입니다: th\*\*\*@example\.com\n$/);
+  assert.match(
+    out,
+    /\n로그인되었습니다\. 메일을 확인하는 중입니다\.\n전과 같은 메일입니다: th\*\*\*@example\.com\n$/,
+  );
   assert.equal(err, '<echo off><echo on>');
   assert.equal((await job('claude-cli')).state, 'succeeded');
 });
@@ -860,7 +863,10 @@ test('Claude: says when another person signed in, and when the code was wrong', 
   wrong.child.stdin.write('wrong-code-typed\r');
   await wrong.ended;
   assert.equal(wrong.code, 1);
-  assert.match(wrong.err, /로그인을 확인하지 못했습니다\. 다시 하세요\.\n$/);
+  assert.match(
+    wrong.err,
+    /로그인을 확인하지 못했습니다\. 다시 하세요\.\n이 계정의 메일은 전과 같습니다: ot\*\*\*@example\.com\n그 사이 새로 로그인되었을 수는 있습니다\.\n$/,
+  );
 });
 
 test('ChatGPT: shows the one-time code once and says who signed in', async () => {
@@ -879,6 +885,8 @@ test('ChatGPT: shows the one-time code once and says who signed in', async () =>
   rmSync(approve);
   assert.equal(code, 0, err);
   assert.match(out, /전과 같은 메일입니다: si\*\*\*@example\.com\n$/);
+  // Alone on its line, which a narrow screen does not break.
+  assert.equal(out.split(`\n${CODEX_CODE}\n`).length, 2);
   assert.equal(out.split(CODEX_CODE).length, 2);
 });
 
@@ -889,7 +897,10 @@ test('an account that was signed out: the mail is said to be checked', async () 
   const { code, out, err } = await run.ended;
   assert.equal(code, 0, err);
   assert.doesNotMatch(out, /지금까지/);
-  assert.match(out, /로그인했습니다: ei\*\*\*@example\.com\n뜻한 계정이 맞는지 확인하세요\.\n$/);
+  assert.match(
+    out,
+    /이 메일로 로그인했습니다: ei\*\*\*@example\.com\n뜻한 계정이 맞는지 확인하세요\.\n$/,
+  );
 });
 
 test('a sign-in that is already running is left alone', async () => {
@@ -959,7 +970,7 @@ test('what is typed before the address is shown is neither echoed nor sent', asy
   const late = join(root, 'late');
   writeFileSync(late, '');
   const run = login('작업 계정');
-  await run.shows('다시 로그인합니다');
+  await run.shows('로그인 주소를 기다리는 중입니다. 그만두려면 Ctrl+C를 누르세요.');
   run.child.stdin.write('good-code-for-otherperson\rgood-');
   const unsent = async () => {
     await sleep(1500); // More than one look at the app.
@@ -999,7 +1010,7 @@ for (const [what, name, before, who, says] of [
     '작업 계정',
     'thirdperson',
     'otherperson',
-    /^명령을 멈췄습니다\.\n하지만 로그인은 이미 되었습니다\.\n {2}전: th\*\*\*@example\.com\n {2}지금: ot\*\*\*@example\.com\n/,
+    /^명령을 멈췄습니다\.\n하지만 로그인은 이미 되었습니다\.\n {2}전: th\*\*\*@example\.com\n {2}지금: ot\*\*\*@example\.com\n뜻한 계정이/,
   ],
   [
     'the same person',
@@ -1022,7 +1033,7 @@ for (const [what, name, before, who, says] of [
     const [provider, id] = name === '공용' ? ['codex-cli', shared] : ['claude-cli', work];
     signIn(provider, before, join(data, 'profiles', id));
     const run = login(name, provider === 'codex-cli' ? 'chatgpt' : 'claude');
-    await run.shows('그만두려면 Ctrl+C');
+    await run.shows(provider === 'codex-cli' ? '승인하면 저절로' : '붙여 넣고 Enter');
     writeFileSync(hold, '');
     if (provider === 'codex-cli') {
       const id_token = jwt({ email: `${who}@example.com` });
@@ -1042,6 +1053,41 @@ for (const [what, name, before, who, says] of [
     assert.equal((await job(provider)).state, 'cancelled');
   });
 
+for (const [where, stop, says] of [
+  ['here', (run) => run.child.stdin.write('\x03'), '명령을 멈췄습니다.'],
+  [
+    'in the app',
+    () => page('/accounts/login/cancel', { provider: 'claude-cli' }),
+    '이 로그인은 앱에서 취소되었습니다.',
+  ],
+])
+  test(
+    `stopped ${where} after a code was entered in the app’s window, it says who is signed in`,
+    { timeout: 60_000 },
+    async (t) => {
+      const [hold, seen] = ['hold', 'hold-seen'].map((file) => join(root, file));
+      t.after(() => [hold, seen].forEach((file) => rmSync(file, { force: true })));
+      signIn('claude-cli', 'thirdperson', join(data, 'profiles', work));
+      const run = login('작업 계정');
+      await run.shows('붙여 넣고 Enter');
+      writeFileSync(hold, '');
+      const code = 'good-code-for-otherperson';
+      await page('/accounts/login/code', { provider: 'claude-cli', code });
+      await until(() => existsSync(seen));
+      await sleep(1500); // More than one look at the app.
+      await stop(run);
+      await until(async () => (await job('claude-cli')).state === 'stopping');
+      rmSync(hold);
+      assert.equal((await run.ended).code, 1);
+      assert.ok(
+        run.err.endsWith(
+          `${says}\n하지만 로그인은 이미 되었습니다.\n  전: th***@example.com\n  지금: ot***@example.com\n뜻한 계정이 아니면 다시 로그인하세요.\n`,
+        ),
+        run.err,
+      );
+    },
+  );
+
 test('stopped after a code that did nothing, a signed-out account is said to be so', async () => {
   // Its mail is still known.
   const id = await account('claude-cli', '새 계정', 'ninthperson');
@@ -1053,7 +1099,10 @@ test('stopped after a code that did nothing, a signed-out account is said to be 
   run.child.stdin.write('\x03');
   const { code, err } = await run.ended;
   assert.equal(code, 1);
-  assert.match(err, /명령을 멈췄습니다\.\n이 계정은 지금 로그인되어 있지 않습니다\.\n$/);
+  assert.match(
+    err,
+    /명령을 멈췄습니다\.\n이 계정의 로그인이 보이지 않습니다\. 잠시 뒤 list로 확인하세요\.\n$/,
+  );
 });
 
 /** An app with one account, 'a', whose sign-in the test leads: `met.rows` is what runs there. */
@@ -1074,8 +1123,8 @@ async function ledApp(t, more) {
     then?.(request);
     return [200, met.rows];
   };
-  const usage = () => {
-    const now = { provider: 'claude-cli', id: 'a', signedIn: true, email: met.email };
+  met.usage = () => {
+    const now = { provider: 'claude-cli', id: 'a', signedIn: true, email: met.email, ...met.now };
     return met.email ? [200, { settings: {}, accounts: [now] }] : [500, { code: 'INTERNAL_ERROR' }];
   };
   const answers = {
@@ -1084,14 +1133,16 @@ async function ledApp(t, more) {
       200,
       { profiles: [{ provider: 'claude-cli', id: 'a', label: '계정' }], active: {} },
     ],
-    '/accounts/usage': usage,
+    '/accounts/usage': () => met.usage(),
     '/accounts/select': posted('select'),
     '/accounts/login': (request, server) =>
-      request.method === 'GET' ? [200, met.rows] : met.start(request, server),
+      request.method === 'GET' ? met.look(request) : met.start(request, server),
     '/accounts/login/code': posted('code', (request) => met.code?.(request)),
-    '/accounts/login/cancel': posted('cancel', () => (met.rows[0].state = 'cancelled')),
+    '/accounts/login/cancel': posted('cancel', () => met.cancel()),
     ...more,
   };
+  met.look = () => [200, met.rows];
+  met.cancel = () => (met.rows[0].state = 'cancelled');
   met.start = () => {
     met.posted.push('start');
     met.rows = [met.row()];
@@ -1129,21 +1180,164 @@ test('an app that cannot say who is signed in keeps no one from use and login', 
   );
 });
 
-test('a sign-in the app could not confirm, though someone else is signed in now', async (t) => {
+test('a sign-in that failed after a code: it says who is signed in now', async (t) => {
+  const met = await ledApp(t);
+  const failed = async (reason, before, after) => {
+    Object.assign(met, { email: 'firstperson@example.com', now: before });
+    met.code = () => {
+      met.now = after;
+      Object.assign(met.rows[0], { state: 'failed', reason });
+    };
+    const run = met.command('login', '계정');
+    await run.shows('붙여 넣고 Enter');
+    run.child.stdin.write('good-code\r');
+    assert.equal((await run.ended).code, 1);
+    assert.match(run.out, /지금 누구로 로그인되어 있는지 확인하는 중입니다\.\n$/);
+    return run.err.replace('<echo off><echo on>', '');
+  };
+  const other = '뜻한 계정이 아니면 다시 로그인하세요.\n';
+  // Both mails look the same once masked.
+  assert.equal(
+    await failed('LOGIN_FAILED', {}, { email: 'fifthperson@example.com' }),
+    '로그인을 확인하지 못했습니다. 다시 하세요.\n하지만 로그인은 이미 되었습니다.\n' +
+      `  전: fi***@example.com\n  지금: fi***@example.com\n두 메일은 가린 부분이 다릅니다.\n${other}`,
+  );
+  // Nobody was signed in, and the mail of the one before was still known.
+  assert.equal(
+    await failed('LOGIN_FAILED', { signedIn: false }, {}),
+    '로그인을 확인하지 못했습니다. 다시 하세요.\n하지만 로그인은 이미 되었습니다.\n' +
+      `  전: fi***@example.com · 로그인되어 있지 않음\n  지금: fi***@example.com\n${other}`,
+  );
+  assert.equal(
+    await failed('LOGIN_TIMEOUT', { signedIn: false, email: '' }, { email: '' }),
+    '10분 안에 로그인을 마치지 못했습니다. 다시 하세요.\n하지만 로그인은 이미 되었습니다.\n' +
+      `  전: 로그인되어 있지 않음\n  지금: 메일 알 수 없음\n${other}`,
+  );
+  assert.equal(
+    await failed('LOGIN_TIMEOUT'),
+    '10분 안에 로그인을 마치지 못했습니다. 다시 하세요.\n' +
+      '이 계정의 메일은 전과 같습니다: fi***@example.com\n그 사이 새로 로그인되었을 수는 있습니다.\n',
+  );
+});
+
+test('a connection that drops for a moment ends neither the sign-in nor its cancelling', async (t) => {
+  const met = await ledApp(t);
+  const { look } = met;
+  const drop = (times) => {
+    met.look = (request) => (times-- > 0 ? void request.socket.destroy() : look());
+  };
+  met.email = 'firstperson@example.com';
+  met.code = () => (met.rows[0].state = 'succeeded');
+  const run = met.command('login', '계정');
+  await run.shows('붙여 넣고 Enter');
+  drop(2);
+  run.child.stdin.write('good-code\r');
+  assert.equal((await run.ended).code, 0, run.err);
+  assert.deepEqual(met.posted, ['start', 'code']);
+
+  met.cancel = () => {
+    met.rows[0].state = 'cancelled';
+    drop(1);
+  };
+  const stopped = met.command('login', '계정');
+  await stopped.shows('붙여 넣고 Enter');
+  stopped.child.stdin.write('\x03');
+  assert.equal((await stopped.ended).code, 1);
+  assert.match(stopped.err, /<echo on>로그인을 그만두었습니다\.\n$/);
+});
+
+test('a code entered in the app’s window while the sign-in is being stopped counts', async (t) => {
   const met = await ledApp(t);
   met.email = 'firstperson@example.com';
-  met.code = () => {
-    met.email = 'otherperson@example.com';
-    Object.assign(met.rows[0], { state: 'failed', reason: 'LOGIN_FAILED' });
+  met.cancel = () => {
+    Object.assign(met.rows[0], { state: 'stopping', prompt: { codeSent: true } });
+    setTimeout(() => (met.rows = [met.row({ state: 'cancelled', prompt: undefined })]), 1000);
   };
   const run = met.command('login', '계정');
   await run.shows('붙여 넣고 Enter');
-  run.child.stdin.write('good-code\r');
+  run.child.stdin.write('\x03');
   assert.equal((await run.ended).code, 1);
-  assert.match(
-    run.err,
-    /로그인을 확인하지 못했습니다\. .+\n하지만 로그인은 이미 되었습니다\.\n {2}전: fi.+\n {2}지금: ot/,
-  );
+  assert.match(run.err, /명령을 멈췄습니다\.\n이 계정의 메일은 전과 같습니다: fi/);
+});
+
+test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, async (t) => {
+  const unsure = '로그인이 멈췄는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.\n';
+  const stop = async (run, seconds, says, code = 1) => {
+    const began = Date.now();
+    run.child.stdin.write('\x03');
+    assert.equal((await run.ended).code, code);
+    assert.ok(Date.now() - began < seconds * 1000, `${Date.now() - began} ms`);
+    assert.ok((run.out + run.err).endsWith(says + (code ? '' : run.err)), run.out + run.err);
+  };
+  const silent = async (more) => {
+    const met = await ledApp(t, more);
+    let asked = false;
+    met.silent = () => void (asked = true);
+    met.asked = () => until(() => asked);
+    return met;
+  };
+  await Promise.all([
+    (async () => {
+      const met = await silent();
+      const run = met.command('login', '계정');
+      await run.shows('붙여 넣고 Enter');
+      met.look = met.silent;
+      await met.asked();
+      await stop(run, 20, unsure);
+    })(),
+    // It says what runs, and nothing to the cancelling.
+    (async () => {
+      const met = await silent({ '/accounts/login/cancel': () => met.silent() });
+      const run = met.command('login', '계정');
+      await run.shows('붙여 넣고 Enter');
+      await stop(run, 20, unsure);
+    })(),
+    // The code was on its way.
+    (async () => {
+      const met = await silent({ '/accounts/login/code': () => (met.look = met.silent)() });
+      const run = met.command('login', '계정');
+      await run.shows('붙여 넣고 Enter');
+      run.child.stdin.write('good-code\r');
+      await met.asked();
+      await stop(run, 20, unsure + '그 사이 로그인이 되었을 수도 있습니다.\n');
+      assert.doesNotMatch(run.out, /코드를 확인하는 중/);
+    })(),
+    // The app started it and does not say so.
+    (async () => {
+      const met = await silent();
+      met.start = () => {
+        met.rows = [met.row()];
+        met.silent();
+      };
+      const run = met.command('login', '계정');
+      await met.asked();
+      await stop(run, 10, '로그인을 그만두었습니다.\n');
+      assert.deepEqual(met.posted, ['cancel']);
+    })(),
+    // Nor whether it did.
+    (async () => {
+      const met = await silent();
+      met.start = met.look = met.silent;
+      const run = met.command('login', '계정');
+      await met.asked();
+      await stop(run, 10, '시작되었는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.\n');
+    })(),
+    // The sign-in is done, and the look at its mail address takes long.
+    (async () => {
+      const met = await silent();
+      met.email = 'firstperson@example.com';
+      met.code = () => {
+        met.rows[0].state = 'succeeded';
+        met.usage = met.silent;
+      };
+      const run = met.command('login', '계정');
+      await run.shows('붙여 넣고 Enter');
+      run.child.stdin.write('good-code\r');
+      await run.shows('로그인되었습니다. 메일을 확인하는 중입니다.');
+      await met.asked();
+      await stop(run, 5, '확인하지 못했습니다. list로 확인하세요.\n', 0);
+    })(),
+  ]);
 });
 
 test('stopped before the sign-in, it starts none', { timeout: 60_000 }, async (t) => {
@@ -1151,6 +1345,7 @@ test('stopped before the sign-in, it starts none', { timeout: 60_000 }, async (t
   const met = await ledApp(t, { '/accounts/usage': () => void (asked = true) });
   const run = met.command('login', '계정');
   await until(() => asked);
+  await run.shows('지금 로그인된 메일을 확인하는 중입니다.');
   run.child.stdin.write('\x03');
   assert.equal((await run.ended).code, 1);
   assert.match(run.err, /로그인을 그만두었습니다\.\n$/);
@@ -1211,7 +1406,7 @@ test('a real terminal shows no code', { skip: !existsSync(expect) && 'no expect'
         '-c',
         `set timeout 30
         spawn $env(NODE) $env(SCRIPT) login $env(NAME)
-        expect "Ctrl+C"
+        expect "Enter"
         send "\\032"
         send "good-code-for-$env(WHO)\\r"
         expect eof
