@@ -205,6 +205,9 @@ export class DefaultLogin {
   private options: Required<Omit<Options, 'keychain'>> & Pick<Options, 'keychain'>;
   private store: Store;
   private queue = new Map<Provider, Promise<unknown>>();
+  /** The renewal of each service from its request until its answer is saved; see close(). */
+  private saving = new Map<Provider, Promise<void>>();
+  private closing = false;
   constructor(options: Options) {
     this.options = {
       home: homedir(),
@@ -322,9 +325,12 @@ export class DefaultLogin {
     provider: Provider,
     folder: string | undefined,
     fetcher: typeof fetch,
-  ): Promise<'refreshed' | 'current' | 'none'> {
+  ): Promise<'refreshed' | 'current' | 'none' | 'skipped'> {
     const release = await this.lock(provider, folder, true);
+    let saved = () => {};
+    this.saving.set(provider, new Promise((resolve) => (saved = resolve)));
     try {
+      if (this.closing) return 'skipped';
       const parts = partsOf(provider, this.options.platform).filter((part) =>
         provider === 'codex-cli' ? true : part.keys?.[0] === 'claudeAiOauth',
       );
@@ -364,7 +370,16 @@ export class DefaultLogin {
       return 'refreshed';
     } finally {
       release();
+      saved();
     }
+  }
+  /**
+   * Quitting: send no more renewals, and wait for the answer of one already sent (8 s at most, see
+   * token-refresh.ts). Its old refresh token no longer works, so the process must not end before.
+   */
+  async close() {
+    this.closing = true;
+    await Promise.all(this.saving.values());
   }
   /**
    * The Claude login (claudeAiOauth) of the default login (folder undefined) or an account
