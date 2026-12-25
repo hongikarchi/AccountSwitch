@@ -254,7 +254,7 @@ def freeze_one(page, waiting, row, a, files, out):
         return re.sub(r"⟪s:(\d+)⟫", lambda m: shots[int(m[1])], s)
     part = {**row, "html": fill(got["html"]), "styles": [fill(s) for s in got["styles"]], "faces": [fill(f) for f in got["faces"]],
             **{k: got[k] for k in ("fonts", "height", "paint")}, "notes": got["notes"] + [f"file not readable: {u}" for u in lost]}
-    part["hash"] = hashlib.sha1(json.dumps([fill("\n".join(got["seen"])), shots, *(part[k] for k in ("faces", "height", "width", "paint"))]).encode()).hexdigest()
+    part["hash"] = hashlib.sha1(json.dumps([fill("\n".join(sorted(got["seen"]))), shots, *(part[k] for k in ("faces", "height", "width", "paint"))]).encode()).hexdigest()
     part["seconds"] = [round(b - a, 3) for a, b in zip(t, t[1:])]   # open and settle, freeze, pictures and files
     return part
 
@@ -267,7 +267,9 @@ def picture(page, i, what):
       for (const root of new Set([document, el.getRootNode()])) {
         const st = document.createElement('style');
         st.className = 'shot-only';
-        st.textContent = `html,body{background:none!important}*{visibility:hidden!important}${me}{visibility:visible!important}` + (what === 'element' ? `${me} *{visibility:visible!important}` : `${me}{border-radius:0!important;border-color:transparent!important;color:transparent!important}`);
+        st.textContent = `html,body{background:none!important}*{visibility:hidden!important}${me}{visibility:visible!important}` + ({ element: `${me} *{visibility:visible!important}`, background: `${me}{border-radius:0!important;border-color:transparent!important;color:transparent!important}`,
+          words: `${me}{background:none!important;border-color:transparent!important;box-shadow:none!important}`,
+          sign: `${me}{background:none!important;border-color:transparent!important;box-shadow:none!important;color:transparent!important;-webkit-text-fill-color:transparent!important}` })[what];
         (root.head || root).append(st);
       }
       window.unhide = () => [document, el.getRootNode()].forEach((root) => root.querySelectorAll('.shot-only').forEach((e) => e.remove()));
