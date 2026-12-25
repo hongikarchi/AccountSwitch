@@ -9,7 +9,7 @@ The data folder holds the accounts' folders and `launch.json`, the address and p
 ## Decision
 
 - **The data folder is for the user, the system and administrators.** The server sets that at its start (`src/server/folder-access.ts`): on Windows with `icacls`, by SID because the names are translated; on macOS with the folder's mode. Whatever is made in the folder later follows it.
-- **What is inside first, the folder last.** A start that was cut off leaves the folder as it was, so the next one does it again; a folder found right was finished.
+- **What is inside first, the folder last.** A start that was cut off leaves the folder as it was, so the next one does it again.
 - **Later starts only look**, at the folder and at `profiles`: a file moved in on the same disk keeps the permissions it had.
 - **`webview` keeps what WebView2 set.** Its sandbox needs its own entries on some of its folders.
 - **Never outside the folder.** `icacls /T` goes through a link and changes what is there, so a folder with a link in it is done entry by entry, without the links. In a folder of the user's own choice (`ACCOUNTSWITCH_DATA`) that already holds something, only `profiles` and `launch.json` are the app's.
@@ -21,6 +21,8 @@ The data folder holds the accounts' folders and `launch.json`, the address and p
 
 - The first start after the update does the whole folder once; later ones run a few short system programs at the same time.
 - A switch does not carry permissions: a login put into `~/.claude` or `~/.codex` has that folder's, one put back has the data folder's.
+- Something outside `profiles` that could not be set the first time, or is given entries of its own later, keeps them.
+- A chosen folder that is empty at the first start is the app's as a whole at that start; the window program puts its own files there first, so with it only `profiles` and `launch.json` are set.
 - When a folder in `profiles` has a link in it, later starts look at the data folder only.
 - A file with a second name outside the data folder (a hard link) is one file with one set of permissions, so the other name gets them too.
 - A file moved out of the data folder on the same disk keeps the data folder's permissions.

@@ -95,7 +95,7 @@ async function keepOnWindows(directory: string, targets: string[], profiles: str
     const done = closed(tops[i]);
     if (done && inside) continue;
     const folder = isFolder(target);
-    // What is inside first and the folder last, so one found closed at the next start was finished.
+    // What is inside first and the folder last, so a start that was cut off is done again.
     // WebView2 lets its own sandbox into parts of its folder: what it set there stays.
     if (folder)
       await Promise.all(

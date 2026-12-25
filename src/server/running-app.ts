@@ -40,6 +40,7 @@ export async function runningApp(launchFile: string) {
   let pid: number;
   try {
     ({ url, pid } = JSON.parse(readFileSync(launchFile, 'utf8')));
+    if (!Number.isInteger(pid) || pid < 1) return undefined;
     process.kill(pid, 0); // Signal 0 only asks; another user's process refuses.
   } catch {
     return undefined;
