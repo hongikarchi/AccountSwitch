@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, renameSync } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -176,6 +177,52 @@ test('usage lookup reads each account once per interval and auto-switch picks th
   });
 });
 
+test('for the sender (SPEC 2.7) accounts not in use are read once an hour', async (t) => {
+  // Before now, so that the sign-ins of the fixture stay good for all of it.
+  let clock = Date.now() - 3 * 60 * 60_000;
+  const { service, calls, profiles, second, home } = await fixture(t, { now: () => clock });
+  const HOUR = 60 * 60_000;
+  const reads = () => {
+    const seen = calls.splice(0).map(({ url, auth }) => {
+      if (url.includes('anthropic')) return 'claude';
+      return JSON.parse(Buffer.from(auth.split('.')[1], 'base64url')).token;
+    });
+    return seen.join();
+  };
+  await service.all(false, HOUR);
+  assert.equal(reads(), 'claude,one,two');
+  for (let turn = 1; turn < 12; turn++) {
+    clock += 5 * 60_000;
+    await service.all(false, HOUR);
+    assert.equal(reads(), 'claude,one', `turn ${turn}`);
+  }
+  clock += 5 * 60_000;
+  await service.all(false, HOUR);
+  assert.equal(reads(), 'claude,one,two');
+  // The one taken into use is read at the next turn, and the window asks for all of them as ever.
+  profiles.select('codex-cli', second.id, (from, to) => {
+    const inUse = join(home, '.codex', 'auth.json');
+    mkdirSync(from, { recursive: true });
+    renameSync(inUse, join(from, 'auth.json'));
+    renameSync(join(to, 'auth.json'), inUse);
+    return () => {};
+  });
+  clock += 5 * 60_000;
+  await service.all(false, HOUR);
+  assert.equal(reads(), 'claude,two');
+  await service.all();
+  assert.equal(reads(), 'one');
+});
+
+test('numbers from before the clock was put back are read anew', async (t) => {
+  let clock = Date.now();
+  const { service, calls } = await fixture(t, { now: () => clock });
+  await service.get('claude-cli', 'default');
+  clock -= 9 * 60 * 60_000;
+  await service.get('claude-cli', 'default');
+  assert.equal(calls.length, 2);
+});
+
 test('use is told of whoever is signed in now, never with the numbers of the one before', async (t) => {
   let hold;
   let refresh = async () => 'failed';
@@ -263,6 +310,22 @@ test('auto-switch never moves to an account within 10 points of the threshold', 
     switched: false,
   });
 });
+
+for (const [minutes, switched] of [
+  [9, true],
+  [10, false],
+])
+  test(`auto switch, a candidate unread for ${minutes} minutes: ${switched}`, async (t) => {
+    let clock = Date.now();
+    const { service, second, usage } = await fixture(t, { now: () => clock });
+    service.setSettings({ autoSwitch: true, threshold: 90 });
+    // Read for the sender, at 10%. Its next reading fails.
+    await service.all(false, 60 * 60_000);
+    delete usage.two;
+    clock += minutes * 60_000;
+    const choice = await service.choose('codex-cli', 'default');
+    assert.deepEqual([choice.switched, choice.id], [switched, switched ? second.id : 'default']);
+  });
 
 test('auto switch never moves to a login the provider refused', async (t) => {
   let clock = Date.now();

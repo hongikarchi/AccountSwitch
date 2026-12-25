@@ -7,7 +7,7 @@ This file is the index: the text is in `docs/spec/`, one file per chapter, and o
 | SPEC | What | File |
 |---|---|---|
 | 1 | Scope | [01-scope.md](spec/01-scope.md) |
-| 2, 2.1 to 2.6 | Behavior that must not change: Accounts and the switch; Auto switch; Usage; Install, update, removal; Programs, server and settings; Accounts from a terminal (#361) | [02-unchanged-behavior.md](spec/02-unchanged-behavior.md) |
+| 2, 2.1 to 2.7 | Behavior that must not change: Accounts and the switch; Auto switch; Usage; Install, update, removal; Programs, server and settings; Accounts from a terminal (#361); Sending the use to one's own page (#362) | [02-unchanged-behavior.md](spec/02-unchanged-behavior.md) |
 | 3.1 | Entry and navigation | [03-01-entry-and-navigation.md](spec/03-01-entry-and-navigation.md) |
 | 3.2 | Modes | [03-02-modes.md](spec/03-02-modes.md) |
 | 3.3 | Item catalog (setup manifest) | [03-03-item-catalog.md](spec/03-03-item-catalog.md) |

@@ -18,6 +18,8 @@ const MIN_INTERVAL_MS = 3 * 60_000;
 const FORCED_INTERVAL_MS = 60_000;
 /** Percentage points below the auto-switch threshold an account must be to be switched to. */
 const HYSTERESIS = 10;
+/** How long auto switch goes by the last numbers of an account that could not be read since. */
+const UNREAD_MS = 10 * 60_000;
 
 export interface UsageWindow {
   percent: number;
@@ -196,9 +198,15 @@ export class AccountUsageService {
   }
   /**
    * Current usage of one account; network only when lookup is on and the cache is stale. The answer
-   * is of whoever is signed in when it is given, also when that changed on the way.
+   * is of whoever is signed in when it is given, also when that changed on the way. Numbers younger
+   * than `interval` are not read again.
    */
-  async get(provider: Provider, id: string, force = false): Promise<AccountUsage> {
+  async get(
+    provider: Provider,
+    id: string,
+    force = false,
+    interval = force ? FORCED_INTERVAL_MS : MIN_INTERVAL_MS,
+  ): Promise<AccountUsage> {
     const key = this.key(provider, id);
     let identity = this.identity(provider, id);
     // Somebody else signed in: the numbers so far are not theirs. A file that cannot be read just
@@ -220,14 +228,15 @@ export class AccountUsageService {
     };
     if (!identity.token)
       return this.store(key, { ...base, limitReached: false, state: 'signed-out' });
-    const age = cached?.fetchedAt ? this.options.now() - cached.fetchedAt : Infinity;
-    if (cached?.fetchedAt && age < (force ? FORCED_INTERVAL_MS : MIN_INTERVAL_MS))
-      return { ...cached, ...base };
+    // Either way: numbers from before the clock was put back are old, not from the future.
+    const age = cached?.fetchedAt ? Math.abs(this.options.now() - cached.fetchedAt) : Infinity;
+    if (cached?.fetchedAt && age < interval) return { ...cached, ...base };
     // An account not used for a while has an expired token: renew it as its CLI would.
     if (identity.expiresAt && identity.expiresAt < this.options.now()) {
       const renewed = await this.renew(provider, id);
       const now = this.identity(provider, id);
-      if (known(now) && person(now) !== person(identity)) return this.get(provider, id, force);
+      if (known(now) && person(now) !== person(identity))
+        return this.get(provider, id, force, interval);
       if (renewed === 'refreshed') identity = now;
       if (!identity.expiresAt || identity.expiresAt < this.options.now())
         return this.store(key, {
@@ -268,7 +277,7 @@ export class AccountUsageService {
       running = { login, answer };
       this.pending.set(key, running);
     }
-    return (await running.answer) ?? this.get(provider, id, force);
+    return (await running.answer) ?? this.get(provider, id, force, interval);
   }
   /**
    * Renew an expired login once at a time per account; after a failure wait 15 minutes, after the
@@ -413,12 +422,18 @@ export class AccountUsageService {
       plan: body.plan_type ?? identity.plan,
     };
   }
-  /** Every account (the CLI's own login plus added ones) of both services. */
-  async all(force = false) {
+  /**
+   * Every account (the CLI's own login plus added ones) of both services. `othersInterval`: how old
+   * the numbers of accounts not in use may be (SPEC 2.7).
+   */
+  async all(force = false, othersInterval?: number) {
     const data = this.options.profiles.list();
     const rows: AccountUsage[] = [];
     for (const provider of ['claude-cli', 'codex-cli'] as const)
-      for (const id of accountIds(data, provider)) rows.push(await this.get(provider, id, force));
+      for (const id of accountIds(data, provider)) {
+        const interval = id === data.active[provider] ? undefined : othersInterval;
+        rows.push(await this.get(provider, id, force, interval));
+      }
     return rows;
   }
   private load(usage: AccountUsage) {
@@ -428,8 +443,8 @@ export class AccountUsageService {
   /**
    * The account to use: the current one unless it is signed out, limited or at the threshold;
    * then the signed-in account of the same service with the most headroom, among those whose
-   * usage is known and at least HYSTERESIS below the threshold (so two accounts near the line do
-   * not take turns). `limited`: the current one cannot be used at all.
+   * usage is known, not for long unread, and at least HYSTERESIS below the threshold (so two
+   * accounts near the line do not take turns). `limited`: the current one cannot be used at all.
    */
   async choose(provider: Provider, current: string) {
     const settings = this.settings();
@@ -444,6 +459,8 @@ export class AccountUsageService {
         .map((id) => this.get(provider, id)),
     );
     const known = (usage: AccountUsage) => !!(usage.session || usage.weekly);
+    const age = (usage: AccountUsage) =>
+      Math.abs(this.options.now() - Date.parse(usage.checkedAt ?? ''));
     const best = others
       .filter(
         (usage) =>
@@ -451,6 +468,7 @@ export class AccountUsageService {
           // A login the provider refused looks signed in but fails on first use.
           usage.error !== 'LOGIN_EXPIRED' &&
           known(usage) &&
+          (usage.state === 'ok' || age(usage) < UNREAD_MS) &&
           this.load(usage) < settings.threshold - HYSTERESIS,
       )
       .sort((a, b) => this.load(a) - this.load(b))[0];
