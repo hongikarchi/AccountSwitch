@@ -132,6 +132,8 @@ export class AccountLogin {
     };
     child.stdout?.on('data', read);
     child.stderr?.on('data', read);
+    // A code can come after the CLI closed its input; how the login ends is the CLI's exit to say.
+    child.stdin?.on('error', () => {});
     let resolve!: () => void;
     const done = new Promise<void>((finish) => {
       resolve = finish;

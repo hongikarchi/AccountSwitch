@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { AccountLogin } from '../src/core/accounts/account-login.ts';
@@ -175,6 +176,32 @@ test('Claude address mode opens no browser, shows the address and passes the pas
   assert.equal(login.list()[0].prompt, undefined);
 });
 
+test('a code for a CLI that closed its input and still runs does not end the app', async () => {
+  let child;
+  const { login, input } = fixture({
+    // A real process, as only a real pipe can break. It is no login: it prints an address and waits.
+    spawnProcess: (_file, _args, settings) =>
+      (child = spawn(
+        process.execPath,
+        [
+          '-e',
+          `require('node:fs').closeSync(0);
+          console.log('https://claude.ai/oauth/authorize?state=invented');
+          setInterval(() => {}, 1000);`,
+        ],
+        settings,
+      )),
+    kill: undefined,
+  });
+  login.start({ ...input, provider: 'claude-cli', executable: 'claude' });
+  while (!login.list()[0].prompt.url) await tick();
+  const closed = new Promise((resolve) => child.stdin.once('close', resolve));
+  login.submitCode('claude-cli', 'invented-code');
+  await closed;
+  assert.equal(login.list()[0].state, 'running');
+  await login.close();
+  assert.equal(login.list()[0].state, 'cancelled');
+});
 test('browser mode is the earlier way; a closed device login says so', async () => {
   const { login, input, calls, children } = fixture();
   login.start({ ...input, provider: 'claude-cli', browser: true });
