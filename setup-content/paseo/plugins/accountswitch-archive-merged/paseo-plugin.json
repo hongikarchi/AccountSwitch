@@ -1,0 +1,6 @@
+{
+  "id": "accountswitch-archive-merged",
+  "name": "병합된 작업 탭 정리",
+  "description": "PR이 병합된 작업 탭을, 백업이 준비된 것만 자동으로 정리합니다. AccountSwitch가 넣었습니다.",
+  "requirements": { "paseo": ">=0.22.0" }
+}

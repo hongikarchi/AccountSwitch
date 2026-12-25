@@ -13,7 +13,10 @@ export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'replace' | 
 
 /** One row of the plan: one target on this PC. */
 interface AiSettingsRow {
-  /** Stable: `rules:claude`, `rules:codex`, `settings`, `skill:<name>`, `agents-skill:<name>`, `paseo`. */
+  /**
+   * Stable: `rules:claude`, `rules:codex`, `settings`, `skill:<name>`, `agents-skill:<name>`, `paseo`,
+   * `paseo-plugin`.
+   */
   id: string;
   part: 'rules' | 'settings' | 'skill' | 'paseo';
   /** The place on this PC, with `~` for the home folder. */
@@ -112,7 +115,14 @@ type AiApply =
       former?: { folder: string; stale: StaleFile[] };
     }
   | { kind: 'withdraw'; former: { folder: string; stale: StaleFile[] } }
-  | { kind: 'paseo'; sets: { path: string; value: unknown }[] };
+  | { kind: 'paseo'; sets: { path: string; value: unknown }[] }
+  | {
+      kind: 'paseo-plugin';
+      folder: string;
+      files: [string, string][];
+      /** Paseo's whole `plugins` map with ours added; undefined when ours is already in it. */
+      register?: Record<string, unknown>;
+    };
 
 export type PlannedRow = AiSettingsRow & { apply?: AiApply };
 
@@ -177,6 +187,7 @@ export interface Places {
   settings: string;
   skills: string;
   agentsSkills: string;
+  paseoFolder: string;
   paseoConfig: string;
   /** How a place is shown: `~` for the home folder. */
   show: (path: string) => string;
@@ -185,13 +196,15 @@ export interface Places {
 
 export function placesOf(platform: string, home: string, paseoHome?: string): Places {
   const path = platform === 'win32' ? win32 : posix;
+  const paseoFolder = path.normalize(paseoHome || path.join(home, '.paseo'));
   return {
     rules: path.join(home, '.claude', 'CLAUDE.md'),
     agentsRules: path.join(home, '.codex', 'AGENTS.md'),
     settings: path.join(home, '.claude', 'settings.json'),
     skills: path.join(home, '.claude', 'skills'),
     agentsSkills: path.join(home, '.agents', 'skills'),
-    paseoConfig: path.join(paseoHome || path.join(home, '.paseo'), 'config.json'),
+    paseoFolder,
+    paseoConfig: path.join(paseoFolder, 'config.json'),
     // With `/`: Korean fonts draw `\` as ₩, which read as a currency sign in the plan.
     show: (place) =>
       (place.toLowerCase().startsWith(home.toLowerCase())
@@ -427,6 +440,42 @@ function paseoRow(reader: AiReader, places: Places, content: string) {
   } satisfies PlannedRow;
 }
 
+/** The plugin that archives merged task workspaces (SPEC 3.11, ADR-046). */
+const PASEO_PLUGIN = 'accountswitch-archive-merged';
+
+function paseoPluginRow(reader: AiReader, places: Places, content: AiContent) {
+  const folder = places.join(places.paseoFolder, 'accountswitch', PASEO_PLUGIN);
+  const base = { id: 'paseo-plugin', part: 'paseo' as const, target: places.show(folder) };
+  const skip = (detail: string) => ({ ...base, action: 'skip', detail }) satisfies PlannedRow;
+  if (reader.paseo.kind !== 'ok') return skip('Paseo 설정을 읽을 수 없어서 건너뜁니다.');
+  const { config } = reader.paseo;
+  const plugins = isObject(config.plugins) ? config.plugins : {};
+  const ours = plugins[PASEO_PLUGIN];
+  if (isObject(ours) && ours.path !== folder)
+    return skip('같은 이름의 플러그인이 다른 폴더에 있어서 그대로 둡니다.');
+  const at = `paseo/plugins/${PASEO_PLUGIN}/`;
+  const files = [...content].flatMap(([path, text]): [string, string][] =>
+    path.startsWith(at) ? [[path.slice(at.length), text]] : [],
+  );
+  const same = files.every(
+    ([relative, text]) => reader.read(places.join(folder, relative))?.toString('utf8') === text,
+  );
+  if (ours && same) return { ...base, action: 'same' } satisfies PlannedRow;
+  const apply: AiApply = { kind: 'paseo-plugin', folder, files };
+  if (ours) return { ...base, action: 'update', apply } satisfies PlannedRow;
+  const register = { ...plugins, [PASEO_PLUGIN]: { source: 'directory', path: folder } };
+  const line = 'Paseo 플러그인은 병합이 끝난 작업 탭을 백업한 뒤 자동으로 정리합니다.';
+  const off = 'Paseo의 플러그인 기능이 꺼져 있어서, 직접 켤 때까지는 정리하지 않습니다.';
+  const unset = 'Paseo의 플러그인 기능도 켭니다.';
+  const more = { true: '', false: ` ${off}` }[String(config.pluginsEnabled)] ?? ` ${unset}`;
+  return {
+    ...base,
+    action: 'add',
+    detail: line + more,
+    apply: { ...apply, register },
+  } satisfies PlannedRow;
+}
+
 /** Paseo's config keys whose children are names, not fixed keys (its `agents.providers`). */
 const PASEO_MAPS = ['agents.providers'];
 
@@ -523,6 +572,8 @@ export function planAiSettings(
     }
   }
   rows.push(paseoRow(reader, places, content.get('paseo/config.json') ?? '{}'));
+  // After the config, which may turn Paseo's plugins on.
+  rows.push(paseoPluginRow(reader, places, content));
   return rows;
 }
 
@@ -537,6 +588,7 @@ function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
   if (row.id === 'rules:codex') return 'Codex CLI 규칙';
   if (row.id === 'settings') return 'Claude 설정';
   if (row.id === 'paseo') return 'Paseo 설정';
+  if (row.id === 'paseo-plugin') return 'Paseo 플러그인';
   if (row.id === 'agents-skills') return 'Codex CLI 스킬';
   const [kind, name] = row.id.split(':');
   return kind === 'agents-skill' ? `Codex CLI 스킬 ${name}` : `스킬 ${name}`;
@@ -568,6 +620,8 @@ const changedLine = (rows: AiSettingsRow[], verb: string) => {
     ? `고쳐져 있거나 따로 있던 ${changed.length}개(${named(changed)})는 백업한 뒤 새 버전으로 ${verb}.`
     : undefined;
 };
+/** What the Paseo plugin does: it archives workspaces by itself, so the row says so. */
+const pluginLine = (rows: AiSettingsRow[]) => rows.find((row) => row.id === 'paseo-plugin')?.detail;
 const sentence = (text: string) => (text ? `${text}.` : undefined);
 
 /**
@@ -577,7 +631,7 @@ const sentence = (text: string) => (text ? `${text}.` : undefined);
 export function planSummary(rows: AiSettingsRow[]) {
   const pending = pendingRows(rows);
   if (!pending.length) return undefined;
-  return [sentence(doing(pending, false)), changedLine(pending, '바꿉니다')]
+  return [sentence(doing(pending, false)), changedLine(pending, '바꿉니다'), pluginLine(pending)]
     .filter(Boolean)
     .join(' ');
 }
@@ -595,6 +649,7 @@ export function resultSummary(rows: AiSettingsRow[], done: string[], backup: str
   return [
     sentence(doing(written)),
     changedLine(written, '바꿨습니다'),
+    pluginLine(written),
     backup ? `백업은 ${backup} 에 있습니다.` : undefined,
   ]
     .filter(Boolean)
@@ -602,8 +657,8 @@ export function resultSummary(rows: AiSettingsRow[], done: string[], backup: str
 }
 
 /** Where a target goes inside the backup folder: `claude/…`, `codex/…`, `agents/…`, `paseo/…`. */
-function backupName(home: string, path: string, paseoConfig: string, join: Places['join']) {
-  if (path === paseoConfig) return join('paseo', 'config.json');
+function backupName(home: string, path: string, { paseoFolder, join }: Places) {
+  if (path.startsWith(paseoFolder)) return join('paseo', path.slice(paseoFolder.length));
   const inside = path.slice(home.length).replace(/^[\\/]+/, '');
   const [first, ...rest] = inside.split(/[\\/]/);
   return join(first.replace(/^\./, ''), ...rest);
@@ -656,12 +711,13 @@ export async function applyAiSettings(
 ): Promise<AiOutcome> {
   const outcome: AiOutcome = { written: { ...previous }, done: [], failed: [], backedUp: false };
   const backup = (path: string) => {
-    const to = places.join(
-      writer.backupFolder,
-      backupName(home, path, places.paseoConfig, places.join),
-    );
+    const to = places.join(writer.backupFolder, backupName(home, path, places));
     writer.copy(path, to);
     outcome.backedUp = true;
+  };
+  const setPaseo = async (path: string, value: unknown) => {
+    const result = await writer.paseo(['daemon', 'config', 'set', path, JSON.stringify(value)]);
+    if (result.code !== 0) throw new Error(`paseo daemon config set ${path}`);
   };
   for (const row of pendingRows(rows)) {
     const { apply } = row;
@@ -698,18 +754,23 @@ export async function applyAiSettings(
           removeStale(apply.former.folder, apply.former.stale, writer, places);
           writer.removeEmptyFolder(apply.former.folder);
         }
+      } else if (apply.kind === 'paseo-plugin') {
+        for (const [relative, text] of apply.files) {
+          const path = places.join(apply.folder, relative);
+          if (writer.read(path) !== undefined) backup(path);
+          writer.write(path, text);
+        }
+        const told = await writer.paseo(
+          apply.register ? ['plugin', 'install', apply.folder] : ['plugin', 'reload', PASEO_PLUGIN],
+        );
+        // Paseo is closed, or its plugins are off: it reads the config and the files when it starts.
+        if (told.code !== 0) {
+          writer.log('Paseo 플러그인은 Paseo를 다음에 켤 때 적용됩니다.');
+          if (apply.register) await setPaseo('plugins', apply.register);
+        }
       } else {
         if (writer.read(places.paseoConfig) !== undefined) backup(places.paseoConfig);
-        for (const { path, value } of apply.sets) {
-          const result = await writer.paseo([
-            'daemon',
-            'config',
-            'set',
-            path,
-            JSON.stringify(value),
-          ]);
-          if (result.code !== 0) throw new Error(`paseo daemon config set ${path}`);
-        }
+        for (const { path, value } of apply.sets) await setPaseo(path, value);
         // A daemon that is not running reads the file when it starts; that is no failure.
         const reloaded = await writer.paseo(['reload']);
         if (reloaded.code !== 0) writer.log('Paseo가 켜져 있지 않아서 다음에 켤 때 적용됩니다.');
