@@ -51,6 +51,52 @@ def browser_ready():
 needs_browser = pytest.mark.skipif(not browser_ready(), reason="Playwright or a browser is missing")
 
 
+# --- the start of a browser -------------------------------------------------------------------------------------------
+# What Playwright 1.66 says; its log names a start only when there was something to start.
+MISSING = "BrowserType.launch: Chromium distribution 'x' is not found at /x\nRun \"playwright install x\""
+NO_OWN = "BrowserType.launch: Executable doesn't exist at /x\n║     playwright install     ║"
+STOOD = "BrowserType.launch: Timeout 20000ms exceeded.\nCall log:\n  - <launching> /x --headless\n  - <launched> pid=7\n"
+CRASHED = ("BrowserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /x --headless\n"
+           "<launched> pid=7\n[pid=7][err] dyld[7]: Library not loaded: /x.dylib\n")
+
+
+class Chromium:
+    """Stands in for Playwright's: per channel what each start brings, a browser or what it fails with."""
+    def __init__(self, edge, chrome, own):
+        self.brings, self.asked = {"msedge": edge, "chrome": chrome, None: own}, []
+
+    def launch(self, channel, timeout):
+        self.asked.append(channel)
+        assert timeout == 20_000
+        got = self.brings[channel].pop(0)
+        if got != "a browser":
+            raise RuntimeError(got)
+        return got
+
+
+@pytest.mark.parametrize("trouble", [STOOD, CRASHED])
+def test_a_browser_that_did_not_start_gets_one_more_try(trouble):
+    c = Chromium([MISSING], [trouble, "a browser"], [])
+    assert S.pp.start(c) == "a browser" and c.asked == ["msedge", "chrome", "chrome"]
+
+
+def test_an_installed_browser_that_never_starts_is_named_with_its_reason():
+    c = Chromium([STOOD, STOOD], [STOOD, CRASHED], [NO_OWN])
+    with pytest.raises(SystemExit) as e:
+        S.pp.start(c)
+    assert c.asked == ["msedge", "msedge", "chrome", "chrome", None]
+    said = str(e.value)
+    assert "msedge: BrowserType.launch: Timeout 20000ms exceeded." in said and "(dyld[7]: Library not loaded: /x.dylib)" in said
+    assert "playwright install" not in said
+
+
+def test_without_any_browser_playwright_says_how_to_get_one():
+    c = Chromium([MISSING], [MISSING], [NO_OWN])
+    with pytest.raises(RuntimeError, match="playwright install"):
+        S.pp.start(c)
+    assert c.asked == ["msedge", "chrome", None]
+
+
 # --- the list, and what goes into which document ------------------------------------------------------------------------
 def test_a_folder_and_a_list_say_the_same(tmp_path):
     rows, root = S.read_list(CASES, 390)
