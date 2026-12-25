@@ -267,3 +267,60 @@ test('an answer missing fields still keeps the new refresh token (the old one no
   assert.equal(get(claude).claudeAiOauth.refreshToken, 'rotated');
   assert.equal(get(codex).tokens.refresh_token, 'rotated');
 });
+
+test('after close nothing is sent, so quitting cuts no renewal off', async (t) => {
+  const { data, profiles, login } = fixture(t);
+  const p = profiles.add('claude-cli', 'P');
+  const file = join(data, p.id, '.credentials.json');
+  const expired = { accessToken: 'old', refreshToken: 'r1', expiresAt: NOW - 1 };
+  put(file, { claudeAiOauth: expired });
+  const { fetcher, requests } = endpoint(async () => [200, { access_token: 'new' }]);
+  await login.close();
+  assert.equal(await login.refresh('claude-cli', join(data, p.id), fetcher), 'skipped');
+  assert.equal(requests.length, 0);
+  assert.deepEqual(get(file).claudeAiOauth, expired);
+});
+
+test('a switch that cannot be saved is undone, so no refresh token is sent twice', async (t) => {
+  const { home, data, profiles, login } = fixture(t);
+  const select = (id) =>
+    profiles.select('claude-cli', id, (from, to) => login.swap('claude-cli', from, to));
+  const sign = (file, name) =>
+    put(file, {
+      claudeAiOauth: { accessToken: name, refreshToken: 'r-' + name, expiresAt: NOW - 1 },
+    });
+  const current = join(home, '.claude', '.credentials.json');
+  sign(current, 'mine');
+  const p = profiles.add('claude-cli', 'P');
+  const folder = join(data, p.id);
+  sign(join(folder, '.credentials.json'), 'p');
+  // profiles.json cannot be replaced, as while a virus scanner on Windows holds it.
+  const choices = join(data, 'profiles.json');
+  const kept = readFileSync(choices);
+  rmSync(choices);
+  mkdirSync(choices);
+  assert.throws(() => select(p.id));
+  assert.equal(profiles.selected('claude-cli'), 'default');
+
+  // Later both logins expire and are renewed, the one in use and P's in its folder.
+  const { fetcher, requests } = endpoint(async (_url, init) => [
+    200,
+    { access_token: 'new', refresh_token: JSON.parse(init.body).refresh_token + '-2' },
+  ]);
+  await login.refresh('claude-cli', undefined, fetcher);
+  await login.refresh('claude-cli', folder, fetcher);
+  assert.deepEqual(
+    requests.map((request) => request.body.refresh_token),
+    ['r-mine', 'r-p'],
+  );
+
+  // Once it can be saved again, the same switch works.
+  rmSync(choices, { recursive: true });
+  writeFileSync(choices, kept);
+  select(p.id);
+  assert.equal(get(current).claudeAiOauth.refreshToken, 'r-p-2');
+  assert.equal(
+    get(join(data, 'default-claude-cli', '.credentials.json')).claudeAiOauth.refreshToken,
+    'r-mine-2',
+  );
+});
