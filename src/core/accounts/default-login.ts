@@ -123,6 +123,23 @@ const parse = (text: string) => {
 /** Where one part of one login is: a file, or a keychain item. */
 type Place = { file: string } | { service: string };
 
+/**
+ * Windows refuses to replace a file that another program has open, often for a moment only: a virus
+ * scanner, or `icacls` at the app's start (ADR-043). Tried again for about a second; waiting here
+ * keeps a switch one step.
+ */
+function replace(temporary: string, file: string) {
+  for (let left = 20; ; left--)
+    try {
+      return renameSync(temporary, file);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(code) || !left)
+        throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+}
+
 class Store {
   private keychain: () => Keychain;
   constructor(keychain: () => Keychain) {
@@ -173,7 +190,7 @@ class Store {
     const temporary = file + '.' + randomUUID() + '.tmp';
     try {
       writeFileSync(temporary, JSON.stringify(next, null, 2), { mode: 0o600, flag: 'wx' });
-      renameSync(temporary, file);
+      replace(temporary, file);
     } catch {
       if (existsSync(temporary)) unlinkSync(temporary);
       fail('DEFAULT_LOGIN_LOCKED');

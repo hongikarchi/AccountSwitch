@@ -5,10 +5,11 @@
 // Every value here is made up for the test; gh, ego-browser and Cloudflare's API are fakes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
+import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -410,6 +411,79 @@ test('set and remove go through the running engine', async () => {
     assert.equal(gone.code, 1);
   } finally {
     await app.close();
+  }
+});
+
+/** Takes the right to read a file from everybody, and gives it back. */
+function unreadable(file, yes = true) {
+  if (process.platform !== 'win32') return chmodSync(file, yes ? 0 : 0o600);
+  const change = yes ? ['/deny', '*S-1-1-0:(R)'] : ['/remove:d', '*S-1-1-0'];
+  execFileSync(`${process.env.SystemRoot}\\System32\\icacls.exe`, [file, ...change, '/Q']);
+}
+
+test('a launch file this user may not read is not called an app that is off', async () => {
+  const { directory } = await store();
+  const file = join(directory, 'launch.json');
+  writeFileSync(file, '{}');
+  unreadable(file);
+  const refused = node(READER, directory, ['set', TEAM], { input: TOKEN });
+  unreadable(file, false);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /^secret-store: this user may not read .+\n$/);
+  assertNoValue(refused.out + refused.err, 'output');
+});
+
+test('set sends only to the process that launch.json names, straight to 127.0.0.1', async () => {
+  const { directory } = await store();
+  const file = join(directory, 'launch.json');
+  // Something that counts what it is sent: as the program on the port, then as a proxy.
+  let received = 0;
+  const other = createTcpServer((socket) => {
+    socket.on('error', () => {});
+    socket.on('data', (data) => {
+      received += data.length;
+      socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n');
+    });
+  });
+  await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve));
+  const { port } = other.address();
+  const idle = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const app = await running(directory);
+  const { url } = JSON.parse(readFileSync(file, 'utf8'));
+  const [, appPort, token] = /:(\d+)\/#(.+)$/.exec(url);
+  try {
+    for (const launch of [
+      { url: `http://127.0.0.1:${port}/#${token}`, pid: idle.pid }, // it lives and does not listen
+      { url, pid: idle.pid },
+      { url: `http://localhost:${appPort}/#${token}`, pid: process.pid },
+      { url: `http://127.0.0.1:${appPort}/x/#${token}`, pid: process.pid },
+      { url, pid: String(process.pid) },
+      { url },
+    ]) {
+      writeFileSync(file, JSON.stringify(launch));
+      const refused = await nodeAsync(READER, directory, ['set', TEAM], TOKEN);
+      assert.equal(refused.code, 1, JSON.stringify(launch));
+      assert.match(refused.err, /AccountSwitch is not running/);
+      assertNoValue(refused.out + refused.err, 'refusals');
+    }
+    assert.equal(received, 0, 'nothing was sent');
+    assert.equal(node(READER, directory, ['get', TEAM]).code, 1);
+
+    writeFileSync(file, JSON.stringify({ url, pid: process.pid }));
+    const proxy = `http://127.0.0.1:${port}`;
+    const saved = await nodeAsync(READER, directory, ['set', TEAM], TOKEN, {
+      NODE_USE_ENV_PROXY: '1',
+      HTTP_PROXY: proxy,
+      http_proxy: proxy,
+      NO_PROXY: '',
+      no_proxy: '',
+    });
+    assert.equal(saved.code, 0, saved.err);
+    assert.equal(received, 0, 'the proxy was not used');
+  } finally {
+    idle.kill();
+    await app.close();
+    await new Promise((resolve) => other.close(resolve));
   }
 });
 

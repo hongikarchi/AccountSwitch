@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import fs, {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
@@ -279,6 +280,75 @@ test('after close nothing is sent, so quitting cuts no renewal off', async (t) =
   assert.equal(await login.refresh('claude-cli', join(data, p.id), fetcher), 'skipped');
   assert.equal(requests.length, 0);
   assert.deepEqual(get(file).claudeAiOauth, expired);
+});
+
+/** Renews an expired login while `refuse(nth)` names the error of the nth try to replace its file. */
+async function renewed(t, provider, refuse) {
+  const { data, profiles, login } = fixture(t);
+  const p = profiles.add(provider, 'P');
+  const claude = provider === 'claude-cli';
+  const file = join(data, p.id, claude ? '.credentials.json' : 'auth.json');
+  put(
+    file,
+    claude
+      ? { claudeAiOauth: { accessToken: 'old', refreshToken: 'r1', expiresAt: NOW - 1 } }
+      : { tokens: { access_token: jwt({ exp: NOW / 1000 - 1 }), refresh_token: 'r1' } },
+  );
+  const { fetcher } = endpoint(async () => [200, { access_token: 'new', refresh_token: 'r2' }]);
+  const { renameSync } = fs;
+  let tries = 0;
+  fs.renameSync = (from, to) => {
+    const code = to === file && refuse(tries++);
+    if (code) throw Object.assign(new Error(code), { code });
+    renameSync(from, to);
+  };
+  syncBuiltinESMExports();
+  let error;
+  try {
+    await login.refresh(provider, join(data, p.id), fetcher).catch((reason) => (error = reason));
+  } finally {
+    fs.renameSync = renameSync;
+    syncBuiltinESMExports();
+  }
+  const refreshToken = (value) =>
+    claude ? value.claudeAiOauth.refreshToken : value.tokens.refresh_token;
+  const rescue = readdirSync(data).find((name) => name.startsWith('refresh-rescue-'));
+  return {
+    error,
+    tries,
+    saved: refreshToken(get(file)),
+    rescued: rescue && refreshToken(get(join(data, rescue)).login),
+    files: readdirSync(join(data, p.id)).length,
+  };
+}
+
+test(
+  'Windows: a renewed login is saved when its file is held for a moment only',
+  { skip: process.platform !== 'win32' && 'Windows refuses it' },
+  async (t) => {
+    for (const provider of ['claude-cli', 'codex-cli'])
+      assert.deepEqual(await renewed(t, provider, (nth) => ['EPERM', 'EACCES', 'EBUSY'][nth]), {
+        error: undefined,
+        tries: 4,
+        saved: 'r2',
+        rescued: undefined,
+        files: 1,
+      });
+  },
+);
+
+test('a renewed login whose file stays held is kept aside, after a second at most', async (t) => {
+  for (const [code, again] of [
+    ['EPERM', process.platform === 'win32'],
+    ['ENOSPC', false],
+  ]) {
+    const from = performance.now();
+    const { error, tries, ...rest } = await renewed(t, 'claude-cli', () => code);
+    assert.equal(error.code, 'DEFAULT_LOGIN_LOCKED');
+    assert.equal(tries > 1, again, code);
+    assert.ok(performance.now() - from < 3000);
+    assert.deepEqual(rest, { saved: 'r1', rescued: 'r2', files: 1 });
+  }
 });
 
 test('a switch that cannot be saved is undone, so no refresh token is sent twice', async (t) => {

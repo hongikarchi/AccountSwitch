@@ -59,22 +59,29 @@ function fixture(t, options = { platform: 'win32' }) {
   return { data, id, folder: join(data, id), app, start, signIn, login, terminal };
 }
 
-/** While `task` runs, a file for which `fails(file, nth)` is true cannot be replaced; how many were tried. */
+/**
+ * While `task` runs, a file for which `fails(file, nth)` is true cannot be replaced, however often
+ * it is tried; how many were to be replaced. The time between two tries is left out.
+ */
 function failing(fails, task) {
   const { renameSync } = fs;
-  let count = 0;
+  const { wait } = Atomics;
+  const refused = new Map();
   fs.renameSync = (from, to) => {
-    if (fails(to, count++)) throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    if (!refused.has(from)) refused.set(from, fails(to, refused.size));
+    if (refused.get(from)) throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
     renameSync(from, to);
   };
+  Atomics.wait = () => 'timed-out';
   syncBuiltinESMExports();
   try {
     task();
   } finally {
     fs.renameSync = renameSync;
+    Atomics.wait = wait;
     syncBuiltinESMExports();
   }
-  return count;
+  return refused.size;
 }
 
 test('whichever writes of a switch fail, neither login is lost', (t) => {

@@ -32,9 +32,11 @@
 // ACCOUNTSWITCH_SECRET_GH (a .mjs runs through Node), ACCOUNTSWITCH_SECRET_CLOUDFLARE_API (the API's
 // base address).
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { createDecipheriv } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { Agent, request } from 'node:http';
+import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -177,49 +179,130 @@ const SAVE_ERRORS = {
   SECRET_STORE_UNAVAILABLE: 'there is no store on this platform.',
 };
 
+/** Port, token and process of the app, from the file it leaves at each start. */
+function launch() {
+  let file;
+  try {
+    file = JSON.parse(readFileSync(join(dataFolder(), 'launch.json'), 'utf8'));
+  } catch (error) {
+    if (['EACCES', 'EPERM'].includes(error.code))
+      fail(
+        1,
+        "secret-store: this user may not read AccountSwitch's data folder. Run this as the user who opened AccountSwitch.",
+      );
+    return undefined;
+  }
+  // Exactly what the app writes: no other host, no name to look up, nothing else in the address.
+  const [, port, token] = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/#([\w-]+)$/.exec(file?.url) ?? [];
+  if (!token || Number(port) > 65535 || !Number.isInteger(file.pid) || file.pid < 1)
+    return undefined;
+  return { port: Number(port), token, pid: file.pid };
+}
+
+/**
+ * Whether that process is this user's and is the one listening on the port. After a crash the file
+ * stays, and another program can get the port or the process number. The account-switch skill's
+ * `account.mjs` asks the same way (ADR-043).
+ */
+async function listening(pid, port) {
+  try {
+    process.kill(pid, 0); // Signal 0 only asks; another user's process refuses.
+  } catch {
+    return false;
+  }
+  const windows = process.platform === 'win32';
+  const [program, args] = windows
+    ? [`${process.env.SystemRoot}\\System32\\netstat.exe`, ['-ano', '-p', 'TCP']]
+    : [
+        '/usr/sbin/lsof',
+        ['-nP', '-a', '-p', String(pid), `-iTCP@127.0.0.1:${port}`, '-sTCP:LISTEN', '-t'],
+      ];
+  // A missing program is an error in the answer; one that may not run can also throw at once.
+  const out = await new Promise((resolve, reject) =>
+    // netstat lists every connection of the computer, which can pass the usual 1 MiB.
+    execFile(
+      program,
+      args,
+      { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout) => (error ? reject(error) : resolve(stdout)),
+    ),
+  ).catch(() => '');
+  // netstat's word for the state is translated; a listener is the line with no other end.
+  const line = windows
+    ? new RegExp(`^\\s*TCP\\s+127\\.0\\.0\\.1:${port}\\s+0\\.0\\.0\\.0:0\\s.*\\s${pid}\\s*$`, 'm')
+    : new RegExp(`^${pid}$`, 'm');
+  return line.test(out);
+}
+
 /**
  * Sends one write to the running AccountSwitch, with the launch link it leaves in its data folder
- * for a second start (readable by this user only, like the store). The engine stays the one
- * writer of the store, so nothing here seals or writes it.
+ * for a second start. The engine stays the one writer of the store, so nothing here seals or
+ * writes it.
  */
 async function engine(path, body, name) {
   const notRunning = () =>
-    fail(1, 'secret-store: AccountSwitch is not running. Ask the user to open it, then try again.');
-  let link;
-  try {
-    link = new URL(JSON.parse(readFileSync(join(dataFolder(), 'launch.json'), 'utf8')).url);
-  } catch {
-    notRunning();
-  }
-  const token = link.hash.slice(1);
-  if (link.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(link.hostname) || !token)
-    notRunning();
-  const origin = link.origin;
-  const post = (to, data, cookie) =>
-    fetch(new URL(to, origin), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Origin: origin,
-        ...(cookie ? { Cookie: cookie } : {}),
-      },
-      body: JSON.stringify(data),
-      redirect: 'error',
+    fail(
+      1,
+      'secret-store: AccountSwitch is not running, or it could not be told apart from another program. Ask the user to open it again, then try again.',
+    );
+  const { port, token, pid } = launch() ?? notRunning();
+  // An agent of its own uses no proxy, whatever the environment says, and `request` follows no
+  // redirect. The check comes after connecting and before the first byte: the process listened
+  // before this connection was made and still does, so the other end is that process.
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  agent.createConnection = (_options, done) => {
+    const socket = connect({ host: '127.0.0.1', port });
+    socket.on('error', done);
+    socket.once('connect', async () => {
+      if (await listening(pid, port)) return done(null, socket);
+      socket.destroy();
+      done(new Error('Not the app'));
     });
+  };
+  const post = (to, data, cookie) =>
+    new Promise((resolve, reject) =>
+      request(
+        {
+          agent,
+          host: '127.0.0.1',
+          port,
+          path: to,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: `http://127.0.0.1:${port}`,
+            ...(cookie ? { Cookie: cookie } : {}),
+          },
+          signal: AbortSignal.timeout(120_000),
+        },
+        async (answer) => {
+          try {
+            let text = '';
+            for await (const chunk of answer.setEncoding('utf8')) text += chunk;
+            resolve({ status: answer.statusCode, headers: answer.headers, text });
+          } catch (error) {
+            reject(error);
+          }
+        },
+      )
+        .on('error', reject)
+        .end(JSON.stringify(data)),
+    );
   let answer;
-  let code;
   try {
     const session = await post('/api/v1/session', { token });
-    await session.text();
-    const cookie = (session.headers.get('set-cookie') ?? '').split(';')[0];
-    if (!session.ok || !cookie) notRunning();
+    const cookie = session.headers['set-cookie']?.[0].split(';')[0];
+    if (session.status !== 200 || !cookie) notRunning();
     answer = await post(path, body, cookie);
-    code = (await answer.json().catch(() => ({})))?.code;
   } catch (error) {
     if (error instanceof Exit) throw error;
     notRunning();
   }
-  if (answer.ok) return;
+  if (answer.status === 200) return;
+  let code;
+  try {
+    code = JSON.parse(answer.text).code;
+  } catch {}
   fail(
     code === 'INVALID_INPUT' ? 2 : 1,
     `secret-store: ${name}: ${SAVE_ERRORS[code] ?? code ?? 'AccountSwitch refused it.'}`,
