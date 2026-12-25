@@ -73,6 +73,7 @@ When the Paseo tools (`mcp__paseo__*`) are available and the first request of a 
 - Ask only the values the skill needs and nothing else records, as choice questions (AskUserQuestion), batched, with a recommendation.
 - Then set it up in one go, and then do the request.
 - If the setup cannot run, say so in one line and still do the request.
+- When `paseo.json` is there but lacks `worktree.setup` or `worktree.teardown`, the skill's section 1 says how to fill it in, without asking.
 
 ## Checks and merging
 Getting a finished change merged should take minutes. One change gets one full check.
