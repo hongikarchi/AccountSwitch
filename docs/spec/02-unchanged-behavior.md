@@ -34,7 +34,7 @@ Off until the user turns it on. Every minute, a service whose account in use is 
 
 ### 2.3 Usage
 
-Each account's usage is read every three minutes with that account's own token, from addresses without public documentation (`api.anthropic.com/api/oauth/usage`, `chatgpt.com/backend-api/wham/usage`). They are not an official API: they can change or close without notice, and may be a matter under the services' terms. Tokens never reach the log or the page.
+Each account's usage is read every three minutes with that account's own token, from addresses without public documentation (`api.anthropic.com/api/oauth/usage`, `chatgpt.com/backend-api/wham/usage`). They are not an official API: they can change or close without notice, and may be a matter under the services' terms. Tokens never reach the log or the page. They are read while the window or auto switch asks for them, and while this computer sends its use (2.7).
 
 - Shown: 5-hour and 7-day use with the reset times (an account for which ChatGPT reports only 7 days shows only that), and for Claude the weekly limits per model that come in `limits`. Auto switch looks at the 5-hour and 7-day use only.
 - **Whose use it is.** An answer is of whoever is signed in to the account when it is given. When somebody else signs in, the numbers read with the earlier login are dropped, also those still on their way, and read anew. The same person signing in again keeps them, and so does a moment in which it cannot be read who is signed in.
@@ -92,3 +92,58 @@ The shipped skill [`account-switch`](../../setup-content/claude/skills/account-s
   | `accounts[].fiveHour`, `accounts[].sevenDay` | `{ "usedPercent", "resetsAt" }` of that limit: a whole number that may pass 100, and when the limit starts again, null when unknown. The whole entry is null when the use is unknown, and `fiveHour` also when ChatGPT's short limit is not one of five hours |
   | `accounts[].signInEndsAt` | when the sign-in ends, null when unknown (always for ChatGPT) |
   | `autoSwitch` | `{ "on", "threshold" }`: whether auto switch is on, and its threshold in percent |
+
+### 2.7 Sending the use to one's own page (#362, ADR-044)
+
+A person with several computers sees on one private page, on the phone, which account each of them uses and how much is left. That page belongs to a receiving server of the user's own (project-manager). AccountSwitch is the sending side only. **Off until the user connects this computer**; while it is off there is no read and no call for it.
+
+**On the screen.** One row, 사용량 보내기, under the accounts of the 계정 tab, with the parts of DESIGN 5.8.
+
+- 연결 opens three fields: 주소, 코드 (the one-time code the receiving page shows, valid for ten minutes and once) and 컴퓨터 이름. The name starts empty: the system's own name often holds a person's. Above them it says what is sent and what is not, and that only a code one made oneself belongs there, because whoever made it sees this computer's use.
+- Connected: the computer's name, when it last sent, a problem in plain words when there is one, and 연결 끊기.
+- The page learns only whether it is connected, that name, that time and that problem. Never the key or the address.
+
+**The calls**, all `POST`, over HTTPS, to the origin of the address the user typed (its path is dropped). The form is settled with the receiving side in #362.
+
+| Call | Sends | Answer |
+|---|---|---|
+| `/api/connect_computer` | `{ "version": 1, "code", "computer" }`, the code exactly as typed | 200 `{ "key" }` |
+| `/api/report_usage` | the report below, which replaces the last one | 204 |
+| `/api/disconnect_computer` | nothing: no body and no `Content-Type` | 204, and what was sent is deleted there. 401: already gone |
+
+The last two carry `Authorization: Bearer <key>`. A call ends after 15 seconds. The address must be `https://` and hold no user name or password.
+
+**The report** holds exactly these keys, all of them always there. The use is that of the account, not of this computer: the same account on two computers shows the same numbers.
+
+| Key | What |
+|---|---|
+| `version`, `sentAt` | `1`, and when it was made |
+| `accounts` | one entry per account: Claude's first, each service's in the order of the 계정 tab |
+| `accounts[].name` | the name the user gave it, without control and invisible characters. A name with an `@`, also a full-width one, or with nothing visible in it goes out as "Claude 2" or "ChatGPT 1": the service and the place in its list |
+| the other keys of `accounts[]` | `service`, `active`, `needsSignIn`, `checkedAt`, `fiveHour`, `sevenDay`, `signInEndsAt`, as `list --json` has them (2.6). `resetsAt` is rounded to the minute, since the services give it with small wobbles |
+
+Never a token, a key, an id, a path, a mail address or the system's name for the computer. An account's name has at most 80 characters and the computer's at most 40, counted as Unicode code points. The computer's name may not hold an `@` either, and is sent only at connecting.
+
+**When it sends.** Right after connecting, then at most every five minutes and only when something changed, otherwise once an hour. `sentAt` and `checkedAt` alone are no change. The window need not be open and auto switch need not be on, but the app has to run.
+
+**What it costs.** The numbers are the ones of 2.3, through the same memory, so this never reads an account more than once in three minutes. What is added is this: every five minutes the sender asks for them itself, so that they stay fresh with the window hidden and auto switch off. For each account signed in that is up to 12 reads an hour which would otherwise not happen then, and an account whose access token expired is renewed as it is with the window open.
+
+**What each answer means:**
+
+| Answer | What the app does |
+|---|---|
+| 400, 413 to a report | does not send the same content again, also after a restart; the next change is sent |
+| 401 | stops, and asks the user to connect again |
+| any 3xx | is never followed; stops, and asks the user to connect again. The code and the key go only to the address the user typed |
+| 429 | waits as long as `Retry-After` says, at least until the next turn and at most a day |
+| 5xx, any other answer, no answer | sends again at the next turn |
+
+When the key here can no longer be opened, for example after the data folder was copied to another computer, nothing is sent and the user is asked to connect again.
+
+At connecting, any answer but 200 with a key leaves everything as it was and is said under the fields: the code was not accepted (400), too many tries (429), an address that leads elsewhere (3xx), or no such receiver there.
+
+**연결 끊기** makes the call and then deletes the connection here, whatever the answer was. When it did not get through, the page says that the last figures may stay visible until the computer is cut off there. A report still on its way is given up first. Quitting the app gives up a running call too; nothing more is sent.
+
+**The key** is a file of its own, `usage-report.json` in the data folder. The address and the key are sealed in it together, the way 8.2 seals an entry, under a store key of its own. So the address cannot be changed without the key being lost. It is no entry of `secrets.json`: the 키 tab does not list it and the `secret-store` skill's script cannot read it. In plain are the computer's name, the last send, the last problem, and SHA-256 marks of the content last sent and last refused. The code and the key never reach a log, an error text, an address or the page, and neither does the receiving address: a failed call becomes one of the states above, its own error dropped.
+
+The code is `src/core/usage-report/`. A receiving server on `http://127.0.0.1` is accepted only when `startServer` is told so, which the app never does; how to try it by hand is in `docs/PLAN.md`.

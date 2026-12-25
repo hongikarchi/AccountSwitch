@@ -45,7 +45,7 @@ Each person enters, in AccountSwitch, the API keys their skills need and the id 
 }
 ```
 
-- **The store key**: 32 random bytes, made when the first entry is saved into a store with none.
+- **The store key**: 32 random bytes, made when the first entry is saved into a store with none. The connection of 2.7 is sealed the same way under a key of its own, in a file of its own, never here.
   - Windows, `"protection": "dpapi-user"`: `sealed` is the key protected by `ProtectedData.Protect` with scope `CurrentUser` and the entropy bytes of the UTF-8 text `AccountSwitch secret store`, through Windows PowerShell (`-EncodedCommand`, the key through standard input and output, never an argument).
   - macOS, `"protection": "macos-keychain"`, `"account": "<32 hex>"`: the key in hex is a generic password of the login keychain, service `accountswitch-secret-store`, that account (random per store, so a scratch `ACCOUNTSWITCH_DATA` has its own). It is written by `/usr/bin/security -i` (the command through standard input; the hex has nothing the command reader could take for syntax) and read by `/usr/bin/security find-generic-password -w`, so the reader, which runs the same program, gets no access prompt. Run only against a stand-in `security` (`tests/fake-security.mjs`); a real Mac, the write, the read and the absence of a prompt, is **verify** (#151). Windows ran with the real DPAPI (`tests/secret-store.test.mjs`).
 - **`agentUse`**: written `true` on every login and never read. Readers installed before the mark went (#151) refuse a login without it, so it stays in the file; a file without it, or with `false`, reads the same.
