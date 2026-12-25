@@ -89,6 +89,7 @@ test('the bundle has rules, settings, thirty-two skills and Paseo, and no person
     [...real.keys()].flatMap((path) => /^claude\/skills\/([^/]+)\//.exec(path)?.[1] ?? []),
   );
   assert.deepEqual([...skills].sort(), [
+    'account-switch',
     'app-control',
     'app-icons',
     'calendar-in-project',

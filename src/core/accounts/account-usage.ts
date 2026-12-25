@@ -91,11 +91,18 @@ interface Options {
   refresh?: (provider: Provider, id: string) => Promise<string>;
 }
 type RenewResult = 'refreshed' | 'current' | 'none' | 'skipped' | 'expired' | 'failed';
+/** The person of an account, and that person's login: signing in again changes the second. */
+const person = (now: { email?: string; account?: string }) =>
+  JSON.stringify([now.email, now.account]);
+const loginOf = (now: { email?: string; account?: string; token?: string }) =>
+  JSON.stringify([now.email, now.account, now.token]);
+const known = (now: { email?: string; account?: string }) => !!(now.email || now.account);
 export class AccountUsageService {
   private options: Required<Omit<Options, 'profiles' | 'file' | 'claudeCredentials' | 'refresh'>> &
     Options;
   private cache = new Map<string, AccountUsage & { fetchedAt?: number }>();
-  private pending = new Map<string, Promise<AccountUsage>>();
+  private people = new Map<string, string>();
+  private pending = new Map<string, { login: string; answer: Promise<AccountUsage | undefined> }>();
   private renewing = new Map<string, Promise<RenewResult>>();
   private renewFailed = new Map<string, { result: RenewResult; until: number }>();
   constructor(options: Options) {
@@ -187,11 +194,20 @@ export class AccountUsageService {
   private key(provider: Provider, id: string) {
     return provider + ':' + id;
   }
-  /** Current usage of one account; network only when lookup is on and the cache is stale. */
+  /**
+   * Current usage of one account; network only when lookup is on and the cache is stale. The answer
+   * is of whoever is signed in when it is given, also when that changed on the way.
+   */
   async get(provider: Provider, id: string, force = false): Promise<AccountUsage> {
     const key = this.key(provider, id);
-    const cached = this.cache.get(key);
     let identity = this.identity(provider, id);
+    // Somebody else signed in: the numbers so far are not theirs. A file that cannot be read just
+    // now names nobody, and that is not somebody else.
+    if (known(identity)) {
+      if (this.people.get(key) !== person(identity)) this.cache.delete(key);
+      this.people.set(key, person(identity));
+    }
+    const cached = this.cache.get(key);
     const base = {
       provider,
       id,
@@ -210,7 +226,9 @@ export class AccountUsageService {
     // An account not used for a while has an expired token: renew it as its CLI would.
     if (identity.expiresAt && identity.expiresAt < this.options.now()) {
       const renewed = await this.renew(provider, id);
-      if (renewed === 'refreshed') identity = this.identity(provider, id);
+      const now = this.identity(provider, id);
+      if (known(now) && person(now) !== person(identity)) return this.get(provider, id, force);
+      if (renewed === 'refreshed') identity = now;
       if (!identity.expiresAt || identity.expiresAt < this.options.now())
         return this.store(key, {
           ...(cached ?? {}),
@@ -220,11 +238,14 @@ export class AccountUsageService {
           ...(renewed === 'expired' ? { error: 'LOGIN_EXPIRED' } : {}),
         });
     }
+    const login = loginOf(identity);
     let running = this.pending.get(key);
-    if (!running) {
-      running = this.fetchUsage(provider, identity)
+    if (running?.login !== login) {
+      const keep = (value: AccountUsage & { fetchedAt?: number }) =>
+        loginOf(this.identity(provider, id)) === login ? this.store(key, value) : undefined;
+      const answer = this.fetchUsage(provider, identity)
         .then((usage) =>
-          this.store(key, {
+          keep({
             ...base,
             ...usage,
             state: 'ok' as const,
@@ -232,7 +253,7 @@ export class AccountUsageService {
           }),
         )
         .catch((error: Error) =>
-          this.store(key, {
+          keep({
             ...(cached ?? {}),
             ...base,
             limitReached: cached?.limitReached ?? false,
@@ -241,10 +262,13 @@ export class AccountUsageService {
             fetchedAt: this.options.now(),
           }),
         )
-        .finally(() => this.pending.delete(key));
+        .finally(() => {
+          if (this.pending.get(key)?.login === login) this.pending.delete(key);
+        });
+      running = { login, answer };
       this.pending.set(key, running);
     }
-    return running;
+    return (await running.answer) ?? this.get(provider, id, force);
   }
   /**
    * Renew an expired login once at a time per account; after a failure wait 15 minutes, after the

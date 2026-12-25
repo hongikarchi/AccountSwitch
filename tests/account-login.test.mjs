@@ -175,6 +175,21 @@ test('Claude address mode opens no browser, shows the address and passes the pas
   assert.equal(login.list()[0].prompt, undefined);
 });
 
+test('a code for a CLI that closed its input and still runs does not end the app', async () => {
+  const { login, input, children } = fixture({
+    kill: async () => children[0].emit('close', null),
+  });
+  login.start({ ...input, provider: 'claude-cli', executable: 'claude.exe' });
+  children[0].stdout.write('https://claude.ai/oauth/authorize?state=invented');
+  await tick();
+  login.submitCode('claude-cli', 'invented-code');
+  // What writing into a pipe that nobody reads any more comes to.
+  children[0].stdin.destroy(Object.assign(new Error('EPIPE'), { code: 'EPIPE' }));
+  await tick();
+  assert.equal(login.list()[0].state, 'running');
+  await login.close();
+  assert.equal(login.list()[0].state, 'cancelled');
+});
 test('browser mode is the earlier way; a closed device login says so', async () => {
   const { login, input, calls, children } = fixture();
   login.start({ ...input, provider: 'claude-cli', browser: true });
