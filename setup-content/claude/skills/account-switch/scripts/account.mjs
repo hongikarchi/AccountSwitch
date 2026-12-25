@@ -130,8 +130,12 @@ async function listening(pid, port) {
         ['-nP', '-a', '-p', String(pid), `-iTCP@127.0.0.1:${port}`, '-sTCP:LISTEN', '-t'],
       ];
   const out = await new Promise((resolve) =>
-    execFile(program, args, { windowsHide: true, timeout: 20_000 }, (error, stdout) =>
-      resolve(error ? '' : stdout),
+    // netstat lists every connection of the computer, which can pass the usual 1 MiB.
+    execFile(
+      program,
+      args,
+      { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout) => resolve(error ? '' : stdout),
     ),
   );
   // netstat's word for the state is translated; a listener is the line with no other end.
@@ -304,14 +308,18 @@ async function list(json) {
     }))
     .filter((row) => row.now);
   const { autoSwitch, threshold } = usage.settings;
-  // Printed at once, so a failure leaves nothing half said.
+  // Printed at once, so a failure leaves nothing half said. The JSON is ASCII: Windows PowerShell
+  // reads a program's output in the system's code page.
   if (json)
     return say(
       JSON.stringify({
         version: 1,
         accounts: rows.map(record),
         autoSwitch: { on: autoSwitch, threshold },
-      }),
+      }).replace(
+        /[\u0080-\uffff]/g,
+        (unit) => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0'),
+      ),
     );
   const lines = Object.entries(NAMES).flatMap(([provider, title]) => [
     title,
@@ -380,7 +388,8 @@ async function login(name, service) {
 
   const stop = new AbortController();
   const abort = () => stop.abort();
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  // SIGBREAK is Ctrl+Break on Windows, which the terminal does not hand over as a key.
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'];
   for (const signal of signals) process.on(signal, abort);
   // From here to the end the terminal shows nothing that is typed. A terminal that is closed
   // fails on both sides, and the sign-in is still cancelled.

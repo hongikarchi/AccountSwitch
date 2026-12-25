@@ -187,6 +187,7 @@ let printed = '';
 function start(args, { env, tty } = {}) {
   const child = spawn(process.execPath, [...(tty ? ['--import', tty] : []), script, ...args], {
     env: { ...process.env, ACCOUNTSWITCH_DATA: data, ...env },
+    stdio: ['pipe', 'pipe', 'pipe', ...(tty ? ['ipc'] : [])],
   });
   return watch(child);
 }
@@ -378,6 +379,31 @@ test('nothing is sent to a port that the named process does not hold', async (t)
   await refused(t, { url: `http://127.0.0.1:1/#${token}`, pid: process.pid });
 });
 
+test(
+  'on Windows, netstat finds the process that listens, also in a long list',
+  { skip: process.platform === 'win32' && 'the other tests use the real one' },
+  async (t) => {
+    // The command as on Windows, with a stand-in where it looks for netstat: more than 1 MiB of
+    // connections, and the listener last, with the state in Korean.
+    const SystemRoot = join(root, 'windows');
+    writeFileSync(
+      SystemRoot + '\\System32\\netstat.exe',
+      `#!/bin/sh
+      yes '  TCP    127.0.0.1:60001        127.0.0.1:60002        ESTABLISHED     4' | head -n 20000
+      echo "  TCP    127.0.0.1:${port}        0.0.0.0:0              수신 대기       $HOLDER"`,
+      { mode: 0o755 },
+    );
+    const windows = "Object.defineProperty(process, 'platform', { value: 'win32' })";
+    const env = {
+      SystemRoot,
+      NODE_OPTIONS: `--import "data:text/javascript,${encodeURIComponent(windows)}"`,
+    };
+    const { code, err } = await command(['list'], { env: { ...env, HOLDER: String(process.pid) } });
+    assert.equal(code, 0, err);
+    await refused(t, { url: app.launchUrl, pid: process.pid }, { ...env, HOLDER: '4' });
+  },
+);
+
 test('an address that is not exactly the app’s own is never connected to', async (t) => {
   const other = await trap(t);
   for (const url of [
@@ -466,7 +492,7 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
             { provider: 'claude-cli', id: 'b', label: '오래된 값' },
             { provider: 'claude-cli', id: 'c', label: '빈 계정' },
             { provider: 'claude-cli', id: 'd', label: '방금 지운 계정' },
-            { provider: 'codex-cli', id: 'e', label: '세 시간' },
+            { provider: 'codex-cli', id: 'e', label: '세 시간 😀' },
           ],
           active: { 'claude-cli': id, 'codex-cli': 'default' },
           removedDefaults: { 'claude-cli': true },
@@ -515,6 +541,8 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
   const { code, out, err } = await command(['list', '--json'], { env });
   assert.equal(code, 0, err);
   assert.equal(err, '');
+  // ASCII, for a shell that reads it in another code page; the names below are whole all the same.
+  assert.match(out, /^[\x20-\x7e]+\n$/);
   assert.deepEqual(JSON.parse(out), {
     version: 1,
     accounts: [
@@ -559,7 +587,7 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
         signInEndsAt: null,
       },
       {
-        name: '세 시간',
+        name: '세 시간 😀',
         service: 'codex',
         active: false,
         needsSignIn: false,
@@ -705,6 +733,7 @@ test('a sign-in that is already running is left alone', async () => {
 
 for (const [how, stop] of [
   ['Ctrl+C', (child) => child.stdin.write('\x03')],
+  ['Ctrl+Break', (child) => child.send('SIGBREAK')],
   ['the terminal closing', (child) => child.stdin.end()],
   ['an end from outside', (child) => child.kill('SIGTERM')],
 ])

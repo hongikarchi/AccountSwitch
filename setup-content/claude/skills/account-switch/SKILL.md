@@ -34,6 +34,7 @@ Only when the user asks for it in words in this conversation: which computer, an
 The person signs in. You only start the command where they can see it.
 
 1. Open a terminal the user can see, in the workspace they are looking at (Paseo: `create_terminal`, then `send_terminal_keys`), and start `login` there. Your own shell is refused.
+   On Windows use PowerShell or cmd: a Git Bash window without pseudo console support is no terminal to Node, and `login` refuses there.
 2. Tell the user, in Korean, which terminal it is and that it says what to do: open the address, approve, then type Claude's code there (it is not shown), or enter the code shown there on ChatGPT's page. They have ten minutes. Ctrl+C there cancels it.
 3. **From then on leave that terminal alone.** Never type, ask for, read or capture a code, never capture that terminal while the sign-in runs, and never open the address yourself.
 4. When the user says it is done, run `list` in your own shell and compare the account's masked mail address and its sign-in state.
