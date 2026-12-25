@@ -96,6 +96,7 @@ test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
       'skill:other',
       'agents-skills',
       'paseo',
+      'paseo-plugin',
     ],
   );
   assert.equal(rows['rules:claude'].action, 'add');
@@ -104,6 +105,7 @@ test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
   assert.equal(rows.settings.verdict, 'out-of-scope');
   assert.equal(rows.paseo.verdict, 'out-of-scope');
   assert.equal(rows.paseo.action, undefined);
+  assert.equal(rows['paseo-plugin'].verdict, 'out-of-scope');
   assert.equal(existsSync(join(home, '.claude')), false);
   assert.equal(existsSync(data), false);
   const text = formatDevSync(result, true);
