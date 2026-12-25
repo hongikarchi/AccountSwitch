@@ -176,6 +176,57 @@ test('usage lookup reads each account once per interval and auto-switch picks th
   });
 });
 
+test('use is told of whoever is signed in now, never with the numbers of the one before', async (t) => {
+  let hold;
+  let refresh = async () => 'failed';
+  const { service, home, calls } = await fixture(t, { refresh: () => refresh() });
+  const lookups = () => calls.filter((call) => call.url.includes('anthropic')).length;
+  const signIn = async (who, token, expiresAt = Date.now() + 3600_000) => {
+    const claudeAiOauth = { accessToken: token, expiresAt };
+    await writeFile(join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth }));
+    const oauthAccount = { emailAddress: `${who}@example.com` };
+    await writeFile(join(home, '.claude.json'), JSON.stringify({ oauthAccount }));
+  };
+  // Each token has numbers of its own; `hold` keeps the answer to the first one back.
+  const { fetch } = service.options;
+  service.options.fetch = async (url, init) => {
+    await fetch(url, init);
+    const token = init.headers.Authorization.split('-')[1];
+    if (token === 'a') await hold;
+    return Response.json({ five_hour: { utilization: { a: 11, b: 22, c: 33 }[token] } });
+  };
+  const get = async () => {
+    const { email, session } = await service.get('claude-cli', 'default');
+    return [email, session?.percent];
+  };
+  let release;
+  hold = new Promise((resolve) => (release = resolve));
+  const early = get();
+  while (!lookups()) await new Promise((resolve) => setImmediate(resolve));
+  await signIn('b', 'claude-b');
+  assert.deepEqual(await get(), ['b@example.com', 22]);
+  release();
+  assert.deepEqual(await early, ['b@example.com', 22]);
+  // What came late did not replace the numbers, and those are not asked for again.
+  assert.deepEqual(await get(), ['b@example.com', 22]);
+  assert.equal(lookups(), 2);
+
+  // The same person's new login keeps the numbers; another person's does not.
+  await signIn('b', 'claude-c');
+  assert.deepEqual(await get(), ['b@example.com', 22]);
+  assert.equal(lookups(), 2);
+  await signIn('c', 'claude-c');
+  assert.deepEqual(await get(), ['c@example.com', 33]);
+
+  // Signed in while the login of the one before was being renewed.
+  await signIn('a', 'claude-a', 1);
+  refresh = async () => {
+    await signIn('b', 'claude-b');
+    return 'failed';
+  };
+  assert.deepEqual(await get(), ['b@example.com', 22]);
+});
+
 test('auto-switch never moves to an account within 10 points of the threshold', async (t) => {
   const { service, usage } = await fixture(t);
   usage.two = 85;
