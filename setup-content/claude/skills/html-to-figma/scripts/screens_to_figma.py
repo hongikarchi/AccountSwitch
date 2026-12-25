@@ -21,6 +21,7 @@ is read, never copied. Run with `uv run --no-project --with playwright`.
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import html
 import json
@@ -208,6 +209,19 @@ def new_tab(b, a):
         p = on_disk(a.root, route.request.url)
         route.fulfill(path=p) if p else route.fulfill(status=404)
     ctx.route(FOLDER + "**", answer)
+
+    def same_fonts(route):
+        """Google answers one address in about twenty times with another cut of the font, a tenth of a pixel wider or narrower,
+        and a screen that nobody touched would count as changed: the first answer is kept and always used."""
+        p = a.sheets / f"{hashlib.sha1(route.request.url.encode()).hexdigest()[:16]}.css"
+        if not p.exists():
+            res = route.fetch()
+            if not res.ok:
+                return route.fulfill(response=res)
+            with contextlib.suppress(FileExistsError), p.open("xb") as f:   # another tab may have been first
+                f.write(res.body())
+        route.fulfill(path=p, content_type="text/css; charset=utf-8", headers={"access-control-allow-origin": "*"})
+    ctx.route(GOOGLE[0] + "**", same_fonts)
     page, waiting = ctx.new_page(), set()
     page.on("request", lambda r: waiting.add(r))
     page.on("requestfinished", lambda r: waiting.discard(r))
@@ -377,7 +391,8 @@ def store(path, what):
 
 def cmd_freeze(a):
     out, began = pathlib.Path(a.out).resolve(), time.perf_counter()
-    for d in ("_files", "shots"):
+    a.sheets = out / "_fonts"
+    for d in ("_files", "shots", "_fonts"):
         (out / d).mkdir(parents=True, exist_ok=True)
     a.saved = load(pathlib.Path(a.state)) if a.state else {}
     settled(out)
