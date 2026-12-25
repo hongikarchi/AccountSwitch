@@ -25,6 +25,8 @@ if (args[0] === '-i') {
   if (value === undefined) process.exit(44);
   process.stdout.write(value + '\n');
 } else if (args[0] === 'delete-generic-password') {
-  delete items[`${option(args, '-s')}/${option(args, '-a')}`];
+  const item = `${option(args, '-s')}/${option(args, '-a')}`;
+  if (!(item in items)) process.exit(44);
+  delete items[item];
   writeFileSync(file, JSON.stringify(items));
 } else process.exit(2);

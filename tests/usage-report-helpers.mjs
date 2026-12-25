@@ -9,6 +9,18 @@ const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
 const time = (value) => typeof value === 'string' && TIME.test(value) && !!Date.parse(value);
 const orNull = (check) => (value) => value === null || check(value);
 const flag = (value) => typeof value === 'boolean';
+// Ports `fetch` refuses, and Windows may hand out one of them.
+const REFUSED = new Set([
+  1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669,
+  6679, 6697, 10080,
+]);
+/** Listens on 127.0.0.1, on a port that can be called. */
+export async function listen(server, port = 0) {
+  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+  if (!REFUSED.has(server.address().port)) return;
+  await new Promise((resolve) => server.close(resolve));
+  await listen(server);
+}
 /** Exactly these keys, each as its check says. */
 const shape = (checks) => (value) =>
   !!value &&
@@ -102,7 +114,7 @@ export async function startReceiver(port = 0) {
     }
     say(404);
   });
-  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+  await listen(server, port);
   receiver.address = `http://127.0.0.1:${server.address().port}`;
   receiver.close = () =>
     new Promise((resolve) => {

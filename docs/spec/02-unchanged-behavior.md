@@ -138,7 +138,7 @@ Never a token, a key, an id, a path, a mail address or the system's name for the
 | 429 | waits as long as `Retry-After` says, at least until the next turn and at most a day |
 | 5xx, any other answer, no answer | sends again at the next turn |
 
-When the key here can no longer be opened, for example after the data folder was copied to another computer, nothing is sent and the user is asked to connect again.
+When the key here can no longer be opened, for example after the data folder was copied to another computer, nothing is sent and the user is asked to connect again. It is tried again at every turn, since a locked keychain may open.
 
 At connecting, any answer but 200 with a key leaves everything as it was and is said under the fields: the code was not accepted (400), too many tries (429), an address that leads elsewhere (3xx), or no such receiver there.
 

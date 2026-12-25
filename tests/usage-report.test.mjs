@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
+  listen,
   signIn,
   standInForProviders,
   startReceiver,
@@ -367,7 +368,7 @@ test('a redirect is never followed, with the code or with the key', async () => 
     elsewhere.push(request.url);
     response.end();
   });
-  await new Promise((done) => other.listen(0, '127.0.0.1', done));
+  await listen(other);
   closing.push(() => new Promise((done) => other.close(done)));
   const Location = `http://127.0.0.1:${other.address().port}/api/report_usage`;
   for (const status of [301, 302, 303, 307, 308]) {
@@ -609,12 +610,32 @@ test('a key that cannot be opened, or a changed file: nothing is sent', async ()
   assert.deepEqual(make().status(), { connected: false });
 });
 
+test('a store key gone from the keychain: connecting again and 연결 끊기 still work', async () => {
+  const { receiver, directory, use, connect, after, make } = await senderFor();
+  // A running app remembers the opened key: each time the app was started again since.
+  const restarted = () => {
+    writeFileSync(process.env.FAKE_KEYCHAIN_FILE, '{}');
+    return make();
+  };
+  await connect();
+  use.rows[0].session.percent = 50;
+  const second = restarted();
+  assert.equal(await after(5, second), 1);
+  assert.equal(second.status().problem, 'LOCKED');
+  await connect(second);
+  assert.equal(second.status().problem, undefined);
+  assert.equal(await after(0, second), 2);
+  assert.deepEqual(await restarted().disconnect(), { connected: false, told: false });
+  assert.deepEqual(readdirSync(directory), []);
+  assert.equal(receiver.calls.length, 4, 'two connections and a report of each');
+});
+
 const script = (path, args, env) =>
   new Promise((done) =>
     execFile(
       process.execPath,
       [resolve('setup-content/claude/skills', path), ...args],
-      { env: { ...process.env, ...env } },
+      { env: { ...process.env, ACCOUNTSWITCH_SECRET_SECURITY: FAKE_SECURITY, ...env } },
       (error, out, err) => done({ code: error?.code ?? 0, out, err }),
     ),
   );
