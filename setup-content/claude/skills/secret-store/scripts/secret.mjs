@@ -184,7 +184,12 @@ function launch() {
   let file;
   try {
     file = JSON.parse(readFileSync(join(dataFolder(), 'launch.json'), 'utf8'));
-  } catch {
+  } catch (error) {
+    if (['EACCES', 'EPERM'].includes(error.code))
+      fail(
+        1,
+        "secret-store: this user may not read AccountSwitch's data folder. Run this as the user who opened AccountSwitch.",
+      );
     return undefined;
   }
   // Exactly what the app writes: no other host, no name to look up, nothing else in the address.

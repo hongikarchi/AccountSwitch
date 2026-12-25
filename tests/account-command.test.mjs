@@ -1,9 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import dns from 'node:dns';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -397,6 +405,24 @@ test('without a launch file, or with one it cannot read, the app is not running'
   assert.match(err, /^AccountSwitch가 꺼져 있거나/);
   for (const value of ['x', null, {}, { url: app.launchUrl }, { url: app.launchUrl, pid: '1' }])
     await refused(t, value);
+});
+
+/** Takes the right to read a file from everybody, and gives it back. */
+function unreadable(file, yes = true) {
+  if (process.platform !== 'win32') return chmodSync(file, yes ? 0 : 0o600);
+  const change = yes ? ['/deny', '*S-1-1-0:(R)'] : ['/remove:d', '*S-1-1-0'];
+  execFileSync(`${process.env.SystemRoot}\\System32\\icacls.exe`, [file, ...change, '/Q']);
+}
+
+test('a launch file this user may not read is not called an app that is off', async () => {
+  const folder = join(root, 'unreadable');
+  const env = launch(folder, { url: app.launchUrl, pid: process.pid });
+  unreadable(join(folder, 'launch.json'));
+  const { code, out, err } = await command(['list'], { env });
+  unreadable(join(folder, 'launch.json'), false);
+  assert.equal(code, 3);
+  assert.equal(out, '');
+  assert.match(err, /^이 사용자는 .+ 읽을 수 없습니다\. .+ 사용자로 실행하세요\.\n$/);
 });
 
 test('nothing is sent to a port that the named process does not hold', async (t) => {

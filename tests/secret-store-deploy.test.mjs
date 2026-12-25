@@ -5,9 +5,9 @@
 // Every value here is made up for the test; gh, ego-browser and Cloudflare's API are fakes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -412,6 +412,25 @@ test('set and remove go through the running engine', async () => {
   } finally {
     await app.close();
   }
+});
+
+/** Takes the right to read a file from everybody, and gives it back. */
+function unreadable(file, yes = true) {
+  if (process.platform !== 'win32') return chmodSync(file, yes ? 0 : 0o600);
+  const change = yes ? ['/deny', '*S-1-1-0:(R)'] : ['/remove:d', '*S-1-1-0'];
+  execFileSync(`${process.env.SystemRoot}\\System32\\icacls.exe`, [file, ...change, '/Q']);
+}
+
+test('a launch file this user may not read is not called an app that is off', async () => {
+  const { directory } = await store();
+  const file = join(directory, 'launch.json');
+  writeFileSync(file, '{}');
+  unreadable(file);
+  const refused = node(READER, directory, ['set', TEAM], { input: TOKEN });
+  unreadable(file, false);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /^secret-store: this user may not read .+\n$/);
+  assertNoValue(refused.out + refused.err, 'output');
 });
 
 test('set sends only to the process that launch.json names, straight to 127.0.0.1', async () => {

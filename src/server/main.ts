@@ -38,7 +38,10 @@ async function main() {
   const running = await runningApp(launchFile).catch((error) => {
     // Two servers on one folder would both renew its logins, so this one does not start.
     console.error(error);
-    console.error('AccountSwitch may already be running, and the system did not say.');
+    // The window shows the last line.
+    console.error(
+      '이미 켜져 있는지 확인하지 못했습니다. 컴퓨터를 다시 시작한 뒤 AccountSwitch를 실행하세요.',
+    );
     process.exit(1);
   });
   if (running) {
@@ -50,10 +53,11 @@ async function main() {
   }
 
   const kept = keepToUser(directory, launchFile).catch((error) =>
-    console.error('The permissions of the data folder were not set.', error),
+    console.error('Permissions of the data folder:', error),
   );
-  // Many files with links among them can take minutes: the rest is then done while the app runs.
-  await Promise.race([kept, setTimeout(10_000)]);
+  // Not longer: a second start finds this one only once launch.json is written. Many files can take
+  // minutes, and what is left is done while the app runs.
+  await Promise.race([kept, setTimeout(3_000)]);
   const app = await startServer({ directory, port: Number(process.env.ACCOUNTSWITCH_PORT) || 0 });
   writeFileSync(launchFile, JSON.stringify({ url: app.launchUrl, pid: process.pid }), {
     mode: 0o600,

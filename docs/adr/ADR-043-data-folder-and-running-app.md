@@ -9,19 +9,20 @@ The data folder holds the accounts' folders and `launch.json`, the address and p
 ## Decision
 
 - **The data folder is for the user, the system and administrators.** The server sets that at its start (`src/server/folder-access.ts`): on Windows with `icacls`, by SID because the names are translated; on macOS with the folder's mode. Whatever is made in the folder later follows it.
-- **What is inside first, the folder last.** A start that was cut off leaves the folder as it was, so the next one does it again.
+- **The user first, what is inside next, the folder last.** The user gets an entry of their own on the folder before anything is taken away, so a folder that somebody else owns stays usable at every step, and two starts at once do not undo each other. Nothing is put back after a failure. A start that was cut off leaves the folder open, so the next one does it again.
 - **Later starts only look**, at the folder and at `profiles`: a file moved in on the same disk keeps the permissions it had.
+- **The app does not wait for all of it.** `launch.json` is written after the wait, and a second start in that time would not find the app, so the wait is short (three seconds). One `icacls` may take ten minutes: a slow computer finishes behind the running app instead of beginning again at each start.
 - **`webview` keeps what WebView2 set.** Its sandbox needs its own entries on some of its folders.
-- **Never outside the folder.** `icacls /T` goes through a link and changes what is there, so a folder with a link in it is done entry by entry, without the links. In a folder of the user's own choice (`ACCOUNTSWITCH_DATA`) that already holds something, only `profiles` and `launch.json` are the app's.
+- **Never outside the folder.** `icacls /T` goes through a link and changes what is there, so a folder with a link in it is done entry by entry, without the links. In a folder of the user's own choice (`ACCOUNTSWITCH_DATA`, or the usual one replaced by a link) that already holds something, only `profiles` and `launch.json` are the app's.
 - **The app is known by its process.** `launch.json` names the process and the port; the system says which process listens there. `src/server/running-app.ts` asks for a second start, and `secret.mjs` with its own copy, because a skill is installed as a folder that cannot share a file with the app.
 - **`secret.mjs` asks after it has connected and before it sends**, so that the process it asked about is the one at the other end. It uses `node:http` with an agent of its own: a plain connection to `127.0.0.1`, with a moment to ask in between.
-- **A second start that gets no answer from the system stops.** Two servers on one data folder would both renew its logins, and a login renewed by one ends the other's.
+- **A second start that gets no answer from the system** connects to the port: refused means that no app runs there, so it starts. When something answers it stops. Two servers on one data folder would both renew its logins, and a login renewed by one ends the other's.
 
 ## Consequences
 
 - The first start after the update does the whole folder once; later ones run a few short system programs at the same time.
 - A switch does not carry permissions: a login put into `~/.claude` or `~/.codex` has that folder's, one put back has the data folder's.
-- Something outside `profiles` that could not be set the first time, or is given entries of its own later, keeps them.
+- Something outside `profiles` that could not be set the first time, or is given entries of its own later, keeps them. In `profiles` it is tried again at each start and named on the error output.
 - A chosen folder that is empty at the first start is the app's as a whole at that start; the window program puts its own files there first, so with it only `profiles` and `launch.json` are set.
 - When a folder in `profiles` has a link in it, later starts look at the data folder only.
 - A file with a second name outside the data folder (a hard link) is one file with one set of permissions, so the other name gets them too.
