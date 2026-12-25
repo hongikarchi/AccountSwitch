@@ -6,9 +6,11 @@ What Figma makes of the frozen parts was looked at in Figma on 2026-12-26 (refer
 draws differently"); here only what is sent is checked.
 """
 import argparse
+import base64
 import contextlib
 import http.server
 import io
+import itertools
 import json
 import pathlib
 import re
@@ -335,6 +337,48 @@ def test_only_what_changed_goes_again_and_a_newer_skill_changes_nothing(frozen, 
 
 
 # --- a screen that nobody touched stays the same ----------------------------------------------------------------------------
+DRAWN = """<meta charset="utf-8"><style>.round { width: 80px; height: 80px; border-radius: 50%; background: conic-gradient(teal 40%, silver 0) }</style>
+<progress value="0.6"></progress><div class="round"></div><canvas id="chart" width="600" height="200"></canvas>
+<script>const pen = document.getElementById('chart').getContext('2d'); pen.lineWidth = 2; pen.moveTo(0, 150);
+[90, 120, 60, 80].forEach((y, i) => pen.lineTo(150 * i + 150, y)); pen.stroke();</script>"""
+# As Chrome on a Mac draws from one time to the next: some pixels lighter or darker by 1 of 255.
+A_HAIR = """async ([data, turn]) => {
+  const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+  const c = Object.assign(document.createElement('canvas'), { width: im.width, height: im.height }), pen = c.getContext('2d');
+  pen.drawImage(im, 0, 0);
+  const all = pen.getImageData(0, 0, c.width, c.height);
+  for (let i = turn * 4; i < all.data.length; i += 4 * 37) if (all.data[i + 3] === 255) all.data[i + turn % 3] += all.data[i + turn % 3] > 127 ? -1 : 1;
+  pen.putImageData(all, 0, 0);
+  return c.toDataURL().split(',')[1];
+}"""
+
+
+@needs_browser
+def test_a_picture_counts_as_changed_only_when_an_eye_sees_it(tmp_path, monkeypatch):
+    took, taken, turns = S.picture, set(), itertools.count()   # the workers take pictures at the same time
+
+    def picture(page, *which):
+        got = base64.b64decode(page.evaluate(A_HAIR, [base64.b64encode(took(page, *which)).decode(), next(turns)]))
+        taken.add(got)
+        return got
+    monkeypatch.setattr(S, "picture", picture)
+    monkeypatch.setattr(S, "GOOGLE", ("http://127.0.0.1:9/",))   # no font is asked for from here
+    seen = {"value": ('value="0.6"', 'value="0.62"'), "colour": ("<progress", '<progress style="accent-color: #c33"'),
+            "ground": ("teal 40%", "teal 41%"), "chart": ("120, 60", "120, 61")}
+    app, out = tmp_path / "app", tmp_path / "out"
+    (app / "plants").mkdir(parents=True)
+
+    def freeze_all(changed):
+        for name, (was, now) in seen.items():
+            (app / "plants" / f"{name}.html").write_text(DRAWN.replace(was, now) if changed else DRAWN, encoding="utf-8")
+        return freeze(app, out)
+    assert "4 to upload" in freeze_all(False)
+    S.store(out / "sent.json", S.load(out / "plan.json")[0]["screens"])
+    assert "0 to upload" in freeze_all(False) and len(taken) == 2 * 4 * 3
+    assert "4 to upload" in freeze_all(True)
+    assert "0 to upload" in freeze_all(False), "the changes taken back"
+
+
 def test_a_web_font_without_an_ending_is_known_by_its_first_bytes():
     assert [S.pp.mime_of("https://fonts.example/l/font?kit=x", head + b"\0" * 20) for head in (b"wOF2", b"wOFF")] == ["font/woff2", "font/woff"]
 

@@ -143,6 +143,19 @@ SCROLL = """async () => {
 }"""
 
 
+# Whether an eye sees no difference between two PNG pictures. A colour counts by as much as shows: a nearly clear pixel may have any.
+ALIKE = """async (two) => {
+  const [a, b] = await Promise.all(two.map(async (data) => {
+    const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const pen = new OffscreenCanvas(im.width, im.height).getContext('2d', { willReadFrequently: true });
+    pen.drawImage(im, 0, 0);
+    return pen.getImageData(0, 0, im.width, im.height);
+  }));
+  const shown = (d, i) => (i % 4 === 3 ? d[i] : d[i] * d[i | 3] / 255);
+  return a.width === b.width && a.height === b.height && a.data.every((_, i) => Math.abs(shown(a.data, i) - shown(b.data, i)) <= 2);
+}"""
+
+
 def read_list(where, width):
     """The rows of the list or folder, and the folder their files are in."""
     where = pathlib.Path(where).resolve()
@@ -256,13 +269,14 @@ def freeze_one(page, waiting, row, a, files, out):
     t.append(time.perf_counter())
     got = page.evaluate((HERE / "freeze-page.js").read_text(encoding="utf-8"))
     t.append(time.perf_counter())
-    shots = [files.keep(picture(page, i, what), "image/png") for i, what in enumerate(got["shots"])]
+    shots = [picture(page, i, what) for i, what in enumerate(got["shots"])]
     if a.shots:
         page.screenshot(path=str(out / "shots" / f'{row["id"]}.png'), full_page=True, scale="css",
                         clip={"x": 0, "y": 0, "width": row["width"], "height": got["height"]})
     names = [files.get(page.context, u) for u in got["urls"]]
     lost = [u for u, d in zip(got["urls"], names) if not d]
     as_signed_in(page, a.saved)
+    shots = [files.keep(first_taken(page, data, out / "_pictures", f'{row["id"]}-{i}'), "image/png") for i, data in enumerate(shots)]
     t.append(time.perf_counter())
 
     def fill(s):
@@ -276,7 +290,9 @@ def freeze_one(page, waiting, row, a, files, out):
 
 
 def picture(page, i, what):
-    """One element as a PNG, everything else hidden: what the import cannot draw."""
+    """One element as a PNG, everything else hidden: what the import cannot draw. A canvas gave its own already."""
+    if what.startswith("data:"):
+        return base64.b64decode(what.partition(",")[2])
     clip = page.evaluate("""([i, what]) => {
       const find = (root) => root.querySelector(`[data-shot="${i}"]`) || [...root.querySelectorAll('*')].reduce((got, e) => got || (e.shadowRoot && find(e.shadowRoot)), null);
       const el = find(document), me = `[data-shot="${i}"]`, r = el.getBoundingClientRect();
@@ -293,6 +309,19 @@ def picture(page, i, what):
     }""", [i, what])
     data = page.screenshot(clip=clip, full_page=True, omit_background=True)
     page.evaluate("unhide()")
+    return data
+
+
+def first_taken(page, data, kept, name):
+    """The picture of this place as it was first taken, while no eye sees a difference. Chrome on a Mac draws its own controls a
+    hair differently each time (some pixels by 1 of 255, 2026-12-26), and a screen that nobody touched would count as changed.
+    One that does look different is kept beside the first, so that a change taken back is known again."""
+    own = kept / f"{name}-{hashlib.sha1(data).hexdigest()[:16]}.png"
+    if not own.exists():
+        for was in map(pathlib.Path.read_bytes, sorted(kept.glob(f"{name}-*.png"))):
+            if page.evaluate(ALIKE, [base64.b64encode(d).decode() for d in (was, data)]):
+                return was
+        own.write_bytes(data)
     return data
 
 
@@ -392,7 +421,7 @@ def store(path, what):
 def cmd_freeze(a):
     out, began = pathlib.Path(a.out).resolve(), time.perf_counter()
     a.sheets = out / "_fonts"
-    for d in ("_files", "shots", "_fonts"):
+    for d in ("_files", "shots", "_fonts", "_pictures"):
         (out / d).mkdir(parents=True, exist_ok=True)
     a.saved = load(pathlib.Path(a.state)) if a.state else {}
     settled(out)

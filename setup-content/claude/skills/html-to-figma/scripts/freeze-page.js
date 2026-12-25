@@ -4,7 +4,8 @@
 // The browser's own line ends are written into the texts, as Figma ends lines by other rules, and what a clamped text hides
 // is cut off; what Figma's import is known to drop is drawn another way. So nothing has to be put right in Figma.
 // Returns { html, styles, seen, urls, faces, shots, fonts, height, paint, notes }: `html` names a style by `class="§n§"`, a file by
-// `⟪u:n⟫` and a picture still to be taken by `⟪s:n⟫`; the caller replaces them. `data-box` is where the app has the element.
+// `⟪u:n⟫` and a picture by `⟪s:n⟫`; the caller replaces them. `shots` says how each picture is to be taken, or is the picture
+// itself (a canvas, as a data address). `data-box` is where the app has the element.
 // `seen` is what the browser said about each element before anything here changed it: the same screen gives the same one
 // after this script was changed.
 async () => {
@@ -380,7 +381,8 @@ async () => {
     }
     if (name === 'canvas') {
       size();
-      let data; try { data = el.toDataURL(); } catch { data = shot(el, 'element'); }
+      let data; try { data = el.toDataURL(); } catch { data = 'element'; }
+      if (data !== 'data:,') data = shot(el, data);   // `data:,` is a canvas without a size
       seen.push(data + boxed(el));
       return open('img', ` src="${data}" alt=""`);
     }
