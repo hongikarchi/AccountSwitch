@@ -40,6 +40,8 @@ const USAGE = `쓰는 법:
 이름에 띄어쓰기가 있으면 따옴표로 묶으세요.`;
 const NOT_RUNNING =
   'AccountSwitch가 꺼져 있거나, 이 사용자가 켠 것인지 확인하지 못했습니다. 이 컴퓨터에서 AccountSwitch를 다시 켠 뒤 해 보세요.';
+const NOT_READABLE =
+  '이 사용자는 AccountSwitch의 데이터 폴더를 읽을 수 없습니다. AccountSwitch를 켠 사용자로 실행하세요.';
 const TOO_OLD =
   'AccountSwitch의 답을 읽지 못했습니다. AccountSwitch를 최신 버전으로 업데이트한 뒤 다시 하세요.';
 const NO_ANSWER =
@@ -111,8 +113,8 @@ function launch() {
   let file;
   try {
     file = JSON.parse(readFileSync(join(dataFolder(), 'launch.json'), 'utf8'));
-  } catch {
-    throw new Exit(3, NOT_RUNNING);
+  } catch (error) {
+    throw new Exit(3, ['EACCES', 'EPERM'].includes(error.code) ? NOT_READABLE : NOT_RUNNING);
   }
   // Exactly what the app writes: no other host, no name to look up, nothing else in the address.
   const [, port, token] = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/#([\w-]+)$/.exec(file?.url) ?? [];

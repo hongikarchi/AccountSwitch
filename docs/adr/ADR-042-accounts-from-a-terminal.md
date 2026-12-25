@@ -11,7 +11,7 @@ A command that uses that file has two things to prove: the app has to know that 
 ## Decision
 
 - **A script in a shipped skill**, `account-switch`, with Node's built-ins only, calling the endpoints the page calls. The endpoints are unchanged, so installed copies answer it already.
-- **The caller is proven by reading `launch.json`.** Its token is new at each start. The proof rests on who may read the file. On macOS its mode, 0600, lets only its owner read it. On Windows the mode does nothing: who may read it is whatever the permissions inherited from the user's profile folder say, and that is at least the system itself and administrators.
+- **The caller is proven by reading `launch.json`.** Its token is new at each start. The proof rests on who may read the file. On macOS its mode, 0600, lets only its owner read it. On Windows the mode does nothing; there the app keeps the data folder, or the file itself in a folder of the user's choice, to the user, the system and administrators (ADR-043, with its limits).
 - **The app is proven by its process.** `launch.json` names the process that listens. On every connection the command first connects, then asks the system whether that process is this user's (signal 0) and is the one that listens on `127.0.0.1` at that port (`lsof` on macOS, `netstat` on Windows), and only then sends the first byte. The app writes the file after it has started listening and keeps listening, so a connection made after reading the file, with the listener confirmed afterwards, ends at the app.
 - **The connection goes nowhere else.** The address must be exactly `http://127.0.0.1:<port>/#<token>`. The connection is a plain socket to `127.0.0.1`, through an agent of the command's own.
 - **A sign-in needs a terminal on both sides**, input and output. The command refuses before it starts anything otherwise.
@@ -20,7 +20,7 @@ A command that uses that file has two things to prove: the app has to know that 
 
 | Case | macOS | Windows |
 |---|---|---|
-| Another user reads `launch.json` | refused by the file's mode | up to the permissions inherited from the user's profile folder |
+| Another user reads `launch.json` | refused by the file's mode | refused by the permissions the app sets (ADR-043) |
 | Another user connects to the port | reaches the server, has no token or cookie: refused | the same |
 | A web page (another site, DNS rebinding) | the server refuses another `Host`, another `Origin` and a missing cookie, and no page can read the file | the same |
 | The file is stale after a crash and the process is gone, or its number now belongs to another user | signal 0 fails: nothing is sent | the same |

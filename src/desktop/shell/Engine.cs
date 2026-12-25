@@ -47,6 +47,8 @@ namespace AccountSwitch.Desktop
                 RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                // The window shows its last line, which can be Korean.
+                StandardErrorEncoding = System.Text.Encoding.UTF8,
             };
             start.EnvironmentVariables.Remove("NODE_OPTIONS");
             start.EnvironmentVariables.Remove("NODE_PATH");

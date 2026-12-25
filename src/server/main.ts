@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { restoreDefaultLogins } from '../core/accounts/restore.ts';
 import { dataFolder } from './data-folder.ts';
+import { keepToUser } from './folder-access.ts';
+import { runningApp } from './running-app.ts';
 import { startServer } from './server.ts';
 
 // Start the local app and open it in the default browser. A second start opens the running one.
@@ -32,21 +35,29 @@ async function main() {
     for (const failure of result.failed) console.error(failure);
     process.exit(result.failed.length ? 1 : 0);
   }
-  try {
-    const running = JSON.parse(readFileSync(launchFile, 'utf8')) as { url: string; pid: number };
-    process.kill(running.pid, 0);
-    const alive = await fetch(new URL('api/v1/accounts', running.url)).catch(() => undefined);
-    if (alive) {
-      open(running.url);
-      // The PC program shows the running one instead (it does not own it).
-      if (desktop) console.log(`AccountSwitch attached: ${running.url}`);
-      else console.log(`AccountSwitch is already running: ${new URL(running.url).origin}`);
-      process.exit(0);
-    }
-  } catch {
-    /* Not running. */
+  const running = await runningApp(launchFile).catch((error) => {
+    // Two servers on one folder would both renew its logins, so this one does not start.
+    console.error(error);
+    // The window shows the last line.
+    console.error(
+      '이미 켜져 있는지 확인하지 못했습니다. 컴퓨터를 다시 시작한 뒤 AccountSwitch를 실행하세요.',
+    );
+    process.exit(1);
+  });
+  if (running) {
+    open(running);
+    // The PC program shows the running one instead (it does not own it).
+    if (desktop) console.log(`AccountSwitch attached: ${running}`);
+    else console.log(`AccountSwitch is already running: ${new URL(running).origin}`);
+    process.exit(0);
   }
 
+  const kept = keepToUser(directory, launchFile).catch((error) =>
+    console.error('Permissions of the data folder:', error),
+  );
+  // Not longer: a second start finds this one only once launch.json is written. Many files can take
+  // minutes, and what is left is done while the app runs.
+  await Promise.race([kept, setTimeout(3_000)]);
   const app = await startServer({ directory, port: Number(process.env.ACCOUNTSWITCH_PORT) || 0 });
   writeFileSync(launchFile, JSON.stringify({ url: app.launchUrl, pid: process.pid }), {
     mode: 0o600,
