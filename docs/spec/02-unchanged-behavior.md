@@ -66,10 +66,14 @@ Sparkle can resume a pending install without looking for a newer one ([Sparkle #
 The shipped skill [`account-switch`](../../setup-content/claude/skills/account-switch/SKILL.md) (3.11) carries `scripts/account.mjs`, a command for a person or an agent on a computer where AccountSwitch is running, on Windows and macOS. It needs only Node. Its commands and exit codes are in that `SKILL.md`, the one place. What holds for the app:
 
 - **Only what the 계정 tab's buttons do**, through the same endpoints, so the app's own checks hold: see the accounts, 사용, 자동 전환 on (80, 90, 95 or 99 %, or as it was) and off, and 다시 로그인 in address mode. Not adding, renaming, ordering, signing out or removing an account.
+- **사용 is refused for an account whose sign-in has ended**, where the page shows 로그인 in its place. When the app cannot say whether it has, the switch goes on.
+- **`list` keeps the order of the 계정 tab**, and shows its 자동 전환 실패 while the app reports one.
 - **An account is named as the list shows it**, with the service when both have the name. A name that fits none or several is refused with the choices, never guessed.
 - **Only the same user of the same computer.** The command reads the address and token of the running app from `launch.json`. It uses that address only when it is `http://127.0.0.1:<port>/`, connects without a proxy, follows no redirect, and before it sends anything on a connection it has the system confirm that the process named in the file is this user's and is the one listening on that port. Otherwise it stops, having sent nothing. What this does not prove is in ADR-042.
-- **Output.** Never a token, session value or the app's address. A mail address is masked, in an account's name too, and control characters are taken out of everything shown. Nothing is written to disk.
-- **다시 로그인 needs a terminal** for its input and its output. It shows the provider's address; the person types Claude's code there, unseen, or enters Codex's one-time code, shown once, on the provider's page. A code is never an argument, an environment variable or piped in. Ctrl+C, Ctrl+Break or closing the terminal cancels the sign-in the command started and no other. A sign-in already running for that service is left alone.
+- **Output.** Never a token, session value or the app's address. A mail address is masked, in an account's name too, also with a full-width `＠` and with a quoted first part, and control characters are taken out of everything shown. An unexpected error is one line, never the error's own text. Nothing is written to disk.
+- **다시 로그인 needs a terminal** for its input and its output. It shows the provider's address; the person types Claude's code there, unseen, or enters Codex's one-time code, shown once, on the provider's page. Nothing typed is echoed from the start of the command, and what was typed before the address was shown is dropped. A code may be typed again: Claude Code asks once more after one that was cut short, and the app cannot tell. A code is never an argument, an environment variable or piped in. Ctrl+Z does nothing. A sign-in already running for that service is left alone.
+- **Stopping it**: Ctrl+C, Ctrl+Break or closing the terminal cancels the sign-in the command started and no other, then waits up to 15 seconds for its end. The CLI saves a login while the app still says that it runs, and the app calls it cancelled all the same. So once a code was sent, or ChatGPT's was shown, the command looks who is signed in now and says it: as before (it may have been renewed), someone else, nobody, or that it cannot tell. An end it could not see is said to be looked up in the app.
+- **When the connection drops while a sign-in starts**, the command looks once more and cancels one only when it is surely its own: the same account, started after the request. Otherwise it says to look in the app.
 - **After the sign-in** it says whether the mail address is the one the account had before, or which one it is now when none was known. As on the page, a sign-in as someone else is kept, not refused.
 - The app not running, or answering in a way the command cannot read: one Korean line that says what to do.
 - **How old the use is.** `list` says when the numbers were read only when they are old: the last look failed, or the sign-in needs renewing.
@@ -78,7 +82,7 @@ The shipped skill [`account-switch`](../../setup-content/claude/skills/account-s
   | Key | What |
   |---|---|
   | `version` | `1`. A change other than an added key raises it |
-  | `accounts` | one entry per account, Claude's first |
+  | `accounts` | one entry per account, Claude's first, each service's in the order of the 계정 tab |
   | `accounts[].name` | the name the user gave it, a mail address in it masked, as the other commands take it |
   | `accounts[].service` | `"claude"` or `"codex"`, as the other commands take it |
   | `accounts[].active` | whether it is the account in use of its service |

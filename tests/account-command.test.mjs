@@ -55,21 +55,36 @@ function signIn(provider, who, folder, more) {
 }
 
 // `node auth …` stands in for Claude Code and `node login …` for Codex CLI. Claude signs in as the
-// person named in the code; Codex as the one in the file `approve`, once that is there.
+// person named in the code, asks again after a cut one, and takes a moment to end; Codex as the one
+// in the file `approve`, once that is there. While the file `late` is there Claude gives no address,
+// and while `hold` is there neither says who is signed in; `hold-seen` tells that one was asked.
 const CLAUDE_URL = 'https://claude.ai/oauth/authorize?code=true&state=invented';
 const CODEX_URL = 'https://auth.openai.com/codex/device';
 const CODEX_CODE = 'WXYZ-12345';
+const without = `const without = (name, go) => {
+    const file = join(${JSON.stringify(root)}, name);
+    if (!existsSync(file)) return go();
+    writeFileSync(file + '-seen', '');
+    setTimeout(without, 20, name, go);
+  };`;
 writeFileSync(
   join(root, 'auth'),
   `const { existsSync, writeFileSync } = require('node:fs');
   const { join } = require('node:path');
+  ${without}
   const own = process.env.CLAUDE_CONFIG_DIR;
   const file = join(own ?? join(process.env.HOME, '.claude'), '.credentials.json');
   if (process.argv[2] === 'status')
-    console.log(JSON.stringify({ loggedIn: existsSync(file), authMethod: 'claude.ai' }));
+    without('hold', () =>
+      console.log(JSON.stringify({ loggedIn: existsSync(file), authMethod: 'claude.ai' })),
+    );
   else {
-    console.log('Open this page: \\x1b]8;;${CLAUDE_URL}\\x07${CLAUDE_URL}\\x1b]8;;\\x07');
-    process.stdin.once('data', (line) => {
+    process.on('SIGTERM', () => setTimeout(() => process.exit(1), 300));
+    without('late', () =>
+      console.log('Open this page: \\x1b]8;;${CLAUDE_URL}\\x07${CLAUDE_URL}\\x1b]8;;\\x07'),
+    );
+    process.stdin.on('data', (line) => {
+      if (String(line).startsWith('cut-code')) return console.log('Invalid code. Paste it again:');
       const who = /^good-code-for-(\\w+)$/.exec(String(line).trim())?.[1];
       if (!who) process.exit(1);
       writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: who } }));
@@ -85,16 +100,18 @@ writeFileSync(
   join(root, 'login'),
   `const { existsSync, readFileSync, writeFileSync } = require('node:fs');
   const { join } = require('node:path');
+  ${without}
   const file = join(process.env.CODEX_HOME ?? join(process.env.HOME, '.codex'), 'auth.json');
   if (process.argv[2] === 'status') {
     if (!existsSync(file)) process.exit(1);
-    console.error('Logged in using ChatGPT');
+    without('hold', () => console.error('Logged in using ChatGPT'));
   } else {
     console.log('Open ${CODEX_URL} and enter \\x1b[94m${CODEX_CODE}\\x1b[0m');
     const approve = ${JSON.stringify(join(root, 'approve'))};
     setInterval(() => {
-      if (!existsSync(approve)) return;
-      writeFileSync(file, readFileSync(approve));
+      const login = existsSync(approve) && readFileSync(approve);
+      if (!login?.length) return;
+      writeFileSync(file, login);
       process.exit(0);
     }, 50);
   }`,
@@ -223,6 +240,10 @@ const command = (args, options) => {
   return run.ended;
 };
 const login = (...args) => start(['login', ...args], { tty: terminal });
+const until = async (true_) => {
+  for (const limit = Date.now() + 30_000; !(await true_()); await sleep(20))
+    assert.ok(Date.now() < limit, String(true_));
+};
 
 // Accounts of both services; "공용" is in both. One is named after its mail address.
 signIn('claude-cli', 'firstperson');
@@ -286,6 +307,16 @@ test('a name in both services, an unknown one and a signed-out account are refus
   const empty = await command(['use', '빈 계정']);
   assert.equal(empty.code, 1);
   assert.match(empty.err, /로그인되어 있지 않습니다/);
+  assert.deepEqual((await page('/accounts')).active, before.active);
+
+  // Signed in once, and that has ended.
+  const ended = await command(['use', '공용', 'claude']);
+  assert.equal(ended.code, 1);
+  assert.equal(ended.out, '');
+  assert.match(
+    ended.err,
+    /^로그인이 끝난 계정이라 .+ 먼저 다시 로그인하세요: Claude 계정 '공용'\n$/,
+  );
   assert.deepEqual((await page('/accounts')).active, before.active);
 
   assert.equal((await command(['use', '공용', 'codex'])).code, 0);
@@ -425,13 +456,16 @@ test('an address that is not exactly the app’s own is never connected to', asy
 test('a token of another start is refused', (t) =>
   refused(t, { url: `${origin}/#${'A'.repeat(token.length)}`, pid: process.pid }));
 
-/** An app of this process with these answers: path → [status, body, headers]. */
+/**
+ * An app of this process with these answers: path → [status, body, headers], or a function that
+ * gives them, or nothing when it saw to the answer itself.
+ */
 async function otherApp(t, answers) {
   const server = createServer((request, response) => {
-    const [status, body, more] = answers[request.url.slice('/api/v1'.length)] ?? [
-      404,
-      { code: 'NOT_FOUND' },
-    ];
+    const known = answers[request.url.slice('/api/v1'.length)] ?? [404, { code: 'NOT_FOUND' }];
+    const answer = typeof known === 'function' ? known(request, server) : known;
+    if (!answer) return;
+    const [status, body, more] = answer;
     response.writeHead(status, { 'Content-Type': 'application/json', ...more });
     response.end(typeof body === 'string' ? body : JSON.stringify(body));
   });
@@ -469,6 +503,132 @@ test('an app that is too old, or answers something else, is said to need an upda
     assert.doesNotMatch(out, /undefined/);
     assert.match(err, /^AccountSwitch의 답을 읽지 못했습니다\. .+업데이트한 뒤 다시 하세요\.\n$/);
   }
+});
+
+/** Environment that runs this in the command before it starts. */
+const first = (code) => ({
+  NODE_OPTIONS: `--import "data:text/javascript,${encodeURIComponent(code)}"`,
+});
+/** The same, with this in place of what asks the system who listens; `open`: it has connected. */
+const system = (execFile) =>
+  first(`import cp from 'node:child_process';
+  import net from 'node:net';
+  import { syncBuiltinESMExports } from 'node:module';
+  const { connect } = net;
+  let open = false;
+  let asked = 0;
+  net.connect = (...args) => connect(...args).once('connect', () => (open = true));
+  cp.execFile = (program, args, options, done) => { ${execFile} };
+  syncBuiltinESMExports();`);
+const listener = ({ url, pid }) =>
+  JSON.stringify(
+    `${pid}\n  TCP    127.0.0.1:${new URL(url).port}    0.0.0.0:0    LISTENING    ${pid}\n`,
+  );
+
+test('the listener is looked up on every connection, once that is open', async (t) => {
+  const met = [];
+  const close = { Connection: 'close' };
+  const other = await otherApp(t, {
+    '/session': () => {
+      met.push('session');
+      return [200, {}, { ...session[2], ...close }];
+    },
+    '/accounts': () => {
+      met.push('accounts');
+      return [200, { profiles: [], active: {} }, close];
+    },
+    '/accounts/usage': [200, { settings: {}, accounts: [] }, close],
+  });
+  // Another program takes the port after the first answer.
+  const once = `done(null, asked++ ? '' : ${listener(other)});`;
+  await refused(t, other, system(once));
+  assert.deepEqual(met, ['session']);
+
+  const env = launch(join(root, 'open'), other);
+  const answer = `done(null, open ? ${listener(other)} : ''); open = false;`;
+  const { code, err } = await command(['list'], { env: { ...env, ...system(answer) } });
+  assert.equal(code, 0, err);
+});
+
+test('whatever goes wrong ends in one line', async (t) => {
+  // A program that may not run throws at once; one that is missing says so later.
+  for (const how of ['throw error;', 'done(error);'])
+    await refused(
+      t,
+      { url: app.launchUrl, pid: process.pid },
+      system(`const error = new Error('spawn /invented/folder EPERM'); ${how}`),
+    );
+
+  const { code, err } = await command(['list'], {
+    env: first(`setImmediate(() => { throw new Error('/invented/folder'); });`),
+  });
+  assert.equal(code, 3);
+  assert.match(err, /^AccountSwitch의 답을 읽지 못했습니다\. .+\n$/);
+
+  // Nobody reads the answer any more.
+  const run = start(['list']);
+  run.child.stdout.destroy();
+  assert.equal((await run.ended).err, '');
+  assert.equal(run.code, 0);
+});
+
+test('list keeps the order of the app, masks every kind of mail and tells a failed switch', async (t) => {
+  const names = {
+    default: 'first＠example.com',
+    b: '"first last"@example.com',
+    c: String.raw`"first\"last"@example.com`,
+    d: 'name at example.com',
+  };
+  const { default: label, ...added } = names;
+  const settings = { autoSwitch: true, threshold: 80 };
+  const failure = { provider: 'codex-cli', to: 'b', code: 'DEFAULT_LOGIN_LOCKED' };
+  const env = launch(
+    join(root, 'order'),
+    await otherApp(t, {
+      '/session': session,
+      '/accounts': [
+        200,
+        {
+          profiles: Object.entries(added).map(([id, label]) => ({
+            provider: 'claude-cli',
+            id,
+            label,
+          })),
+          active: {},
+          defaultLabels: { 'claude-cli': label },
+          removedDefaults: { 'codex-cli': true },
+          order: { 'claude-cli': ['d', 'b', 'default'] },
+        },
+      ],
+      '/accounts/usage': () => [
+        200,
+        {
+          settings,
+          accounts: Object.keys(names).map((id) => ({ provider: 'claude-cli', id })),
+          autoSwitch: { failure },
+        },
+      ],
+    }),
+  );
+  const shown = ['name at example.com', '***@example.com', 'fi***＠example.com', '***@example.com'];
+  const { out } = await command(['list'], { env });
+  assert.deepEqual(
+    out.match(/^ {2}(?! ).+/gm).map((line) => line.trim()),
+    shown,
+  );
+  assert.match(
+    out,
+    /자동 전환: 켜짐 \(기준 80%\)\n자동 전환 실패 · ChatGPT: 로그인 파일을 쓰지 못했습니다\. .+\n$/,
+  );
+  const json = JSON.parse((await command(['list', '--json'], { env })).out);
+  assert.deepEqual(
+    json.accounts.map((row) => row.name),
+    shown,
+  );
+  failure.code = 'AUTO_SWITCH_FAILED';
+  assert.match((await command(['list'], { env })).out, /실패 · ChatGPT: AUTO_SWITCH_FAILED\n$/);
+  settings.autoSwitch = false;
+  assert.match((await command(['list'], { env })).out, /자동 전환: 꺼짐\n$/);
 });
 
 test('list --json holds exactly the keys that other programs read', async (t) => {
@@ -652,6 +812,12 @@ test('a sign-in needs a terminal, and starts nothing without one', async () => {
   assert.equal(code, 2);
   assert.equal(out, '');
   assert.match(err, /사람이 보는 터미널에서만/);
+  // A terminal on one side only is a program's too.
+  for (const side of ['input', 'output']) {
+    const half = await start(['login', '작업 계정'], { tty: `${terminal}?${side}` }).ended;
+    assert.equal(half.code, 2, side);
+    assert.match(half.err, /^다시 로그인은 사람이 보는 터미널에서만/);
+  }
   assert.deepEqual(await page('/accounts/login'), []);
 });
 
@@ -688,7 +854,7 @@ test('Claude: says when another person signed in, and when the code was wrong', 
   wrong.child.stdin.write('wrong-code-typed\r');
   await wrong.ended;
   assert.equal(wrong.code, 1);
-  assert.match(wrong.err, /로그인을 확인하지 못했습니다/);
+  assert.match(wrong.err, /로그인을 확인하지 못했습니다\. 다시 하세요\.\n$/);
 });
 
 test('ChatGPT: shows the one-time code once and says who signed in', async () => {
@@ -731,15 +897,19 @@ test('a sign-in that is already running is left alone', async () => {
   while ((await job('claude-cli')).state !== 'cancelled') await sleep(20);
 });
 
+// Windows has no signals from outside; there the command is told the name.
+const signal = (name) => (child) =>
+  process.platform === 'win32' ? child.send(name) : child.kill(name);
 for (const [how, stop] of [
   ['Ctrl+C', (child) => child.stdin.write('\x03')],
   ['Ctrl+Break', (child) => child.send('SIGBREAK')],
   ['the terminal closing', (child) => child.stdin.end()],
-  ['an end from outside', (child) => child.kill('SIGTERM')],
+  ['the terminal hanging up', signal('SIGHUP')],
+  ['an end from outside', signal('SIGTERM')],
 ])
   test(
     `${how} cancels the sign-in it started, and only that one`,
-    { skip: how === 'an end from outside' && process.platform === 'win32' && 'no signals' },
+    { timeout: 60_000 },
     async () => {
       const codex = await page('/accounts/login', { provider: 'codex-cli', id: shared });
       const run = login('작업 계정');
@@ -748,8 +918,8 @@ for (const [how, stop] of [
       stop(run.child);
       const { code, err } = await run.ended;
       assert.equal(code, 1);
-      assert.match(err, /로그인을 그만두었습니다/);
-      while ((await job('claude-cli')).state === 'stopping') await sleep(20);
+      assert.match(err, /로그인을 그만두었습니다\.\n$/);
+      // It has ended by now, so the next sign-in can start at once.
       assert.equal((await job('claude-cli')).id, id);
       assert.equal((await job('claude-cli')).state, 'cancelled');
       assert.equal((await job('codex-cli')).id, codex.id);
@@ -775,9 +945,259 @@ test('a sign-in the app started in its place is not cancelled', async () => {
   while ((await job('claude-cli')).state !== 'cancelled') await sleep(20);
 });
 
+test('what is typed before the address is shown is neither echoed nor sent', async () => {
+  // The echo is off before the command knows anything.
+  const unknown = await login('없는 계정').ended;
+  assert.match(unknown.err, /^<echo off><echo on>그 이름의 계정이 없습니다/);
+
+  const late = join(root, 'late');
+  writeFileSync(late, '');
+  const run = login('작업 계정');
+  await run.shows('다시 로그인합니다');
+  run.child.stdin.write('good-code-for-otherperson\rgood-');
+  const unsent = async () => {
+    await sleep(1500); // More than one look at the app.
+    const { state, prompt } = await job('claude-cli');
+    assert.equal(state, 'running');
+    assert.ok(!prompt.codeSent);
+  };
+  await unsent();
+  rmSync(late);
+  await run.shows('붙여 넣고 Enter');
+  await unsent();
+  run.child.stdin.write('good-code-for-thirdperson\r');
+  const { code, out, err } = await run.ended;
+  assert.equal(code, 0, err);
+  assert.match(out, / th\*\*\*@example\.com\n(?:뜻한 .+\n)?$/);
+});
+
+test('Ctrl+Z does nothing, and a code is taken again', { timeout: 60_000 }, async () => {
+  signIn('claude-cli', 'thirdperson', join(data, 'profiles', work));
+  const run = login('작업 계정');
+  await run.shows('붙여 넣고 Enter');
+  run.child.stdin.write('\x1a');
+  run.child.stdin.write('cut-code-typed\r');
+  await run.shows('그대로면 코드를 처음부터 끝까지 다시 복사해 붙여 넣고');
+  // Stopping would turn the echo on, also where the system does not let the command be stopped.
+  assert.equal(run.err, '<echo off>');
+  run.child.stdin.write('good-code-for-thirdperson\r');
+  const { code, out, err } = await run.ended;
+  assert.equal(code, 0, err);
+  assert.match(out, /전과 같은 메일입니다: th\*\*\*@example\.com\n$/);
+});
+
+// The CLI has saved the login, and the app is still asking it who is signed in.
+for (const [what, name, before, who, says] of [
+  [
+    'someone else',
+    '작업 계정',
+    'thirdperson',
+    'otherperson',
+    /^명령을 멈췄습니다\.\n하지만 로그인은 이미 되었습니다\.\n {2}전: th\*\*\*@example\.com\n {2}지금: ot\*\*\*@example\.com\n/,
+  ],
+  [
+    'the same person',
+    '작업 계정',
+    'otherperson',
+    'otherperson',
+    /^명령을 멈췄습니다\.\n이 계정의 메일은 전과 같습니다: ot\*\*\*@example\.com\n그 사이 새로 로그인되었을 수는/,
+  ],
+  [
+    'someone else in ChatGPT',
+    '공용',
+    'sixthperson',
+    'ninthperson',
+    /^명령을 멈췄습니다\.\n하지만 로그인은 이미 되었습니다\.\n {2}전: si\*\*\*@example\.com\n {2}지금: ni\*\*\*@example\.com\n/,
+  ],
+])
+  test(`stopped after the CLI signed ${what} in, it says so`, { timeout: 60_000 }, async (t) => {
+    const [hold, seen, approve] = ['hold', 'hold-seen', 'approve'].map((file) => join(root, file));
+    t.after(() => [hold, seen, approve].forEach((file) => rmSync(file, { force: true })));
+    const [provider, id] = name === '공용' ? ['codex-cli', shared] : ['claude-cli', work];
+    signIn(provider, before, join(data, 'profiles', id));
+    const run = login(name, provider === 'codex-cli' ? 'chatgpt' : 'claude');
+    await run.shows('그만두려면 Ctrl+C');
+    writeFileSync(hold, '');
+    if (provider === 'codex-cli') {
+      const id_token = jwt({ email: `${who}@example.com` });
+      put(approve, { tokens: { access_token: who, account_id: who, id_token } });
+    } else run.child.stdin.write(`good-code-for-${who}\r`);
+    await until(() => existsSync(seen));
+    if (provider === 'claude-cli') await run.shows('코드를 확인하는 중입니다');
+    run.child.stdin.write('\x03');
+    await until(async () => (await job(provider)).state === 'stopping');
+    await sleep(500);
+    assert.equal(run.child.exitCode, null);
+    assert.equal(run.err, '<echo off>');
+    rmSync(hold);
+    const { code, err } = await run.ended;
+    assert.equal(code, 1);
+    assert.match(err.replace('<echo off><echo on>', ''), says);
+    assert.equal((await job(provider)).state, 'cancelled');
+  });
+
+test('stopped after a code that did nothing, a signed-out account is said to be so', async () => {
+  // Its mail is still known.
+  const id = await account('claude-cli', '새 계정', 'ninthperson');
+  rmSync(join(data, 'profiles', id, '.credentials.json'));
+  const run = login('새 계정');
+  await run.shows('붙여 넣고 Enter');
+  run.child.stdin.write('cut-code-typed\r');
+  await run.shows('코드를 확인하는 중입니다');
+  run.child.stdin.write('\x03');
+  const { code, err } = await run.ended;
+  assert.equal(code, 1);
+  assert.match(err, /명령을 멈췄습니다\.\n이 계정은 지금 로그인되어 있지 않습니다\.\n$/);
+});
+
+/** An app with one account, 'a', whose sign-in the test leads: `met.rows` is what runs there. */
+async function ledApp(t, more) {
+  const met = { rows: [], posted: [] };
+  met.row = (other) => ({
+    id: 'job',
+    provider: 'claude-cli',
+    profileId: 'a',
+    operation: 'login',
+    state: 'running',
+    startedAt: new Date().toISOString(),
+    prompt: { url: CLAUDE_URL, needsCode: true },
+    ...other,
+  });
+  const posted = (what, then) => (request) => {
+    met.posted.push(what);
+    then?.(request);
+    return [200, met.rows];
+  };
+  const usage = () => {
+    const now = { provider: 'claude-cli', id: 'a', signedIn: true, email: met.email };
+    return met.email ? [200, { settings: {}, accounts: [now] }] : [500, { code: 'INTERNAL_ERROR' }];
+  };
+  const answers = {
+    '/session': session,
+    '/accounts': [
+      200,
+      { profiles: [{ provider: 'claude-cli', id: 'a', label: '계정' }], active: {} },
+    ],
+    '/accounts/usage': usage,
+    '/accounts/select': posted('select'),
+    '/accounts/login': (request, server) =>
+      request.method === 'GET' ? [200, met.rows] : met.start(request, server),
+    '/accounts/login/code': posted('code', (request) => met.code?.(request)),
+    '/accounts/login/cancel': posted('cancel', () => (met.rows[0].state = 'cancelled')),
+    ...more,
+  };
+  met.start = () => {
+    met.posted.push('start');
+    met.rows = [met.row()];
+    return [202, met.rows[0]];
+  };
+  const env = launch(mkdtempSync(join(root, 'led-')), await otherApp(t, answers));
+  met.command = (...args) => start(args, { env, tty: terminal });
+  return met;
+}
+
+test('an app that cannot say who is signed in keeps no one from use and login', async (t) => {
+  const met = await ledApp(t);
+  assert.equal((await met.command('use', '계정').ended).code, 0);
+  assert.deepEqual(met.posted, ['select']);
+
+  met.code = () => (met.rows[0].state = 'succeeded');
+  const run = met.command('login', '계정');
+  await run.shows('붙여 넣고 Enter');
+  run.child.stdin.write('good-code\r');
+  assert.equal((await run.ended).code, 0, run.err);
+  assert.doesNotMatch(run.out, /지금까지/);
+  assert.match(run.out, /어느 메일로 로그인했는지는 확인하지 못했습니다\. list로 확인하세요\.\n$/);
+
+  // Stopped after a code whose answer got lost, it cannot tell what became of it.
+  met.code = (request) => request.socket.destroy();
+  const stopped = met.command('login', '계정');
+  await stopped.shows('붙여 넣고 Enter');
+  stopped.child.stdin.write('good-code\r');
+  await stopped.shows('코드를 확인하는 중입니다');
+  stopped.child.stdin.write('\x03');
+  assert.equal((await stopped.ended).code, 1);
+  assert.match(
+    stopped.err,
+    /명령을 멈췄습니다\.\n그 사이 로그인이 되었을 수도 있습니다\. list로 확인하세요\.\n$/,
+  );
+});
+
+test('a sign-in the app could not confirm, though someone else is signed in now', async (t) => {
+  const met = await ledApp(t);
+  met.email = 'firstperson@example.com';
+  met.code = () => {
+    met.email = 'otherperson@example.com';
+    Object.assign(met.rows[0], { state: 'failed', reason: 'LOGIN_FAILED' });
+  };
+  const run = met.command('login', '계정');
+  await run.shows('붙여 넣고 Enter');
+  run.child.stdin.write('good-code\r');
+  assert.equal((await run.ended).code, 1);
+  assert.match(
+    run.err,
+    /로그인을 확인하지 못했습니다\. .+\n하지만 로그인은 이미 되었습니다\.\n {2}전: fi.+\n {2}지금: ot/,
+  );
+});
+
+test('stopped before the sign-in, it starts none', { timeout: 60_000 }, async (t) => {
+  let asked;
+  const met = await ledApp(t, { '/accounts/usage': () => void (asked = true) });
+  const run = met.command('login', '계정');
+  await until(() => asked);
+  run.child.stdin.write('\x03');
+  assert.equal((await run.ended).code, 1);
+  assert.match(run.err, /로그인을 그만두었습니다\.\n$/);
+  assert.deepEqual(met.posted, []);
+});
+
+test('a start whose answer got lost is cancelled only when it is surely its own', async (t) => {
+  const met = await ledApp(t);
+  const lost = async (other) => {
+    met.posted = [];
+    met.start = (request) => {
+      met.rows = other ? [met.row(other)] : [];
+      request.socket.destroy();
+    };
+    const { code, err } = await met.command('login', '계정').ended;
+    assert.equal(code, 1);
+    return err;
+  };
+  assert.match(await lost({}), /연결이 끊겨 로그인을 시작하지 못했습니다\. 다시 하세요\.\n$/);
+  assert.deepEqual(met.posted, ['cancel']);
+  for (const other of [
+    undefined,
+    { startedAt: new Date(Date.now() - 1000).toISOString() },
+    { profileId: 'b' },
+    { provider: 'codex-cli' },
+    { operation: 'logout' },
+  ]) {
+    assert.match(await lost(other), /시작되었는지 확인하지 못했습니다\. 앱의 계정 탭에서 확인/);
+    assert.deepEqual(met.posted, []);
+  }
+});
+
+test('an app that ends during the sign-in: the end is said to be unsure', async (t) => {
+  const met = await ledApp(t);
+  const { start } = met;
+  let app;
+  met.start = (request, server) => {
+    app = server;
+    return start();
+  };
+  const run = met.command('login', '계정');
+  await run.shows('붙여 넣고 Enter');
+  app.close();
+  app.closeAllConnections();
+  run.child.stdin.write('\x03');
+  assert.equal((await run.ended).code, 1);
+  assert.match(run.err, /로그인이 멈췄는지 확인하지 못했습니다\. 앱의 계정 탭에서 확인하세요\.\n$/);
+});
+
 // The same in a real terminal, where the system would echo what is typed.
 const expect = '/usr/bin/expect';
 test('a real terminal shows no code', { skip: !existsSync(expect) && 'no expect' }, async () => {
+  signIn('claude-cli', 'otherperson', join(data, 'profiles', work));
   const run = watch(
     spawn(
       expect,
@@ -785,7 +1205,8 @@ test('a real terminal shows no code', { skip: !existsSync(expect) && 'no expect'
         '-c',
         `set timeout 30
         spawn $env(NODE) $env(SCRIPT) login $env(NAME)
-        expect "Enter"
+        expect "Ctrl+C"
+        send "\\032"
         send "good-code-for-$env(WHO)\\r"
         expect eof
         exit [lindex [wait] 3]`,
@@ -810,7 +1231,8 @@ test('a real terminal shows no code', { skip: !existsSync(expect) && 'no expect'
 test('nothing secret was ever printed, and nothing left this computer', () => {
   for (const secret of [token, headers.Cookie.split('=')[1], `:${port}`, '127.0.0.1'])
     assert.ok(!printed.includes(secret));
-  assert.doesNotMatch(printed, /person@|good-code|wrong-code|SECRET-TYPED/);
+  assert.doesNotMatch(printed, /person@|good-|wrong-code|cut-code|SECRET-TYPED/);
   assert.doesNotMatch(printed.replaceAll('\r\n', '\n'), /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
+  assert.doesNotMatch(printed, /\n\s+at |node:|file:|invented\/folder/);
   assert.deepEqual(outside, []);
 });

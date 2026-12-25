@@ -27,7 +27,8 @@ Only when the user asks for it in words in this conversation: which computer, an
 
 - The name is the one `list` shows, in quotes when it has a space. The service is needed when both have the name. A name that fits none or several is refused with the choices: show them to the user, never pick one.
 - Exit codes: 0 done; 1 refused or not finished; 2 a usage mistake, or no terminal; 3 AccountSwitch is not running, could not be confirmed as this user's, or is too old. The Korean message says what to do; pass it on.
-- `use` for an account that is signed out is refused: `login` first.
+- `use` for an account that is signed out, or whose sign-in has ended, is refused: `login` first.
+- In a sandboxed shell without local network the command says that the app is off although it is not. Run it outside the sandbox before you believe that, and never tell the user to restart the app on that alone.
 
 ## Signing in again
 
@@ -35,7 +36,7 @@ The person signs in. You only start the command where they can see it.
 
 1. Open a terminal the user can see, in the workspace they are looking at (Paseo: `create_terminal`, then `send_terminal_keys`), and start `login` there. Your own shell is refused.
    On Windows use PowerShell or cmd: a Git Bash window without pseudo console support is no terminal to Node, and `login` refuses there.
-2. Tell the user, in Korean, which terminal it is and that it says what to do: open the address, approve, then type Claude's code there (it is not shown), or enter the code shown there on ChatGPT's page. They have ten minutes. Ctrl+C there cancels it.
+2. Tell the user, in Korean, which terminal it is and that it says what to do: open the address, approve, then type Claude's code there (it is not shown), or enter the code shown there on ChatGPT's page. They have ten minutes. A code that was cut short can be pasted again. Ctrl+C there cancels it, and the command then says who is signed in.
 3. **From then on leave that terminal alone.** Never type, ask for, read or capture a code, never capture that terminal while the sign-in runs, and never open the address yourself.
 4. When the user says it is done, run `list` in your own shell and compare the account's masked mail address and its sign-in state.
 

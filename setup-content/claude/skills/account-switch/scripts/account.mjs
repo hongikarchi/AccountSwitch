@@ -43,7 +43,10 @@ const NOT_RUNNING =
 const TOO_OLD =
   'AccountSwitch의 답을 읽지 못했습니다. AccountSwitch를 최신 버전으로 업데이트한 뒤 다시 하세요.';
 const NO_ANSWER =
-  'AccountSwitch가 2분 동안 답하지 않았습니다. 잠시 뒤 list로 어떻게 되었는지 확인하세요.';
+  'AccountSwitch가 제때 답하지 않았습니다. 잠시 뒤 list로 어떻게 되었는지 확인하세요.';
+const LOST =
+  'AccountSwitch와 연결이 끊겼습니다. 앱이 켜져 있는지 본 뒤 list로 어떻게 되었는지 확인하세요.';
+const STOPPED = '로그인을 그만두었습니다.';
 const BUSY =
   '이 서비스의 로그인이나 로그아웃이 이미 진행 중입니다. 그대로 두었습니다. 끝난 뒤 다시 하세요.';
 
@@ -68,7 +71,10 @@ const FAILURES = {
     '이 계정은 코드로 로그인하는 방식이 막혀 있습니다. ChatGPT 보안 설정에서 기기 코드 로그인을 켜거나, 앱 화면에서 로그인하세요.',
 };
 
-/** Ends the command with one message; `reason` is the app's own code, when it gave one. */
+/**
+ * Ends the command with one message. `reason` is the app's own code, when it gave one, or 'LOST': the
+ * request was on its way, and what the app did with it is not known.
+ */
 class Exit extends Error {
   constructor(code, message, reason) {
     super(message);
@@ -76,16 +82,19 @@ class Exit extends Error {
     this.reason = reason;
   }
 }
+/** Any other error's text could hold a folder of this computer or a part of an answer. */
+const known = (error) => (error instanceof Exit ? error : new Exit(3, TOO_OLD));
 const say = (text) => process.stdout.write(text + '\n');
 
 /** Text of the app or a CLI with nothing in it that a terminal acts on. */
 const plain = (text) =>
   stripVTControlCharacters(String(text)).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
-/** The same with mail addresses masked: "so***@example.com". */
+/** The same with mail addresses masked: "so***@example.com". A quoted part is hidden whole. */
 const shown = (text) =>
   plain(text).replace(
-    /([^\s@]+)@(?=[^\s@])/gu,
-    (_, name) => `${name.slice(0, name.length > 3 ? 2 : 1)}***@`,
+    /((?:"(?:\\.|[^"\\])*"|[^\s@＠﹫"])+)([@＠﹫])(?=[^\s@＠﹫])/gu,
+    (_, name, at) =>
+      (name.includes('"') ? '' : name.slice(0, name.length > 3 ? 2 : 1)) + '***' + at,
   );
 
 // --- The running app
@@ -129,15 +138,16 @@ async function listening(pid, port) {
         '/usr/sbin/lsof',
         ['-nP', '-a', '-p', String(pid), `-iTCP@127.0.0.1:${port}`, '-sTCP:LISTEN', '-t'],
       ];
-  const out = await new Promise((resolve) =>
+  // A missing program is an error in the answer; one that may not run can also throw at once.
+  const out = await new Promise((resolve, reject) =>
     // netstat lists every connection of the computer, which can pass the usual 1 MiB.
     execFile(
       program,
       args,
       { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 },
-      (error, stdout) => resolve(error ? '' : stdout),
+      (error, stdout) => (error ? reject(error) : resolve(stdout)),
     ),
-  );
+  ).catch(() => '');
   // netstat's word for the state is translated; a listener is the line with no other end.
   const line = windows
     ? new RegExp(`^\\s*TCP\\s+127\\.0\\.0\\.1:${port}\\s+0\\.0\\.0\\.0:0\\s.*\\s${pid}\\s*$`, 'm')
@@ -145,8 +155,8 @@ async function listening(pid, port) {
   return line.test(out);
 }
 
-/** The app's API, signed in as its window is. */
-async function openApp() {
+/** The app's API, signed in as its window is. `signal` gives a request up. */
+async function openApp(signal) {
   const { port, token, pid } = launch();
   // An agent of its own uses no proxy, whatever the environment says, and `request` follows no
   // redirect. The check comes after connecting and before the first byte: the process listened
@@ -161,7 +171,7 @@ async function openApp() {
       done(new Exit(3, NOT_RUNNING));
     });
   };
-  const send = (path, data, cookie) =>
+  const send = (path, data, { cookie, signal, timeout = 120_000 }) =>
     new Promise((resolve, reject) => {
       const asked = request(
         {
@@ -176,29 +186,37 @@ async function openApp() {
               : {}),
             ...(cookie ? { Cookie: cookie } : {}),
           },
-          timeout: 120_000,
+          signal,
+          timeout,
         },
         async (answer) => {
+          let text = '';
           try {
-            let text = '';
             for await (const chunk of answer.setEncoding('utf8')) text += chunk;
+          } catch {
+            return reject(new Exit(3, LOST, 'LOST'));
+          }
+          try {
             resolve({ status: answer.statusCode, headers: answer.headers, body: JSON.parse(text) });
           } catch {
             reject(new Exit(3, TOO_OLD));
           }
         },
       );
-      asked.on('timeout', () => asked.destroy(new Exit(1, NO_ANSWER)));
-      asked.on('error', (error) =>
-        reject(error instanceof Exit ? error : new Exit(3, NOT_RUNNING)),
-      );
+      asked.on('timeout', () => asked.destroy(new Exit(1, NO_ANSWER, 'LOST')));
+      asked.on('error', (error) => {
+        if (error instanceof Exit) reject(error);
+        else if (signal?.aborted) reject(new Exit(1, STOPPED));
+        // Without a socket nothing was sent: nobody answers there.
+        else reject(asked.socket ? new Exit(3, LOST, 'LOST') : new Exit(3, NOT_RUNNING));
+      });
       asked.end(data && JSON.stringify(data));
     });
-  const session = await send('/session', { token });
+  const session = await send('/session', { token }, { signal });
   const cookie = session.headers['set-cookie']?.[0].split(';')[0];
   if (session.status !== 200 || !cookie) throw new Exit(3, NOT_RUNNING);
-  return async (path, data) => {
-    const { status, body } = await send(path, data, cookie);
+  return async (path, data, options) => {
+    const { status, body } = await send(path, data, { ...options, cookie });
     if (status === 200 || status === 202) return body;
     const code = /^[A-Z_]+$/.test(body?.code) ? body.code : '';
     if (!code || code === 'NOT_FOUND') throw new Exit(3, TOO_OLD);
@@ -206,23 +224,35 @@ async function openApp() {
   };
 }
 
-/** Every account of the 계정 tab: the CLI's own login, unless it was removed, and the added ones. */
-async function accountsOf(api) {
-  const data = await api('/accounts');
+/**
+ * Every account of the 계정 tab, in its order: the CLI's own login, unless it was removed, and the
+ * added ones; those the user never moved come last.
+ */
+async function accountsOf(api, signal) {
+  const data = await api('/accounts', undefined, { signal });
   if (!Array.isArray(data?.profiles) || !data.active) throw new Exit(3, TOO_OLD);
-  return Object.keys(NAMES).flatMap((provider) =>
-    [
+  return Object.keys(NAMES).flatMap((provider) => {
+    const order = data.order?.[provider] ?? [];
+    const place = ({ id }) => (order.includes(id) ? order.indexOf(id) : order.length);
+    return [
       ...(data.removedDefaults?.[provider]
         ? []
         : [{ provider, id: 'default', label: data.defaultLabels?.[provider] ?? '기본 계정' }]),
       ...data.profiles.filter((row) => row.provider === provider),
-    ].map((row) => ({ ...row, active: data.active[provider] === row.id })),
-  );
+    ]
+      .sort((a, b) => place(a) - place(b))
+      .map((row) => ({ ...row, active: data.active[provider] === row.id }));
+  });
 }
-async function usageOf(api) {
-  const usage = await api('/accounts/usage');
+async function usageOf(api, options) {
+  const usage = await api('/accounts/usage', undefined, options);
   if (!Array.isArray(usage?.accounts) || !usage.settings) throw new Exit(3, TOO_OLD);
   return usage;
+}
+/** What the app knows of one account's sign-in; undefined when it does not say in half a minute. */
+async function signInOf(api, { provider, id }, signal) {
+  const usage = await usageOf(api, { signal, timeout: 30_000 }).catch(() => undefined);
+  return usage?.accounts.find((row) => row?.provider === provider && row.id === id);
 }
 
 /** The one account of that name, as it is or as `list` shows it. */
@@ -325,16 +355,27 @@ async function list(json) {
     title,
     ...rows.filter((row) => row.provider === provider).flatMap(describe),
   ]);
-  say([...lines, autoLine(usage.settings)].join('\n'));
+  lines.push(autoLine(usage.settings));
+  const failure = autoSwitch && usage.autoSwitch?.failure;
+  if (failure)
+    lines.push(
+      `자동 전환 실패 · ${NAMES[failure.provider]}: ${REFUSALS[failure.code] ?? plain(failure.code)}`,
+    );
+  say(lines.join('\n'));
 }
 
 // --- use, auto
 
 async function use(name, service) {
   const api = await openApp();
-  const { provider, id, label, active } = pick(await accountsOf(api), name, service);
+  const account = pick(await accountsOf(api), name, service);
+  const { provider, id, label, active } = account;
   const title = `${NAMES[provider]} 계정 '${shown(label)}'`;
   if (active) return say(`이미 사용 중인 계정입니다: ${title}`);
+  // The page shows 로그인 in place of 사용 then.
+  const now = await signInOf(api, account);
+  if (now?.signedIn && ended(now))
+    throw new Exit(1, `로그인이 끝난 계정이라 바꾸지 않았습니다. 먼저 다시 로그인하세요: ${title}`);
   await api('/accounts/select', { provider, id });
   say(`바꿨습니다: ${title}`);
   say(
@@ -373,6 +414,163 @@ function steps(provider, prompt) {
   );
 }
 
+/**
+ * The person's terminal, from the start of `login` to its end: nothing typed shows, and `signal`
+ * says that they want to stop, or that the terminal was closed.
+ */
+function quietTerminal() {
+  const stop = new AbortController();
+  const abort = () => stop.abort();
+  // SIGBREAK is Ctrl+Break on Windows, which the terminal does not hand over as a key.
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'];
+  for (const signal of signals) process.on(signal, abort);
+  const keys = createInterface({
+    input: process.stdin,
+    output: new Writable({ write: (_chunk, _encoding, done) => done() }),
+    terminal: true,
+    historySize: 0,
+  });
+  let typed;
+  // Enter after a code pasted with its line end is an empty line, not another code.
+  keys.on('line', (line) => (typed = line.trim() || typed));
+  for (const event of ['SIGINT', 'close', 'error']) keys.on(event, abort);
+  // Ctrl+Z would stop the command and leave the sign-in running behind a terminal that is no use.
+  keys.on('SIGTSTP', () => {});
+  for (const stream of [process.stdin, process.stdout, process.stderr]) stream.on('error', abort);
+  return {
+    signal: stop.signal,
+    /** The last line typed since the one before, if any. */
+    take() {
+      const line = typed;
+      typed = undefined;
+      return line;
+    },
+    /** Forgets what was typed so far, a line without its Enter too. */
+    drop() {
+      if (stop.signal.aborted) return;
+      for (const name of ['e', 'u']) keys.write(null, { ctrl: true, name });
+      typed = undefined;
+    },
+    close() {
+      keys.close();
+      for (const signal of signals) process.off(signal, abort);
+    },
+  };
+}
+
+/**
+ * Cancels this sign-in and waits for its end, as the CLI can save the login while the app still says
+ * that it runs. Undefined when that end could not be seen.
+ */
+async function settle(api, { id, provider }) {
+  let missed = 0;
+  for (const limit = Date.now() + 15_000; Date.now() < limit && missed < 5; await sleep(200)) {
+    const rows = await api('/accounts/login').catch(() => void missed++);
+    if (!rows) continue;
+    const now = rows.find((row) => row.id === id);
+    if (!now) return { state: 'unknown' };
+    // The app cancels by service, so only while the one running is the one started here.
+    if (now.state === 'running')
+      await api('/accounts/login/cancel', { provider }).catch(() => void missed++);
+    else if (now.state !== 'stopping') return now;
+  }
+}
+
+async function start(api, { provider, id }) {
+  const began = Date.now();
+  try {
+    const job = await api('/accounts/login', { provider, id });
+    if (!job?.id) throw new Exit(3, TOO_OLD);
+    return job;
+  } catch (error) {
+    if (error.reason !== 'LOST') throw error;
+  }
+  // The answer got lost, and the app may have started it. Only one for this account that is younger
+  // than the request is surely this command's.
+  const rows = await api('/accounts/login').catch(() => []);
+  const job = rows.find(
+    (row) =>
+      row.provider === provider &&
+      row.profileId === id &&
+      row.operation === 'login' &&
+      Date.parse(row.startedAt) >= began,
+  );
+  const end = job && (await settle(api, job));
+  throw new Exit(
+    1,
+    end
+      ? 'AccountSwitch와 연결이 끊겨 로그인을 시작하지 못했습니다. 다시 하세요.'
+      : 'AccountSwitch와 연결이 끊겨 로그인이 시작되었는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.',
+  );
+}
+
+/**
+ * Leads the person through the sign-in until it ends or they stop. `state.end` is the app's word for
+ * the end; `state.open` is true once it can have gone through without this command seeing it.
+ */
+async function follow(api, { provider, id }, terminal, state) {
+  const { signal } = terminal;
+  let asked = false;
+  let missed = 0;
+  for (; !signal.aborted; await sleep(1000, undefined, { signal }).catch(() => {})) {
+    // A connection can drop once while the computer sleeps; the app being gone lasts.
+    const rows = await api('/accounts/login').catch((error) => {
+      if (++missed === 5) throw error;
+    });
+    if (!rows) continue;
+    missed = 0;
+    const now = rows.find((row) => row.id === id);
+    if (!['running', 'stopping'].includes(now?.state))
+      return void (state.end = now ?? { state: 'unknown' });
+    if (!asked) {
+      if (!now.prompt?.url || !(now.prompt.needsCode || now.prompt.code)) continue;
+      steps(provider, now.prompt);
+      // What was typed before there was anything to answer is no code.
+      terminal.drop();
+      asked = true;
+      // ChatGPT's code is entered on its page, which this command does not see.
+      state.open = !now.prompt.needsCode;
+      continue;
+    }
+    // The app takes a code by service too, so the id was looked up just now. It says nothing when the
+    // CLI asks again, as after a code cut short, so a later line goes as well.
+    const code = now.prompt?.needsCode && terminal.take();
+    if (!code || signal.aborted) continue;
+    try {
+      await api('/accounts/login/code', { provider, code });
+    } catch (error) {
+      if (error.reason === 'INVALID_INPUT') say('코드가 아닙니다. 다시 붙여 넣으세요.');
+      else if (!['LOGIN_NOT_WAITING', 'LOST'].includes(error.reason)) throw error;
+      if (error.reason !== 'LOST') continue;
+    }
+    state.open = true;
+    say(
+      '코드를 확인하는 중입니다. 30초가 지나도 그대로면 코드를 처음부터 끝까지 다시 복사해 붙여 넣고 Enter를 누르세요.',
+    );
+  }
+}
+
+const mailLine = (row) => [row.email, row.plan].filter(Boolean).map(shown).join(' · ');
+const sameMail = (before, after) =>
+  !!before?.email && before.email.toLowerCase() === after?.email?.toLowerCase();
+const bothMails = (before, after) =>
+  `  전: ${before.email ? shown(before.email) : '로그인되어 있지 않음'}\n  지금: ${mailLine(after)}\n뜻한 계정이 아니면 다시 로그인하세요.`;
+
+/** Who is signed in after a sign-in that did not end as done, but can have gone through. */
+function whoNow(before, after, failed) {
+  // The mail can outlive the login.
+  if (after?.signedIn === false) return '이 계정은 지금 로그인되어 있지 않습니다.';
+  const same = sameMail(before, after);
+  if (after?.email && !same && (before?.email || before?.signedIn === false))
+    return `하지만 로그인은 이미 되었습니다.\n${bothMails(before, after)}`;
+  if (failed) return '';
+  if (same)
+    return `이 계정의 메일은 전과 같습니다: ${mailLine(after)}\n그 사이 새로 로그인되었을 수는 있습니다.`;
+  if (after?.email)
+    return `이 계정은 지금 이 메일로 로그인되어 있습니다: ${mailLine(after)}\n뜻한 계정이 맞는지 확인하세요.`;
+  return '그 사이 로그인이 되었을 수도 있습니다. list로 확인하세요.';
+}
+
 async function login(name, service) {
   // A pipe or a file on either side is a program's: it could feed a code in or keep one.
   if (!process.stdin.isTTY || !process.stdout.isTTY)
@@ -380,97 +578,53 @@ async function login(name, service) {
       2,
       '다시 로그인은 사람이 보는 터미널에서만 됩니다. 터미널 창을 열고 거기서 이 명령을 실행하세요.',
     );
-  const api = await openApp();
-  const { provider, id, label } = pick(await accountsOf(api), name, service);
-  const who = async () =>
-    (await usageOf(api)).accounts.find((row) => row.provider === provider && row.id === id);
-  const before = (await who())?.email;
-
-  const stop = new AbortController();
-  const abort = () => stop.abort();
-  // SIGBREAK is Ctrl+Break on Windows, which the terminal does not hand over as a key.
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'];
-  for (const signal of signals) process.on(signal, abort);
-  // From here to the end the terminal shows nothing that is typed. A terminal that is closed
-  // fails on both sides, and the sign-in is still cancelled.
-  let typed;
-  const keys = createInterface({
-    input: process.stdin,
-    output: new Writable({ write: (_chunk, _encoding, done) => done() }),
-    terminal: true,
-    historySize: 0,
-  });
-  // Enter after a code pasted with its line end is an empty line, not another code.
-  keys.on('line', (line) => (typed = line.trim() || typed));
-  for (const event of ['SIGINT', 'close', 'error']) keys.on(event, abort);
-  for (const stream of [process.stdin, process.stdout, process.stderr]) stream.on('error', abort);
-
-  let job, end;
+  const terminal = quietTerminal();
   try {
-    job = await api('/accounts/login', { provider, id });
-    if (!job?.id) throw new Exit(3, TOO_OLD);
-    say(`${NAMES[provider]} 계정 '${shown(label)}'에 다시 로그인합니다.`);
-    if (before) say(`지금까지 이 계정의 메일: ${shown(before)}`);
-    let asked = false;
-    let missed = 0;
-    while (!end && !stop.signal.aborted) {
-      // A connection can drop once while the computer sleeps; the app being gone lasts.
-      const rows = await api('/accounts/login').catch((error) => {
-        if (++missed === 5) throw error;
-      });
-      if (rows) {
-        missed = 0;
-        const now = rows.find((row) => row.id === job.id);
-        if (!now) end = { state: 'unknown' };
-        else if (!['running', 'stopping'].includes(now.state)) end = now;
-        else if (!asked && now.prompt?.url && (now.prompt.needsCode || now.prompt.code)) {
-          steps(provider, now.prompt);
-          asked = true;
-          typed = undefined;
-        } else if (typed && now.prompt?.needsCode && !now.prompt.codeSent) {
-          const code = typed;
-          typed = undefined;
-          await api('/accounts/login/code', { provider, code }).then(
-            () => say('코드를 확인하는 중입니다.'),
-            (error) => {
-              if (error.reason === 'INVALID_INPUT') say('코드가 아닙니다. 다시 붙여 넣으세요.');
-              else if (error.reason !== 'LOGIN_NOT_WAITING') throw error;
-            },
-          );
-        }
-      }
-      if (!end) await sleep(1000, undefined, { signal: stop.signal }).catch(() => {});
-    }
+    await signIn(terminal, name, service);
   } finally {
-    // The app cancels by service, so only while the one running is the one started here.
-    if (job?.id && !end) {
-      const rows = await api('/accounts/login').catch(() => []);
-      const now = rows.find((row) => row.id === job.id);
-      if (now?.state === 'running') await api('/accounts/login/cancel', { provider });
-      else if (now?.state === 'succeeded') end = now;
-    }
-    keys.close();
-    for (const signal of signals) process.off(signal, abort);
+    terminal.close();
   }
+}
 
-  if (!end) throw new Exit(1, '로그인을 그만두었습니다.');
-  if (end.state === 'cancelled') throw new Exit(1, '이 로그인은 앱에서 취소되었습니다.');
-  if (end.state !== 'succeeded')
-    throw new Exit(
-      1,
+async function signIn(terminal, name, service) {
+  const { signal } = terminal;
+  const api = await openApp(signal);
+  const account = pick(await accountsOf(api, signal), name, service);
+  const before = await signInOf(api, account, signal);
+  if (signal.aborted) throw new Exit(1, STOPPED);
+  const job = await start(api, account);
+  say(`${NAMES[account.provider]} 계정 '${shown(account.label)}'에 다시 로그인합니다.`);
+  if (before?.email) say(`지금까지 이 계정의 메일: ${shown(before.email)}`);
+
+  const state = {};
+  const failure = await follow(api, job, terminal, state).then(() => undefined, known);
+  const stopped = !state.end;
+  if (stopped) {
+    say('그만두는 중입니다.');
+    state.end = await settle(api, job);
+  }
+  const { end, open } = state;
+  if (end?.state === 'succeeded') {
+    const after = await signInOf(api, account);
+    if (!after?.email)
+      say('로그인했습니다. 어느 메일로 로그인했는지는 확인하지 못했습니다. list로 확인하세요.');
+    else if (sameMail(before, after))
+      say(`로그인했습니다. 전과 같은 메일입니다: ${mailLine(after)}`);
+    else if (before?.email) say(`로그인했지만 전과 다른 메일입니다.\n${bothMails(before, after)}`);
+    else say(`로그인했습니다: ${mailLine(after)}\n뜻한 계정이 맞는지 확인하세요.`);
+    return;
+  }
+  const lines = [failure?.message];
+  if (!end) lines.push('로그인이 멈췄는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.');
+  else if (stopped) lines.push(!failure && (open ? '명령을 멈췄습니다.' : STOPPED));
+  else if (end.state === 'cancelled') lines.push('이 로그인은 앱에서 취소되었습니다.');
+  else
+    lines.push(
       FAILURES[end.reason] ?? '로그인이 어떻게 끝났는지 알 수 없습니다. list로 확인하세요.',
     );
-  const after = await who().catch(() => undefined);
-  const now = [after?.email, after?.plan].filter(Boolean).map(shown).join(' · ');
-  if (!after?.email)
-    say('로그인했습니다. 어느 메일로 로그인했는지는 확인하지 못했습니다. list로 확인하세요.');
-  else if (!before) say(`로그인했습니다: ${now}\n뜻한 계정이 맞는지 확인하세요.`);
-  else if (before.toLowerCase() === after.email.toLowerCase())
-    say(`로그인했습니다. 전과 같은 메일입니다: ${now}`);
-  else
-    say(
-      `로그인했지만 전과 다른 메일입니다.\n  전: ${shown(before)}\n  지금: ${now}\n뜻한 계정이 아니면 다시 로그인하세요.`,
-    );
+  if (end && open)
+    lines.push(whoNow(before, await signInOf(api, account), !stopped && end.state === 'failed'));
+  throw new Exit(failure?.code ?? 1, lines.filter(Boolean).join('\n'));
 }
 
 // ---
@@ -495,11 +649,15 @@ async function main([command, ...rest]) {
   throw new Exit(2, USAGE);
 }
 
-try {
-  await main(process.argv.slice(2));
-} catch (error) {
-  // Anything else is an answer of an unexpected shape; its text could hold a part of it.
-  const { code, message } = error instanceof Exit ? error : new Exit(3, TOO_OLD);
-  process.stderr.write(message + '\n');
+function finish(error) {
+  const { code, message } = known(error);
   process.exitCode = code;
+  process.stderr.write(message + '\n');
 }
+// A reader that has gone, such as a closed terminal, is no failure of the command.
+for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {});
+process.on('uncaughtException', (error) => {
+  finish(error);
+  process.stderr.write('', () => process.exit());
+});
+main(process.argv.slice(2)).catch(finish);

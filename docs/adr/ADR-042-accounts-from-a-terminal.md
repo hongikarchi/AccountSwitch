@@ -37,7 +37,7 @@ A command that uses that file has two things to prove: the app has to know that 
 - **Somebody at the unlocked terminal**, or who reads the screen: Codex's one-time code is shown, and Claude's address.
 - **`ACCOUNTSWITCH_DATA`** naming a folder somebody else can write. The app follows the same variable.
 - A command ended by force (`kill -9`) cannot cancel its sign-in; the app ends it after ten minutes.
-- The app cancels by service, not by sign-in. The command checks that the one running is its own right before; the moment in between stays.
+- The app cancels by service, not by sign-in, and it takes a code by service too. The command looks the sign-in's id up right before either; the moment in between stays. Another sign-in started in that moment would be cancelled, or would get the code.
 
 ## Consequences
 
