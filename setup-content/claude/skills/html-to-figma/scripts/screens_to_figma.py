@@ -1,10 +1,12 @@
 """Put an app's screens on the Figma canvas as they are drawn, without an AI reading or drawing any of them.
 
-  freeze <list.json | folder> --out DIR [--state FILE] [--width 390] [--window 844] [--workers 4]
+  freeze <list.json | folder> --out DIR [--state FILE] [--width 390] [--window 844] [--workers 4] [--shots]
       opens every screen in an installed Edge or Chrome, freezes it (freeze_page.js) and packs up to 19 screens into one
-      document. Screens unchanged since their last upload are left out.
+      document. Screens unchanged since their last upload are left out. `--shots` also keeps a picture of each in DIR/shots.
   send DIR ADDRESS...
       posts one packed document to each address `html_to_figma` gave, several at once, and notes the frames made.
+  finish-js --page ID [--font "Noto Sans KR"]
+      prints the script for `use_figma` that names, places and checks what arrived on that page (finish_screens.js).
 
 The list comes from the project: [{"name": "...", "url": "...", "section": "...", "width": 390}, ...]; `name` and `url`
 are needed. A folder holds frozen pages instead: `<section>/<name>.html`. `--state` is a browser state file (Playwright's
@@ -41,6 +43,7 @@ SCROLL = """async () => {
   const step = innerHeight * 0.8;
   for (let y = step; y < document.documentElement.scrollHeight; y += step) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
   scrollTo(0, 0);
+  document.activeElement?.blur();
   for (const im of document.images) im.loading = 'eager';
   await Promise.all([...document.images].map((im) => im.decode().catch(() => {})));
   await document.fonts.ready;
@@ -81,13 +84,15 @@ class Files:
             else:
                 res = ctx.request.get(at)
                 data = res.body() if res.ok else b""
-            self.got[at] = f"data:{pp.mime_of(at.split('?')[0].split('#')[0], data)};base64,{base64.b64encode(data).decode()}" if data else ""
+            kind = pp.mime_of(at.split("?")[0].split("#")[0], data)
+            # an unknown kind is most often the app's own page, sent for a picture that is not there
+            self.got[at] = f"data:{kind};base64,{base64.b64encode(data).decode()}" if data and kind != "application/octet-stream" else ""
         return self.got[at]
 
 
-def freeze_one(b, row, state, window, files, out):
+def freeze_one(b, row, a, files, out):
     t = [time.perf_counter()]
-    ctx = b.new_context(viewport={"width": row["width"], "height": window}, storage_state=state, reduced_motion="reduce",
+    ctx = b.new_context(viewport={"width": row["width"], "height": a.window}, storage_state=a.state, reduced_motion="reduce",
                         device_scale_factor=2, bypass_csp=True)
     try:
         ctx.set_default_timeout(90_000)
@@ -104,15 +109,15 @@ def freeze_one(b, row, state, window, files, out):
             page.evaluate(QUIET)
         more = page.evaluate(SCROLL)
         if more:   # a page that scrolls inside a box of its own: a window tall enough to show it whole
-            page.set_viewport_size({"width": row["width"], "height": window + more})
+            page.set_viewport_size({"width": row["width"], "height": a.window + more})
             page.evaluate(SCROLL)
         t.append(time.perf_counter())
         got = page.evaluate((HERE / "freeze_page.js").read_text(encoding="utf-8"))
         t.append(time.perf_counter())
         shots = [picture(page, i, what) for i, what in enumerate(got["shots"])]
-        page.evaluate("document.querySelectorAll('[data-shot]').forEach((e) => e.removeAttribute('data-shot'))")
-        page.screenshot(path=str(out / "shots" / f'{row["id"]}.png'), full_page=True, scale="css",
-                        clip={"x": 0, "y": 0, "width": row["width"], "height": got["height"]})
+        if a.shots:
+            page.screenshot(path=str(out / "shots" / f'{row["id"]}.png'), full_page=True, scale="css",
+                            clip={"x": 0, "y": 0, "width": row["width"], "height": got["height"]})
         uris = [files.uri(ctx, u) for u in got["urls"]]
         lost = [u for u, d in zip(got["urls"], uris) if not d]
         t.append(time.perf_counter())
@@ -195,7 +200,7 @@ def cmd_freeze(a):
         with pp.browser() as b:
             for i in range(k, len(rows), a.workers):
                 try:
-                    done.append((i, freeze_one(b, rows[i], a.state, a.window, files, out)))
+                    done.append((i, freeze_one(b, rows[i], a, files, out)))
                 except Exception as e:
                     print(f'  FAILED {rows[i]["name"]}: {str(e).splitlines()[0]}')
         return done
@@ -212,7 +217,10 @@ def cmd_freeze(a):
         plan.append({"file": f.name, "bytes": f.stat().st_size, "screens": [[p["id"], p["hash"]] for p in group]})
     (out / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
     for p in parts:
-        print(f'  {p["name"]} {p["width"]}x{p["height"]} {" ".join(map(str, p["seconds"]))} s' + (f' | {"; ".join(p["notes"])}' if p["notes"] else ""))
+        print(f'  {p["name"]} {p["width"]}x{p["height"]} {" ".join(map(str, p["seconds"]))} s')
+    for note in dict.fromkeys(n for p in parts for n in p["notes"]):
+        on = [p["name"] for p in parts if note in p["notes"]]
+        print(f"  NOTE {note} ({len(on)} screens: {', '.join(on[:3])}{' ...' if len(on) > 3 else ''})")
     print(f"{len(parts)} of {len(rows)} screens frozen in {drawn - began:.1f} s, packed in {time.perf_counter() - drawn:.2f} s; "
           f"{len(parts) - len(new)} unchanged since the last upload")
     print(f"ask html_to_figma for {len(plan)} address(es) with cssSelector .screen; bytes: {[b['bytes'] for b in plan]}")
@@ -245,6 +253,12 @@ def cmd_send(a):
     print(f"sent in {time.perf_counter() - began:.1f} s; {max(0, len(todo) - len(a.address))} document(s) still need an address")
 
 
+def cmd_finish_js(a):
+    code = "".join((HERE / f).read_text(encoding="utf-8") for f in ("screen_layers.js", "finish_screens.js"))
+    code = re.sub(r"^ *//.*\n|   // .*$", "", code, flags=re.M)
+    print(f"const PAGE = {json.dumps(a.page)}, FONT = {json.dumps(a.font, ensure_ascii=False)};\n" + re.sub(r"\n\s*", "\n", code).strip())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -255,11 +269,16 @@ def main():
     p.add_argument("--width", type=int, default=390)
     p.add_argument("--window", type=int, default=844)
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--shots", action="store_true")
     p.set_defaults(run=cmd_freeze)
     p = sub.add_parser("send")
     p.add_argument("out")
     p.add_argument("address", nargs="+")
     p.set_defaults(run=cmd_send)
+    p = sub.add_parser("finish-js")
+    p.add_argument("--page", required=True)
+    p.add_argument("--font", default="")
+    p.set_defaults(run=cmd_finish_js)
     a = ap.parse_args()
     a.run(a)
 

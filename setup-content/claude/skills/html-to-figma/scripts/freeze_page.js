@@ -26,10 +26,10 @@ async () => {
     + 'unicode-bidi -webkit-line-clamp -webkit-box-orient -webkit-box-align -webkit-box-pack object-fit object-position aspect-ratio table-layout appearance resize '
     + 'contain fill stroke stroke-width').split(' '));
   const SVG_PROPS = 'fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity transform display visibility font-family font-size font-weight text-anchor dominant-baseline letter-spacing stop-color stop-opacity mix-blend-mode'.split(' ');
-  const notes = new Set(), styles = [], styleIndex = new Map(), urls = [], shots = [], rows = [], texts = [];
+  const notes = new Set(), families = new Set(), styles = [], styleIndex = new Map(), urls = [], shots = [], rows = [], texts = [];
   const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const url = (u) => { let i = urls.indexOf(u); if (i < 0) i = urls.push(u) - 1; return `⟪u:${i}⟫`; };
-  const files = (css) => css.replace(/url\((["']?)(?!data:|#|⟪)(.*?)\1\)/g, (_, q, u) => `url("${url(new URL(u, document.baseURI).href)}")`);
+  const files = (css) => css.replace(/url\((?!["']?(?:data:|#|⟪))(["']?)(.*?)\1\)/g, (_, q, u) => `url("${url(new URL(u, document.baseURI).href)}")`);
   const styleRef = (decls) => {
     if (!styleIndex.has(decls)) styleIndex.set(decls, styles.push(decls) - 1);
     return ` class="§${styleIndex.get(decls)}§"`;
@@ -64,8 +64,22 @@ async () => {
     for (const p of INHERITED) m[p] = cs.getPropertyValue(p) || undefined;
     return m;
   };
-  const PAINTED = Object.fromEntries([...OWN].filter((p) => /^(border-|background-color)/.test(p)).map((p) => [p, null]));
+  // Written on every form control: the browser's own sheet gives these there, so what is left out does not come from the parent.
+  const PAINTED = Object.fromEntries([...[...OWN].filter((p) => /^(border-|background-color)/.test(p)), ...INHERITED].map((p) => [p, null]));
   const root0 = read(blank.contentDocument.body);
+  const normal = {};
+  const lineHeight = (cs) => {   // what `normal` comes to with this font, as Figma would take another
+    const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    if (!normal[font]) {
+      const e = document.createElement('div');
+      e.style.cssText = `all:initial;position:absolute;visibility:hidden;font:${font}`;
+      e.textContent = '가A';
+      document.body.append(e);
+      normal[font] = `${e.getBoundingClientRect().height}px`;
+      e.remove();
+    }
+    return normal[font];
+  };
   const difference = (s, base, parent) => {
     let out = '';
     for (const p of OWN) if (s[p] !== undefined && s[p] !== base[p]) out += `${p}:${s[p]};`;
@@ -87,14 +101,15 @@ async () => {
     const name = t?.displayName || t?.name;
     return name && name.length > 2 ? { name, file: f._debugSource && `${f._debugSource.fileName}:${f._debugSource.lineNumber}` } : {};
   };
-  const lineBoxes = (range) => {   // [lines, their widths together]
+  const lineBoxes = (range) => {   // [lines, their widths together, the widest]
     const lines = [];
     for (const r of range.getClientRects()) {
       if (!r.width) continue;
       const mid = (r.top + r.bottom) / 2, line = lines.find((t) => Math.abs(t.mid - mid) < Math.min(t.h, r.height) / 2);
       if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); } else lines.push({ mid, h: r.height, left: r.left, right: r.right });
     }
-    return [lines.length, Math.round(lines.reduce((n, t) => n + t.right - t.left, 0) * 10) / 10];
+    const wide = lines.map((t) => t.right - t.left), R = (v) => Math.round(v * 10) / 10;
+    return [lines.length, R(wide.reduce((a, b) => a + b, 0)), R(Math.max(0, ...wide))];
   };
   const breaksIn = (el) => {   // the words before each line's end, as a count of the characters that are not spaces
     const out = [], range = document.createRange(), walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -153,17 +168,27 @@ async () => {
     const pic = /^url\("(.*?)"\)/.exec(c);
     if (/counter/.test(c)) notes.add('a CSS counter is not carried');
     const inner = pic ? `<img src="${url(pic[1])}" alt="">` : esc(words);
-    if (words.trim()) texts.push([words.trim(), 1, 0, 0, 0]);
+    if (words.trim() && run && cs.display === 'inline' && cs.position === 'static' && cs.float === 'none') {   // Figma gets it as part of the text it stands in
+      const pen = document.createElement('canvas').getContext('2d'), before = run[0].replace(/\s/g, '').length, more = words.replace(/\s/g, '').length;
+      pen.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      if (cs.letterSpacing !== 'normal') pen.letterSpacing = cs.letterSpacing;
+      const wide = Math.round(pen.measureText(words).width * 10) / 10;
+      run[2] += wide;
+      if (run[1] === 1) run[3] += wide;
+      for (let i = 6; i < run.length; i++) if (run[i] > before || !before) run[i] += more;
+      run[0] += words;
+    } else if (words.trim()) texts.push([words.trim(), 1, 0, 0, 0, 0]);
     return `<span${styleRef(difference(s, defaults('span'), parent))} aria-label="${which}⟦0⟧">${inner}</span>`;
   };
 
+  let run = null;   // the row of the text being drawn
   const draw = (node, parent, holder) => {
-    if (node.nodeType === 3) return esc(node.data);
+    if (node.nodeType === 3) { if (run) run[0] += node.data; return esc(node.data); }
     if (node.nodeType !== 1) return '';
     const el = node, name = el.localName;
     if (SKIP.has(name) || el === blank) return '';
     if (name === 'slot') return [...(el.assignedNodes({ flatten: true }).length ? el.assignedNodes({ flatten: true }) : el.childNodes)].map((n) => draw(n, parent, holder)).join('');
-    if (name === 'br' || name === 'wbr') return `<${name}>`;
+    if (name === 'br' || name === 'wbr') { if (run && name === 'br') run[0] += ' '; return `<${name}>`; }
     const cs = getComputedStyle(el);
     if (cs.display === 'none') return '';
     const kids = () => [...(el.shadowRoot || el).childNodes];
@@ -173,6 +198,7 @@ async () => {
 
     const tag = name.includes('-') || ['body', 'dialog', 'details', 'summary', 'iframe', 'object', 'embed', 'video', 'canvas', 'picture', 'form', 'fieldset', 'legend'].includes(name) ? 'div' : name;
     const s = read(el), box = el.getBoundingClientRect(), key = keyOf(el, name);
+    if (s['line-height'] === 'normal') s['line-height'] = lineHeight(cs);
     if (Number(s['-webkit-line-clamp'])) s.display = '-webkit-box';   // read back as flow-root, which clamps nothing
     if (s.position === 'sticky') { s.position = 'relative'; s.top = s.right = s.bottom = s.left = 'auto'; }
     if (holder === 'top') Object.assign(s, { position: 'absolute', left: `${box.x}px`, top: `${box.y}px`, right: 'auto', bottom: 'auto', width: `${box.width}px`, height: `${box.height}px`, 'max-width': 'none', 'max-height': 'none', 'margin-top': '0px', 'margin-right': '0px', 'margin-bottom': '0px', 'margin-left': '0px' });
@@ -214,7 +240,7 @@ async () => {
       if (el.placeholder && !el.value) s.color = s['-webkit-text-fill-color'] = getComputedStyle(el, '::placeholder').color;
       const shown = name === 'select' ? el.selectedOptions[0]?.text : el.value || el.placeholder;
       const boxy = name === 'input' && ['checkbox', 'radio', 'range', 'color', 'file', 'hidden'].includes(el.type);
-      if (shown && !boxy) texts.push([el.type === 'password' ? '•'.repeat(el.value.length) : shown.trim(), 1, 0, 0, 0]);
+      if (shown && !boxy) texts.push([el.type === 'password' ? '•'.repeat(el.value.length) : shown.trim(), 1, 0, 0, 0, 0]);
       if (name === 'textarea') return `${open(name)}${esc(shown)}</textarea>`;
       if (name === 'select') return `${open(name)}<option selected>${esc(shown || '')}</option></select>`;
       const value = el.type === 'password' ? '•'.repeat(el.value.length) : shown;
@@ -233,9 +259,9 @@ async () => {
     if (!el.shadowRoot && words && onlyText(el) && !(inline(el) && holder === 'text')) {
       const range = document.createRange(); range.selectNodeContents(el);
       const clamp = Number(cs.webkitLineClamp) || (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible' ? 1 : 0);
-      const [lines, width] = lineBoxes(range), whole = Number(cs.webkitLineClamp) || lines;
+      const [lines, width, widest] = lineBoxes(range), whole = Number(cs.webkitLineClamp) || lines;
       const cut = clamp && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
-      texts.push([el.innerText.replace(/\s+/g, ' ').trim(), Math.min(lines, whole), width, cut ? clamp : 0, key, ...(lines > 1 ? breaksIn(el) : [])]);
+      texts.push(run = ['', Math.min(lines, whole), width, widest, cut ? clamp : 0, key, ...(lines > 1 ? breaksIn(el) : [])]);
       holder = 'text';
     } else if (words && holder !== 'text') {
       for (const n of kids()) if (n.nodeType === 3 && n.data.trim()) {
@@ -243,9 +269,12 @@ async () => {
         texts.push([n.data.replace(/\s+/g, ' ').trim(), ...lineBoxes(range), 0, key]);
       }
     }
+    if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) families.add(cs.fontFamily.split(',')[0].trim());
     if (VOID.has(tag)) return open(tag);
     const extra = ['colspan', 'rowspan', 'start', 'value'].filter((a) => el.hasAttribute(a)).map((a) => ` ${a}="${esc(el.getAttribute(a))}"`).join('');
-    return `${open(tag, extra)}${pseudo(el, '::before', s)}${kids().map((n) => draw(n, s, holder)).join('')}${pseudo(el, '::after', s)}</${tag}>`;
+    const drawn = `${open(tag, extra)}${pseudo(el, '::before', s)}${kids().map((n) => draw(n, s, holder)).join('')}${pseudo(el, '::after', s)}</${tag}>`;
+    if (run?.[5] === key) run = null;
+    return drawn;
   };
 
   // A window-high cover (a modal, a sheet over a dimmed page) is a state of the window: the frame is then the window.
@@ -259,7 +288,7 @@ async () => {
   let html = draw(document.body, root0, '');
   for (const el of top) {
     const back = getComputedStyle(el, '::backdrop');
-    html += `<div style="position:absolute;inset:0;background:${back.backgroundColor}" aria-label="::backdrop⟦0⟧"></div>${draw(el, read(document.body), 'top')}`;
+    html += `<div style="position:absolute;inset:0;background:${back.backgroundColor}" aria-label="::backdrop⟦0⟧"></div>${draw(el, root0, 'top')}`;
   }
 
   // The web fonts that drew something, once each.
@@ -285,7 +314,10 @@ async () => {
       try { const css = new CSSStyleSheet(); css.replaceSync(await (await fetch(sh.href)).text()); walk(css.cssRules, sh.href); } catch { notes.add(`style sheet not readable: ${sh.href}`); }
     }
   }
+  const embedded = faces.map((f) => bare(/font-family:([^;]*)/.exec(f)[1]));
+  for (const f of families) if (!embedded.includes(bare(f)) && !/^(serif|sans-serif|monospace|system-ui|ui-.*|-apple-system|BlinkMacSystemFont)$/.test(f)) notes.add(`FONT ${f} did not load from the page's own files: the lines may break elsewhere`);
   blank.remove();
+  for (const t of texts) t[0] = t[0].replace(/\s+/g, ' ').trim();
   for (let i = 0; i < urls.length; i++) if (urls[i].startsWith('blob:')) {
     const b = await (await fetch(urls[i])).blob();
     urls[i] = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
