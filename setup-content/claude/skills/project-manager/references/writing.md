@@ -2,7 +2,7 @@
 
 Your person reads an item on a phone, between other things, without your conversation in mind. Each part has its own place. The server refuses what is over a limit and says which.
 
-If `create_task` has no `question` yet, the tool is an older one: the question is the title, and why, the answers and their effects are the first lines of the body.
+If `create_task` has no `question` yet, the tool is an older one: the question is the title, and why, the answers and their effects are the first lines of the body. The recommendation is the last of these lines, unless `create_task` has a `recommendation` field: then it goes there.
 
 | Place | What goes there | At most |
 |---|---|---|

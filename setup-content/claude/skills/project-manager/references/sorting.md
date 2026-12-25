@@ -58,7 +58,7 @@ Sum up, in the project's words; do not copy a chat or mail whole. A comment says
 
 ## 4. The proposal
 
-In the chat, everything, in full. Nobody is put on an 업무 or called unless the person said so.
+In the chat, everything, in full. Show who is put on each 업무; who may be is in `SKILL.md`, "People".
 
 A new 업무 is written by `writing.md`. `sort_drops` takes only its title, body, status, people and due date, so the question, why, the answers with their effects and the recommendation are the first lines of the body, as below.
 
@@ -67,7 +67,7 @@ A new 업무 is written by `writing.md`. `sort_drops` takes only its title, body
 
 1. 댓글 → #6 난간 상세
    > 12/10 카톡(현장 단톡방): 난간 높이를 1.2m로 하기로 함. 구청 기준 확인됨.
-2. 새 업무: 외벽 벽돌 색 (검토 요청, 12/22까지)
+2. 새 업무: 외벽 벽돌 색 (검토 요청, 검토자: 본인, 12/22까지)
    > 외벽 벽돌을 어떤 색으로 할까요?
    > 12/22까지 주문해야 1월 공사에 맞출 수 있습니다.
    > - 밝은 회색 — 바로 받을 수 있습니다. 때가 잘 보입니다.
