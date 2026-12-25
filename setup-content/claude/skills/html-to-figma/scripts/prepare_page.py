@@ -15,6 +15,8 @@ import base64
 import contextlib
 import pathlib
 import re
+import sys
+import threading
 import urllib.parse
 import urllib.request
 
@@ -606,20 +608,36 @@ SNAPSHOT = r"""(ids) => {
 }"""
 
 
+STARTING = threading.Lock()
+
+
+def start(chromium):
+    """An installed Edge or Chrome, else Playwright's own Chromium. Chrome on a Mac now and then stands still or crashes
+    while it starts when others start beside it (about 1 start in 40 to 100, 2026-12-26), and Playwright waits 3 minutes
+    by itself: so one start at a time in this process, with a limit, and one more try."""
+    failed = []
+    for ch in ("msedge", "chrome", None):
+        for last in (False, True):
+            try:
+                with STARTING:
+                    return chromium.launch(channel=ch, timeout=20_000)
+            except Exception as e:
+                why = str(e)
+                if "<launching>" not in why:   # Playwright's log has no start: it is not installed
+                    if ch is None and not failed:
+                        raise
+                    break
+                if last:
+                    said = re.search(r"\[err\] (.+)", why)
+                    failed.append(f"{ch or 'Chromium'}: {why.splitlines()[0]}" + (f" ({said[1][:200]})" if said else ""))
+    sys.exit("a browser is installed but failed to start twice. Run the command again.\n  " + "\n  ".join(failed))
+
+
 @contextlib.contextmanager
 def browser():
-    """An installed Edge or Chrome, else Playwright's own Chromium."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        b = None
-        for ch in ("msedge", "chrome"):
-            try:
-                b = pw.chromium.launch(channel=ch)
-                break
-            except Exception:
-                pass
-        if b is None:
-            b = pw.chromium.launch()
+        b = start(pw.chromium)
         try:
             yield b
         finally:

@@ -274,7 +274,7 @@ def browser_ready():
     try:
         with H.pp.browser():
             return True
-    except Exception:
+    except (Exception, SystemExit):
         return False
 
 

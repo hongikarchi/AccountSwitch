@@ -188,7 +188,7 @@ def has_browser():
     try:
         with P.browser():
             return True
-    except Exception:
+    except (Exception, SystemExit):
         return False
 
 
