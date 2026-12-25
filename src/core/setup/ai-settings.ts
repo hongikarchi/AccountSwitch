@@ -49,6 +49,8 @@ export const RETIRED_SETTINGS: Record<string, unknown> = {
 export interface AiPrefs {
   /** Rule files AccountSwitch wrote, by row id, as `ruleHash` of what was written. */
   written: Record<string, string>;
+  /** While the switch for waiting questions is on: the lists it made in `settings.json`. */
+  newsMade?: string[];
 }
 
 export const DEFAULT_PREFS: AiPrefs = { written: {} };
@@ -63,7 +65,7 @@ export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
   if (!bytes) return { written: {} };
   try {
     const value = JSON.parse(bytes.toString('utf8')) as Partial<AiPrefs> | null;
-    const written = value?.written;
+    const { written, newsMade } = value ?? {};
     return {
       written:
         written && typeof written === 'object' && !Array.isArray(written)
@@ -71,6 +73,7 @@ export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
               Object.entries(written).filter(([, hash]) => typeof hash === 'string'),
             )
           : {},
+      ...(Array.isArray(newsMade) ? { newsMade } : {}),
     };
   } catch {
     return { written: {} };
@@ -78,7 +81,7 @@ export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
 }
 
 export const prefsText = (prefs: AiPrefs) =>
-  JSON.stringify({ version: 1, written: prefs.written }, null, 2) + '\n';
+  JSON.stringify({ version: 1, written: prefs.written, newsMade: prefs.newsMade }, null, 2) + '\n';
 
 export type PaseoState =
   | { kind: 'missing' }

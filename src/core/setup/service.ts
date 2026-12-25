@@ -16,11 +16,12 @@ import {
 import { fetchBytes } from './install-download.ts';
 import { readLogTail, SetupLog } from './install-log.ts';
 import { catalog, catalogFor } from './manifest.ts';
+import { NEWS_CLAUDE, questionNewsOn, setQuestionNews } from './question-news.ts';
 import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
 import type { CheckReport, RunProgress, RunRequest, SetupOverview, UpdateNews } from './types.ts';
-import { UpdateFinder } from './updates.ts';
+import { isNewer, UpdateFinder } from './updates.ts';
 
 // What /api/v1/setup answers from. Nothing here starts a program until a route asks.
 
@@ -115,6 +116,30 @@ export class SetupService {
   log() {
     const { files = realInstallFiles, now } = this.installOverrides;
     return readLogTail(files, this.directory, now?.() ?? new Date());
+  }
+
+  private newsDeps() {
+    const { files = realInstallFiles, now = () => new Date() } = this.installOverrides;
+    const { platform, home } = this.deps;
+    return { files, now, platform, home, directory: this.directory };
+  }
+
+  /** The switch for waiting questions (SPEC 3.11), as the file has it. */
+  questionNews() {
+    return { on: questionNewsOn(this.newsDeps()) };
+  }
+
+  async setQuestionNews(on: boolean) {
+    if (on) {
+      const claude = catalogFor(this.deps.platform).items.filter((item) => item.id === 'claude');
+      const [found] = (await runChecks(this.deps, claude)).results;
+      if (!found?.foundVersion || isNewer(NEWS_CLAUDE, found.foundVersion))
+        throw new DomainError('QUESTION_NEWS_CLAUDE_OLD');
+    }
+    // A run may be writing the same files.
+    if (this.closing || this.installer?.active()) throw new DomainError('SETUP_RUN_ACTIVE');
+    setQuestionNews(this.newsDeps(), on);
+    return this.questionNews();
   }
 
   /** The engine is closing: stop the run gently, and wait for it no longer than SPEC 3.4 allows. */

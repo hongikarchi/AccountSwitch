@@ -598,6 +598,18 @@ export async function startServer({
         send(200, { run: setup.cancelRun() });
         return;
       }
+      if (url.pathname === '/api/v1/setup/question-news' && request.method === 'GET') {
+        send(200, setup.questionNews());
+        return;
+      }
+      if (url.pathname === '/api/v1/setup/question-news' && request.method === 'PUT') {
+        const { on } = z
+          .object({ on: z.boolean() })
+          .strict()
+          .parse(await body(request));
+        send(200, await setup.setQuestionNews(on));
+        return;
+      }
       if (url.pathname === '/api/v1/setup/log' && request.method === 'GET') {
         send(200, { text: setup.log() });
         return;

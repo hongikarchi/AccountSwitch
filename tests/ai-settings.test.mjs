@@ -955,7 +955,8 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     pc.files.store.set(
       prefsPath,
       // A file saved before #83 still names a prefix; it is ignored and then dropped.
-      Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'fill' })),
+      // What the switch for waiting questions made in settings.json (ADR-045) is not a run's to drop.
+      Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'fill', newsMade: ['hooks'] })),
     );
     pc.files.store.set(RULES, Buffer.from('## 언어\n- 한국어\n'));
     runner.start({ items: ['ai-settings'], mode: 'check' });
@@ -982,7 +983,8 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     assert.equal(pc.files.store.get(backupOfRules).toString(), '## 언어\n- 한국어\n');
     const saved = JSON.parse(pc.files.store.get(prefsPath).toString());
     assert.equal(saved.written['rules:claude'], ruleHash(rules));
-    assert.deepEqual(Object.keys(saved), ['version', 'written']);
+    assert.deepEqual(Object.keys(saved), ['version', 'written', 'newsMade']);
+    assert.deepEqual(saved.newsMade, ['hooks']);
     assert.ok(pc.files.store.has(`${SKILLS}\\paseo-workflow\\SKILL.md`));
     // Nothing of Paseo or Codex ran: neither is on this pretend PC.
     assert.equal(pc.calls.filter((call) => /Paseo\.exe$/i.test(call.program)).length, 0);

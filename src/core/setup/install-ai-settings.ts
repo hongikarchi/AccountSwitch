@@ -95,7 +95,7 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
     backupFolder,
   });
   const outcome = await applyAiSettings(rows, writer, places, check.home, prefs.written);
-  files.write(prefsPath, prefsText({ written: outcome.written }));
+  files.write(prefsPath, prefsText({ ...prefs, written: outcome.written }));
   if (outcome.failed.length)
     return {
       ran: true,
