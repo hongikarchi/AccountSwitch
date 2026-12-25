@@ -59,7 +59,7 @@ Say in the user's language: how many frames or pages passed, the 고칠 것 and 
 | Skill | When |
 |---|---|
 | `link-figma-and-html` | the document lives in both media; it decides which side leads and calls this skill at its catch-up |
-| `html-to-figma` | the derived layouts or a built screen go onto the canvas; it reads this build's `figma-map.json` (`references/figma-map.schema.json`) |
+| `html-to-figma` | the derived layouts or a built screen go onto the canvas; its `references/role-layers.md` reads this build's `figma-map.json` (`references/figma-map.schema.json`) |
 | `media-to-web` | every picture and video of the output |
 | `ui-review` | a design review of the built screens; its MOB items match rules section 7 |
 

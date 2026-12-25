@@ -31,7 +31,8 @@ import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
-import prepare_page as pp
+sys.dont_write_bytecode = True   # before the import below: no __pycache__ in the skill folder
+import prepare_page as pp  # noqa: E402
 
 HERE = pathlib.Path(__file__).parent
 MOST_BYTES, MOST_LAYERS = 20_000_000, 14_000   # in one document: about a minute of Figma's work (50 MB is the most it takes)
@@ -43,7 +44,7 @@ FILE = re.compile(r"⟪([0-9a-f]{16}\.\w+)⟫")
 LAYER = re.compile(r" data-box=|>(?=[^<]*[^<\s])")   # an element or a text
 GOOGLE = ("https://fonts.googleapis.com/", "https://fonts.gstatic.com/")
 # The families Figma gives every account, as its plugin API listed them on 2026-12-26; one that a person uploaded is not known here.
-FIGMA = {re.sub(r"\s", "", n).lower(): n for n in (HERE / "figma_fonts.txt").read_text(encoding="utf-8").splitlines()}
+FIGMA = {re.sub(r"\s", "", n).lower(): n for n in (HERE / "figma-fonts.txt").read_text(encoding="utf-8").splitlines()}
 # Fonts that Figma has and Google Fonts serves, so that their widths can be compared with the app's font.
 NEAREST = {"mono": ["Roboto Mono", "JetBrains Mono", "Cousine"],
            "serif": ["Tinos", "Gelasio", "Source Serif 4"],
@@ -239,7 +240,7 @@ def freeze_one(page, waiting, row, a, files, out):
         page.set_viewport_size({"width": row["width"], "height": a.window + more})
         page.evaluate(SCROLL)
     t.append(time.perf_counter())
-    got = page.evaluate((HERE / "freeze_page.js").read_text(encoding="utf-8"))
+    got = page.evaluate((HERE / "freeze-page.js").read_text(encoding="utf-8"))
     t.append(time.perf_counter())
     shots = [files.keep(picture(page, i, what), "image/png") for i, what in enumerate(got["shots"])]
     if a.shots:
@@ -572,8 +573,8 @@ def cmd_capture(a):
                 break
             sent.update(d["screens"])
             store(out / "sent.json", sent)
+            print(f'  {d["title"]}: {len(d["screens"])} screens, {time.perf_counter() - t:.1f} s, sent as {capture}')
             done, capture = done + 1, answer.get("nextCaptureId")
-            print(f'  {d["title"]}: {len(d["screens"])} screens, {time.perf_counter() - t:.1f} s')
             if not capture:
                 break
     print(f"{done} of {len(todo)} document(s) sent in {time.perf_counter() - began:.1f} s" + (f"; next capture ID: {capture}" if done and capture else ""))

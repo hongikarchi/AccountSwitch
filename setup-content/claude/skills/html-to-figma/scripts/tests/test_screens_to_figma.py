@@ -272,10 +272,10 @@ def test_only_what_changed_goes_again_and_a_newer_skill_changes_nothing(frozen, 
     app = shutil.copytree(CASES, tmp_path / "app")
     here = tmp_path / "skill"
     here.mkdir()
-    for name in ("figma_fonts.txt", "freeze_page.js"):
+    for name in ("figma-fonts.txt", "freeze-page.js"):
         shutil.copy(S.HERE / name, here)
-    js = (here / "freeze_page.js").read_text(encoding="utf-8")
-    (here / "freeze_page.js").write_text(js.replace('aria-label="outline"', 'aria-label="ring"').replace("text-wrap-mode:nowrap", "white-space:nowrap"), encoding="utf-8")
+    js = (here / "freeze-page.js").read_text(encoding="utf-8")
+    (here / "freeze-page.js").write_text(js.replace('aria-label="outline"', 'aria-label="ring"').replace("text-wrap-mode:nowrap", "white-space:nowrap"), encoding="utf-8")
     monkeypatch.setattr(S, "HERE", here)
     assert "0 to upload" in freeze(app, out, "--font", "sans-serif=Roboto")
     f = app / "parts" / "layers.html"

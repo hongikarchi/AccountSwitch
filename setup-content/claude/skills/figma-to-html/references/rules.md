@@ -9,7 +9,7 @@ The one principle behind every rule: **nothing is guessed.** A layer's role, a l
 | Skill | Its job | It does not |
 |---|---|---|
 | **Figma to HTML** (`figma-to-html`) | Preflight the Figma side against these rules; convert frames to code by one of two paths (section 4); derive phone and pad layouts (section 6); run the post-build checks (section 7). Output: plain HTML+CSS, or TypeScript components (section 8). | Keep track of which side leads, or log edits. Put anything on the Figma canvas except the optional review frames of section 6. |
-| **HTML to Figma** (`html-to-figma`) | Put built screens on the Figma canvas for visual editing: one frame per screen and width, layers named by the role scheme (section 2) so a later Figma to HTML run needs no guessing. | Convert Figma to code. Keep a change log. |
+| **HTML to Figma** (`html-to-figma`) | Put built screens on the Figma canvas for visual editing. With a `figma-map.json` (its `references/role-layers.md`): one frame per screen and width, layers named by the role scheme (section 2) so a later Figma to HTML run needs no guessing. | Convert Figma to code. Keep a change log. |
 | **Link Figma and HTML** (`link-figma-and-html`, exists) | Hold the switch that says which side leads, the change log, and the catch-up. | Convert. Its catch-up calls Figma to HTML (Figma leads) or HTML to Figma (HTML leads) for the actual work. |
 
 Hand-offs, so nothing lives in two places:
