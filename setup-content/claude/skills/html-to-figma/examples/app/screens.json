@@ -1,0 +1,7 @@
+[
+  { "name": "홈", "section": "둘러보기", "url": "http://127.0.0.1:4376/?screen=home" },
+  { "name": "내 식물", "section": "둘러보기", "url": "http://127.0.0.1:4376/?screen=list" },
+  { "name": "기록 지우기 창", "section": "둘러보기", "url": "http://127.0.0.1:4376/?screen=detail&dialog=1" },
+  { "name": "식물 등록", "section": "등록", "url": "http://127.0.0.1:4376/?screen=form" },
+  { "name": "내 정보", "section": "계정", "url": "http://127.0.0.1:4376/?screen=user" }
+]
