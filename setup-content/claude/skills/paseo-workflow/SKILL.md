@@ -136,7 +136,7 @@ To an agent on another computer (Paseo's connected hosts, `serverId`): read `ref
    - `path`: the main checkout
    - `background: false`
 4. Check that `.worktreeinclude` copied the gitignored files into the worktree. Copy any that are missing from the main checkout by hand. Never copy secrets you have not been asked to copy.
-5. Create the agent with `mcp__paseo__create_agent`:
+5. Look at this computer's limit of running agents (`references/several-computers.md`, section 2), then create the agent with `mcp__paseo__create_agent`:
    - `workspaceId` from step 3
    - **The model setting that fits the task.** Call `mcp__paseo__list_profiles` and read each profile's `notes`. Pick the one whose notes fit this task (for example a hard task, an everyday task, image work) and copy it: `provider: "<provider>/<model>"`, `settings.modeId`, `settings.thinkingOptionId`, and, when the profile has them, `systemPrompt` as `settings.systemPrompt` and `options` as `settings.features`. When no profile fits, use the one for everyday work. When there are no profiles, use `claude/<model>` with the current default model from `mcp__paseo__list_models` and the `settings.modeId` that matches the user's usual mode.
    - `title` from the naming table
