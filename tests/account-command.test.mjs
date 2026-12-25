@@ -1,0 +1,775 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import dns from 'node:dns';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { startServer } from '../src/server/server.ts';
+
+// The account-switch skill's command (SPEC 2.6, ADR-042) against the app's own server: a scratch
+// home and data folder, invented accounts, stand-ins for both CLIs and for the providers. No real
+// login is read or written, and nothing leaves this computer.
+const script = resolve('setup-content/claude/skills/account-switch/scripts/account.mjs');
+const terminal = pathToFileURL(resolve('tests/fake-terminal.mjs')).href;
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-command-')));
+const home = join(root, 'home');
+for (const folder of ['.claude', '.codex']) mkdirSync(join(home, folder), { recursive: true });
+Object.assign(process.env, {
+  HOME: home,
+  USERPROFILE: home,
+  LOCALAPPDATA: home,
+  APPDATA: home,
+  CODEX_HOME: join(home, '.codex'),
+  ACCOUNTSWITCH_DATA: join(root, 'nobody'),
+  ACCOUNTSWITCH_CLAUDE_PATH: process.execPath,
+  ACCOUNTSWITCH_CODEX_PATH: process.execPath,
+  // No keychain item belongs to this name, should anything ever ask for one.
+  USER: 'accountswitch-test',
+});
+
+const put = (file, value) => writeFileSync(file, JSON.stringify(value));
+const jwt = (claims) => `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x`;
+/** Signs an account folder (undefined: the CLI's own) in as this invented person. */
+function signIn(provider, who, folder, more) {
+  if (provider === 'claude-cli') {
+    put(join(folder ?? join(home, '.claude'), '.credentials.json'), {
+      claudeAiOauth: { accessToken: who, subscriptionType: 'max', ...more },
+    });
+    put(join(folder ?? home, '.claude.json'), {
+      oauthAccount: { accountUuid: who, emailAddress: `${who}@example.com` },
+    });
+  } else
+    put(join(folder ?? join(home, '.codex'), 'auth.json'), {
+      tokens: {
+        access_token: who,
+        account_id: who,
+        id_token: jwt({ email: `${who}@example.com` }),
+      },
+    });
+}
+
+// `node auth …` stands in for Claude Code and `node login …` for Codex CLI. Claude signs in as the
+// person named in the code; Codex as the one in the file `approve`, once that is there.
+const CLAUDE_URL = 'https://claude.ai/oauth/authorize?code=true&state=invented';
+const CODEX_URL = 'https://auth.openai.com/codex/device';
+const CODEX_CODE = 'WXYZ-12345';
+writeFileSync(
+  join(root, 'auth'),
+  `const { existsSync, writeFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const own = process.env.CLAUDE_CONFIG_DIR;
+  const file = join(own ?? join(process.env.HOME, '.claude'), '.credentials.json');
+  if (process.argv[2] === 'status')
+    console.log(JSON.stringify({ loggedIn: existsSync(file), authMethod: 'claude.ai' }));
+  else {
+    console.log('Open this page: \\x1b]8;;${CLAUDE_URL}\\x07${CLAUDE_URL}\\x1b]8;;\\x07');
+    process.stdin.once('data', (line) => {
+      const who = /^good-code-for-(\\w+)$/.exec(String(line).trim())?.[1];
+      if (!who) process.exit(1);
+      writeFileSync(file, JSON.stringify({ claudeAiOauth: { accessToken: who } }));
+      writeFileSync(
+        join(own ?? process.env.HOME, '.claude.json'),
+        JSON.stringify({ oauthAccount: { accountUuid: who, emailAddress: who + '@example.com' } }),
+      );
+      process.exit(0);
+    });
+  }`,
+);
+writeFileSync(
+  join(root, 'login'),
+  `const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const file = join(process.env.CODEX_HOME ?? join(process.env.HOME, '.codex'), 'auth.json');
+  if (process.argv[2] === 'status') {
+    if (!existsSync(file)) process.exit(1);
+    console.error('Logged in using ChatGPT');
+  } else {
+    console.log('Open ${CODEX_URL} and enter \\x1b[94m${CODEX_CODE}\\x1b[0m');
+    const approve = ${JSON.stringify(join(root, 'approve'))};
+    setInterval(() => {
+      if (!existsSync(approve)) return;
+      writeFileSync(file, readFileSync(approve));
+      process.exit(0);
+    }, 50);
+  }`,
+);
+
+// Stands in for the providers' usage addresses, before the server starts and keeps the fetch it
+// finds. Any other host is noted, which fails the last test.
+const network = globalThis.fetch;
+const outside = [];
+const usage = new Map(); // token → percent of the 5-hour and the 7-day limit
+globalThis.fetch = async (url, init) => {
+  const { host } = new URL(url);
+  if (host.startsWith('127.0.0.1:')) return network(url, init);
+  const token = init?.headers?.Authorization?.slice(7);
+  const [short, long] = usage.get(token) ?? [10, 20];
+  const at = Date.now() + 3600_000;
+  if (host === 'api.anthropic.com')
+    return Response.json({
+      five_hour: { utilization: short, resets_at: new Date(at).toISOString() },
+      seven_day: { utilization: long, resets_at: null },
+    });
+  if (host === 'chatgpt.com')
+    return Response.json({
+      rate_limit: {
+        primary_window: { used_percent: long, limit_window_seconds: 604800, reset_at: at / 1000 },
+      },
+    });
+  outside.push(host);
+  throw new Error('No network in this test');
+};
+const { lookup } = dns;
+dns.lookup = (host, options, done) => {
+  if (['127.0.0.1', 'localhost'].includes(host)) return lookup(host, options, done);
+  outside.push(host);
+  process.nextTick(done ?? options, new Error('No network in this test'));
+};
+
+// The server keeps logins in files, never in the macOS keychain, when it is made as on Windows.
+const cwd = process.cwd();
+process.chdir(root);
+const data = join(root, 'data');
+mkdirSync(data);
+const real = Object.getOwnPropertyDescriptor(process, 'platform');
+Object.defineProperty(process, 'platform', { value: 'win32' });
+const app = await startServer({ directory: data });
+Object.defineProperty(process, 'platform', real);
+const { origin, port } = new URL(app.url);
+const token = new URL(app.launchUrl).hash.slice(1);
+const launch = (folder, value) => {
+  mkdirSync(folder, { recursive: true });
+  put(join(folder, 'launch.json'), value);
+  return { ACCOUNTSWITCH_DATA: folder };
+};
+launch(data, { url: app.launchUrl, pid: process.pid });
+
+const children = new Set();
+test.after(async () => {
+  for (const child of children) child.kill('SIGKILL');
+  await app.close();
+  process.chdir(cwd);
+  globalThis.fetch = network;
+  dns.lookup = lookup;
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+});
+
+const headers = { 'Content-Type': 'application/json', Origin: origin };
+/** What the page does, to prepare accounts and to see what the command did. */
+async function page(path, input) {
+  const answer = await network(origin + '/api/v1' + path, {
+    headers,
+    ...(input ? { method: 'POST', body: JSON.stringify(input) } : {}),
+  });
+  headers.Cookie ??= answer.headers.get('set-cookie')?.split(';')[0];
+  assert.ok(answer.ok, `${path}: ${answer.status}`);
+  return answer.json();
+}
+await page('/session', { token });
+async function account(provider, label, who, more) {
+  const { id } = await page('/accounts', { provider, label });
+  if (who) signIn(provider, who, join(data, 'profiles', id), more);
+  return id;
+}
+const inUse = async (provider) => (await page('/accounts')).active[provider];
+const job = async (provider) =>
+  (await page('/accounts/login')).find((row) => row.provider === provider);
+
+/** Everything the command ever printed here; the last test looks for secrets in it. */
+let printed = '';
+/** Starts the command; `tty` as in a terminal. */
+function start(args, { env, tty } = {}) {
+  const child = spawn(process.execPath, [...(tty ? ['--import', tty] : []), script, ...args], {
+    env: { ...process.env, ACCOUNTSWITCH_DATA: data, ...env },
+  });
+  return watch(child);
+}
+function watch(child) {
+  children.add(child);
+  const run = { child, out: '', err: '' };
+  child.stdout.setEncoding('utf8').on('data', (text) => {
+    run.out += text;
+    printed += text;
+  });
+  child.stderr.setEncoding('utf8').on('data', (text) => {
+    run.err += text;
+    printed += text;
+  });
+  child.stdin.on('error', () => {});
+  run.ended = once(child, 'close').then(([code]) => {
+    children.delete(child);
+    return Object.assign(run, { code });
+  });
+  /** Waits until this is on the screen. */
+  run.shows = async (text) => {
+    for (const limit = Date.now() + 30_000; !run.out.includes(text); await sleep(20))
+      assert.ok(
+        Date.now() < limit && child.exitCode === null,
+        `no "${text}": ${run.out}${run.err}`,
+      );
+  };
+  return run;
+}
+const command = (args, options) => {
+  const run = start(args, options);
+  run.child.stdin.end();
+  return run.ended;
+};
+const login = (...args) => start(['login', ...args], { tty: terminal });
+
+// Accounts of both services; "공용" is in both. One is named after its mail address.
+signIn('claude-cli', 'firstperson');
+signIn('codex-cli', 'secondperson');
+usage.set('thirdperson', [83, 41]);
+const work = await account('claude-cli', '작업 계정', 'thirdperson', {
+  refreshTokenExpiresAt: Date.parse('2099-03-04T12:00:00Z'),
+});
+const mail = await account('claude-cli', 'fourthperson@example.com', 'fourthperson');
+await account('claude-cli', '공용', 'fifthperson', { refreshTokenExpiresAt: 1 });
+await account('claude-cli', '빈 계정');
+const shared = await account('codex-cli', '공용', 'sixthperson');
+await account('codex-cli', '\x1b[31m빨강\x1b[0m\u202e\x07', 'seventhperson');
+
+test('list shows every account, with mail addresses masked and control characters gone', async () => {
+  const { code, out, err } = await command(['list']);
+  assert.equal(code, 0, err);
+  const [claude, chatgpt] = out.split('ChatGPT\n');
+  assert.match(claude, /^Claude\n {2}기본 계정 \[사용 중\]\n {4}fi\*\*\*@example\.com · max\n/);
+  assert.match(
+    claude,
+    / {2}작업 계정\n {4}th\*\*\*@example\.com · max\n {4}5시간 83% \(.+에 초기화\)\n {4}7일 41%\n {4}로그인 끝나는 날: 2099\. 3\. [45]\.\n/,
+  );
+  assert.match(claude, / {2}fo\*\*\*@example\.com\n/);
+  assert.match(claude, / {2}공용\n(?: {4}.+\n)+? {4}로그인이 끝남\. 다시 로그인해야 함\n/);
+  assert.match(claude, / {2}빈 계정\n {4}로그인되어 있지 않음\n/);
+  // ChatGPT reports only its 7-day limit here.
+  assert.match(chatgpt, / {2}빨강\n {4}se\*\*\*@example\.com\n {4}7일 20% \(.+에 초기화\)\n/);
+  assert.match(chatgpt, /자동 전환: 꺼짐\n$/);
+});
+
+test('use switches to the named account, and says so when it already is', async () => {
+  const first = await command(['use', '작업 계정']);
+  assert.equal(first.code, 0, first.err);
+  assert.match(first.out, /^바꿨습니다: Claude 계정 '작업 계정'\n켜져 있는 Claude Code도/);
+  assert.equal(await inUse('claude-cli'), work);
+
+  const again = await command(['use', '작업 계정', 'claude']);
+  assert.equal(again.code, 0);
+  assert.match(again.out, /^이미 사용 중인 계정입니다/);
+
+  // As the list shows it, or as it is.
+  assert.equal((await command(['use', 'fo***@example.com'])).code, 0);
+  assert.equal(await inUse('claude-cli'), mail);
+  await command(['use', '기본 계정', 'claude']);
+  assert.equal((await command(['use', 'fourthperson@example.com'])).code, 0);
+  assert.equal(await inUse('claude-cli'), mail);
+});
+
+test('a name in both services, an unknown one and a signed-out account are refused', async () => {
+  const before = await page('/accounts');
+  const both = await command(['use', '공용']);
+  assert.equal(both.code, 1);
+  assert.match(both.err, /둘 이상.+\n {2}공용 \(Claude\)\n {2}공용 \(ChatGPT\)\n$/);
+
+  const unknown = await command(['use', '작업', 'claude']);
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.err, /^그 이름의 계정이 없습니다.+\n {2}기본 계정 \(Claude\)\n/);
+  assert.doesNotMatch(unknown.err, /ChatGPT/);
+
+  const empty = await command(['use', '빈 계정']);
+  assert.equal(empty.code, 1);
+  assert.match(empty.err, /로그인되어 있지 않습니다/);
+  assert.deepEqual((await page('/accounts')).active, before.active);
+
+  assert.equal((await command(['use', '공용', 'codex'])).code, 0);
+  assert.equal(await inUse('codex-cli'), shared);
+});
+
+test('auto switch goes on with a threshold of the page, on as it was, and off', async () => {
+  const settings = async () => (await page('/accounts/usage')).settings;
+  // Nothing here is near 95 %, so turning it on switches nothing.
+  assert.match((await command(['auto', 'on', '95'])).out, /^자동 전환: 켜짐 \(기준 95%\)\n/);
+  assert.deepEqual(await settings(), { autoSwitch: true, threshold: 95 });
+  assert.match((await command(['list'])).out, /자동 전환: 켜짐 \(기준 95%\)\n$/);
+  assert.equal((await command(['auto', 'off'])).out, '자동 전환: 꺼짐\n');
+  assert.match((await command(['auto', 'on'])).out, /기준 95%/);
+  await command(['auto', 'off']);
+  for (const threshold of ['50', '85', '100', '-1'])
+    assert.equal((await command(['auto', 'on', threshold])).code, 2);
+  assert.deepEqual(await settings(), { autoSwitch: false, threshold: 95 });
+});
+
+test('anything else is a usage mistake, and what was typed is not repeated', async () => {
+  for (const args of [
+    [],
+    ['remove', 'SECRET-TYPED'],
+    ['use'],
+    ['use', ' '],
+    ['use', '작업', '계정'],
+    ['list', 'SECRET-TYPED'],
+    ['list', '--json', 'SECRET-TYPED'],
+    ['login', '작업 계정', 'SECRET-TYPED'],
+    ['login', '작업 계정', 'claude', 'SECRET-TYPED'],
+  ]) {
+    const { code, out, err } = await command(args);
+    assert.equal(code, 2, args.join(' '));
+    assert.equal(out, '');
+    assert.match(err, /^쓰는 법:/);
+    assert.doesNotMatch(err, /SECRET-TYPED/);
+  }
+});
+
+// --- Who answers on the port
+
+/** A server that nothing may reach; counts the connections and the bytes that came anyway. */
+async function trap(t) {
+  const met = { connections: 0, bytes: 0 };
+  const server = createTcpServer((socket) => {
+    met.connections++;
+    socket.on('error', () => {});
+    socket.on('data', (chunk) => {
+      met.bytes += chunk.length;
+      socket.destroy();
+    });
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  t.after(() => server.close());
+  return Object.assign(met, { port: server.address().port });
+}
+/** The command refuses this launch.json with one line that says what to do. */
+async function refused(t, value, env) {
+  const folder = mkdtempSync(join(root, 'launch-'));
+  const { code, out, err } = await command(['list'], { env: { ...launch(folder, value), ...env } });
+  assert.equal(code, 3, JSON.stringify(value) + err);
+  assert.equal(out, '');
+  assert.match(err, /^AccountSwitch가 꺼져 있거나, .+ 다시 켠 뒤 해 보세요\.\n$/);
+}
+
+test('without a launch file, or with one it cannot read, the app is not running', async (t) => {
+  const { code, err } = await command(['list'], {
+    env: { ACCOUNTSWITCH_DATA: join(root, 'nobody') },
+  });
+  assert.equal(code, 3);
+  assert.match(err, /^AccountSwitch가 꺼져 있거나/);
+  for (const value of ['x', null, {}, { url: app.launchUrl }, { url: app.launchUrl, pid: '1' }])
+    await refused(t, value);
+});
+
+test('nothing is sent to a port that the named process does not hold', async (t) => {
+  const other = await trap(t);
+  const url = `http://127.0.0.1:${other.port}/#${token}`;
+  // A process of this user that listens nowhere, and one that has ended.
+  const idle = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+  children.add(idle);
+  const ended = spawn(process.execPath, ['-e', '']);
+  await once(ended, 'close');
+  // 1 belongs to another user on macOS; there is no such process on Windows.
+  for (const pid of [idle.pid, ended.pid, 1]) await refused(t, { url, pid });
+  assert.equal(other.connections, 3);
+  assert.equal(other.bytes, 0);
+  idle.kill('SIGKILL');
+  // The right process, and a port where nobody listens.
+  await refused(t, { url: `http://127.0.0.1:1/#${token}`, pid: process.pid });
+});
+
+test('an address that is not exactly the app’s own is never connected to', async (t) => {
+  const other = await trap(t);
+  for (const url of [
+    `http://localhost:${other.port}/#${token}`,
+    `http://[::1]:${other.port}/#${token}`,
+    `http://0.0.0.0:${other.port}/#${token}`,
+    `https://127.0.0.1:${other.port}/#${token}`,
+    `http://127.0.0.1:${other.port}@example.com/#${token}`,
+    `http://me@127.0.0.1:${other.port}/#${token}`,
+    `http://127.0.0.1.example.com:${other.port}/#${token}`,
+    `http://127.0.0.1:${other.port}/other#${token}`,
+    `http://127.0.0.1:${other.port}/#`,
+    `http://127.0.0.1:99999/#${token}`,
+  ])
+    await refused(t, { url, pid: process.pid });
+  assert.equal(other.connections, 0);
+});
+
+test('a token of another start is refused', (t) =>
+  refused(t, { url: `${origin}/#${'A'.repeat(token.length)}`, pid: process.pid }));
+
+/** An app of this process with these answers: path → [status, body, headers]. */
+async function otherApp(t, answers) {
+  const server = createServer((request, response) => {
+    const [status, body, more] = answers[request.url.slice('/api/v1'.length)] ?? [
+      404,
+      { code: 'NOT_FOUND' },
+    ];
+    response.writeHead(status, { 'Content-Type': 'application/json', ...more });
+    response.end(typeof body === 'string' ? body : JSON.stringify(body));
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  t.after(() => server.close());
+  return { url: `http://127.0.0.1:${server.address().port}/#${token}`, pid: process.pid };
+}
+const session = [200, {}, { 'Set-Cookie': 'accountswitch_1=other; Path=/' }];
+
+test('a redirect is not followed', async (t) => {
+  const other = await trap(t);
+  const to = [307, {}, { Location: `http://127.0.0.1:${other.port}/` }];
+  await refused(t, await otherApp(t, { '/session': to }));
+  const env = launch(
+    join(root, 'redirect'),
+    await otherApp(t, { '/session': session, '/accounts': to }),
+  );
+  assert.equal((await command(['list'], { env })).code, 3);
+  assert.equal(other.connections, 0);
+});
+
+test('an app that is too old, or answers something else, is said to need an update', async (t) => {
+  for (const [name, answers] of Object.entries({
+    old: {},
+    text: { '/accounts': [200, '<html>'] },
+    shape: { '/accounts': [200, { profiles: {} }] },
+    rows: {
+      '/accounts': [200, { profiles: [], active: {} }],
+      '/accounts/usage': [200, { settings: {}, accounts: [null] }],
+    },
+  })) {
+    const env = launch(join(root, name), await otherApp(t, { '/session': session, ...answers }));
+    const { code, out, err } = await command(['list'], { env });
+    assert.equal(code, 3, name);
+    assert.doesNotMatch(out, /undefined/);
+    assert.match(err, /^AccountSwitch의 답을 읽지 못했습니다\. .+업데이트한 뒤 다시 하세요\.\n$/);
+  }
+});
+
+test('list --json holds exactly the keys that other programs read', async (t) => {
+  // Every kind of account at once, with facts beside them that must stay out.
+  const [id, folder] = ['5f0c', '/invented/folder'];
+  const time = '2099-01-02T03:04:05.000Z';
+  const past = '2020-01-02T03:04:05.000Z';
+  const base = { signedIn: true, state: 'ok', plan: 'max', folder, checkedAt: past };
+  const claude = { provider: 'claude-cli', ...base, email: 'firstperson@example.com' };
+  const codex = { provider: 'codex-cli', ...base, email: 'secondperson@example.com' };
+  const env = launch(
+    join(root, 'json'),
+    await otherApp(t, {
+      '/session': session,
+      '/accounts': [
+        200,
+        {
+          profiles: [
+            { provider: 'claude-cli', id, label: 'firstperson@example.com' },
+            { provider: 'claude-cli', id: 'b', label: '오래된 값' },
+            { provider: 'claude-cli', id: 'c', label: '빈 계정' },
+            { provider: 'claude-cli', id: 'd', label: '방금 지운 계정' },
+            { provider: 'codex-cli', id: 'e', label: '세 시간' },
+          ],
+          active: { 'claude-cli': id, 'codex-cli': 'default' },
+          removedDefaults: { 'claude-cli': true },
+        },
+      ],
+      '/accounts/usage': [
+        200,
+        {
+          settings: { autoSwitch: true, threshold: 80, other: folder },
+          accounts: [
+            {
+              ...claude,
+              id,
+              loginEndsAt: time,
+              session: { percent: 82.6, resetsAt: time },
+              weekly: { percent: 41, resetsAt: null },
+              models: [{ name: 'Fable', percent: 7, resetsAt: time }],
+            },
+            {
+              ...claude,
+              id: 'b',
+              state: 'token-expired',
+              error: 'LOGIN_EXPIRED',
+              loginEndsAt: past,
+              session: { percent: 5, resetsAt: past },
+            },
+            { provider: 'claude-cli', id: 'c', signedIn: false, state: 'signed-out' },
+            {
+              ...codex,
+              id: 'default',
+              session: { percent: 1, resetsAt: time, windowSeconds: 17940 },
+              weekly: { percent: 2, resetsAt: time, windowSeconds: 604800 },
+            },
+            {
+              ...codex,
+              id: 'e',
+              state: 'error',
+              error: 'HTTP_500',
+              session: { percent: 9, resetsAt: time, windowSeconds: 10800 },
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const { code, out, err } = await command(['list', '--json'], { env });
+  assert.equal(code, 0, err);
+  assert.equal(err, '');
+  const unknown = { percent: null, resetsAt: null };
+  assert.deepEqual(JSON.parse(out), {
+    accounts: [
+      {
+        service: 'claude',
+        name: 'fi***@example.com',
+        inUse: true,
+        needsSignIn: false,
+        fiveHour: { percent: 83, resetsAt: time },
+        sevenDay: { percent: 41, resetsAt: null },
+        usageReadAt: null,
+        signInEndsAt: time,
+      },
+      {
+        service: 'claude',
+        name: '오래된 값',
+        inUse: false,
+        needsSignIn: true,
+        fiveHour: { percent: 5, resetsAt: past },
+        sevenDay: unknown,
+        usageReadAt: past,
+        signInEndsAt: past,
+      },
+      {
+        service: 'claude',
+        name: '빈 계정',
+        inUse: false,
+        needsSignIn: true,
+        fiveHour: unknown,
+        sevenDay: unknown,
+        usageReadAt: null,
+        signInEndsAt: null,
+      },
+      {
+        service: 'chatgpt',
+        name: '기본 계정',
+        inUse: true,
+        needsSignIn: false,
+        fiveHour: { percent: 1, resetsAt: time },
+        sevenDay: { percent: 2, resetsAt: time },
+        usageReadAt: null,
+        signInEndsAt: null,
+      },
+      {
+        service: 'chatgpt',
+        name: '세 시간',
+        inUse: false,
+        needsSignIn: false,
+        // Its short limit is one of 3 hours.
+        fiveHour: unknown,
+        sevenDay: unknown,
+        usageReadAt: past,
+        signInEndsAt: null,
+      },
+    ],
+    autoSwitch: { on: true, threshold: 80 },
+  });
+});
+
+test('list --json of the app itself, and nothing on standard output when it fails', async () => {
+  const { code, out, err } = await command(['list', '--json']);
+  assert.equal(code, 0, err);
+  const { accounts, autoSwitch } = JSON.parse(out);
+  assert.equal(typeof autoSwitch.on, 'boolean');
+  assert.equal(accounts.length, 8);
+  const spent = accounts.find((row) => row.name === '작업 계정');
+  assert.equal(spent.fiveHour.percent, 83);
+  assert.equal(new Date(spent.fiveHour.resetsAt).toISOString(), spent.fiveHour.resetsAt);
+  assert.equal(spent.signInEndsAt, '2099-03-04T12:00:00.000Z');
+  // The name as `list` shows it, which `use` takes.
+  assert.ok(accounts.some((row) => row.service === 'chatgpt' && row.name === '빨강'));
+
+  const failed = await command(['list', '--json'], {
+    env: { ACCOUNTSWITCH_DATA: join(root, 'nobody') },
+  });
+  assert.equal(failed.code, 3);
+  assert.equal(failed.out, '');
+  assert.match(failed.err, /^AccountSwitch가 꺼져 있거나/);
+});
+
+test('proxy variables are not used', async (t) => {
+  const proxy = await trap(t);
+  const address = `http://127.0.0.1:${proxy.port}`;
+  const env = { NODE_USE_ENV_PROXY: '1', HTTP_PROXY: address, http_proxy: address };
+  const { code, err } = await command(['list'], { env: { ...env, NO_PROXY: '', no_proxy: '' } });
+  assert.equal(code, 0, err);
+  assert.equal(proxy.connections, 0);
+});
+
+// --- Signing in again
+
+test('a sign-in needs a terminal, and starts nothing without one', async () => {
+  const run = start(['login', '작업 계정'], { env: { CODE: 'good-code-for-thirdperson' } });
+  run.child.stdin.end('good-code-for-thirdperson\n');
+  const { code, out, err } = await run.ended;
+  assert.equal(code, 2);
+  assert.equal(out, '');
+  assert.match(err, /사람이 보는 터미널에서만/);
+  assert.deepEqual(await page('/accounts/login'), []);
+});
+
+test('Claude: shows the address, takes the code unseen and says it is the same account', async () => {
+  const run = login('작업 계정');
+  await run.shows('붙여 넣고 Enter');
+  assert.match(run.out, /지금까지 이 계정의 메일: th\*\*\*@example\.com\n/);
+  assert.equal(run.out.split(`\n${CLAUDE_URL}\n`).length, 2);
+  assert.equal(run.err, '<echo off>');
+  // Not a code; then one pasted with its line end, and Enter.
+  run.child.stdin.write('no\r');
+  await run.shows('코드가 아닙니다');
+  run.child.stdin.write('good-code-for-thirdperson\r\r');
+  const { code, out, err } = await run.ended;
+  assert.equal(code, 0, err);
+  assert.match(out, /로그인했습니다\. 전과 같은 메일입니다: th\*\*\*@example\.com\n$/);
+  assert.equal(err, '<echo off><echo on>');
+  assert.equal((await job('claude-cli')).state, 'succeeded');
+});
+
+test('Claude: says when another person signed in, and when the code was wrong', async () => {
+  const other = login('작업 계정', 'claude');
+  await other.shows('붙여 넣고 Enter');
+  other.child.stdin.write('good-code-for-otherperson\r');
+  const { code, out } = await other.ended;
+  assert.equal(code, 0);
+  assert.match(
+    out,
+    /전과 다른 메일입니다\.\n {2}전: th\*\*\*@example\.com\n {2}지금: ot\*\*\*@example\.com\n/,
+  );
+
+  const wrong = login('작업 계정');
+  await wrong.shows('붙여 넣고 Enter');
+  wrong.child.stdin.write('wrong-code-typed\r');
+  await wrong.ended;
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /로그인을 확인하지 못했습니다/);
+});
+
+test('ChatGPT: shows the one-time code once and says who signed in', async () => {
+  const approve = join(root, 'approve');
+  const run = login('공용', 'chatgpt');
+  await run.shows('승인하면 저절로');
+  assert.ok(run.out.includes(`\n${CODEX_URL}\n`));
+  put(approve, {
+    tokens: {
+      access_token: 'sixthperson',
+      account_id: 'sixthperson',
+      id_token: jwt({ email: 'sixthperson@example.com' }),
+    },
+  });
+  const { code, out, err } = await run.ended;
+  rmSync(approve);
+  assert.equal(code, 0, err);
+  assert.match(out, /전과 같은 메일입니다: si\*\*\*@example\.com\n$/);
+  assert.equal(out.split(CODEX_CODE).length, 2);
+});
+
+test('an account that was signed out: the mail is said to be checked', async () => {
+  const run = login('빈 계정');
+  await run.shows('붙여 넣고 Enter');
+  run.child.stdin.write('good-code-for-eighthperson\r');
+  const { code, out, err } = await run.ended;
+  assert.equal(code, 0, err);
+  assert.doesNotMatch(out, /지금까지/);
+  assert.match(out, /로그인했습니다: ei\*\*\*@example\.com\n뜻한 계정이 맞는지 확인하세요\.\n$/);
+});
+
+test('a sign-in that is already running is left alone', async () => {
+  const { id } = await page('/accounts/login', { provider: 'claude-cli', id: work });
+  const { code, err } = await login('작업 계정').ended;
+  assert.equal(code, 1);
+  assert.match(err, /이미 진행 중입니다\. 그대로 두었습니다/);
+  assert.equal((await job('claude-cli')).id, id);
+  assert.equal((await job('claude-cli')).state, 'running');
+  await page('/accounts/login/cancel', { provider: 'claude-cli' });
+  while ((await job('claude-cli')).state !== 'cancelled') await sleep(20);
+});
+
+for (const [how, stop] of [
+  ['Ctrl+C', (child) => child.stdin.write('\x03')],
+  ['the terminal closing', (child) => child.stdin.end()],
+  ['an end from outside', (child) => child.kill('SIGTERM')],
+])
+  test(
+    `${how} cancels the sign-in it started, and only that one`,
+    { skip: how === 'an end from outside' && process.platform === 'win32' && 'no signals' },
+    async () => {
+      const codex = await page('/accounts/login', { provider: 'codex-cli', id: shared });
+      const run = login('작업 계정');
+      await run.shows('붙여 넣고 Enter');
+      const { id } = await job('claude-cli');
+      stop(run.child);
+      const { code, err } = await run.ended;
+      assert.equal(code, 1);
+      assert.match(err, /로그인을 그만두었습니다/);
+      while ((await job('claude-cli')).state === 'stopping') await sleep(20);
+      assert.equal((await job('claude-cli')).id, id);
+      assert.equal((await job('claude-cli')).state, 'cancelled');
+      assert.equal((await job('codex-cli')).id, codex.id);
+      assert.equal((await job('codex-cli')).state, 'running');
+      await page('/accounts/login/cancel', { provider: 'codex-cli' });
+      while ((await job('codex-cli')).state !== 'cancelled') await sleep(20);
+    },
+  );
+
+test('a sign-in the app started in its place is not cancelled', async () => {
+  const run = login('작업 계정');
+  await run.shows('붙여 넣고 Enter');
+  await page('/accounts/login/cancel', { provider: 'claude-cli' });
+  while ((await job('claude-cli')).state !== 'cancelled') await sleep(5);
+  const { id } = await page('/accounts/login', { provider: 'claude-cli', id: mail });
+  run.child.stdin.write('good-code-for-otherperson\r\x03');
+  assert.equal((await run.ended).code, 1);
+  const now = await job('claude-cli');
+  assert.equal(now.id, id);
+  assert.equal(now.state, 'running');
+  assert.ok(!now.prompt.codeSent);
+  await page('/accounts/login/cancel', { provider: 'claude-cli' });
+  while ((await job('claude-cli')).state !== 'cancelled') await sleep(20);
+});
+
+// The same in a real terminal, where the system would echo what is typed.
+const expect = '/usr/bin/expect';
+test('a real terminal shows no code', { skip: !existsSync(expect) && 'no expect' }, async () => {
+  const run = watch(
+    spawn(
+      expect,
+      [
+        '-c',
+        `set timeout 30
+        spawn $env(NODE) $env(SCRIPT) login $env(NAME)
+        expect "Enter"
+        send "good-code-for-$env(WHO)\\r"
+        expect eof
+        exit [lindex [wait] 3]`,
+      ],
+      {
+        env: {
+          ...process.env,
+          ACCOUNTSWITCH_DATA: data,
+          NODE: process.execPath,
+          SCRIPT: script,
+          NAME: '작업 계정',
+          WHO: 'otherperson',
+        },
+      },
+    ),
+  );
+  const { code, out } = await run.ended;
+  assert.equal(code, 0, out);
+  assert.match(out, /전과 같은 메일입니다: ot\*\*\*@example\.com/);
+});
+
+test('nothing secret was ever printed, and nothing left this computer', () => {
+  for (const secret of [token, headers.Cookie.split('=')[1], `:${port}`, '127.0.0.1'])
+    assert.ok(!printed.includes(secret));
+  assert.doesNotMatch(printed, /person@|good-code|wrong-code|SECRET-TYPED/);
+  assert.doesNotMatch(printed.replaceAll('\r\n', '\n'), /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
+  assert.deepEqual(outside, []);
+});

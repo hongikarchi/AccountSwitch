@@ -55,8 +55,33 @@ Sparkle can resume a pending install without looking for a newer one ([Sparkle #
 
 ### 2.5 Programs, server and settings
 
-- The window program (Windows C# with WebView2, macOS Swift with WKWebView) starts the app server `AccountSwitch-engine` without a window of its own; the server gives both systems the same page and functions. It listens on `127.0.0.1` only, and only a window that signed in with the one-time token of that start can use the API.
+- The window program (Windows C# with WebView2, macOS Swift with WKWebView) starts the app server `AccountSwitch-engine` without a window of its own; the server gives both systems the same page and functions. It listens on `127.0.0.1` only, and only a caller that signed in with the random token of that start can use the API: the app's window, and a program of the same user that reads the token from `launch.json` in the data folder (a second start, 2.6, 8.4).
 - **When the server ends by itself**, the Windows shell starts it again, three times at most, and writes when it ended, with its exit code, its process id and how long it ran, to `logs\engine-stderr-YYYY-MM-DD.log` in the data folder, after whatever the server printed on its error output (#14). An end the shell asked for writes nothing.
 - **Without WebView2 (#5).** When Windows finds no WebView2 runtime, the window says so in plain Korean, "화면을 보여 줄 프로그램 없음", with the program's name, a button to Microsoft's own download page for it (`https://developer.microsoft.com/ko-kr/microsoft-edge/webview2/consumer/`, in the default browser) and 다시 확인, which tries again after the install without restarting AccountSwitch. Nothing is downloaded or installed by AccountSwitch. Any other failure to show the window asks to quit and start again. Windows' English message goes only to `logs\shell-YYYY-MM-DD.log` in the data folder.
 - Claude Code is found as its own install, a global npm package or on the PATH; Codex CLI as a global npm package, through Homebrew or on the PATH. The macOS app takes the PATH of the login shell. `ACCOUNTSWITCH_CLAUDE_PATH` and `ACCOUNTSWITCH_CODEX_PATH` name the programs when they are elsewhere.
 - From source, `npm start` opens the page in the default browser, or the one already running; `npm start -- --no-open` only prints the address. `ACCOUNTSWITCH_PORT` fixes the port (a free one by default), `ACCOUNTSWITCH_DATA` moves the data folder.
+
+### 2.6 Accounts from a terminal (#361, ADR-042)
+
+The shipped skill [`account-switch`](../../setup-content/claude/skills/account-switch/SKILL.md) (3.11) carries `scripts/account.mjs`, a command for a person or an agent on a computer where AccountSwitch is running, on Windows and macOS. It needs only Node. Its commands and exit codes are in that `SKILL.md`, the one place. What holds for the app:
+
+- **Only what the 계정 tab's buttons do**, through the same endpoints, so the app's own checks hold: see the accounts, 사용, 자동 전환 on (80, 90, 95 or 99 %, or as it was) and off, and 다시 로그인 in address mode. Not adding, renaming, ordering, signing out or removing an account.
+- **An account is named as the list shows it**, with the service when both have the name. A name that fits none or several is refused with the choices, never guessed.
+- **Only the same user of the same computer.** The command reads the address and token of the running app from `launch.json`. It uses that address only when it is `http://127.0.0.1:<port>/`, connects without a proxy, follows no redirect, and before it sends anything on a connection it has the system confirm that the process named in the file is this user's and is the one listening on that port. Otherwise it stops, having sent nothing. What this does not prove is in ADR-042.
+- **Output.** Never a token, session value or the app's address. A mail address is masked, in an account's name too, and control characters are taken out of everything shown. Nothing is written to disk.
+- **다시 로그인 needs a terminal** for its input and its output. It shows the provider's address; the person types Claude's code there, unseen, or enters Codex's one-time code, shown once, on the provider's page. A code is never an argument, an environment variable or piped in. Ctrl+C or closing the terminal cancels the sign-in the command started and no other. A sign-in already running for that service is left alone.
+- **After the sign-in** it says whether the mail address is the one the account had before, or which one it is now when none was known. As on the page, a sign-in as someone else is kept, not refused.
+- The app not running, or answering in a way the command cannot read: one Korean line that says what to do.
+- **`list --json`** prints the same for another program: one JSON document on standard output, or nothing there when the command fails. Messages go to standard error, and the exit codes are the same. It holds exactly these keys, all of them always there; a time is ISO 8601 in UTC. No id, folder, token or mail address is in it.
+
+  | Key | What |
+  |---|---|
+  | `accounts` | one entry per account, Claude's first |
+  | `accounts[].service` | `"claude"` or `"chatgpt"`, as the other commands take it |
+  | `accounts[].name` | the name the user gave it, a mail address in it masked, as the other commands take it |
+  | `accounts[].inUse` | whether it is the account in use of its service |
+  | `accounts[].needsSignIn` | whether it is signed out or its sign-in has ended |
+  | `accounts[].fiveHour`, `accounts[].sevenDay` | `{ "percent", "resetsAt" }` of that limit: whole percent used, and when it starts again. Each is null when unknown, also for a limit the service does not report |
+  | `accounts[].usageReadAt` | when the app read that use, only when it is not fresh (the last look failed or the sign-in needs renewing); null when it is fresh or was never read |
+  | `accounts[].signInEndsAt` | when the sign-in ends, null when unknown (always for ChatGPT) |
+  | `autoSwitch` | `{ "on", "threshold" }`: whether auto switch is on, and its threshold in percent |
