@@ -37,6 +37,12 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 - Give options with a recommendation.
 - Keep working on the parts that are clear.
 
+## Schedules
+- Start work as soon as it can start. Say what it really waits for (a sign-in, a yes, another result), not a date.
+- Estimate from measured times of similar work, in minutes and hours. Give our own time and the waiting for others apart.
+- A date is fixed only when something outside fixes it: an event, a notice already sent to customers, a store or bank review, a legal deadline, or the user's own word. Every other date is an aim: finish earlier when possible.
+- Never hold finished or ready work back for a date it does not depend on.
+
 ## Working in parallel
 - When steps of the remaining work touch different files and need none of each other's results, don't do them one after another. Hand them to background agents and run them at the same time. Keep your own hands on the longest strand.
 - Before splitting, settle the shared frame first: the types of shared state, function signatures, and file paths. Tell each agent which files it may change and which it must not touch. Never give the same file to two agents.
