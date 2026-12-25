@@ -587,7 +587,7 @@ function aiParts(rows: PlannedRow[], pending: ReadonlySet<string>): CheckPart[] 
     ['settings', 'Claude 설정', (row) => row.id === 'settings'],
     ['skills', '스킬', (row) => row.id.startsWith('skill:')],
     ['agents-skills', 'Codex CLI 스킬', (row) => row.id.startsWith('agents-skill')],
-    ['paseo', 'Paseo 설정', (row) => row.id === 'paseo'],
+    ['paseo', 'Paseo 설정', (row) => row.part === 'paseo'],
   ];
   return kinds.flatMap(([id, label, mine]) => {
     // A part whose program is missing is not this PC's to do.

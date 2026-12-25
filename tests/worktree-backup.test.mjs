@@ -96,7 +96,7 @@ test('copies what git does not keep, with Korean names and spaces, and verifies 
   const { main, worktree, backup } = scratch(t);
   write(worktree, 'renders/최종 렌더 1.png', 'picture');
   write(worktree, 'notes/회의 메모/새 메모 (2).txt', 'memo');
-  write(worktree, '.env.local', 'made in the worktree');
+  write(worktree, 'settings.local.txt', 'made in the worktree');
   write(worktree, 'src/app.txt', 'tracked, changed\n');
   // Rebuildable folders, at any depth, and what `.worktreeinclude` copied in stay behind.
   write(worktree, 'node_modules/x/index.js', 'x');
@@ -104,6 +104,8 @@ test('copies what git does not keep, with Korean names and spaces, and verifies 
   write(worktree, 'sub/build/b.o', 'x');
   write(worktree, 'tools/.venv/lib/a.py', 'x');
   write(worktree, 'release/app.exe', 'x');
+  write(worktree, 'app/.node-build/index.js', 'x');
+  write(worktree, '.node-data/state.db', 'x');
   git(main, 'config', 'paseo-workflow.backupDir', backup);
 
   const listed = run(worktree, '--list');
@@ -114,9 +116,9 @@ test('copies what git does not keep, with Korean names and spaces, and verifies 
   const done = run(worktree);
   assert.equal(done.code, 0, done.err);
   assert.deepEqual(filesUnder(backup), [
-    `team_task/${TODAY}/.env.local`,
     `team_task/${TODAY}/notes/회의 메모/새 메모 (2).txt`,
     `team_task/${TODAY}/renders/최종 렌더 1.png`,
+    `team_task/${TODAY}/settings.local.txt`,
   ]);
   assert.equal(
     fs.readFileSync(path.join(backup, 'team_task', TODAY, 'renders/최종 렌더 1.png'), 'utf8'),
@@ -203,6 +205,48 @@ test('the backup folder may be written with ~ or %NAME%', (t) => {
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(filesUnder(path.join(home, 'out')), [`team_task/${TODAY}/renders/a.png`]);
+});
+
+// #375, ADR-046: secret files are never copied, only named; one that would be lost stops the run.
+test('a secret file only here, or unlike the main checkout, fails every mode without its content', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  write(worktree, 'shots/a.png', 'picture');
+  write(worktree, 'app/.env.local', 'INVENTED=only-here');
+  write(worktree, 'tools/Secrets/deep/key.txt', 'invented-key');
+  write(worktree, '.env', 'KEY=invented-other');
+
+  for (const args of [['--list'], [], ['--clear'], ['--verify']]) {
+    const result = run(worktree, ...args);
+    assert.equal(result.code, 4, `${args}: ${result.err}`);
+    assert.match(result.out, /only in this worktree\): app\/\.env\.local/);
+    assert.match(result.out, /only in this worktree\): tools\/Secrets\/deep\/key\.txt/);
+    assert.match(result.out, /differs from the main checkout's\): \.env\n/);
+    assert.doesNotMatch(result.out + result.err, /invented/i);
+  }
+  const paseo = teardown(worktree, main);
+  assert.equal(paseo.code, 4, 'Paseo keeps the worktree');
+  // The rest is backed up all the same, and nothing is deleted.
+  assert.deepEqual(filesUnder(backup), [`team_task/${TODAY}/shots/a.png`]);
+  assert.ok(fs.existsSync(path.join(worktree, 'shots/a.png')));
+
+  // With nothing else to copy it still fails.
+  fs.rmSync(path.join(worktree, 'shots'), { recursive: true });
+  assert.equal(teardown(worktree, main).code, 4);
+});
+
+test('a secret file the main checkout holds with the same content is named and does not hold back', (t) => {
+  const { main, worktree, backup } = scratch(t);
+  git(main, 'config', 'paseo-workflow.backupDir', backup);
+  write(main, 'secrets/key.txt', 'invented-key');
+  write(worktree, 'secrets/key.txt', 'invented-key');
+  write(worktree, 'renders/r.png', 'render');
+  const result = teardown(worktree, main);
+  assert.equal(result.code, 0, result.err);
+  assert.match(result.out, /the main checkout has the same\): \.env\n/);
+  assert.match(result.out, /the main checkout has the same\): secrets\/key\.txt/);
+  assert.deepEqual(filesUnder(backup), [`team_task/${TODAY}/renders/r.png`]);
+  assert.equal(run(worktree, '--verify').code, 0);
 });
 
 // #124, ADR-025: Paseo 0.20 keeps a worktree with untracked files, so its teardown deletes them

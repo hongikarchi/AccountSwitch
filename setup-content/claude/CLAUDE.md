@@ -37,6 +37,12 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 - Give options with a recommendation.
 - Keep working on the parts that are clear.
 
+## Schedules
+- Start work as soon as it can start. Say what it really waits for (a sign-in, a yes, another result), not a date.
+- Estimate from measured times of similar work, in minutes and hours. Give our own time and the waiting for others apart.
+- A date is fixed only when something outside fixes it: an event, a notice already sent to customers, a store or bank review, a legal deadline, or the user's own word. Every other date is an aim: finish earlier when possible.
+- Never hold finished or ready work back for a date it does not depend on.
+
 ## Working in parallel
 - When steps of the remaining work touch different files and need none of each other's results, don't do them one after another. Hand them to background agents and run them at the same time. Keep your own hands on the longest strand.
 - Before splitting, settle the shared frame first: the types of shared state, function signatures, and file paths. Tell each agent which files it may change and which it must not touch. Never give the same file to two agents.
@@ -67,6 +73,7 @@ When the Paseo tools (`mcp__paseo__*`) are available and the first request of a 
 - Ask only the values the skill needs and nothing else records, as choice questions (AskUserQuestion), batched, with a recommendation.
 - Then set it up in one go, and then do the request.
 - If the setup cannot run, say so in one line and still do the request.
+- When `paseo.json` is there but lacks `worktree.setup` or `worktree.teardown`, the skill's section 1 says how to fill it in, without asking.
 
 ## Checks and merging
 Getting a finished change merged should take minutes. One change gets one full check.
@@ -111,6 +118,10 @@ Do browser work with ego lite, through its `ego-browser` skill and command: open
 - Every site may be opened; there is no list of sites to stay away from. ego lite carries the user's Chrome sign-ins.
 - Sign-ins: when ego's autofill has filled a sign-in form, you may press its sign-in button on any site; never read the filled values, and take no snapshot or screenshot that shows them. A login stored in the 키 tab (Secrets) is typed with the `secret-store` skill's `ego-fill.mjs`, which says how. Otherwise let the user sign in once in ego. Never type any other password, or a code, for them.
 - Use Paseo's browser (`mcp__paseo__browser_*`) only when ego lite is missing, its first-run setup is not finished (`ego-browser` says so), or it cannot do the job, and say why before switching; its limits are in the `paseo-workflow` skill. Any other browser tool only when neither can do it.
+- Windows left for the user (user, 2026-12-26). Hand a window over (`handOff()`) only when the user must act now. When its job is done or given up, `finish({ keep: [] })` it in the same turn.
+  - At most one waiting window per session: several sign-ins go into one, a tab each, in order. Its name is in the user's language and says the action, such as "직접 로그인 3개 (왼쪽 탭부터)". Fill in beforehand what you may.
+  - Before handing over, look at `listTaskSpaces()`: finish your own windows that are done or replaced. Leave the user's and other sessions' windows alone; the list does not say which session made one, so go by the names you gave.
+  - Do not hand over a sign-in page that expires within minutes; open one that does not. Deny location and notification prompts in advance (the guide's "Browser permission requests"; the setting lasts only for the round that made it).
 - The browser acts on the user's real sign-ins, so a wrong click acts on their account. Before pressing a button that may sign out, delete, buy, send or publish, check what it will do.
 
 ## Rhino, Grasshopper, Blender and ZWCAD

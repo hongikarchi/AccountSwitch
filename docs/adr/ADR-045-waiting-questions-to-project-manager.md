@@ -31,7 +31,7 @@ The user's conditions: no AI thinks of it, it never blocks or slows a session, i
 ## Consequences
 
 - Each end of a turn, in every session of the PC, starts one short Node process in the background. It ends at once when no question was open.
-- A session that closes within a moment of the end of a turn closes about half a second later, `claude -p` with one task always so. Claude Code waits that long for any hook in the background that has just started, even an empty command, so the script cannot shorten it (measured with 2.1.358, 2026-12-26). A second after the turn there is no difference, and none when a question is open. A `Stop` that is waited for would avoid it and hold the end of every turn for about a tenth of a second instead.
+- A session that closes within a moment of the end of a turn closes about half a second later, `claude -p` with one task always so. Claude Code waits that long for any hook in the background that has just started, even an empty command, so the script cannot shorten it (measured with 2.1.358, 2026-12-26). A second after the turn there is no difference, and none when a question is open. A `Stop` that is waited for would avoid it and hold the end of every turn for about a tenth of a second instead. Kept as it is (2026-12-26): a person rarely closes in that moment, and every turn would pay for it.
 - `Interrupt` and `SessionEnd` hold Claude Code while that process runs: SPEC 3.11 says why they cannot be in the background.
 - A repository added at the receiver is known here within an hour.
 - Deleting the skill by hand while the switch is on leaves handlers that find no script. The switch still turns them off.

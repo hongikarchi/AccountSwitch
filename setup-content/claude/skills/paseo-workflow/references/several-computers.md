@@ -28,8 +28,14 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 | It does not sleep during long work | ask the user |
 | `gh` is signed in, Claude Code is current, the backup folder is set (`git config paseo-workflow.backupDir`, a per-PC value: `SKILL.md` section 1, step 3) | the first lines of the brief: the agent checks them there and reports what is missing |
 | No `ANTHROPIC_API_KEY` overrides the subscription login | below |
+| It has room for one more running agent, the hub too | below |
 
 **"Credit balance is too low"** on a computer whose subscription login is fine means that `ANTHROPIC_API_KEY` is set there. Claude uses the key before the login, so signing in again does not help. Paseo takes the variable over when it starts and passes it to its agents. The agent cannot run there to look, so ask the user: in a terminal inside Paseo on that computer, `Test-Path env:ANTHROPIC_API_KEY` (PowerShell) says only whether it exists, never its value. The user removes the variable and restarts Paseo.
+
+**Limit of running agents.** Each computer's limit is a note on its entry in the hub's host list: `paseo host update <registration id> --meta max-agents=<n>`; `list_hosts` shows it under `metadata`. Before starting an agent, read it and count: `totalCount` of `list_agents` with `serverId` and `statuses: ["running"]` (the list itself stops at 20). At the limit, use another computer or wait; never start one more.
+- No note means no known limit: ask the user once for a number.
+- The hub has no entry for itself, so its own number stands in the user's own notes on the hub (the assistant's memory). The numbers never go into this skill or a repository.
+- A job that takes more than half of a computer's processor runs with fewer cores and low priority, whoever starts it.
 
 ## 3. Hand it out
 
@@ -53,7 +59,7 @@ You cannot answer for an agent on another computer. Paseo refuses: "target must 
 
 Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` takes an address or the secret link, never a saved label or `serverId` (docs). An agent cannot archive the workspace it works in: Paseo stops with "1 agent is still running", and `--force` is not used.
 
-What is left is a **helper agent** there:
+Where the plugin of `SKILL.md` section 3, step 4 is installed there too, the workspace goes by itself after the merge: `list_workspaces` with `serverId` no longer shows it. For what that step leaves, and for every other archive, use a **helper agent** there:
 
 1. The task agent must be idle.
 2. Create the helper with `serverId` in **another** workspace on that computer: the project's main checkout (`list_workspaces`; if it has none, `create_workspace` with `isolation: "local"` and the checkout's path).
