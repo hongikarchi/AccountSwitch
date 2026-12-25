@@ -49,6 +49,7 @@ COLOURS = ("color", "fill", "border")
 SIDES = {"padding": ("위", "오른쪽", "아래", "왼쪽"), "borderWidth": ("위", "오른쪽", "아래", "왼쪽"), "radius": ("왼쪽 위", "오른쪽 위", "오른쪽 아래", "왼쪽 아래")}
 HUES = ((15, "빨강"), (45, "주황"), (70, "노랑"), (165, "초록"), (200, "청록"), (255, "파랑"), (290, "보라"), (335, "분홍"), (361, "빨강"))
 KINDS = {"text": "text", "picture": "picture"}   # in the change log; everything else is `layout`
+THERE_BEFORE = "the layer that was there"
 # What Figma's import calls parts that have no name in the code, and what the user calls the others.
 PLAIN = re.compile(r"(Container|Text|Paragraph|Bold Text|Highlighted Text|Label|Frame|Group|Section|Main Content|List|Rectangle|div|span)( \d+)?$")
 CALLED = {"Button": "단추", "Link": "링크", "Icon": "아이콘", "Vector": "아이콘", "Image": "그림", "Dialog": "창", "List Item": "목록 항목", "Heading": "제목"}
@@ -76,8 +77,8 @@ class Layer:
     @property
     def label(self):
         kind, _, name = self.name.partition(" - ")
-        words = name or self.words
-        words = f" ‘{words if len(words) <= 24 else words[:23] + '…'}’" if words else ""
+        words = self.words if self.words.startswith(name) else ": ".join(filter(None, [name, self.words]))   # a component's name does not say which one
+        words = f" ‘{words if len(words) <= 32 else words[:31] + '…'}’" if words else ""
         if self.text is not None:
             return "글" + words
         kind = re.sub(r" \d+$", "", kind)
@@ -214,8 +215,10 @@ def said(what, value, other=None):
         return ", ".join(f"{side} {a}" for side, a, b in zip(SIDES[what], *four) if a != b) + " px"
     if value is None:
         return "없음"
-    if what in COLOURS:
-        return re.sub("#[0-9a-f]{6}", lambda c: f"{hue(c[0])} {c[0]}", value)
+    if what == "shadow" and other is None:
+        return "있음"
+    if what in COLOURS + ("shadow",):
+        return re.sub("#[0-9a-f]{6}", lambda c: f"{hue(c[0])} {c[0]}", value).replace("drop shadow ", "").replace("inner shadow", "안쪽").replace("layer blur", "흐림").replace("background blur", "뒤 흐림")
     if what in ("position", "width", "height", "extent", "gap", "size", "radius", "borderWidth", "padding"):
         return f"{value} px"
     return {True: "숨김", "horizontal": "가로", "vertical": "세로", "underline": "있음"}.get(value, str(value))
@@ -231,7 +234,7 @@ def hue(colour):
 def fresh(layer, old):
     """What the added layer is, for the list and for whoever draws it in the code."""
     return {k: v for k, v in {"name": layer.name, "text": layer.text, "width": layer.width, "height": layer.height, "look": layer.look,
-                              "inside": [fresh(c, old) if c.id not in old else {"the layer that was there": c.path} for c in layer.inside]}.items() if v not in (None, "", [])}
+                              "inside": [fresh(c, old) if c.id not in old else {THERE_BEFORE: c.path} for c in layer.inside]}.items() if v not in (None, "", [])}
 
 
 def compare(was, now):
@@ -312,12 +315,17 @@ def config(out):
     return fl.Config(f)
 
 
+def newest(was):
+    """A screen that changed in the code went up again beside the old one: the last copy of each."""
+    return set({s["key"]: i for i, s in was["screens"].items()}.values())
+
+
 def listing(out, got):
     was, sent = sf.load(out / "figma-was.json"), sf.load(out / "sent.json")
     ahead = {i for d in sf.load(out / "plan.json") or [] for i, s in d["screens"].items() if i in sent and sent[i]["hash"] != s["hash"]}
     olds = {i: opened(s) for i, s in was["screens"].items()}
     log = [r for r in picked(out) if r.get("at")]
-    counts, settled = shared(olds), {(r["at"]["id"], r["at"]["what"]): r["new"] for r in log}
+    counts, settled = shared({i: olds[i] for i in newest(was)}), {(r["at"]["id"], r["at"]["what"]): r["new"] for r in log}
     rows, order, differs = {}, {i: n for n, i in enumerate(was["screens"])}, set()
 
     def add(i, x, what, old, new):
@@ -361,8 +369,7 @@ def screen_name(was, sent, i, seen):
     s = was["screens"].get(i)
     if not s:
         return f"새 화면 ‘{seen[i].name}’"
-    last = [j for j, o in was["screens"].items() if o["key"] == s["key"]][-1]   # a changed screen goes up beside the old one
-    return sent.get(s["key"], {}).get("name", "?") + (" (예전에 올린 것)" if i != last else "")
+    return sent.get(s["key"], {}).get("name", "?") + ("" if i in newest(was) else " (예전에 올린 것)")
 
 
 def table(rows):
@@ -386,13 +393,16 @@ def table(rows):
 
 
 def brief(new):
-    words = []
+    words, held = [], []
 
     def walk(n):
         words.append(n.get("text", ""))
+        held.extend(n.keys() & {THERE_BEFORE})
         for c in n.get("inside", []):
             walk(c)
     walk(new)
+    if held and not any(words):
+        return f"있던 것 {len(held)}개를 한 상자로 묶음"
     return " ".join(filter(None, [" ".join(" ".join(words).split())[:40], f"({new['width']:g}×{new['height']:g})"]))
 
 
@@ -493,7 +503,7 @@ def still(was, sent, now, keys, every):
     for r in {(r["at"]["what"], str(r["old"])): r for r in every}.values():
         x = next(l for l in opened(was["screens"][r["at"]["screen"]]).all() if l.id == r["at"]["id"])
         looked = value_of(x, r["at"]["what"], r["old"])
-        for i, s in was["screens"].items():
+        for i, s in ((i, was["screens"][i]) for i in newest(was)):
             if s["key"] in keys and looked and any(value_of(l, w, l.value(w)) == looked for l in opened({"layers": now[i]} if i in now else s).all() for w in ([*l.look, "text", "width", "height", "extent"])):
                 left[f'{SAYS[r["at"]["what"]]} {fl.short(r["old"])} -> {fl.short(r["new"])}'].add(sent[s["key"]]["name"])
     for change, names in left.items():
@@ -510,6 +520,8 @@ def cmd_check(a):
         at = r["at"]
         if n in seen:
             result[n] = "there"
+        elif at["what"] == "removed" and at["id"] == at["screen"]:
+            result[n] = "by eye: is it out of the list?"
         elif at["key"] not in plan or plan[at["key"]][1]["hash"] == sent.get(at["key"], {}).get("hash"):
             result[n] = "by eye: a screen of its own" if not at["key"] else "NOT THERE: this screen is as before"
         else:

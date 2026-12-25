@@ -119,8 +119,10 @@ for (const [title, id, nth] of ASK.areas) {
 }
 const met = new Set(found.map((f) => f[3].id));
 for (const id of known.keys()) if (!met.has(id)) { const s = await inside(id); s ? found.push(['', '', '', s]) : missing.push(['', id]); }   // moved elsewhere, or gone
-const first = ASK.areas[0], shown = first && !first[1] && found[0] && await inside(found[0][1]);   // a snapshot: with a picture of its first area
-if (shown) await shown.screenshot({ scale: Math.min(1, 2000 / Math.max(shown.width, shown.height)) });
+if (!ASK.from && ASK.areas[0] && !ASK.areas[0][1] && found[0]) {   // a snapshot: with pictures of its first area and of four screens in it, because an answer takes five
+  const area = await inside(found[0][1]), some = found.filter((f) => f[1] === area.id).map((f) => f[3]);
+  for (const n of new Set([area, ...[0, 1, 2, 3].map((k) => some[Math.round(k * (some.length - 1) / 3)])])) await n.screenshot({ scale: Math.min(1, (n === area ? 1000 : 1400) / Math.max(n.width, n.height)) });
+}
 const changed = [];
 let same = 0;
 for (let i = ASK.from; i < found.length; i++) {
