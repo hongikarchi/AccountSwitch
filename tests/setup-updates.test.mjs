@@ -450,6 +450,24 @@ test('when Windows does not say what runs, nothing is updated', () =>
     assert.deepEqual(started(pc), []);
   }));
 
+test('a uv that went away since the check is not updated, and the row says so', () =>
+  withUpdates(
+    {
+      inUse: (_request, pc) => {
+        pc.drop(`${BIN}\\uv.exe`);
+        return [];
+      },
+    },
+    async ({ service, pc }) => {
+      const uv = itemOf(await update(service, 'uv'), 'uv');
+      assert.deepEqual(
+        [uv.status, uv.reason, uv.message],
+        ['failed', 'UV_MISSING', 'uv를 찾지 못했습니다.'],
+      );
+      assert.deepEqual(started(pc), []);
+    },
+  ));
+
 test('a program installed another way is left alone, also when the engine is asked', () =>
   withUpdates({ present: ['C:\\Windows\\System32\\gh.exe'] }, async ({ service, pc }) => {
     const gh = itemOf(await update(service, 'gh'), 'gh');

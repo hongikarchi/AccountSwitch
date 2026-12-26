@@ -654,6 +654,82 @@ test('a script that timed out and cannot be removed stays a TIMEOUT', () =>
     },
   ));
 
+const isScript = (request) => !!request.env?.ACCOUNTSWITCH_SCRIPT;
+
+test('a script runs by PowerShell’s full path from its saved copy, and the log names its address', () =>
+  withRunner({}, async ({ runner, pc }) => {
+    runner.start(auto('uv'));
+    await until(() => runner.progress().phase === 'waiting');
+    const [script, ...more] = pc.calls.filter(isScript);
+    assert.deepEqual(more, []);
+    assert.equal(script.program, 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    assert.deepEqual(script.args, [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      'iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:ACCOUNTSWITCH_SCRIPT)',
+    ]);
+    assert.equal(script.cwd, undefined);
+    assert.match(script.env.ACCOUNTSWITCH_SCRIPT, /[\\/]downloads[\\/]uv-install\.ps1$/);
+    assert.equal(script.env.CLAUDE_CONFIG_DIR, undefined);
+    assert.match(pc.log(), /\$ PowerShell: https:\/\/astral\.sh\/uv\/install\.ps1/);
+  }));
+
+for (const [how, end, reason] of [
+  ['failed', () => exit(1), 'INSTALL_FAILED'],
+  ['timed out', timedOut, 'TIMEOUT'],
+  [
+    'was killed by a cancel',
+    (runner) => {
+      runner.cancel();
+      return { ...exit(null), cancelled: true };
+    },
+    'CANCELLED',
+  ],
+])
+  test(`a script that ${how} is removed all the same`, () => {
+    let running;
+    let saved;
+    return withRunner(
+      {
+        on: (request, _name, pc) => {
+          if (!isScript(request)) return undefined;
+          saved = request.env.ACCOUNTSWITCH_SCRIPT;
+          assert.ok(pc.files.read(saved));
+          return end(running);
+        },
+      },
+      async ({ runner, pc }) => {
+        running = runner;
+        runner.start(auto('uv'));
+        await until(() => runner.progress().phase !== 'running');
+        assert.equal(itemOf(runner.progress(), 'uv').reason, reason);
+        assert.ok(saved);
+        assert.equal(pc.files.read(saved), undefined);
+      },
+    );
+  });
+
+test('a cancel while a script waits for the account lock runs nothing and removes the script', () => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  return withRunner({ exclusive: (task) => held.then(task) }, async ({ runner, pc }) => {
+    const script = () =>
+      [...pc.files.store.keys()].find((path) => path.endsWith('claude-install.ps1'));
+    runner.start(auto('claude'));
+    await until(script, 'script saved');
+    runner.cancel();
+    await runner.settled();
+    assert.equal(itemOf(runner.progress(), 'claude').reason, 'CANCELLED');
+    assert.equal(script(), undefined);
+    release();
+    await held;
+    assert.deepEqual(pc.calls.filter(isScript), []);
+  });
+});
+
 // --- Finding 11: app-execution aliases
 
 test('the real exists finds a link whose target cannot be followed, like an execution alias', async () => {
