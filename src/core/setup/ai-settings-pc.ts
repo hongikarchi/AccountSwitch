@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { CheckDeps } from './checks.ts';
 import type { CommandRequest, CommandResult } from '../system/command-types.ts';
-import { getEnv } from '../system/environment.ts';
+import { findProgram, getEnv } from '../system/environment.ts';
 import { paseoCli, type PaseoCli } from '../system/paseo-cli.ts';
 import {
   DEFAULT_PREFS,
@@ -54,6 +54,10 @@ export function readPrefs(deps: Pick<CheckDeps, 'readFile' | 'dataDirectory'>): 
   return parsePrefs(deps.readFile(join(deps.dataDirectory, PREFS_FILE)));
 }
 
+/** A `node` that Claude Code finds, for our hook. */
+export const nodeThere = ({ env, exists, platform }: CheckDeps) =>
+  !!findProgram('node', [], env, exists, platform);
+
 /** The plan's view of this PC. */
 export async function aiReader(
   deps: CheckDeps,
@@ -65,6 +69,7 @@ export async function aiReader(
     read: deps.readFile,
     exists: deps.exists,
     codex: !!deps.executable('codex-cli'),
+    node: nodeThere(deps),
     paseo: await readPaseo(paseoCli(deps), run),
   };
 }

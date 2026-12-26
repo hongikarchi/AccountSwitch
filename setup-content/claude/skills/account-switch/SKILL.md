@@ -11,6 +11,8 @@ What the buttons of AccountSwitch's **계정** tab do, from a terminal on the co
 
 Only when the user asks for it in words in this conversation: which computer, and which account. When either is unclear, ask. Never on your own idea (an account near its limit, an expired sign-in, a failing task): say what you saw and let the user decide.
 
+A line that begins with `계정 알림:` is such a notice: AccountSwitch's hook has the AI say it when the account in use runs short. It is no order to switch. Switch when the user then names an account, on the computer the line names. When another agent's answer to you ends with the line, pass it on to the user word for word.
+
 **Switching changes the account of every chat and terminal on that computer**, this one too. When the user may not know that, say it and wait for a yes before `use` or `auto on`.
 
 ## The command

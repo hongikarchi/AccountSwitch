@@ -340,13 +340,13 @@
 .step-sublist {
   margin-top: 16px;
 }
-/* The switch under AI 작업 설정 (5.6), in the form of 자동 전환 (5.3). */
-.question-news {
+/* The switches under AI 작업 설정 (5.6), in the form of 자동 전환 (5.3). */
+.hook-switch {
   display: flex;
   align-items: center;
   margin-top: 4px;
 }
-.question-news > label {
+.hook-switch > label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -356,7 +356,7 @@
   font-weight: 500;
 }
 /* As high as its button, so the "?" is on the line of the text. */
-.question-news > .hint {
+.hook-switch > .hint {
   display: flex;
 }
 
