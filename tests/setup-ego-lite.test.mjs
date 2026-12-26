@@ -7,7 +7,7 @@ import { runChecks } from '../src/core/setup/checks.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { developerIdRequirement, findSigned } from '../src/core/setup/install-signed.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { stepFromRun } from '../src/ui/setup/setup-logic.ts';
+import { stepFromRun } from '../src/ui/setup/setup-sentences.ts';
 import { exit as pcExit, itemOf, LOCAL, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
 import {
   APPS,

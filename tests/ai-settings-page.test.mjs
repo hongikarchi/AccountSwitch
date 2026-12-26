@@ -6,17 +6,15 @@ import {
   actionFor,
   canStart,
   cardGroups,
-  checkSummary,
   installAll,
   installPlan,
-  isSettled,
   missingItems,
   hasOwnRow,
   hasPrograms,
   isListed,
   isOwnRowGroup,
-  stepFromCheck,
 } from '../src/ui/setup/setup-logic.ts';
+import { checkSummary, isSettled, stepFromCheck } from '../src/ui/setup/setup-sentences.ts';
 
 // The catalog as the engine sends it on each platform (SPEC 1, 3.11). The item is added here while
 // the manifest does not have it yet, so these tests hold before and after it does.
