@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { dataFolder, plain, shown } from './shared.mjs';
+import { clock, dataFolder, plain, shown } from './shared.mjs';
 
 const NAMES = { 'claude-cli': 'Claude', 'codex-cli': 'ChatGPT' };
 const SERVICES = new Map([
@@ -259,16 +259,13 @@ function pick(rows, name, provider) {
 
 // --- list
 
-const day = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium' });
-const minute = new Intl.DateTimeFormat('ko-KR', {
-  month: 'numeric',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
+/** "3. 4." */
+const monthDay = (date) => `${date.getMonth() + 1}. ${date.getDate()}.`;
+const day = (date) => `${date.getFullYear()}. ${monthDay(date)}`;
+const minute = (date) => `${monthDay(date)} ${clock(date)}`;
 const useLine = (label, use) =>
   `    ${label} ${use ? Math.round(use.percent) + '%' : '알 수 없음'}` +
-  (use?.resetsAt ? ` (${minute.format(new Date(use.resetsAt))}에 초기화)` : '');
+  (use?.resetsAt ? ` (${minute(new Date(use.resetsAt))}에 초기화)` : '');
 
 /** ChatGPT says how long its shorter window is; Claude's is 5 hours. */
 const hours = (session) => Math.round((session.windowSeconds ?? 18000) / 3600);
@@ -287,10 +284,10 @@ function describe({ provider, label, active, now }) {
   lines.push(useLine('7일', now.weekly));
   if (now.state === 'error') lines.push('    사용량 확인 실패');
   if (now.state !== 'ok' && now.checkedAt)
-    lines.push(`    마지막으로 확인한 값 (${minute.format(new Date(now.checkedAt))})`);
+    lines.push(`    마지막으로 확인한 값 (${minute(new Date(now.checkedAt))})`);
   if (ended(now)) lines.push('    로그인이 끝남. 다시 로그인해야 함');
   else if (now.loginEndsAt)
-    lines.push(`    로그인 끝나는 날: ${day.format(new Date(now.loginEndsAt))}`);
+    lines.push(`    로그인 끝나는 날: ${day(new Date(now.loginEndsAt))}`);
   return lines;
 }
 

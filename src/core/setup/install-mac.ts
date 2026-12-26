@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { appVersion } from './checks.ts';
 import { isNewer } from './updates.ts';
-import { findProgram, programInFolder } from './environment.ts';
+import { findProgram, programInFolder } from '../system/environment.ts';
 import { cleanUp, StepStop } from './install-deps.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
 import { findLatest } from './install-latest.ts';

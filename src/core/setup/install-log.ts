@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { CommandResult } from './commands.ts';
+import type { CommandResult } from '../system/command-types.ts';
 import type { InstallFiles } from './install-deps.ts';
 
 // logs\setup-YYYY-MM-DD.log in the data folder (SPEC 3.4). Never a token and never an environment

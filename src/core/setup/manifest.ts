@@ -1,3 +1,4 @@
+import { PASEO_FOLDERS } from '../system/program-places.ts';
 import type {
   BlenderPlace,
   InstallStep,
@@ -46,11 +47,6 @@ const PY_FOLDERS = [
 const GIT_ROOTS = [`${PROGRAM_FILES}\\Git`, '%LOCALAPPDATA%\\Programs\\Git'];
 const GIT_FOLDERS = GIT_ROOTS.map((folder) => `${folder}\\cmd`);
 const GH_FOLDERS = [`${PROGRAM_FILES}\\GitHub CLI`, '%LOCALAPPDATA%\\Programs\\GitHub CLI'];
-/**
- * Where Paseo installs: for the current user (what the wizard installs), or for every user. Paseo's
- * CLI runs from the same folders (SPEC 3.11).
- */
-export const PASEO_FOLDERS = ['%LOCALAPPDATA%\\Programs\\Paseo', `${PROGRAM_FILES}\\Paseo`];
 const PASEO_EXE = PASEO_FOLDERS.map((folder) => `${folder}\\Paseo.exe`);
 /** Paseo on Windows keeps the PATH it started with (SPEC 3.3). */
 const PASEO_RESTART_MESSAGE =
