@@ -619,6 +619,7 @@ const items: SetupItem[] = [
       'trimesh',
     ],
   ),
+  // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
   {
     // SPEC 3.3, ADR-033: nothing to install. Its row shows only while an earlier version's
     // connections for every project are still there, and goes with them.
@@ -858,7 +859,7 @@ const items: SetupItem[] = [
     mayElevate: true,
   },
   {
-    // SPEC 3.3, ADR-004: nothing to install beside uv; the connection is each project's (ADR-033).
+    // SPEC 3.3, ADR-004: only looked for, never installed. Its connection is `zwcad-control` (ADR-038).
     id: 'zwcad',
     label: 'ZWCAD',
     description: 'CAD 프로그램입니다. 이미 있으면 그대로 둡니다.',
