@@ -18,7 +18,7 @@ import { GitHubLogin, type GitHubLoginOptions } from '../core/connections/github
 import { CloudflareLogin, VercelLogin } from '../core/connections/deploy-login.ts';
 import type { ServiceLogin, ServiceLoginOptions } from '../core/connections/service-login.ts';
 import { SetupService } from '../core/setup/service.ts';
-import type { CheckDeps } from '../core/setup/checks.ts';
+import type { CheckDeps } from '../core/setup/check-deps.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
 import { accessRoutes, checkAccess } from './access.ts';
 import { launcherRoutes } from './launcher-routes.ts';

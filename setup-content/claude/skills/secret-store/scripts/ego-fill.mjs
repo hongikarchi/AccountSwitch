@@ -16,10 +16,10 @@
 // Exit codes: ego's own; 1 refused or not stored; 2 a usage mistake; 3 the store cannot be read.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { findEgo, isMain, parseArgs } from './ego-shared.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const READER = path.join(HERE, 'secret.mjs');
@@ -69,22 +69,6 @@ export function hostAllowed(host, siteHost) {
   return h === domain || h.endsWith(`.${domain}`);
 }
 
-function parseArgs(argv) {
-  const out = { name: '', host: '', file: '', ego: '', egoArgs: [] };
-  const rest = [...argv];
-  while (rest.length) {
-    const arg = rest.shift();
-    if (arg === '--host') out.host = rest.shift() ?? '';
-    else if (arg === '--ego') out.ego = rest.shift() ?? '';
-    else if (arg === '--ego-arg') out.egoArgs.push(rest.shift() ?? '');
-    else if (!out.name) out.name = arg;
-    else if (!out.file) out.file = arg;
-    else fail(2, USAGE);
-  }
-  if (!out.name || !out.host || !out.file) fail(2, USAGE);
-  return out;
-}
-
 function read(name, field) {
   const result = spawnSync(process.execPath, [READER, 'get', name, field], { encoding: 'utf8' });
   if (result.status !== 0) {
@@ -92,30 +76,6 @@ function read(name, field) {
     process.exit(result.status === 3 ? 3 : 1);
   }
   return result.stdout;
-}
-
-/** ego-browser where its first run puts it, when it is not given. */
-export function findEgo() {
-  const names = process.platform === 'win32' ? ['ego-browser.exe'] : ['ego-browser'];
-  const folders = (process.env.PATH ?? '').split(path.delimiter);
-  if (process.platform === 'win32')
-    folders.push(
-      path.join(
-        process.env.ProgramFiles ?? 'C:\\Program Files',
-        'Citro Labs',
-        'ego lite',
-        'Application',
-        'Current',
-      ),
-      path.join(os.homedir(), '.local', 'share', 'ego', 'active_version_dir'),
-    );
-  else folders.push(path.join(os.homedir(), '.local', 'bin'));
-  for (const folder of folders)
-    for (const name of names) {
-      const candidate = path.join(folder, name);
-      if (folder && existsSync(candidate)) return candidate;
-    }
-  return '';
 }
 
 /**
@@ -171,18 +131,8 @@ export function fillCode(host, id, password, pause = 1500) {
 `;
 }
 
-/** Run as a program, also through a linked skills folder (Node resolves links for the main file). */
-const real = (file) => {
-  try {
-    return realpathSync(file);
-  } catch {
-    return path.resolve(file);
-  }
-};
-const isMain =
-  Boolean(process.argv[1]) && real(process.argv[1]) === real(fileURLToPath(import.meta.url));
-if (isMain) {
-  const args = parseArgs(process.argv.slice(2));
+if (isMain(import.meta.url)) {
+  const args = parseArgs(process.argv.slice(2), () => fail(2, USAGE));
   if (!/^[a-z0-9.-]+$/i.test(args.host))
     fail(2, 'the host is a name like www.example.com, without https://');
   let script;

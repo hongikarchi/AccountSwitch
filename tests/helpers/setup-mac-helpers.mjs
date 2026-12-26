@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { FIND_PACKAGES, realCheckDeps } from '../src/core/setup/checks.ts';
-import { buildInstallDeps } from '../src/core/setup/install-deps.ts';
-import { SetupRunner } from '../src/core/setup/runner.ts';
+import { FIND_PACKAGES, realCheckDeps } from '../../src/core/setup/checks.ts';
+import { buildInstallDeps } from '../../src/core/setup/install-deps.ts';
+import { SetupRunner } from '../../src/core/setup/runner.ts';
 
 export const HOME = '/Users/tester';
 export const BIN = `${HOME}/.local/bin`;

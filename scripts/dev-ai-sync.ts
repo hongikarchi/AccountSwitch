@@ -1,14 +1,12 @@
 import { join } from 'node:path';
 import type { AiContent } from '../src/core/setup/ai-content.ts';
 import {
-  parsePrefs,
   placesOf,
   planAiSettings,
-  PREFS_FILE,
-  prefsText,
   type AiSettingsAction,
   type PlannedRow,
 } from '../src/core/setup/ai-settings.ts';
+import { parsePrefs, PREFS_FILE, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
 import { applyAiSettings } from '../src/core/setup/ai-settings-apply.ts';
 import { aiWriter, backupFolderOf } from '../src/core/setup/install-ai-settings.ts';
 

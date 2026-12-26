@@ -2,17 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { installControl } from './window-control.ts';
 import { join, posix, win32 } from 'node:path';
-import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
 import { appVersion } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
-import type { CommandRequest, CommandResult } from '../system/command-types.ts';
-import { expandPath, findProgram, powershellPath } from '../system/environment.ts';
+import type { CommandResult } from '../system/command-types.ts';
+import { findProgram, powershellPath } from '../system/environment.ts';
 import { applyAiSettingsStep } from './install-ai-settings.ts';
 import {
   applyShellPath,
   installMacApp,
   installSignedMacApp,
-  isRunningHere,
   openDeveloperTools,
   runShellScript,
   runUvPip,
@@ -20,185 +18,32 @@ import {
   unpackLatest,
 } from './install-mac.ts';
 import { MAC_FOLDERS, NODE_FOLDERS } from '../system/program-places.ts';
-import { cleanUp, StepStop, type InstallDeps } from './install-deps.ts';
+import {
+  CANCELLED_MESSAGE,
+  cleanUp,
+  isRunningHere,
+  judge,
+  REBOOT_NOTE,
+  REBOOT_RETRY,
+  REBOOT_SOON,
+  StepStop,
+  verifyInstaller,
+  type StepContext,
+  type StepFailure,
+  type StepResult,
+} from './install-context.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
-import { describeCommand, type SetupLog } from './install-log.ts';
 import { applyPaseoSettings } from './install-paseo.ts';
 import { applyRhinoSettings } from './install-rhino.ts';
 import { applyEnvironment } from './install-windows.ts';
 import { findLatest } from './install-latest.ts';
 import { removeRetiredMcp } from './retired-mcp.ts';
 import { removeSharedMcp } from './install-shared-mcp.ts';
-import type { CheckResult, InstallStep, SetupItem } from './types.ts';
+import type { InstallStep } from './types.ts';
 import { isNewer, plainVersion } from './updates.ts';
 
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
 // its full path whenever it can be known.
-
-export const INSTALL_FAILED = '설치하지 못했습니다. 로그를 확인해 보세요.';
-const DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀습니다.";
-export const ELEVATION_HINT =
-  "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.";
-export const CANCELLED_MESSAGE = '취소됨';
-const TIMEOUT_MESSAGE = '시간이 너무 오래 걸려서 멈췄습니다.';
-
-export interface StepFailure {
-  reason: string;
-  message: string;
-}
-
-/**
- * - `ran`: a command ran, so the check is worth repeating whatever it answered.
- * - `failure`: what to report if that check does not say installed.
- * - `needsUser`: the same, when it is up to the user.
- * - `stop`: the same, and no later step may run: the reason would only be bypassed by one.
- * - `note`: said along with `done`, when that check does say installed.
- */
-export interface StepResult {
-  ran: boolean;
-  failure?: StepFailure;
-  needsUser?: StepFailure;
-  stop?: StepFailure & { status: 'failed' | 'needs-user' };
-  note?: string;
-}
-
-interface ExecOptions {
-  /** Shown in the log in place of the command line, for scripts. */
-  label?: string;
-  /** Only how it ended goes to the log, not its output. */
-  quiet?: boolean;
-  /** Less than what is left of the item's time, for a command the item can do without. */
-  maxMs?: number;
-}
-
-export interface StepContext {
-  deps: InstallDeps;
-  item: SetupItem;
-  precheck: CheckResult;
-  /** The user said yes to what this clean-up item asks (SPEC 3.3). */
-  replace: boolean;
-  log: SetupLog;
-  /** Fires at once on a cancel. */
-  cancelSignal: AbortSignal;
-  /** Fires when the current command outlasted the grace period after a cancel. */
-  killSignal: AbortSignal;
-  remainingMs: () => number;
-  path: (template: string) => string;
-  childEnv: () => NodeJS.ProcessEnv;
-  /** Runs one command and logs it. A cancel or a timeout ends the item here. */
-  exec: (
-    request: Omit<CommandRequest, 'timeoutMs' | 'signal'>,
-    options?: ExecOptions,
-  ) => Promise<CommandResult>;
-  /** Check again just before launching an installer or replacing an app (SPEC 3.13). */
-  beforeInstaller?: () => Promise<void>;
-  /** Inside DefaultLogin.exclusive, giving up when the item's time or the run ends (SPEC 3.7). */
-  claudeLock: <T>(task: () => Promise<T>) => Promise<T>;
-}
-
-/** No API key, no account folder and no session of whoever started the engine (SPEC 3.7). */
-export function installEnvironment(env: NodeJS.ProcessEnv) {
-  const clean = codexEnvironment(subscriptionEnvironment(env));
-  for (const key of Object.keys(clean)) if (key.toUpperCase() === 'CLAUDECODE') delete clean[key];
-  return clean;
-}
-
-export function createStepContext(
-  deps: InstallDeps,
-  item: SetupItem,
-  precheck: CheckResult,
-  options: {
-    replace: boolean;
-    log: SetupLog;
-    cancelSignal: AbortSignal;
-    killSignal: AbortSignal;
-    deadline: number;
-  },
-): StepContext {
-  const { check } = deps;
-  const remainingMs = () => options.deadline - Date.now();
-  const timeout = () => new StepStop('failed', 'TIMEOUT', TIMEOUT_MESSAGE);
-  const cancelled = () => new StepStop('failed', 'CANCELLED', CANCELLED_MESSAGE);
-  const childEnv = () => installEnvironment(check.env as NodeJS.ProcessEnv);
-  return {
-    deps,
-    item,
-    precheck,
-    replace: options.replace,
-    log: options.log,
-    cancelSignal: options.cancelSignal,
-    killSignal: options.killSignal,
-    remainingMs,
-    childEnv,
-    path: (template) => expandPath(template, check.env, check.home),
-    exec: async (request, { label, quiet, maxMs = Infinity } = {}) => {
-      const timeoutMs = Math.min(remainingMs(), maxMs);
-      if (timeoutMs <= 0) throw timeout();
-      options.log.line(`$ ${label ?? describeCommand(request.program, request.args)}`);
-      const result = await check.run({
-        env: childEnv(),
-        ...request,
-        timeoutMs,
-        signal: options.killSignal,
-      });
-      options.log.result(result, { quiet });
-      if (result.cancelled) throw cancelled();
-      if (result.timedOut) throw timeout();
-      return result;
-    },
-    claudeLock: <T>(task: () => Promise<T>) =>
-      new Promise<T>((resolve, reject) => {
-        let started = false;
-        let abandoned = false;
-        const give = (reason: StepStop) => {
-          if (started || abandoned) return;
-          abandoned = true;
-          clearTimeout(waiting);
-          reject(reason);
-        };
-        const onCancel = () => give(cancelled());
-        const waiting = setTimeout(() => give(timeout()), Math.max(1, remainingMs()));
-        options.cancelSignal.addEventListener('abort', onCancel, { once: true });
-        if (options.cancelSignal.aborted) onCancel();
-        check
-          .exclusive(async () => {
-            options.cancelSignal.removeEventListener('abort', onCancel);
-            clearTimeout(waiting);
-            if (abandoned) return undefined;
-            started = true;
-            return task();
-          })
-          .then((value) => {
-            if (!abandoned) resolve(value as T);
-          }, reject);
-      }),
-  };
-}
-
-const REBOOT_NOTE = 'PC를 다시 시작해야 설치가 마무리됩니다.';
-const REBOOT_RETRY = 'PC를 다시 시작한 뒤 다시 시도하세요.';
-const REBOOT_SOON = 'PC가 곧 다시 시작될 수 있습니다. 열어 둔 파일을 저장하세요.';
-/** ERROR_SUCCESS_REBOOT_REQUIRED and ERROR_SUCCESS_REBOOT_INITIATED, from any installer. */
-const REBOOT_PENDING: Record<number, string> = { 3010: REBOOT_RETRY, 1641: REBOOT_SOON };
-
-/** A step's exit code and what it says. Windows codes can arrive as negative numbers. */
-export function judge(
-  result: CommandResult,
-  declined: number[] = [],
-  failure: StepFailure = { reason: 'INSTALL_FAILED', message: INSTALL_FAILED },
-): StepResult {
-  if (result.spawnError) return { ran: false, failure };
-  const code = result.code === null ? null : result.code >>> 0;
-  if (code !== null && declined.includes(code))
-    throw new StepStop('failed', 'ELEVATION_DECLINED', DECLINED_MESSAGE);
-  if (code !== null && Object.hasOwn(REBOOT_PENDING, code))
-    return {
-      ran: true,
-      note: code === 1641 ? REBOOT_SOON : REBOOT_NOTE,
-      stop: { status: 'needs-user', reason: 'REBOOT_PENDING', message: REBOOT_PENDING[code] },
-    };
-  return code === 0 ? { ran: true } : { ran: true, failure };
-}
 
 type WingetStop = NonNullable<StepResult['stop']> & { note?: string };
 
@@ -353,27 +198,6 @@ async function runScript(
   } finally {
     cleanUp(files, context.log, file);
   }
-}
-
-/** On the bytes about to run, as late as possible, so nothing can change between this and the run. */
-export async function verifyInstaller(context: StepContext, file: string, sha256: string) {
-  let actual: string;
-  try {
-    actual = await context.deps.files.hash(file);
-  } catch {
-    throw new StepStop(
-      'failed',
-      'HASH_MISMATCH',
-      '내려받은 설치 파일을 확인하지 못해서 실행하지 않았습니다.',
-    );
-  }
-  if (actual !== sha256.toLowerCase())
-    throw new StepStop(
-      'failed',
-      'HASH_MISMATCH',
-      '내려받은 설치 파일이 기대한 파일과 달라서 실행하지 않았습니다.',
-    );
-  if (context.cancelSignal.aborted) throw new StepStop('failed', 'CANCELLED', CANCELLED_MESSAGE);
 }
 
 type Installer = Omit<Extract<InstallStep, { kind: 'download-installer' }>, 'kind'>;

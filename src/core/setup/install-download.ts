@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { StepStop } from './install-context.ts';
+import type { Fetcher, InstallFiles } from './install-deps.ts';
 import { APP_REPOS } from './manifest.ts';
-import { StepStop, type Fetcher, type InstallFiles } from './install-deps.ts';
 
 // Everything the engine downloads itself, only from the hosts of SPEC 3.3, checked on every
 // redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.
@@ -49,10 +49,6 @@ export function isAllowedDownload(address: string) {
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
   const allowed = Object.hasOwn(ALLOWED, url.hostname) ? ALLOWED[url.hostname] : undefined;
   return !!allowed && allowed(url.pathname);
-}
-
-export function sha256Hex(bytes: string | Uint8Array) {
-  return createHash('sha256').update(bytes).digest('hex');
 }
 
 const FAILED = '내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 보세요.';

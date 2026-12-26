@@ -3,8 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runChecks } from '../src/core/setup/checks.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { BIN, exit, fakePc, itemOf, ok, SECRET, withRunner } from './setup-install-helpers.mjs';
-import { BIN as MAC_BIN, runItems, withMacRunner } from './setup-mac-helpers.mjs';
+import {
+  BIN,
+  exit,
+  fakePc,
+  itemOf,
+  ok,
+  SECRET,
+  withRunner,
+} from './helpers/setup-install-helpers.mjs';
+import { BIN as MAC_BIN, runItems, withMacRunner } from './helpers/setup-mac-helpers.mjs';
 
 const CLAUDE = `${BIN}\\claude.exe`;
 const FIGMA = 'figma@claude-plugins-official';

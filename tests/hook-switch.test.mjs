@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadAiContent } from '../src/core/setup/ai-content.ts';
-import { parsePrefs, prefsText } from '../src/core/setup/ai-settings.ts';
+import { parsePrefs, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
 import { hooksOn, NEWS_CLAUDE, setHooks } from '../src/core/setup/hook-switch.ts';
 import { LOW_USAGE_NOTICE, QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
 import { SetupService } from '../src/core/setup/service.ts';

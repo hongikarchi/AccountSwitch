@@ -6,7 +6,7 @@ import { controlInstalled, installControl } from '../src/core/setup/window-contr
 import { expandPath } from '../src/core/system/environment.ts';
 import { actionFor, installAll, installPlan, missingItems } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor, stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
-import { APPDATA, LOCAL, memoryFiles, HOME, ok } from './setup-install-helpers.mjs';
+import { APPDATA, LOCAL, memoryFiles, HOME, ok } from './helpers/setup-install-helpers.mjs';
 
 const controls = catalog.items.filter((item) => item.check.kind === 'window-control');
 test('only the three explicit control rows can install or remove the listeners', () => {

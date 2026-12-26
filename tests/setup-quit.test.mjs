@@ -21,7 +21,7 @@ import {
   statusOf,
   until,
   withRunner,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 // Quitting during an install run (SPEC 3.4). Every command here is a fake; nothing real starts.
 

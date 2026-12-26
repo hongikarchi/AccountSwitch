@@ -22,9 +22,8 @@ import { dirname } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import type { CheckDeps } from './checks.ts';
+import type { CheckDeps } from './check-deps.ts';
 import { runCommand } from '../system/commands.ts';
-import type { SetupLog } from './install-log.ts';
 
 // What an install needs from the outside world. Everything that can change this PC comes through
 // here, so tests hand in fakes, and buildInstallDeps refuses to go on under `node --test` when one
@@ -84,43 +83,6 @@ export type InstallOverrides = Partial<Omit<InstallDeps, 'check' | 'directory'>>
 export const ITEM_TIMEOUT_MS = 15 * 60 * 1000;
 export const CANCEL_GRACE_MS = 30 * 1000;
 export const STOP_GRACE_MS = 10 * 1000;
-
-/**
- * Ends a step. `fallback`: the next step may still try. Otherwise the item ends here, like a declined
- * elevation prompt (SPEC 3.6).
- */
-export class StepStop extends Error {
-  status: 'failed' | 'needs-user';
-  reason: string;
-  userMessage: string;
-  fallback: boolean;
-  constructor(
-    status: 'failed' | 'needs-user',
-    reason: string,
-    userMessage: string,
-    fallback = false,
-  ) {
-    super(reason);
-    this.status = status;
-    this.reason = reason;
-    this.userMessage = userMessage;
-    this.fallback = fallback;
-  }
-}
-
-/**
- * A file left behind is logged and nothing more: after a timeout or a kill the installer can still
- * hold it, and that must not turn the item's real result into something else.
- */
-export function cleanUp(files: InstallFiles, log: SetupLog, path: string) {
-  try {
-    files.remove(path);
-  } catch (error) {
-    log.line(
-      `임시 파일 지우기 실패: ${path} (${(error as NodeJS.ErrnoException).code ?? 'error'})`,
-    );
-  }
-}
 
 export const realInstallFiles: InstallFiles = {
   read: (path) => {

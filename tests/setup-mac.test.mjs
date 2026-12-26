@@ -22,7 +22,7 @@ import {
   initialPicks,
   missingItems,
 } from '../src/ui/setup/setup-logic.ts';
-import { until } from './setup-install-helpers.mjs';
+import { until } from './helpers/setup-install-helpers.mjs';
 import {
   APPS,
   BIN,
@@ -43,7 +43,7 @@ import {
   TOOLS,
   withMacRunner,
   ZSHRC,
-} from './setup-mac-helpers.mjs';
+} from './helpers/setup-mac-helpers.mjs';
 
 // The 설치 tab on macOS (SPEC 3.12). Every command, download and file here is a fake.
 

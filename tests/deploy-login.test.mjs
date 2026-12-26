@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../src/server/server.ts';
 import {
   CloudflareLogin,
   VercelLogin,
@@ -16,11 +14,12 @@ import {
   vercelDevice,
   vercelEnvironment,
 } from '../src/core/connections/deploy-login.ts';
+import { signedInServer } from './helpers/signed-in-server.mjs';
 
 // Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here.
 const FAKE = {
-  cloudflare: fileURLToPath(new URL('./fake-wrangler.mjs', import.meta.url)),
-  vercel: fileURLToPath(new URL('./fake-vercel.mjs', import.meta.url)),
+  cloudflare: fileURLToPath(new URL('./helpers/fake-wrangler.mjs', import.meta.url)),
+  vercel: fileURLToPath(new URL('./helpers/fake-vercel.mjs', import.meta.url)),
 };
 
 function fake(state = {}) {
@@ -42,46 +41,7 @@ function fake(state = {}) {
   };
 }
 
-async function server(options) {
-  const directory = mkdtempSync(join(tmpdir(), 'accountswitch-data-'));
-  const logged = [];
-  const original = { log: console.log, error: console.error, warn: console.warn };
-  for (const name of Object.keys(original))
-    console[name] = (...parts) => logged.push(parts.map(String).join(' '));
-  const app = await startServer({ directory, github: { gh: null }, ...options });
-  const origin = new URL(app.url).origin;
-  const token = new URL(app.launchUrl).hash.slice(1);
-  const session = await fetch(origin + '/api/v1/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify({ token }),
-  });
-  const cookie = session.headers.get('set-cookie').split(';')[0];
-  const texts = [];
-  const call = async (path, data) => {
-    const response = await fetch(origin + '/api/v1' + path, {
-      method: data ? 'POST' : 'GET',
-      headers: data
-        ? { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin }
-        : { Cookie: cookie },
-      body: data ? JSON.stringify(data) : undefined,
-    });
-    const text = await response.text();
-    texts.push(text);
-    return { status: response.status, body: JSON.parse(text) };
-  };
-  return {
-    directory,
-    call,
-    texts,
-    logged,
-    close: async () => {
-      await app.close();
-      Object.assign(console, original);
-      await rm(directory, { recursive: true, force: true });
-    },
-  };
-}
+const server = (options) => signedInServer({ github: { gh: null }, ...options });
 
 async function until(check, ms = 10_000) {
   const end = Date.now() + ms;

@@ -1,7 +1,6 @@
 // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
-import { StepStop } from './install-deps.ts';
 import { backupFolderOf } from './install-ai-settings.ts';
-import type { StepContext, StepResult } from './install-steps.ts';
+import { StepStop, type StepContext, type StepResult } from './install-context.ts';
 import { placesOf } from './ai-settings.ts';
 import { codexCleanUp, programNames, sharedClaudeServers } from './shared-mcp.ts';
 

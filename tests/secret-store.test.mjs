@@ -25,7 +25,7 @@ import { errors } from '../src/ui/shared/gateway.ts';
 const READER = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/secret.mjs', import.meta.url),
 );
-const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
+const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 const KEY = 'fake-vworld-key-0000-test-only-abcd';
 const SHORT = 'tiny-fake';
 const USER = 'example-user';

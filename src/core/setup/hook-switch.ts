@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { DomainError } from '../errors.ts';
-import { parsePrefs, placesOf, PREFS_FILE, prefsText } from './ai-settings.ts';
+import { placesOf } from './ai-settings.ts';
+import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
 import { backupFolderOf } from './install-ai-settings.ts';
 import type { InstallFiles } from './install-deps.ts';
 import { isObject } from './json.ts';
