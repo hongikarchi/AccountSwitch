@@ -11,17 +11,15 @@ import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
 import { SetupService } from '../src/core/setup/service.ts';
 import { isInside, isNewer, plainVersion } from '../src/core/setup/updates.ts';
+import { newsById, runRequest, updatable } from '../src/ui/setup/setup-logic.ts';
 import {
   checkSummary,
   isSettled,
-  newsById,
-  parseUpdates,
   runOutcome,
-  runRequest,
   stepFromCheck,
   stepFromRun,
-  updatable,
-} from '../src/ui/setup/setup-logic.ts';
+} from '../src/ui/setup/setup-sentences.ts';
+import { parseUpdates } from '../src/ui/setup/setup-answers.ts';
 import {
   APPDATA,
   BIN,

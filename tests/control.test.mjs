@@ -4,14 +4,8 @@ import { readFileSync } from 'node:fs';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { controlInstalled, installControl } from '../src/core/setup/window-control.ts';
 import { expandPath } from '../src/core/system/environment.ts';
-import {
-  actionFor,
-  confirmationsFor,
-  installAll,
-  installPlan,
-  stepFromGroup,
-  missingItems,
-} from '../src/ui/setup/setup-logic.ts';
+import { actionFor, installAll, installPlan, missingItems } from '../src/ui/setup/setup-logic.ts';
+import { confirmationsFor, stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
 import { APPDATA, LOCAL, memoryFiles, HOME, ok } from './helpers/setup-install-helpers.mjs';
 
 const controls = catalog.items.filter((item) => item.check.kind === 'window-control');

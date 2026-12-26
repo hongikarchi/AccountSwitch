@@ -6,7 +6,8 @@ import { findLatest } from '../src/core/setup/install-latest.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { SetupService } from '../src/core/setup/service.ts';
-import { initialPicks, installAll, stepFromGroup } from '../src/ui/setup/setup-logic.ts';
+import { initialPicks, installAll } from '../src/ui/setup/setup-logic.ts';
+import { stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
 import {
   itemOf,
   LOCAL,
