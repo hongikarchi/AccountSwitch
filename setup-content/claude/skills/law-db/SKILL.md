@@ -73,7 +73,7 @@ Exit codes: 0 done; 1 failed or nothing found; 2 usage; 3 the key is missing; 4 
 
 ## Language (code-manager, `references/languages.md`)
 
-TypeScript, run directly by Node. The work is calling a web service and reshaping its answers into records: the thin-server row ("calling other services, checking and reshaping what passes through"). The search is SQLite's own FTS5 through `node:sqlite`, so there is no computing core of its own. A skill reaches a PC as text and the PC has Node from the 설치 tab and no build tools, so nothing is compiled. kordoc is called as a program only for attachments and notices.
+TypeScript, run directly by Node: a skill reaches a PC as text, and the PC has Node from the 설치 tab and no build tools, so nothing is compiled. The work is calling a web service and reshaping its answers into records. The search is SQLite's own FTS5 through `node:sqlite`, so there is no computing core of its own. kordoc is called as a program only for attachments and notices.
 
 ## Sources
 

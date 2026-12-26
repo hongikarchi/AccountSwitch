@@ -1195,7 +1195,7 @@ test('a project of several parts in four languages passes when each part states 
   assert.match(detected.findings[3].message, /add "template": "web"/);
   // Every one of them is a row of the plan, with what to do about it.
   const row = makeRows(root).find((r) => r.path === 'pipeline/');
-  assert.match(row.choices, /`why` wherever the language is not typescript, rust or csharp/);
+  assert.match(row.choices, /`why` where that table asks for it/);
 });
 
 /** The rows of a plan that the person decides, without writing the plan into the folder. */
@@ -1220,7 +1220,7 @@ test('a language is recorded with what requires it, and the record cannot contra
   assert.deepEqual(only(unstated), ['error:language:core/']);
   assert.match(said(unstated), /The language of this part is not recorded/);
 
-  // Python and C++ name what requires them; typescript, rust and csharp need no reason.
+  // Python and C++ name what requires them; rust, csharp and a screen need no reason.
   const bare = state({ pipeline: { ...parts.pipeline, why: ' ' } });
   assert.deepEqual(only(bare), ['error:language:pipeline/']);
   assert.match(
@@ -1258,6 +1258,25 @@ test('a language is recorded with what requires it, and the record cannot contra
     'error:language:core/',
     'warning:check:core/',
   ]);
+});
+
+test('TypeScript outside the browser asks for its reason, and an older server does not fail', (t) => {
+  const { root, state } = fourParts(t);
+  write(root, 'server/package.json', '{}\n');
+  write(root, 'server/src/main.ts');
+  const server = { root: 'server', language: 'typescript', check: 'npm test' };
+  const only = (findings) => findings.map((f) => `${f.level}:${f.rule}:${f.path}`);
+
+  const bare = state({ server });
+  assert.deepEqual(only(bare), ['warning:language:server/']);
+  assert.match(bare[0].message, /is Rust unless a host or a library requires TypeScript/);
+  assert.match(bare[0].message, /A part from before 2026-12-26 is not rewritten/);
+  assert.equal(run(root, 'check', '.').code, 0);
+  assert.deepEqual(state({ server: { ...server, why: 'the host runs only JavaScript' } }), []);
+
+  // A part with a screen is the browser's, with or without the template.
+  write(root, 'server/src/page.tsx');
+  assert.deepEqual(state({ server }), []);
 });
 
 test('one part alone needs no record, but Python is never without its reason', (t) => {
@@ -1312,6 +1331,7 @@ test("check --all runs every part's own checks in its folder, to the end", (t) =
     "console.log('in ' + process.cwd().split(/[\\\\/]/).pop());\n",
   );
   write(root, 'web/package.json', '{}\n');
+  write(root, 'web/src/main.tsx');
   write(root, 'web/scripts/pass.mjs', 'process.exit(0);\n');
   write(root, 'web/scripts/stop.mjs', "console.error('types are wrong');\nprocess.exit(3);\n");
   const state = (webCheck) =>
@@ -2205,6 +2225,12 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     assert.ok(languages.includes(row), `languages.md has no row ${row}`);
   // Python is the row that needs a reason, and there is no gate of measuring first.
   assert.match(languages, /^### When Python$/m);
+  // Rust is the default outside the browser; TypeScript there needs its reason (#415).
+  assert.match(
+    languages,
+    /^\| What runs on its own, outside a browser .*\| Rust \| memory \(user, 2026-12-26\)/m,
+  );
+  assert.match(languages, /^### When TypeScript outside the browser$/m);
   assert.doesNotMatch(languages, /budget|measure/i);
   assert.match(languages, /^## What was checked$/m);
   for (const key of ['`parts[].language`', '`parts[].why`', '`parts[].check`', '`contracts/`'])
