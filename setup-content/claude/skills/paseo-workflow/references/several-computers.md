@@ -63,7 +63,7 @@ You cannot answer for an agent on another computer. Paseo refuses: "target must 
 
 Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` takes an address or the secret link, never a saved label or `serverId` (docs). `--force` is not used.
 
-**A managed workspace** can be archived by the agent that works in it, with `archive_workspace` and without `force` (2026-12-26, on Windows). The hub then hears only "was deleted", not the agent's last words: read its report with `get_agent_activity`, or ask for the report in one turn and for the archive in the next. Whether an agent can archive its own **worktree workspace** was not measured, so those go the way below.
+**A managed workspace** can be archived by the agent that works in it, with `archive_workspace` and without `force` (2026-12-26, on Windows). An agent can archive its own **worktree workspace** the same way (2026-12-27, on Windows). The hub then hears only "was deleted", not the agent's last words: read its report first with `get_agent_activity`, or ask for the report in one turn and for the archive in the next.
 
 Where the plugin of `SKILL.md` section 3, step 4 is installed there too, the workspace goes by itself after the merge: `list_workspaces` with `serverId` no longer shows it. For what that step leaves, and for every other archive, use a **helper agent** there:
 
