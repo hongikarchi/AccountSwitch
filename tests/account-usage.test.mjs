@@ -176,6 +176,55 @@ test('usage lookup reads each account once per interval and auto-switch picks th
   });
 });
 
+test('a service that was asked too often is left alone as long as it says, and five minutes at least', async (t) => {
+  const inTwenty = (now) => new Date(now + 20 * 60_000).toUTCString();
+  for (const provider of ['claude-cli', 'codex-cli'])
+    for (const [header, minutes] of [
+      ['1200', 20],
+      [inTwenty, 20],
+      ['60', 5],
+      ['0', 5],
+      ['soon', 5],
+      [undefined, 5],
+    ]) {
+      let clock = Date.now();
+      let refusal;
+      const { service, second } = await fixture(t, { now: () => clock });
+      const { fetch } = service.options;
+      let asked = 0;
+      service.options.fetch = async (...args) => {
+        asked++;
+        return refusal ?? fetch(...args);
+      };
+      const { checkedAt } = await service.get(provider, 'default');
+      clock += 10 * 60_000;
+      const value = typeof header === 'function' ? header(clock) : header;
+      const what = `${provider} ${value}`;
+      refusal = new Response('', { status: 429, headers: value ? { 'Retry-After': value } : {} });
+      const refused = await service.get(provider, 'default');
+      assert.deepEqual([refused.state, refused.error], ['error', 'HTTP_429'], what);
+      // The last numbers stand, and how long to wait is the service's own business.
+      assert.equal(refused.checkedAt, checkedAt, what);
+      assert.equal('waitMs' in refused || 'fetchedAt' in refused, false, what);
+      // Not even when a person presses 새로고침.
+      clock += (minutes - 0.1) * 60_000;
+      asked = 0;
+      await service.get(provider, 'default', true);
+      assert.equal(asked, 0, what);
+      // Another account has its own allowance.
+      await service.get('codex-cli', second.id);
+      assert.equal(asked, 1, what);
+      clock += 0.1 * 60_000;
+      refusal = new Response('', { status: 500 });
+      await service.get(provider, 'default');
+      assert.equal(asked, 2, what);
+      // Any other failure ends the wait.
+      clock += 3 * 60_000;
+      await service.get(provider, 'default');
+      assert.equal(asked, 3, what);
+    }
+});
+
 test('numbers from before the clock was put back are read anew', async (t) => {
   let clock = Date.now();
   const { service, calls } = await fixture(t, { now: () => clock });

@@ -83,7 +83,8 @@ export function parseDevSyncArgs(argv: string[]) {
 export async function devAiSync(options: DevSyncOptions): Promise<DevSyncResult> {
   const prefsPath = join(options.dataFolder, PREFS_FILE);
   const prefs = parsePrefs(options.read(prefsPath));
-  // Paseo's config is out of scope, so its CLI is not run: its rows are planned as missing.
+  // The settings files are out of scope: Node is not looked for, and Paseo's CLI is not run, so
+  // its rows are planned as missing.
   const planned = planAiSettings(
     options.content,
     {
@@ -92,6 +93,7 @@ export async function devAiSync(options: DevSyncOptions): Promise<DevSyncResult>
       read: options.read,
       exists: (path) => options.read(path) !== undefined,
       codex: options.codex,
+      node: false,
       paseo: { kind: 'missing' },
     },
     prefs,
