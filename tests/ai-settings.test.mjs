@@ -16,6 +16,7 @@ import {
   ruleHash,
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
+import { withoutHooks } from '../src/core/setup/own-hooks.ts';
 import { DEFAULT_PREFS, parsePrefs, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
 import { removeOldBackups } from '../src/core/setup/install-ai-settings.ts';
 import { paseoCli } from '../src/core/system/paseo-cli.ts';
@@ -386,7 +387,10 @@ test('settings: the hook for a short account comes beside the user’s own, once
   const ours = { hooks: [handler] };
   const machine = (settings, node = true) =>
     pc({ node, files: settings ? { [SETTINGS]: JSON.stringify(settings) } : {} });
-  const after = (settings) => JSON.parse(rowOf(plan(machine(settings)), 'settings').apply.text);
+  // The line after a clone was put in earlier (its own test is below).
+  const settled = { cloneHint: true };
+  const after = (settings) =>
+    JSON.parse(rowOf(plan(machine(settings), settled), 'settings').apply.text);
   assert.deepEqual(after().hooks, { UserPromptSubmit: [ours] });
 
   const mine = { hooks: [{ type: 'command', command: 'mine' }] };
@@ -396,7 +400,7 @@ test('settings: the hook for a short account comes beside the user’s own, once
     permissions: { ...full.permissions, allow: ['Bash(ls)'] },
     hooks: { UserPromptSubmit: [mine], Stop: [mine] },
   };
-  const row = rowOf(plan(machine(own)), 'settings');
+  const row = rowOf(plan(machine(own), settled), 'settings');
   assert.deepEqual([row.action, row.detail], ['fill', 'hooks.UserPromptSubmit']);
   const result = JSON.parse(row.apply.text);
   assert.deepEqual(result, {
@@ -404,13 +408,52 @@ test('settings: the hook for a short account comes beside the user’s own, once
     hooks: { UserPromptSubmit: [mine, ours], Stop: [mine] },
   });
   const action = (settings, node, over) =>
-    rowOf(plan(machine(settings, node), over), 'settings').action;
+    rowOf(plan(machine(settings, node), { ...settled, ...over }), 'settings').action;
   assert.equal(action(result), 'same');
   assert.equal(action(own, true, { lowUsageNotice: false }), 'same');
   assert.equal(action(own, false), 'same');
   // Hooks of a form nobody knows are left alone.
   for (const hooks of [[], { UserPromptSubmit: {} }])
     assert.equal(action({ ...full, hooks }), 'same');
+});
+
+test('settings: the line after a clone comes beside the user’s own hooks once, and goes without a trace', () => {
+  const script = `${HOME}\\.claude\\skills\\paseo-workflow\\scripts\\clone-hint.mjs`;
+  assert.ok(loadAiContent().get('claude/skills/paseo-workflow/scripts/clone-hint.mjs'));
+  const ours = ['Bash', 'PowerShell'].map((tool) => ({
+    matcher: tool,
+    hooks: [
+      { type: 'command', command: 'node', args: [script], if: `${tool}(* clone *)`, async: true },
+    ],
+  }));
+  const mine = { matcher: 'Bash', hooks: [{ type: 'command', command: 'mine' }] };
+  const full = JSON.parse(content.get('claude/settings.json'));
+  const own = {
+    ...full,
+    permissions: { ...full.permissions, allow: ['Bash(git clone *)'] },
+    hooks: { PreToolUse: [mine], PostToolUse: [mine] },
+  };
+  const row = (settings, prefs, node = true) =>
+    rowOf(
+      plan(pc({ node, files: { [SETTINGS]: JSON.stringify(settings) } }), {
+        lowUsageNotice: false,
+        ...prefs,
+      }),
+      'settings',
+    );
+  const planned = row(own);
+  assert.deepEqual([planned.action, planned.detail], ['fill', 'hooks.PostToolUse']);
+  const result = JSON.parse(planned.apply.text);
+  assert.deepEqual(result, {
+    ...own,
+    hooks: { PreToolUse: [mine], PostToolUse: [mine, ...ours] },
+  });
+  assert.equal(row(result).action, 'same');
+  assert.deepEqual(withoutHooks(result, script, []), own);
+  // Put in once: one that the user took out stays out. Without Node it would only fail.
+  assert.equal(row(own, { cloneHint: true }).action, 'same');
+  assert.equal(row(own, {}, false).action, 'same');
+  assert.equal(row({ ...own, hooks: { PostToolUse: {} } }).action, 'same');
 });
 
 test('the settings row keeps the file indentation, and a file that is not JSON is skipped', () => {
@@ -1021,6 +1064,32 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     // Nothing of Paseo or Codex ran: neither is on this pretend PC.
     assert.equal(pc.calls.filter((call) => /Paseo\.exe$/i.test(call.program)).length, 0);
   }));
+
+test('a run notes that it put the line after a clone in, and a later one leaves it out once taken out', () =>
+  withRunner(
+    {
+      present: ['C:\\Program Files\\nodejs\\node.exe'],
+      machinePath: 'C:\\Program Files\\nodejs',
+    },
+    async ({ runner, pc, directory }) => {
+      pc.check.dataDirectory = directory;
+      const json = (path) => JSON.parse(pc.files.store.get(path).toString());
+      const prefsPath = join(directory, 'ai-settings.json');
+      const press = async () => {
+        runner.start({ items: ['ai-settings'], mode: 'check' });
+        await runner.settled();
+        assert.equal(itemOf(runner.progress(), 'ai-settings').status, 'done');
+        assert.equal(json(prefsPath).cloneHint, true);
+      };
+      await press();
+      const { PostToolUse, ...hooks } = json(SETTINGS).hooks;
+      assert.equal(PostToolUse.length, 2);
+      pc.files.store.set(SETTINGS, Buffer.from(JSON.stringify({ ...json(SETTINGS), hooks })));
+      pc.files.store.set(RULES, Buffer.from('mine\n'));
+      await press();
+      assert.deepEqual(json(SETTINGS).hooks, hooks);
+    },
+  ));
 
 test('a run removes the old backups of its kind, and a failed one removes none (#410)', async () => {
   const place = `${HOME}\\.claude\\backups`;

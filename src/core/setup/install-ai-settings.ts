@@ -7,6 +7,7 @@ import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
 import type { StepContext, StepResult } from './install-context.ts';
 import { applyAiSettings, type AiWriter } from './ai-settings-apply.ts';
 import { resultSummary } from './ai-settings-text.ts';
+import { CLONE_HINT } from './own-hooks.ts';
 
 // SPEC 3.11: apply the AI work settings. One way only (ADR-024): rule files and shipped skills
 // become the shipped version, settings files get the keys they lack. Each file is backed up
@@ -113,7 +114,14 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
     backupFolder,
   });
   const outcome = await applyAiSettings(rows, writer, places, check.home, prefs.written);
-  files.write(prefsPath, prefsText({ ...prefs, written: outcome.written }));
+  // From now on that hook is the user's to take out (ADR-050).
+  const hinted = files.read(places.settings)?.includes(CLONE_HINT.script.at(-1)!);
+  const kept = {
+    ...prefs,
+    written: outcome.written,
+    ...(hinted ? { cloneHint: true as const } : {}),
+  };
+  files.write(prefsPath, prefsText(kept));
   if (outcome.failed.length)
     return {
       ran: true,

@@ -46,6 +46,16 @@ export const LOW_USAGE_NOTICE: OwnHooks = {
   prefs: (on) => ({ lowUsageNotice: on ? undefined : false }),
 };
 
+/** A clone in a Paseo workspace without a project (ADR-050). Comes with the AI work settings, once. */
+export const CLONE_HINT: Pick<OwnHooks, 'script' | 'hooks'> = {
+  script: ['paseo-workflow', 'scripts', 'clone-hint.mjs'],
+  hooks: ['Bash', 'PowerShell'].map((tool) => ({
+    event: 'PostToolUse',
+    group: { matcher: tool },
+    handler: { if: `${tool}(* clone *)`, async: true },
+  })),
+};
+
 type Settings = Record<string, unknown>;
 
 const samePath = (a: unknown, b: string) =>
@@ -58,7 +68,7 @@ const isOurs = (handler: unknown, script: string) =>
   handler.args.some((arg) => samePath(arg, script));
 
 /** Whether the lists our handlers go into have the form we know. */
-export function takesHooks(settings: Settings, { hooks: ours }: OwnHooks) {
+export function takesHooks(settings: Settings, { hooks: ours }: Pick<OwnHooks, 'hooks'>) {
   const hooks = settings.hooks ?? {};
   return isObject(hooks) && ours.every(({ event }) => Array.isArray(hooks[event] ?? []));
 }
@@ -77,7 +87,7 @@ export const hasHooks = (settings: Settings, script: string) =>
   );
 
 /** Our handlers added after whatever is there, and the names of the lists this had to make. */
-export function withHooks(settings: Settings, script: string, ours: OwnHooks) {
+export function withHooks(settings: Settings, script: string, ours: Pick<OwnHooks, 'hooks'>) {
   const made = Object.hasOwn(settings, 'hooks') ? [] : ['hooks'];
   const hooks: Record<string, unknown> = { ...(settings.hooks as Settings | undefined) };
   for (const { event, group, handler } of ours.hooks) {

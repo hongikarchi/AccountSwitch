@@ -3,7 +3,7 @@ import type { AiContent } from './ai-content.ts';
 import type { AiPrefs } from './ai-settings-prefs.ts';
 import { sha256Hex } from './edit-file.ts';
 import { isObject } from './json.ts';
-import { hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
+import { CLONE_HINT, hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
 import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC. It only reads: ai-settings-text.ts
@@ -220,20 +220,25 @@ function rulesRow(
   };
 }
 
-/** Our hook for a short account among the settings, unless it is there or cannot or may not be. */
-function addNotice(
+/** Our hooks among the settings, each unless it is there or cannot or may not be. */
+function addHooks(
   settings: Record<string, unknown>,
   reader: AiReader,
   places: Places,
   prefs: AiPrefs,
 ) {
-  const script = places.join(places.skills, ...LOW_USAGE_NOTICE.script);
-  return reader.node &&
-    prefs.lowUsageNotice !== false &&
-    takesHooks(settings, LOW_USAGE_NOTICE) &&
-    !hasHooks(settings, script)
-    ? withHooks(settings, script, LOW_USAGE_NOTICE).settings
-    : settings;
+  const added: string[] = [];
+  const wanted = [
+    ...(prefs.lowUsageNotice !== false ? [LOW_USAGE_NOTICE] : []),
+    ...(!prefs.cloneHint ? [CLONE_HINT] : []),
+  ];
+  for (const ours of reader.node ? wanted : []) {
+    const script = places.join(places.skills, ...ours.script);
+    if (!takesHooks(settings, ours) || hasHooks(settings, script)) continue;
+    settings = withHooks(settings, script, ours).settings;
+    added.push(`hooks.${ours.hooks[0]!.event}`);
+  }
+  return { settings, added };
 }
 
 function settingsRow(reader: AiReader, places: Places, content: string, prefs: AiPrefs) {
@@ -248,7 +253,7 @@ function settingsRow(reader: AiReader, places: Places, content: string, prefs: A
       apply: {
         kind: 'file',
         path,
-        text: JSON.stringify(addNotice(ours, reader, places, prefs), null, 2) + '\n',
+        text: JSON.stringify(addHooks(ours, reader, places, prefs).settings, null, 2) + '\n',
       },
     } satisfies PlannedRow;
   let current: unknown;
@@ -278,8 +283,8 @@ function settingsRow(reader: AiReader, places: Places, content: string, prefs: A
     }
   }
   changed.push(...removed.map((key) => `${key} 빼기`));
-  const complete = addNotice(result, reader, places, prefs);
-  if (complete !== result) changed.push('hooks.UserPromptSubmit');
+  const { settings: complete, added } = addHooks(result, reader, places, prefs);
+  changed.push(...added);
   if (!changed.length) return { ...base, action: 'same' } satisfies PlannedRow;
   const indent = /^([ \t]+)"/m.exec(bytes.toString('utf8'))?.[1] ?? '  ';
   return {
