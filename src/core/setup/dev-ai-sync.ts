@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 import type { AiContent } from './ai-content.ts';
 import {
-  applyAiSettings,
   parsePrefs,
   placesOf,
   planAiSettings,
@@ -10,6 +9,7 @@ import {
   type AiSettingsAction,
   type PlannedRow,
 } from './ai-settings.ts';
+import { applyAiSettings } from './ai-settings-apply.ts';
 import { aiWriter, backupFolderOf } from './install-ai-settings.ts';
 
 // SPEC 3.11, `npm run dev:ai-sync`: a developer's command that applies this repository's

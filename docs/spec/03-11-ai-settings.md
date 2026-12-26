@@ -86,7 +86,7 @@ The plan has one row per target, made when the row is checked and again at the p
 | 바꾸기 (백업하고 바꾸기) | a rule file or shipped-name skill that AccountSwitch did not write, or that was changed since it did; replaced by the shipped version, what was found backed up |
 | 건너뜀 | the program that part needs is missing, or its file cannot be read |
 
-**What the row says** (plain Korean, from the engine; `planSummary` and `resultSummary` in `src/core/setup/ai-settings.ts`):
+**What the row says** (plain Korean, from the engine; `planSummary` and `resultSummary` in `src/core/setup/ai-settings-text.ts`):
 
 - **Before the press**, as the check's `message`: what a press would do, counted by action, then the targets found changed, by name, since that is the one thing a user may want to know first. "새로 넣기 12개 · 새 버전 2개. 고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿉니다." Only the targets found changed are named, up to three names and then "외 N개" (user, 2026-12-14, #217). That replaced files are first copied to `~/.claude/backups/` is the line's tooltip, the result's `detail`. It is a line to read, not a step: nothing waits for it.
 - **Its parts**, at most six lines instead of one per skill: 전체 규칙, Codex CLI 규칙, Claude 설정, 스킬, Codex CLI 스킬, Paseo 설정, each 됨 or 아직 안 됨 (a check or an empty ring, DESIGN 5.9), a part of several rows with its count ("스킬 17개 중 2개 남음"). A part whose program is missing is left out. The Paseo plugin counts under Paseo 설정.
