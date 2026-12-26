@@ -267,8 +267,9 @@ test('gh runs without token variables and never prompts', () => {
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {
-  const { SERVICES, action, parseService, remaining, stateText } =
+  const { SERVICES, action, parseService, stateText } =
     await import('../src/ui/keys/service-logic.ts');
+  const { remaining } = await import('../src/ui/shared/time-left.ts');
   const { errors } = await import('../src/ui/shared/gateway.ts');
   const gh = SERVICES.find((service) => service.id === 'github').missingState;
   assert.equal(action(parseService({ state: 'disconnected' })), 'connect');

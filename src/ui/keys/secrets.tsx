@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, errors } from '../shared/gateway.ts';
-import { failureMessage } from '../setup/setup-logic.ts';
+import { failureMessage } from '../shared/engine-answers.ts';
 import {
   CLOUDFLARE_TOKEN_PREFIX,
   KIND_TITLES,
@@ -20,7 +20,7 @@ import {
   type SecretList,
   type SecretRow,
 } from './secrets-logic.ts';
-import { EmptyState } from '../accounts/usage.tsx';
+import { EmptyState } from '../shared/empty-state.tsx';
 import { IconButton, IconLink, Mark } from '../shared/icon.tsx';
 import { ServiceConnections } from './service-connect.tsx';
 import './secrets.css';

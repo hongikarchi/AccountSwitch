@@ -3,12 +3,12 @@ import { api, errors } from '../shared/gateway.ts';
 import { CopyButton } from '../shared/copy-button.tsx';
 import { Hint } from '../shared/hint.tsx';
 import { IconLink, Mark } from '../shared/icon.tsx';
-import { failureMessage } from '../setup/setup-logic.ts';
+import { failureMessage } from '../shared/engine-answers.ts';
+import { remaining } from '../shared/time-left.ts';
 import {
   SERVICES,
   action,
   parseService,
-  remaining,
   running,
   stateText,
   type ServiceStatus,

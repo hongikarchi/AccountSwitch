@@ -18,7 +18,6 @@ import {
   installAll,
   installPlan,
   missingItems,
-  failureMessage,
   foldSettled,
   foldView,
   isOnList,
@@ -27,7 +26,6 @@ import {
   isRunActive,
   parseOverview,
   parseReport,
-  parseRun,
   picksCli,
   pluginRow,
   runAnnouncement,
@@ -41,6 +39,7 @@ import {
   stepFromRun,
   visibleItems,
 } from '../src/ui/setup/setup-logic.ts';
+import { failureMessage, parseRun } from '../src/ui/shared/engine-answers.ts';
 
 const item = (id) => catalog.items.find((entry) => entry.id === id);
 /** A check report where everything is installed, except what `overrides` says. */

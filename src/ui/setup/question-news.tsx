@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, errors } from '../shared/gateway.ts';
 import { Hint } from '../shared/hint.tsx';
-import { failureMessage } from './setup-logic.ts';
+import { failureMessage } from '../shared/engine-answers.ts';
 
 const isOn = (answer: unknown) => (answer as { on?: unknown } | null)?.on === true;
 
