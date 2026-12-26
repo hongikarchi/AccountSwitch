@@ -38,7 +38,7 @@ export class SetupService {
   private installer: SetupRunner | undefined;
   private last: CheckReport | null = null;
   private running: Promise<CheckReport> | undefined;
-  /** Settled once the process of the last check is gone (SPEC 3.4). */
+  /** Settled once the process of every check is gone (SPEC 3.4). */
   private checkEnded: Promise<void> | undefined;
   private pathReady: Promise<unknown> | undefined;
   private closing = false;
@@ -213,7 +213,8 @@ export class SetupService {
   private runCheck() {
     if (!this.checkProgram) return runChecks(this.deps);
     const { report, ended } = checkInOwnProcess(this.checkProgram, this.deps, this.stopping.signal);
-    this.checkEnded = ended;
+    const before = this.checkEnded;
+    this.checkEnded = ended.then(() => before);
     return report;
   }
 

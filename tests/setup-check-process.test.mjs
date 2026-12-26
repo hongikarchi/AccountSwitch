@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   existsSync,
@@ -19,9 +20,9 @@ import { realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { checkInOwnProcess } from '../src/core/setup/check-process.ts';
 import { catalogFor } from '../src/core/setup/manifest.ts';
 import { SetupService } from '../src/core/setup/service.ts';
-import { signedInServer } from './helpers/signed-in-server.mjs';
+import { startServer } from '../src/server/server.ts';
 
-// A setup check in a process of its own (SPEC 3.4, ADR-052): with a stand-in for that process, then
+// A setup check in a process of its own (SPEC 3.4, ADR-053): with a stand-in for that process, then
 // with the engine's own program.
 
 const FAKE = fileURLToPath(new URL('./helpers/fake-setup-check.mjs', import.meta.url));
@@ -58,6 +59,21 @@ const written = (file) => {
     return undefined;
   }
 };
+/** Signs in as the page does. What comes back asks for a check, as the page does. */
+async function page(launchUrl) {
+  const { origin, hash } = new URL(launchUrl);
+  const session = await fetch(origin + '/api/v1/session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify({ token: hash.slice(1) }),
+  });
+  const Cookie = session.headers.get('set-cookie').split(';')[0];
+  return async () => {
+    const headers = { Cookie, Origin: origin };
+    const response = await fetch(origin + '/api/v1/setup/check', { method: 'POST', headers });
+    return { status: response.status, body: await response.json() };
+  };
+}
 /** One task at a time, as `DefaultLogin.exclusive`. */
 function queue() {
   let last = Promise.resolve();
@@ -117,76 +133,76 @@ for (const does of [
     await assert.rejects(service.check(), /The setup check/);
     await exclusive(async () => {});
     assert.equal((await service.overview()).lastCheck, null);
+    const failed = started()?.pid;
     program.splice(0, 3, node, FAKE, 'answers');
     assert.equal((await service.check()).results.length, 1);
     await service.close();
-    assert.equal(alive(started().pid), false);
+    // The first one too, which may not have been gone when the second began.
+    for (const pid of [failed, started().pid]) assert.equal(!!pid && alive(pid), false);
   });
 
-test('the page gets the answer of a failed check, and the app goes on', async () => {
-  const { checks, program } = engine('dies');
-  const server = await signedInServer({ setupChecks: checks, setupCheckProgram: program });
+test('the page gets the answer of a failed check, and the app goes on', async (t) => {
+  const { directory, checks, program } = engine('dies');
+  const logged = t.mock.method(console, 'error', () => {});
+  const server = await startServer({ directory, setupChecks: checks, setupCheckProgram: program });
   try {
-    const failed = await server.call('/setup/check', {});
-    assert.deepEqual(failed, { status: 500, body: { code: 'INTERNAL_ERROR' } });
-    assert.match(server.logged.join('\n'), /ended without an answer, exit code 3/);
+    const check = await page(server.launchUrl);
+    assert.deepEqual(await check(), { status: 500, body: { code: 'INTERNAL_ERROR' } });
+    assert.match(String(logged.mock.calls[0].arguments), /ended without an answer, exit code 3/);
     program[2] = 'answers';
-    assert.equal((await server.call('/setup/check', {})).status, 200);
+    assert.equal((await check()).status, 200);
   } finally {
     await server.close();
   }
 });
 
-test('a process that hangs gives the lock back first, then fails the check and is killed', async () => {
-  const { checks, program, exclusive, process } = engine('hangs with the lock');
-  let asked = false;
-  const deps = realCheckDeps({
-    ...checks,
-    exclusive: (task) => {
-      asked = true;
-      return exclusive(task);
-    },
+for (const [does, limit, why] of [
+  ['hangs', { checkMs: 100 }, /did not answer/],
+  ['hangs with the lock', { lockMs: 100 }, /kept the lock/],
+])
+  test(`a process that ${does} is killed, and only then the lock is free`, async () => {
+    const { checks, program, exclusive, process } = engine(does);
+    let asked = false;
+    const deps = realCheckDeps({
+      ...checks,
+      exclusive: (task) => {
+        asked = true;
+        return exclusive(task);
+      },
+    });
+    const limits = { checkMs: 60_000, lockMs: 60_000, stopMs: 100, ...limit };
+    const { signal } = new AbortController();
+    const { report, ended } = checkInOwnProcess(program, deps, signal, limits);
+    await assert.rejects(report, why);
+    assert.equal(asked, does === 'hangs with the lock');
+    await exclusive(async () => asked && assert.equal(alive(process().pid), false));
+    await ended;
+    assert.equal(!!process() && alive(process().pid), false);
   });
-  const limits = { checkMs: 4000, lockMs: 100, stopMs: 100 };
-  const { signal } = new AbortController();
-  const { report, ended } = checkInOwnProcess(program, deps, signal, limits);
-  const failed = assert.rejects(report, /did not answer/);
-  await until(() => asked, 'it asks for the lock');
-  await exclusive(async () => {});
-  assert.ok(alive(process().pid));
-  await failed;
-  await ended;
-  assert.equal(alive(process().pid), false);
-});
 
 // --- The engine's own program, on a scratch home. It looks at the programs of this computer, as any
 // check does, and changes nothing.
 
 const real = { skip: !['win32', 'darwin'].includes(process.platform), timeout: 120_000 };
 
-/** `claude` and `codex` are a stand-in that prints a version, or stays until it is killed. */
-function computer(claudeDoes) {
+const version = "console.log('9.8.7 (Claude Code)');";
+const windows = process.platform === 'win32';
+
+/** A scratch home whose `codex` prints a version, and whose `claude` does this. */
+function computer(claudeDoes = () => version) {
   const directory = scratch();
   const home = join(directory, 'home');
   mkdirSync(home);
-  const script = join(directory, 'claude.mjs');
   const file = join(directory, 'claude.json');
-  writeFileSync(
-    script,
-    claudeDoes === 'hangs'
-      ? `import { writeFileSync } from 'node:fs';
-         writeFileSync(${JSON.stringify(file)}, JSON.stringify([process.pid, process.ppid]));
-         setInterval(() => {}, 1000);`
-      : `console.log('9.8.7 (Claude Code)');`,
-  );
-  const windows = process.platform === 'win32';
-  const program = join(directory, windows ? 'claude.cmd' : 'claude');
-  const node = process.execPath;
-  writeFileSync(
-    program,
-    windows ? `@"${node}" "${script}"\r\n` : `#!/bin/sh\nexec "${node}" "${script}"\n`,
-  );
-  chmodSync(program, 0o755);
+  const program = (name, text) => {
+    const script = join(directory, name + '.mjs');
+    writeFileSync(script, text);
+    const path = join(directory, windows ? name + '.cmd' : name);
+    const start = `"${process.execPath}" "${script}"`;
+    writeFileSync(path, windows ? `@${start}\r\n` : `#!/bin/sh\nexec ${start}\n`);
+    chmodSync(path, 0o755);
+    return path;
+  };
   const env = {
     ...process.env,
     HOME: home,
@@ -196,14 +212,18 @@ function computer(claudeDoes) {
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     CODEX_HOME: join(home, 'codex'),
     ACCOUNTSWITCH_DATA: join(directory, 'data'),
-    ACCOUNTSWITCH_CLAUDE_PATH: program,
-    ACCOUNTSWITCH_CODEX_PATH: program,
+    ACCOUNTSWITCH_CLAUDE_PATH: program('claude', claudeDoes(file)),
+    ACCOUNTSWITCH_CODEX_PATH: program('codex', version),
   };
   return { env, home, claude: () => written(file) };
 }
+/** Writes its own process number and its parent's down, and stays until it is killed. */
+const hangs = (file) => `import { writeFileSync } from 'node:fs';
+  writeFileSync(${JSON.stringify(file)}, JSON.stringify([process.pid, process.ppid]));
+  setInterval(() => {}, 1000);`;
 
 test("the engine's program checks everything and ends", real, async () => {
-  const { env, home } = computer('prints a version');
+  const { env, home } = computer();
   const service = new SetupService(env.ACCOUNTSWITCH_DATA, queue(), { env, home }, {}, [
     process.execPath,
     MAIN,
@@ -221,38 +241,30 @@ test("the engine's program checks everything and ends", real, async () => {
 });
 
 for (const end of ['is told to stop', 'is killed'])
-  test(`nothing of a check is left when the engine ${end}`, real, async () => {
-    const { env, claude } = computer('hangs');
-    const app = spawn(process.execPath, [MAIN, '--desktop'], {
-      env,
-      stdio: ['pipe', 'pipe', 'inherit'],
-    });
-    const [line] = await new Promise((resolve) =>
-      createInterface({ input: app.stdout }).once('line', (...found) => resolve(found)),
-    );
-    const { origin, hash } = new URL(line.split('launch: ')[1]);
-    const session = await fetch(origin + '/api/v1/session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: origin },
-      body: JSON.stringify({ token: hash.slice(1) }),
-    });
-    const Cookie = session.headers.get('set-cookie').split(';')[0];
-    const asked = fetch(origin + '/api/v1/setup/check', {
-      method: 'POST',
-      headers: { Cookie, Origin: origin },
-    }).catch(() => {});
+  test(`nothing of a check is left when the engine ${end}`, real, async (t) => {
+    const { env, claude } = computer(hangs);
+    const app = spawn(process.execPath, [MAIN, '--desktop'], { env });
+    t.after(() => app.kill('SIGKILL'));
+    let errors = '';
+    app.stderr.on('data', (text) => (errors += text));
+    const gone = new Promise((resolve) => app.once('close', resolve));
+    const [line] = await once(createInterface({ input: app.stdout }), 'line');
+    const check = await page(line.split('launch: ')[1]);
+    const asked = check().catch(() => {}); // Killed, it answers nothing.
     const [pid, parent] = await until(claude, 'the check has started its command');
-    const gone = new Promise((resolve) => app.once('exit', resolve));
-    if (end === 'is killed') app.kill('SIGKILL');
-    else app.stdin.end();
-    await gone;
-    await asked;
+    t.after(() => alive(pid) && process.kill(pid));
     if (end === 'is killed') {
-      // Nobody waited. The parent is the check on macOS, and on Windows the shim, its command.
+      app.kill('SIGKILL');
+      await gone;
+      // The parent is the check on macOS, and on Windows the shim, its command.
       await until(() => !alive(parent), 'the check is gone');
-      // What a shim started stays there until it is done, as it always did.
-      if (process.platform === 'win32') process.kill(pid);
-      await until(() => !alive(pid), 'its command is gone');
+      // What the shim started stays there, as with every command of the engine (SPEC 3.4).
+      if (!windows) await until(() => !alive(pid), 'its command is gone');
+      return;
     }
+    app.stdin.end();
+    await gone;
     assert.equal(alive(pid), false);
+    assert.equal((await asked)?.status, 409);
+    assert.equal(errors, ''); // It was asked to end, so there is nothing to write down.
   });

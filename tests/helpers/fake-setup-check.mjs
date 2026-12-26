@@ -33,6 +33,7 @@ const does = {
     await locked();
     process.exit(3);
   },
+  hangs: stay,
   async 'hangs with the lock'() {
     await locked();
     stay();
@@ -43,7 +44,6 @@ const does = {
   },
   'answers another shape'() {
     say({ report: { supported: true } });
-    stay();
   },
 };
 await does[process.argv[2]]();

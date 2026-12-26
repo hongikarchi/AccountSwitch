@@ -10,7 +10,7 @@ import { runChecks } from './run-checks.ts';
 import type { CheckReport } from './types.ts';
 
 // A setup check in a process of its own, so that its memory goes back when it ends (SPEC 3.4,
-// ADR-052): the engine's own program, started with `--setup-check`. Both sides are here. The check
+// ADR-053): the engine's own program, started with `--setup-check`. Both sides are here. The check
 // says lines of JSON (`said`) on its output. The engine answers with a line when the check has the
 // account-switch lock; when the check's input closes, it stops.
 
@@ -30,13 +30,13 @@ const said = z.strictObject({
 const LIMITS = {
   /** Longer than a check whose every command runs into its own timeout. */
   checkMs: 5 * 60_000,
-  /** Twice what the one command inside the lock may take. An account switch waits no longer. */
-  lockMs: 30_000,
+  /** Longer than the one command inside the lock and its wait for a free place take together. */
+  lockMs: 90_000,
   /** From closing its input to killing it. */
-  stopMs: 3000,
+  stopMs: 5000,
 };
 /** How long a stopped check waits for its commands to be killed: less than `stopMs`. */
-const COMMANDS_STOP_MS = 2000;
+const COMMANDS_STOP_MS = 4000;
 
 /**
  * The engine's side. `report` settles as soon as the answer is known, `ended` once the process is
@@ -48,7 +48,8 @@ export function checkInOwnProcess(
   signal: AbortSignal,
   limits = LIMITS,
 ) {
-  signal.throwIfAborted();
+  const stopped = () => new DomainError('SETUP_CHECK_STOPPED');
+  if (signal.aborted) throw stopped();
   // No API keys and no account folders, as for the commands of a check.
   const env = codexEnvironment(subscriptionEnvironment(deps.env as NodeJS.ProcessEnv));
   // SPEC 3.12: a check asks what a new terminal finds, so it starts with the PATH the engine had.
@@ -65,7 +66,7 @@ export function checkInOwnProcess(
   let giveBack = () => {};
   let kill: NodeJS.Timeout | undefined;
   const stop = () => {
-    child.stdin.end();
+    child.stdin?.end();
     kill ??= setTimeout(() => void killOwnedProcess(child), limits.stopMs);
   };
   const fail = (why: string) => {
@@ -74,13 +75,13 @@ export function checkInOwnProcess(
   };
   // Asked for, so not a failure to write down.
   const closing = () => {
-    reject(new DomainError('SETUP_CHECK_STOPPED'));
+    reject(stopped());
     stop();
   };
   const lend = () =>
     new Promise<void>((done) => {
       if (over) return done();
-      const limit = setTimeout(done, limits.lockMs);
+      const limit = setTimeout(() => fail('kept the lock'), limits.lockMs);
       giveBack = () => {
         clearTimeout(limit);
         done();
@@ -90,20 +91,6 @@ export function checkInOwnProcess(
   const late = setTimeout(() => fail('did not answer'), limits.checkMs);
   signal.addEventListener('abort', closing, { once: true });
 
-  child.stdin.on('error', () => {}); // The process has ended, which is seen below.
-  createInterface({ input: child.stdout }).on('line', (line) => {
-    try {
-      const { path, lock, report } = said.parse(JSON.parse(line));
-      if (path !== undefined) setEnginePath(deps.env, path);
-      if (lock) void deps.exclusive(lend);
-      if (lock === false) giveBack();
-      if (!report) return;
-      resolve(report as unknown as CheckReport);
-      stop();
-    } catch {
-      fail('answered something else');
-    }
-  });
   const ended = new Promise<void>((done) => {
     const end = (why: string) => {
       over = true;
@@ -117,12 +104,32 @@ export function checkInOwnProcess(
     child.once('error', (error) => end(`did not start: ${error.message}`));
     child.once('close', (code) => end(`ended without an answer, exit code ${code}`));
   });
+  // Too many open files: no process and no pipes, and `error` is still to come.
+  if (!child.stdin) return { report, ended };
+  child.stdin.on('error', () => {}); // The process has ended, which is seen above.
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    try {
+      const { path, lock, report } = said.parse(JSON.parse(line));
+      if (path !== undefined) setEnginePath(deps.env, path);
+      if (lock) void deps.exclusive(lend);
+      if (lock === false) giveBack();
+      if (!report) return;
+      resolve(report as unknown as CheckReport);
+      stop();
+    } catch {
+      fail('answered something else');
+    }
+  });
   return { report, ended };
 }
 
 /** What the engine's program does when it was started with `--setup-check`. */
 export async function answerCheck(dataDirectory: string) {
-  const say = (line: object) => process.stdout.write(JSON.stringify(line) + '\n');
+  // `readline` ends a line at these two as well.
+  const say = (line: object) =>
+    process.stdout.write(
+      JSON.stringify(line).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029') + '\n',
+    );
   process.stdout.on('error', () => {}); // The engine is gone, and so the input closes too.
   const stop = new AbortController();
   const waiting: (() => void)[] = [];
@@ -130,7 +137,8 @@ export async function answerCheck(dataDirectory: string) {
     .on('line', () => waiting.shift()?.())
     .on('close', () => {
       stop.abort();
-      // It ends by itself once its commands are killed, unless it still waits for the lock.
+      for (const go of waiting) go(); // Nobody lends the lock any more, and no command starts.
+      // It ends by itself once its commands are killed. This is for one that cannot be.
       setTimeout(() => process.exit(1), COMMANDS_STOP_MS).unref();
     });
   const report = await runChecks(
@@ -139,8 +147,10 @@ export async function answerCheck(dataDirectory: string) {
       run: (request) => runCommand({ ...request, signal: stop.signal }),
       pathRebuilt: (path) => say({ path }),
       exclusive: async (task) => {
-        say({ lock: true });
-        await new Promise<void>((resolve) => waiting.push(resolve));
+        if (!stop.signal.aborted) {
+          say({ lock: true });
+          await new Promise<void>((resolve) => waiting.push(resolve));
+        }
         try {
           return await task();
         } finally {
