@@ -1,7 +1,6 @@
 import { DomainError } from '../errors.ts';
 import { nodeThere } from './ai-settings-pc.ts';
-import type { CheckDeps } from './check-deps.ts';
-import { realCheckDeps, refreshEnginePath, refreshMacPath, runChecks } from './checks.ts';
+import { realCheckDeps, refreshEnginePath, refreshMacPath, type CheckDeps } from './check-deps.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import { hooksOn, NEWS_CLAUDE, setHooks } from './hook-switch.ts';
 import {
@@ -14,6 +13,7 @@ import { fetchBytes } from './install-download.ts';
 import { readLogTail, SetupLog } from './install-log.ts';
 import { catalog, catalogFor } from './manifest.ts';
 import { LOW_USAGE_NOTICE, QUESTION_NEWS, type OwnHooks } from './own-hooks.ts';
+import { runChecks } from './run-checks.ts';
 import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';

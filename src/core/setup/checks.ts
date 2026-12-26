@@ -1,23 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { controlInstalled } from './window-control.ts';
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
-import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts';
 import type { CommandRequest, CommandResult, CommandRunner } from '../system/command-types.ts';
-import { runCommand } from '../system/commands.ts';
-import {
-  expandPath,
-  getEnv,
-  locateProgram,
-  macEnginePath,
-  pathHasFolder,
-  readWindowsSnapshot,
-  rebuildPath,
-  setEnginePath,
-  type WindowsSnapshot,
-} from '../system/environment.ts';
+import { locateProgram, pathHasFolder, type WindowsSnapshot } from '../system/environment.ts';
 import type { CheckDeps } from './check-deps.ts';
 import { findBlender, isOlderVersion } from './blender-place.ts';
 import { newestFirst, stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
@@ -25,7 +10,7 @@ import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
 import { pendingRows, planAiSettings, type PlannedRow } from './ai-settings.ts';
 import { planDetail, planSummary } from './ai-settings-text.ts';
-import { catalogFor } from './manifest.ts';
+import { planExecutionPolicy, POLICY_BLOCKED } from './execution-policy.ts';
 import { readOnlyWarningOn } from './rhino-xml.ts';
 import { checkRetiredMcp } from './retired-mcp.ts';
 import { keepRunningState } from './paseo-desktop.ts';
@@ -37,91 +22,11 @@ import {
   type LeaningProject,
 } from './shared-mcp.ts';
 import { onTerminalPath, profileFile } from './shell-profile.ts';
-import type { CheckPart, CheckReport, CheckResult, CheckSpec, SetupItem } from './types.ts';
+import type { CheckPart, CheckResult, CheckSpec, SetupItem } from './types.ts';
 
-// The checks of SPEC 3.3. Strictly read only: they look at files and run version commands. They
-// never install, never write the registry or a setting, and never read credentials. The one thing
-// they change is the engine's own PATH in memory (SPEC 3.5 step 1).
-
-export const DEFAULT_TIMEOUTS: CheckDeps['timeouts'] = {
-  commandMs: 15000,
-  pipMs: 30000,
-  mcpLockWaitMs: 60000,
-  projectsMs: 5000,
-};
-
-/**
- * `existsSync` follows a link, and says false for an app-execution alias in WindowsApps (measured on
- * winget's: `lstat` works, and starting it works). So a link that is there counts as there.
- */
-export function pathExists(path: string) {
-  if (existsSync(path)) return true;
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function entriesOf(path: string, folders: boolean) {
-  try {
-    return readdirSync(path, { withFileTypes: true })
-      .filter((entry) => (folders ? entry.isDirectory() : entry.isFile()))
-      .map((entry) => entry.name);
-  } catch {
-    return [];
-  }
-}
-
-/** Names of the files directly inside a folder; empty when it cannot be read. */
-export const listFiles = (path: string) => entriesOf(path, false);
-/** Names of the folders directly inside a folder; empty when it cannot be read. */
-export const listFolders = (path: string) => entriesOf(path, true);
-
-export function realCheckDeps(
-  options: Pick<CheckDeps, 'exclusive'> & Partial<CheckDeps>,
-): CheckDeps {
-  return {
-    platform: process.platform,
-    run: runCommand,
-    env: process.env,
-    startPath: getEnv(options.env ?? process.env, 'PATH'),
-    home: homedir(),
-    exists: pathExists,
-    listFolders,
-    listFiles,
-    readFile: (path) => {
-      try {
-        return readFileSync(path);
-      } catch {
-        return undefined;
-      }
-    },
-    readFileLater: (path) => readFile(path).catch(() => undefined),
-    executable,
-    concurrency: 6,
-    timeouts: DEFAULT_TIMEOUTS,
-    ...options,
-  };
-}
-
-/** The engine's PATH on macOS (SPEC 3.12): no command runs, so it can be set at any moment. */
-export function refreshMacPath(deps: CheckDeps) {
-  setEnginePath(deps.env, macEnginePath(deps.startPath, deps.home));
-}
-
-/** Rebuild the engine's PATH from the registry; a failed read keeps the PATH it had. */
-export async function refreshEnginePath(deps: CheckDeps) {
-  if (deps.platform === 'darwin') {
-    refreshMacPath(deps);
-    return { snapshot: undefined, refreshed: true };
-  }
-  const snapshot = await readWindowsSnapshot(deps.run, deps.env, deps.home);
-  const path = snapshot && rebuildPath(snapshot, deps.env, deps.home);
-  if (path) setEnginePath(deps.env, path);
-  return { snapshot, refreshed: !!path };
-}
+// The checks of SPEC 3.3; run-checks.ts runs them. Strictly read only: they look at files and run
+// version commands. They never install, never write the registry or a setting, and never read
+// credentials.
 
 /** Whether a found version satisfies a pin: `latest`, `24.x`, `>=22`, or an exact version. */
 export function versionMatches(pinned: string | null, found: string) {
@@ -138,7 +43,7 @@ const packageKey = (name: string) =>
     .toLowerCase()
     .replace(/[-_.]+/g, '-');
 
-interface Context {
+export interface Context {
   deps: CheckDeps;
   snapshot?: WindowsSnapshot;
   /** A slot among the commands that may run at once. */
@@ -264,15 +169,9 @@ function checkEnvironment(
   const { snapshot } = context;
   if (!snapshot)
     return { status: 'error', message: 'Windows 설정을 읽지 못했습니다. 다시 확인해 보세요.' };
-  const policies = snapshot.executionPolicy;
-  const allowed = (policy: string | undefined) => !!policy && spec.allowedPolicies.includes(policy);
-  // A group policy wins over CurrentUser, and the user cannot change it from here (SPEC 3.5).
-  const enforced = [policies.MachinePolicy, policies.UserPolicy].find(
-    (policy) => policy && policy !== 'Undefined',
-  );
-  const scriptsOk = enforced ? allowed(enforced) : allowed(policies.CurrentUser);
+  const policy = planExecutionPolicy(snapshot.executionPolicy, spec.allowedPolicies);
   const parts: CheckPart[] = [
-    { id: 'execution-policy', label: '스크립트 실행 허용', ok: scriptsOk },
+    { id: 'execution-policy', label: '스크립트 실행 허용', ok: policy === 'fine' },
     {
       id: 'user-path',
       label: '프로그램 경로',
@@ -287,9 +186,7 @@ function checkEnvironment(
   return {
     status: parts.every((part) => part.ok) ? 'installed' : 'missing',
     parts,
-    ...(enforced && !scriptsOk
-      ? { message: '회사나 학교의 정책이 스크립트 실행을 막고 있습니다. 관리자에게 문의하세요.' }
-      : {}),
+    ...(policy === 'blocked-by-group' ? { message: POLICY_BLOCKED } : {}),
   };
 }
 
@@ -623,7 +520,7 @@ export function appVersion(
   return plist?.match(/<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
 }
 
-function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome> {
+export function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome> {
   const { check } = item;
   switch (check.kind) {
     case 'command':
@@ -671,100 +568,4 @@ function checkOne(context: Context, item: SetupItem): Outcome | Promise<Outcome>
     case 'rhino-settings':
       return checkRhinoSettings(context, check);
   }
-}
-
-/** At most `limit` commands at once; the rest wait for a slot. */
-function limited(run: CommandRunner, limit: number): CommandRunner {
-  let active = 0;
-  const waiting: (() => void)[] = [];
-  return async (request) => {
-    if (active >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
-    else active++;
-    try {
-      return await run(request);
-    } finally {
-      const next = waiting.shift();
-      if (next) next();
-      else active--;
-    }
-  };
-}
-
-/** Run every check: items whose dependency must answer first wait for it, the rest run at once. */
-export async function runChecks(
-  deps: CheckDeps,
-  items: SetupItem[] = catalogFor(deps.platform).items,
-  { requireCommand = false }: { requireCommand?: boolean } = {},
-): Promise<CheckReport> {
-  const startedAt = new Date().toISOString();
-  const report = (
-    pathSource: CheckReport['pathSource'],
-    results: CheckResult[],
-    supported = true,
-  ): CheckReport => ({
-    platform: deps.platform,
-    supported,
-    startedAt,
-    finishedAt: new Date().toISOString(),
-    pathSource,
-    results,
-  });
-  if (deps.platform !== 'win32' && deps.platform !== 'darwin')
-    return report(
-      'none',
-      items.map((item) => ({
-        id: item.id,
-        status: 'unsupported',
-        pinnedVersion: item.pinnedVersion,
-      })),
-      false,
-    );
-
-  // Windows reads the registry (SPEC 3.5); macOS adds its install folders in memory (SPEC 3.12).
-  const { snapshot, refreshed } = await refreshEnginePath(deps);
-  const context: Context = {
-    deps,
-    snapshot,
-    run: limited(deps.run, deps.concurrency),
-    // Whatever else the engine's environment holds, API keys and account folders stay out of it.
-    childEnv: codexEnvironment(subscriptionEnvironment(deps.env as NodeJS.ProcessEnv)),
-    path: (template) => expandPath(template, deps.env, deps.home, snapshot?.documents ?? undefined),
-    requireCommand,
-  };
-  const byId = new Map(items.map((item) => [item.id, item]));
-  const started = new Map<string, Promise<CheckResult>>();
-  const start = (item: SetupItem): Promise<CheckResult> => {
-    const known = started.get(item.id);
-    if (known) return known;
-    const promise = (async (): Promise<CheckResult> => {
-      const dependencies = await Promise.all(
-        item.dependsOn.flatMap((id) => {
-          const dependency = byId.get(id);
-          return dependency ? [start(dependency)] : [];
-        }),
-      );
-      const waitingFor = dependencies.filter((d) => d.status === 'missing').map((d) => d.id);
-      const base = {
-        id: item.id,
-        pinnedVersion: item.pinnedVersion,
-        ...(waitingFor.length ? { waitingFor } : {}),
-      };
-      // These need the dependency to run at all, so a known absence saves starting anything.
-      const packages =
-        item.check.kind === 'pip' || item.check.kind === 'python-packages'
-          ? item.check.packages
-          : undefined;
-      if (packages && waitingFor.includes('python'))
-        return { ...base, status: 'missing', missingPackages: packages };
-      try {
-        return { ...base, ...(await checkOne(context, item)) };
-      } catch {
-        return { ...base, status: 'error', message: '확인하지 못했습니다. 다시 확인해 보세요.' };
-      }
-    })();
-    started.set(item.id, promise);
-    return promise;
-  };
-  const results = await Promise.all(items.map(start));
-  return report(deps.platform !== 'win32' ? 'none' : refreshed ? 'registry' : 'inherited', results);
 }

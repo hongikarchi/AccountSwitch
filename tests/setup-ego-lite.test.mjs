@@ -3,7 +3,7 @@
 // signed disk image on macOS (#263). Everything is a fake.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks } from '../src/core/setup/checks.ts';
+import { runChecks } from '../src/core/setup/run-checks.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { developerIdRequirement, findSigned } from '../src/core/setup/install-signed.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';

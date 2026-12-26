@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { realCheckDeps } from '../src/core/setup/checks.ts';
+import { realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { runCommand } from '../src/core/system/commands.ts';
 import {
   buildInstallDeps,

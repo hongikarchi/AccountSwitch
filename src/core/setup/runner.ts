@@ -1,7 +1,7 @@
 import { DomainError } from '../errors.ts';
 import { fetchBytes } from './install-download.ts';
 import { stopIfInUse } from './install-in-use.ts';
-import { runChecks } from './checks.ts';
+import { runChecks } from './run-checks.ts';
 import {
   CANCELLED_MESSAGE,
   createStepContext,
