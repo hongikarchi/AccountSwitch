@@ -46,6 +46,7 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 ## Working in parallel
 - When steps of the remaining work touch different files and need none of each other's results, don't do them one after another. Hand them to background agents and run them at the same time. Keep your own hands on the longest strand.
 - Before splitting, settle the shared frame first: the types of shared state, function signatures, and file paths. Tell each agent which files it may change and which it must not touch. Never give the same file to two agents.
+- Work on a repository runs in that repository's own Paseo project, on every computer. When the project is missing there, register it first (`paseo-workflow` skill, `references/several-computers.md`). A workspace without a project (`isolation: "managed"`) is for work that belongs to no project, and for the helper that clones.
 - Don't split off a check that takes a few minutes, a step whose result the very next step waits for, or edits to the same file.
 - When you report progress, say who is doing what: you, which agent, and what each one is waiting for.
 
