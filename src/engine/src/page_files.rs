@@ -67,6 +67,7 @@ mod tests {
 
     #[test]
     fn a_file_has_one_address() {
+        // None without a built page; tests/server-routes.test.mjs asks for them in every run.
         for (name, content) in FILES {
             let found = page_file(&format!("/{name}")).unwrap();
             assert_eq!(found.content, *content);

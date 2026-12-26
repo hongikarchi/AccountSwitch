@@ -51,7 +51,7 @@ fn is_link(path: &Path) -> io::Result<bool> {
 /// Without links, and on Windows without the prefix `\\?\`, which `icacls` does not take.
 fn real_path(path: &Path) -> io::Result<PathBuf> {
     let real = fs::canonicalize(path)?;
-    let text = real.to_str().unwrap_or_default();
+    let text = real.to_string_lossy();
     if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
         return Ok(format!(r"\\{share}").into());
     }
@@ -210,7 +210,7 @@ mod with_icacls {
         let inside = fs::read_dir(path)?.collect::<io::Result<Vec<_>>>()?;
         thread::scope(|scope| {
             for entry in inside.iter().filter(|entry| entry.file_name() != "webview") {
-                scope.spawn(|| inherit(&entry.path()));
+                scope.spawn(|| inherit(entry.path()));
             }
         });
         Ok(())
@@ -220,22 +220,26 @@ mod with_icacls {
     /// a folder `/T` does that at once, but it goes through a link and changes what is there, so a
     /// folder with a link is taken entry by entry. (For a file `/T` means every file of that name
     /// below.) One that is gone or cannot be changed does not keep the others from it.
-    fn inherit(path: &Path) {
-        let Ok(found) = fs::symlink_metadata(path) else {
-            return;
-        };
-        if found.is_symlink() {
-            return;
-        }
-        let linked = found.is_dir() && has_link(path);
-        let all: &[&str] = match found.is_dir() && !linked {
-            true => &["/T"],
-            false => &[],
-        };
-        let _ = icacls(path, ["/reset", "/C", "/Q"].iter().chain(all));
-        if linked {
-            for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-                inherit(&entry.path());
+    fn inherit(path: PathBuf) {
+        // A list and no recursion here and below: folders can be in each other more often than a
+        // thread has room for, and running out of it would end the engine.
+        let mut paths = vec![path];
+        while let Some(path) = paths.pop() {
+            let Ok(found) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if found.is_symlink() {
+                continue;
+            }
+            let linked = found.is_dir() && has_link(&path);
+            let all: &[&str] = match found.is_dir() && !linked {
+                true => &["/T"],
+                false => &[],
+            };
+            let _ = icacls(&path, ["/reset", "/C", "/Q"].iter().chain(all));
+            if linked {
+                let inside = fs::read_dir(&path).into_iter().flatten().flatten();
+                paths.extend(inside.map(|entry| entry.path()));
             }
         }
     }
@@ -245,13 +249,17 @@ mod with_icacls {
         // Every kind of file that stands for another place, not only the two that are called links.
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
         let look = || {
-            for entry in fs::read_dir(folder)? {
-                let entry = entry?;
-                let found = entry.metadata()?;
-                if found.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-                    || (found.is_dir() && has_link(&entry.path()))
-                {
-                    return Ok(true);
+            let mut folders = vec![folder.to_owned()];
+            while let Some(folder) = folders.pop() {
+                for entry in fs::read_dir(folder)? {
+                    let entry = entry?;
+                    let found = entry.metadata()?;
+                    if found.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                        return Ok(true);
+                    }
+                    if found.is_dir() {
+                        folders.push(entry.path());
+                    }
                 }
             }
             io::Result::Ok(false)
@@ -300,7 +308,9 @@ mod with_icacls {
         let ended = run(command.args(arguments), LIMIT, MOST_OUTPUT)?;
         match ended.code {
             Some(0) => Ok(ended.output),
-            code => Err(format!("{program} ended with {code:?}").into()),
+            // With its arguments: they name the folder and the step.
+            Some(code) => Err(format!("{command:?} ended with {code}").into()),
+            None => Err(format!("{command:?} did not end by itself").into()),
         }
     }
 
@@ -413,6 +423,18 @@ mod with_icacls {
             let line = "D:P(A;OICI;FA;;;LA)(A;OICI;FA;;;SY)";
             assert!(built_in.closed(&[entry(line)]));
             assert_eq!(me().others(line), ["LA"]);
+        }
+
+        #[test]
+        fn folders_in_each_other_may_be_many() {
+            let root = std::env::temp_dir().join(format!("accountswitch-deep-{}", token()));
+            let mut deepest = root.clone();
+            deepest.extend(["a"; 1500]);
+            fs::create_dir_all(&deepest).unwrap();
+            let found = has_link(&root);
+            fs::remove_dir_all(&root).unwrap();
+            assert!(!found);
+            assert!(has_link(&root), "what cannot be looked into counts as one");
         }
 
         #[test]

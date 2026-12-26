@@ -97,9 +97,9 @@ fn start() -> Result<(), Box<dyn Error>> {
     }
 
     keep_to_user(&directory, &launch_file);
-    // As today's engine reads it: what is no number means a free port.
+    // What is no whole number means a free port; one that is no port is an error.
     let port = programs::variable("ACCOUNTSWITCH_PORT")
-        .and_then(|port| port.to_str()?.trim().parse::<u32>().ok())
+        .and_then(|port| port.to_str()?.trim().parse::<i64>().ok())
         .unwrap_or(0);
     let listener = TcpListener::bind(("127.0.0.1", u16::try_from(port)?))?;
     let port = listener.local_addr()?.port();

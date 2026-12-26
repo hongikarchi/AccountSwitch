@@ -63,6 +63,16 @@ await (${work})({ args, real, fs, given: ${JSON.stringify(given)} });
   return file;
 }
 
+async function until(there, what) {
+  for (let i = 0; !there(); i++) {
+    assert.ok(i < 600, 'not in a minute: ' + what);
+    await setTimeout(100);
+  }
+}
+
+/** What an engine said it could not set. */
+class NotSet extends Error {}
+
 /**
  * Starts an engine on `folder`, lets it set the permissions, and ends it. Fails with what the engine
  * says when it could not set something. `programs` are scripts in place of the system's.
@@ -77,15 +87,12 @@ async function setPermissions(folder, { env, home, by, ...standIns } = {}) {
     standIns: { logins: 'files', permissions: done, ...standIns },
   });
   try {
-    for (let i = 0; !existsSync(done); i++) {
-      assert.ok(i < 600, 'the permissions are not done');
-      await setTimeout(100);
-    }
+    await until(() => existsSync(done), 'the permissions are done');
   } finally {
     await app.close();
   }
   const failed = /^Permissions of the data folder: (?:Error: )?(.*?)\r?$/m.exec(app.log());
-  if (failed) throw new Error(failed[1]);
+  if (failed) throw new NotSet(failed[1]);
 }
 
 const icacls = (...args) =>
@@ -307,6 +314,19 @@ test('a link inside is left alone, and so is what it points to', onWindows, asyn
   assert.deepEqual([permissions(outside), permissions(file)], before);
 });
 
+test('what is installed sets them without being told to', onWindows, async () => {
+  const { root, directory, login } = home();
+  const app = await startEngine({ directory, env: { LOCALAPPDATA: root }, product: true });
+  try {
+    const three = () => /^D:P/.test(permissions(directory)) && names(login).length === 3;
+    await until(three, 'the permissions are done');
+  } finally {
+    await app.close();
+  }
+  assert.deepEqual(names(login), names(directory));
+  assert.doesNotMatch(app.log(), /permissions of the data folder/i);
+});
+
 test('what WebView2 set in its folder stays', onWindows, async () => {
   const { directory, run } = home();
   const inner = join(directory, 'webview', 'inner');
@@ -415,7 +435,7 @@ test('when the system’s program does not run the folder stays usable', onWindo
   const { directory, login, run } = home();
   const before = permissions(directory);
   const nowhere = { node: join(directory, 'nowhere'), programs: { icacls: 'x', whoami: 'x' } };
-  await assert.rejects(run(directory, nowhere));
+  await assert.rejects(run(directory, nowhere), NotSet);
   assert.equal(permissions(directory), before);
   writeFileSync(login, '{"still":true}');
 });
@@ -446,18 +466,13 @@ test('the data folder has mode 700', { skip: windows && 'modes' }, async () => {
   assert.equal(mode(user), 0o755);
 });
 
-/** Everything `icacls /save` writes for a folder and all in it that the state itself has. */
-function everything(root, paths) {
+/** What `icacls /save` writes for each of these paths in a folder; undefined where there is nothing. */
+function permissionsOf(root, paths) {
   const list = join(scratch('list'), 'list');
   icacls(root, '/save', list, '/T', '/C', '/Q');
   const lines = readFileSync(list, 'utf16le').split('\r\n');
-  const found = lines.flatMap((line, i) =>
-    line.startsWith('D:') ? [[lines[i - 1].replace(basename(root), '.'), line]] : [],
-  );
-  // Today's engine also leaves files of the parts that the coming one does not have yet.
-  return Object.fromEntries(
-    found.filter(([path]) => paths.some((own) => path === own || path.startsWith(own + '\\'))),
-  );
+  const next = new Map(lines.map((line, i) => [line, lines[i + 1]]));
+  return Object.fromEntries(paths.map((path) => [path, next.get(join(basename(root), path))]));
 }
 
 // Only here, while there are two engines: what they leave is the same to the letter.
@@ -503,17 +518,17 @@ test(
         ['node', 'rust'].map(async (by) => {
           const place = home();
           const folder = make(place) ?? place.directory;
-          const inside = readdirSync(place.root, { recursive: true });
-          const paths = ['.', ...inside.map((path) => '.\\' + path)];
-          const own = basename(folder);
-          paths.push(`.\\${own}\\profiles`, `.\\${own}\\launch.json`);
-          const all = () => everything(place.root, paths);
+          // What the state has, and what both make; today's engine makes more by and by.
+          const own = ['profiles', 'launch.json'].map((name) => join(basename(folder), name));
+          const paths = ['.', ...own, ...readdirSync(place.root, { recursive: true })];
+          const all = () => permissionsOf(place.root, paths);
           const before = all();
           await place.run(folder, { by });
           const first = all();
           await place.run(folder, { by });
           const again = all();
           await place.run(folder, { by: by === 'node' ? 'rust' : 'node' });
+          for (const path of paths) assert.match(first[path], /^D:/, path);
           return { before, first, again, other: all() };
         }),
       );
@@ -645,7 +660,7 @@ test('a second start shows the running app, and starts one when another program 
     assert.doesNotMatch(first.log(), /permissions of the data folder/i);
     assert.equal(other.received(), 0, 'nothing went to the other program');
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { url, pid: first.pid });
-    assert.ok(existsSync(permissions));
+    await until(() => existsSync(permissions), 'the permissions are done');
     if (windows) assert.deepEqual(names(file), names(directory));
 
     const second = await start();

@@ -115,7 +115,7 @@ pub fn run(command: &mut Command, limit: Duration, most: usize) -> io::Result<En
     });
     let status = wait(&mut child, limit);
     if status.is_none() {
-        end_all(child.id());
+        end_all(&[child.id()]);
         wait(&mut child, AFTER_END);
     }
     RUNNING.lock().unwrap().retain(|id| *id != child.id());
@@ -149,20 +149,26 @@ pub fn wait(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
 /// given back: whoever waited for one of them stops there, and starts nothing in its place.
 pub fn end_running() {
     let running = RUNNING.lock().unwrap();
-    running.iter().copied().for_each(end_all);
+    if !running.is_empty() {
+        end_all(&running);
+    }
     mem::forget(running);
 }
 
-/// Ends a program that `hidden` made, and everything it started, by its process id. The systems'
-/// own commands do that, as in `killOwnedProcess` of `src/core/cli.ts`.
-fn end_all(id: u32) {
+/// Ends programs that `hidden` made, and everything they started, by their process ids, all at once.
+/// The systems' own commands do that, as in `killOwnedProcess` of `src/core/cli.ts`.
+fn end_all(ids: &[u32]) {
     let mut end = if cfg!(windows) {
         let mut end = hidden("taskkill.exe");
-        end.args(["/PID", &id.to_string(), "/T", "/F"]);
+        end.args(["/T", "/F"]);
+        for id in ids {
+            end.args(["/PID", &id.to_string()]);
+        }
         end
     } else {
         let mut end = hidden("/bin/kill");
-        end.args(["-TERM", "--", &format!("-{id}")]);
+        end.args(["-TERM", "--"]);
+        end.args(ids.iter().map(|id| format!("-{id}")));
         end
     };
     // That it cannot be ended, because it just did by itself, is what was wanted too.
