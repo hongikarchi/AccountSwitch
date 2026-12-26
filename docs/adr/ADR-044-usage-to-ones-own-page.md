@@ -1,6 +1,6 @@
 # ADR-044 The app sends the use of its accounts to the user's own page
 
-Status: accepted, 2026-12-25 (#362, SPEC 2.7). Uses the sealing of ADR-026 and the words of ADR-042's `list --json`.
+Status: withdrawn, 2026-12-26 (#362); accepted, 2026-12-25. The user does not need it: when the account in use runs short, the AI says so in the chat, the user names the account to change to, and the AI has AccountSwitch switch (ADR-042). It was taken out before any release had it, so SPEC 2.7 and the code below are gone and nothing is left to clean up. Two rules that came with it stay, for old numbers in auto switch (SPEC 2.2) and for a clock put back (SPEC 2.3).
 
 ## Context
 

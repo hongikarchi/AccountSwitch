@@ -1,8 +1,7 @@
 // A stand-in for macOS `/usr/bin/security`, for tests of the 키 store (SPEC 8.2). It keeps
-// generic passwords in the JSON file named by FAKE_KEYCHAIN_FILE and answers only the three forms
+// generic passwords in the JSON file named by FAKE_KEYCHAIN_FILE and answers only the two forms
 // the store uses: `-i` with `add-generic-password -U -a <account> -s <service> -l <label> -w <hex>`
-// on standard input, `find-generic-password -a <account> -s <service> -w`, and
-// `delete-generic-password -a <account> -s <service>`.
+// on standard input, and `find-generic-password -a <account> -s <service> -w`.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const file = process.env.FAKE_KEYCHAIN_FILE;
@@ -24,9 +23,4 @@ if (args[0] === '-i') {
   const value = items[`${option(args, '-s')}/${option(args, '-a')}`];
   if (value === undefined) process.exit(44);
   process.stdout.write(value + '\n');
-} else if (args[0] === 'delete-generic-password') {
-  const item = `${option(args, '-s')}/${option(args, '-a')}`;
-  if (!(item in items)) process.exit(44);
-  delete items[item];
-  writeFileSync(file, JSON.stringify(items));
 } else process.exit(2);

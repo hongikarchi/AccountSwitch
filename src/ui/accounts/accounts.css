@@ -142,14 +142,3 @@
 .account-message[data-error='true'] {
   color: var(--danger);
 }
-
-/* The row under both services that sends their use (SPEC 2.7), with the parts of the key tab (5.8). */
-.usage-report {
-  display: grid;
-  gap: 8px;
-  margin-top: 48px;
-}
-.usage-report-note {
-  max-width: 560px;
-  margin: 0;
-}

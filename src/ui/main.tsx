@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { AccountSettings, ServiceHead } from './accounts/account-settings.tsx';
 import { ClaudeRepairNotice } from './accounts/claude-repair.tsx';
 import { EmptyState, UsageToolbar, useUsage } from './accounts/usage.tsx';
-import { UsageReport } from './accounts/usage-report.tsx';
 import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher/launcher.tsx';
 import { SecretsTab } from './keys/secrets.tsx';
 import { SetupTab } from './setup/setup.tsx';
@@ -301,7 +300,6 @@ function App() {
                 </section>
               ))}
             </div>
-            <UsageReport />
           </TabScreen>
         </div>
         <div

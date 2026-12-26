@@ -72,13 +72,6 @@ export const errors: Record<string, string> = {
     'Claude 설정 파일(settings.json)을 읽을 수 없어 그대로 두었습니다. 파일 내용을 확인하세요.',
   QUESTION_NEWS_SETTINGS_BUSY:
     '다른 프로그램이 Claude 설정 파일을 바꾸고 있습니다. 잠시 후 다시 누르세요.',
-  REPORT_ADDRESS_INVALID: '주소는 https://로 시작하는 주소여야 합니다.',
-  REPORT_COMPUTER_INVALID: '컴퓨터 이름은 40자까지이고 @는 쓸 수 없습니다.',
-  REPORT_CODE_REFUSED:
-    '코드가 틀렸거나, 이미 썼거나, 10분이 지났습니다. 새 코드를 만들어 넣으세요.',
-  REPORT_TOO_MANY_TRIES: '틀린 코드를 여러 번 넣어 잠시 막혔습니다. 조금 뒤에 다시 하세요.',
-  REPORT_ADDRESS_MOVED: '다른 주소로 넘기는 주소라 연결하지 않았습니다. 주소를 확인하세요.',
-  REPORT_NO_RECEIVER: '이 주소에 연결하지 못했습니다. 주소와 인터넷 연결을 확인하세요.',
 };
 export async function api(path: string, method = 'GET', data?: unknown): Promise<unknown> {
   let response;

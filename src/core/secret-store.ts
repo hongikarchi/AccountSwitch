@@ -9,8 +9,7 @@ import { DomainError } from './errors.ts';
 // protected by the OS for the current user (Windows DPAPI, macOS login keychain).
 //
 // This is not account switching and not the setup wizard: it never holds a Claude, Codex, GitHub
-// or AccountSwitch login, and nothing here logs, returns or sends a value of an entry. The key of
-// SPEC 2.7 is no entry: it lies sealed in a file of its own (sealApart). The shipped reader,
+// or AccountSwitch login, and nothing here logs, returns or sends a value. The shipped reader,
 // setup-content/claude/skills/secret-store/scripts/secret.mjs, reads the same format; the two are
 // kept in step by tests/secret-store.test.mjs.
 
@@ -123,18 +122,10 @@ const FILE = 'secrets.json';
 const AAD = 'accountswitch-secret-v1';
 const ENTROPY = 'AccountSwitch secret store';
 const SERVICE = 'accountswitch-secret-store';
-/** What a value kept apart is sealed as: no name of an entry (NAME), so neither opens as the other. */
-const APART = 'apart';
 
 type SealedKey =
   | { protection: 'dpapi-user'; sealed: string }
   | { protection: 'macos-keychain'; account: string };
-
-/** A value of another file of the app, sealed under a store key of its own. */
-export interface SealedApart {
-  key: SealedKey;
-  value: string;
-}
 
 interface StoredEntry {
   name: string;
@@ -392,32 +383,6 @@ export class SecretStore {
       this.write(data);
       return this.list();
     });
-  }
-
-  /**
-   * Seals a value for another file of the app, never `secrets.json` (SPEC 2.7). The system's
-   * protection comes first, so a value that is given only once is not asked for in vain.
-   */
-  async sealApart(value: () => Promise<string>): Promise<SealedApart> {
-    if (!this.supported) throw new DomainError('SECRET_STORE_UNAVAILABLE');
-    const key = randomBytes(32);
-    const sealed = await this.sealKey(key);
-    try {
-      return { key: sealed, value: seal(key, APART, 'value', await value()) };
-    } catch (error) {
-      await this.forgetApart({ key: sealed });
-      throw error;
-    }
-  }
-
-  async openApart(sealed: SealedApart) {
-    return open(await this.unsealKey(sealed.key), APART, 'value', sealed.value);
-  }
-
-  /** Nothing of its key stays in the macOS keychain; on Windows the key was only in the file. */
-  async forgetApart({ key }: Pick<SealedApart, 'key'>) {
-    if (key.protection === 'macos-keychain' && this.platform === 'darwin')
-      await run(this.security, ['delete-generic-password', '-a', key.account, '-s', SERVICE], '');
   }
 
   private serial<T>(task: () => Promise<T>): Promise<T> {
