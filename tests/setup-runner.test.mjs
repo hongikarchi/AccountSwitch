@@ -42,7 +42,7 @@ import {
   LAUNCHER_COMMAND,
   RHINOMCP_ROOT,
   withRunner,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const GH = `${PROGRAMS}\\GitHub CLI\\gh.exe`;

@@ -67,7 +67,7 @@ const { platform } = process;
 process.env.ACCOUNTSWITCH_DATA = data;
 process.env.ACCOUNTSWITCH_NEWS_LOCAL_HTTP = '1';
 // Never in the real macOS keychain.
-const security = resolve('tests/fake-security.mjs');
+const security = resolve('tests/helpers/fake-security.mjs');
 process.env.FAKE_KEYCHAIN_FILE = join(root, 'keychain.json');
 if (platform === 'darwin') process.env.ACCOUNTSWITCH_SECRET_SECURITY = security;
 await new SecretStore({ directory: data, ...(platform === 'darwin' ? { security } : {}) }).save({

@@ -25,7 +25,7 @@ import { SecretStore } from '../src/core/secret-store.ts';
 const NEWS = fileURLToPath(
   new URL('../setup-content/claude/skills/project-manager/scripts/news.mjs', import.meta.url),
 );
-const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
+const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 const KEY = `news_${'a'.repeat(43)}`;
 const OTHER_KEY = `news_${'b'.repeat(43)}`;
 const SESSION = 'f3a1c1de-0000-4000-8000-00000000abcd';

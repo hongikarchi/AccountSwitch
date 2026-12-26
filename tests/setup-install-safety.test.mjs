@@ -27,7 +27,7 @@ import {
   latestAnswer,
   LATEST_URLS,
   withRunner,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const NODE = `${PROGRAMS}\\nodejs\\node.exe`;

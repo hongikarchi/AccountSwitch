@@ -12,7 +12,7 @@ import {
   stepFromGroup,
   missingItems,
 } from '../src/ui/setup/setup-logic.ts';
-import { APPDATA, LOCAL, memoryFiles, HOME, ok } from './setup-install-helpers.mjs';
+import { APPDATA, LOCAL, memoryFiles, HOME, ok } from './helpers/setup-install-helpers.mjs';
 
 const controls = catalog.items.filter((item) => item.check.kind === 'window-control');
 test('only the three explicit control rows can install or remove the listeners', () => {

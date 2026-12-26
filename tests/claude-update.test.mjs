@@ -15,7 +15,7 @@ import {
   itemOf,
   withRunner,
   fakePc,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 const CLAUDE = `${BIN}\\claude.exe`;
 const VERSIONS = `${HOME}\\.local\\share\\claude\\versions`;

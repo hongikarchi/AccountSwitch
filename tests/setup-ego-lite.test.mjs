@@ -8,7 +8,13 @@ import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { developerIdRequirement, findSigned } from '../src/core/setup/install-signed.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { stepFromRun } from '../src/ui/setup/setup-logic.ts';
-import { exit as pcExit, itemOf, LOCAL, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
+import {
+  exit as pcExit,
+  itemOf,
+  LOCAL,
+  PROGRAMS,
+  withRunner,
+} from './helpers/setup-install-helpers.mjs';
 import {
   APPS,
   exit,
@@ -17,7 +23,7 @@ import {
   PRETEND_DOWNLOAD,
   runItems,
   withMacRunner,
-} from './setup-mac-helpers.mjs';
+} from './helpers/setup-mac-helpers.mjs';
 
 const ID = 'ego-lite';
 const LINK = 'https://github.com/citrolabs/ego-lite';

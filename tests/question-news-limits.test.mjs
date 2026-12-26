@@ -12,7 +12,7 @@ import { SecretStore } from '../src/core/secret-store.ts';
 // 3.11, ADR-045). A file of its own because one wait takes 30 seconds. All data is made up.
 
 const SKILLS = fileURLToPath(new URL('../setup-content/claude/skills/', import.meta.url));
-const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
+const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-news-limits-')));
 const servers = [];

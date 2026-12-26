@@ -24,7 +24,7 @@ import { startServer } from '../src/server/server.ts';
 // home and data folder, invented accounts, stand-ins for both CLIs and for the providers. No real
 // login is read or written, and nothing leaves this computer.
 const script = resolve('setup-content/claude/skills/account-switch/scripts/account.mjs');
-const terminal = pathToFileURL(resolve('tests/fake-terminal.mjs')).href;
+const terminal = pathToFileURL(resolve('tests/helpers/fake-terminal.mjs')).href;
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-command-')));
 const home = join(root, 'home');
 for (const folder of ['.claude', '.codex']) mkdirSync(join(home, folder), { recursive: true });
