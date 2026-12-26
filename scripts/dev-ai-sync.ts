@@ -1,7 +1,6 @@
 import { join } from 'node:path';
-import type { AiContent } from './ai-content.ts';
+import type { AiContent } from '../src/core/setup/ai-content.ts';
 import {
-  applyAiSettings,
   parsePrefs,
   placesOf,
   planAiSettings,
@@ -9,8 +8,9 @@ import {
   prefsText,
   type AiSettingsAction,
   type PlannedRow,
-} from './ai-settings.ts';
-import { aiWriter, backupFolderOf } from './install-ai-settings.ts';
+} from '../src/core/setup/ai-settings.ts';
+import { applyAiSettings } from '../src/core/setup/ai-settings-apply.ts';
+import { aiWriter, backupFolderOf } from '../src/core/setup/install-ai-settings.ts';
 
 // SPEC 3.11, `npm run dev:ai-sync`: a developer's command that applies this repository's
 // `setup-content/claude/` (the rule files and the skills) to this PC without a release, with the

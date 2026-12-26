@@ -23,13 +23,8 @@ import { findBlender, isOlderVersion } from './blender-place.ts';
 import { newestFirst, stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
-import {
-  pendingRows,
-  planAiSettings,
-  planDetail,
-  planSummary,
-  type PlannedRow,
-} from './ai-settings.ts';
+import { pendingRows, planAiSettings, type PlannedRow } from './ai-settings.ts';
+import { planDetail, planSummary } from './ai-settings-text.ts';
 import { catalogFor } from './manifest.ts';
 import { readOnlyWarningOn } from './rhino-xml.ts';
 import { checkRetiredMcp } from './retired-mcp.ts';

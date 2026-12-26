@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join, posix, win32 } from 'node:path';
 import { loadAiContent } from '../src/core/setup/ai-content.ts';
+import { applyAiSettings } from '../src/core/setup/ai-settings-apply.ts';
+import { planDetail, planSummary, resultSummary } from '../src/core/setup/ai-settings-text.ts';
 import {
-  applyAiSettings,
   composeRules,
   DEFAULT_PREFS,
   mergeSettings,
@@ -13,10 +14,7 @@ import {
   pendingRows,
   placesOf,
   planAiSettings,
-  planDetail,
-  planSummary,
   prefsText,
-  resultSummary,
   RETIRED_SETTINGS,
   ruleHash,
   SKILL_MANIFEST,
