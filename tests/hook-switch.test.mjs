@@ -5,23 +5,28 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { loadAiContent } from '../src/core/setup/ai-content.ts';
 import { parsePrefs, prefsText } from '../src/core/setup/ai-settings.ts';
-import { NEWS_CLAUDE, questionNewsOn, setQuestionNews } from '../src/core/setup/question-news.ts';
+import { hooksOn, NEWS_CLAUDE, setHooks } from '../src/core/setup/hook-switch.ts';
+import { LOW_USAGE_NOTICE, QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
 import { SetupService } from '../src/core/setup/service.ts';
 
-// The switch that adds our hooks to Claude Code's settings.json and takes them out again (SPEC
-// 3.11, ADR-045), on a pretend PC: every file is in a map.
+// The switches that add our hooks to Claude Code's settings.json and take them out again (SPEC
+// 3.11, ADR-045, ADR-048), on a pretend PC: every file is in a map.
 
 const HOME = 'C:\\Users\\tester';
 const DATA = join(HOME, 'data');
 const PREFS = join(DATA, 'ai-settings.json');
 const SETTINGS = `${HOME}\\.claude\\settings.json`;
 const SCRIPT = `${HOME}\\.claude\\skills\\project-manager\\scripts\\news.mjs`;
+const NOTICE = `${HOME}\\.claude\\skills\\account-switch\\scripts\\low-usage.mjs`;
 const EVENTS = ['PreToolUse', 'PostToolUse', 'Stop', 'Interrupt', 'SessionEnd'];
 
-function pretendPc(settings, { script = true } = {}) {
+function pretendPc(settings, { script = true, ours = QUESTION_NEWS } = {}) {
   const store = new Map();
   if (settings !== undefined) store.set(SETTINGS, Buffer.from(settings));
-  if (script) store.set(SCRIPT, Buffer.from('//'));
+  if (script) {
+    store.set(SCRIPT, Buffer.from('//'));
+    store.set(NOTICE, Buffer.from('//'));
+  }
   const deps = {
     platform: 'win32',
     home: HOME,
@@ -35,8 +40,8 @@ function pretendPc(settings, { script = true } = {}) {
   return {
     store,
     deps,
-    set: (on) => setQuestionNews(deps, on),
-    on: () => questionNewsOn(deps),
+    set: (on) => setHooks(deps, ours, on),
+    on: () => hooksOn(deps, ours),
     text: () => store.get(SETTINGS)?.toString(),
     json: () => JSON.parse(store.get(SETTINGS).toString()),
     backups: () => [...store.keys()].filter((path) => path.includes('\\backups\\')),
@@ -164,10 +169,10 @@ test('a file that cannot be read or has another form is left alone, and the swit
   ]) {
     const pc = pretendPc(text);
     for (const on of [true, false])
-      assert.throws(() => pc.set(on), code('QUESTION_NEWS_SETTINGS_UNREADABLE'), text);
+      assert.throws(() => pc.set(on), code('HOOKS_SETTINGS_UNREADABLE'), text);
     assert.equal(pc.on(), false);
     assert.equal(pc.text(), text);
-    assert.deepEqual([...pc.store.keys()], [SETTINGS, SCRIPT]);
+    assert.deepEqual([...pc.store.keys()], [SETTINGS, SCRIPT, NOTICE]);
   }
   const locked = pretendPc(print({}));
   const { read } = locked.deps.files;
@@ -175,12 +180,12 @@ test('a file that cannot be read or has another form is left alone, and the swit
     if (path === SETTINGS) throw Object.assign(new Error('locked'), { code: 'EBUSY' });
     return read(path);
   };
-  assert.throws(() => locked.set(true), code('QUESTION_NEWS_SETTINGS_UNREADABLE'));
+  assert.throws(() => locked.set(true), code('HOOKS_SETTINGS_UNREADABLE'));
 });
 
 test('without the skill on the PC the switch does not turn on, but it still turns off', () => {
   const pc = pretendPc(print({}), { script: false });
-  assert.throws(() => pc.set(true), code('QUESTION_NEWS_NOT_INSTALLED'));
+  assert.throws(() => pc.set(true), code('HOOKS_NOT_INSTALLED'));
   assert.equal(pc.text(), print({}));
   pc.store.set(SCRIPT, Buffer.from('//'));
   pc.set(true);
@@ -206,7 +211,7 @@ test('a write of Claude Code between our read and our write is not lost', () => 
   // A file that changes every time is given up, unchanged by us.
   pc.set(false);
   busy = Infinity;
-  assert.throws(() => pc.set(true), code('QUESTION_NEWS_SETTINGS_BUSY'));
+  assert.throws(() => pc.set(true), code('HOOKS_SETTINGS_BUSY'));
   assert.deepEqual(pc.json(), { theme: 't4' });
 });
 
@@ -221,6 +226,35 @@ test('what the switch made is kept in ai-settings.json, and broken values there 
   pc.set(false);
   assert.ok(!('newsMade' in JSON.parse(pc.store.get(PREFS))));
   assert.equal(parsePrefs(Buffer.from('{"newsMade":"PreToolUse"}')).newsMade, undefined);
+});
+
+test('the notice about a short account: off takes out only ours, and stays off until it is turned on', () => {
+  const mine = { hooks: [{ type: 'command', command: 'mine' }] };
+  const before = { hooks: { UserPromptSubmit: [mine] }, permissions: { allow: ['Bash(ls)'] } };
+  const pc = pretendPc(print(before), { ours: LOW_USAGE_NOTICE });
+  const kept = () => parsePrefs(pc.store.get(PREFS)).lowUsageNotice;
+  pc.set(true);
+  const handler = { type: 'command', command: 'node', args: [NOTICE], timeout: 5 };
+  assert.deepEqual(pc.json().hooks.UserPromptSubmit, [mine, { hooks: [handler] }]);
+  assert.equal(kept(), undefined);
+  // The other switch, on and off meanwhile, leaves it alone.
+  setHooks(pc.deps, QUESTION_NEWS, true);
+  setHooks(pc.deps, QUESTION_NEWS, false);
+  assert.equal(pc.on(), true);
+  pc.set(false);
+  assert.equal(pc.on(), false);
+  assert.equal(pc.text(), print(before));
+  assert.equal(kept(), false);
+  // Kept also through a write of the other keys, and when there was nothing to take out.
+  setHooks(pc.deps, QUESTION_NEWS, true);
+  assert.equal(kept(), false);
+  const none = pretendPc(print({}), { ours: LOW_USAGE_NOTICE });
+  none.set(false);
+  assert.equal(parsePrefs(none.store.get(PREFS)).lowUsageNotice, false);
+  assert.deepEqual(none.backups(), []);
+  none.set(true);
+  none.set(false);
+  assert.equal(none.text(), '{}\n');
 });
 
 /** The service the routes answer from, on a PC whose `claude --version` says this. */

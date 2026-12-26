@@ -1,6 +1,6 @@
 // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
 import { win32 } from 'node:path';
-import { isObject } from './ai-settings.ts';
+import { isObject } from './json.ts';
 import { RHINOMCP_LAUNCHER } from './manifest.ts';
 const LAUNCHER_RUN = ['run', '--no-project', '--quiet'];
 

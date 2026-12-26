@@ -16,7 +16,8 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { executable } from '../src/core/cli.ts';
 import { SecretStore } from '../src/core/secret-store.ts';
-import { setQuestionNews } from '../src/core/setup/question-news.ts';
+import { setHooks } from '../src/core/setup/hook-switch.ts';
+import { QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
 
 // Waiting questions (SPEC 3.11, ADR-045) in real sessions of Claude Code, one after another:
 //
@@ -87,7 +88,8 @@ const files = {
     writeFileSync(path, bytes);
   },
 };
-setQuestionNews({ files, platform, home, directory: data, now: () => new Date() }, true);
+const deps = { files, platform, home, directory: data, now: () => new Date() };
+setHooks(deps, QUESTION_NEWS, true);
 const settings = { on: join(home, '.claude', 'settings.json'), off: join(root, 'off.json') };
 writeFileSync(settings.off, '{}');
 

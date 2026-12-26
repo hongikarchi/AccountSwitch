@@ -307,10 +307,27 @@ test('the switch for waiting questions: read, turned, and nothing else in the bo
     };
     assert.deepEqual(await answer(), [200, { on: false }]);
     assert.deepEqual(await answer('PUT', { on: false }), [200, { on: false }]);
-    // No Claude Code on this pretend PC; what turning it on writes is in question-news-switch.
+    // No Claude Code on this pretend PC; what turning it on writes is in hook-switch.
     const [status, { code }] = await answer('PUT', { on: true });
     assert.equal(code, 'QUESTION_NEWS_CLAUDE_OLD');
     assert.ok(status >= 400);
+    for (const body of [{}, { on: 'yes' }, { on: false, script: 'x' }])
+      assert.equal((await answer('PUT', body))[1].code, 'INVALID_INPUT');
+  } finally {
+    await server.close();
+  }
+});
+
+test('the switch for the notice about a short account: read, turned, and nothing else in the body (SPEC 3.11)', async () => {
+  const server = await setupServer();
+  try {
+    const answer = async (...args) => {
+      const response = await server.api('/setup/low-usage-notice', ...args);
+      return [response.status, await response.json()];
+    };
+    assert.deepEqual(await answer(), [200, { on: false }]);
+    // No Node on this pretend PC.
+    assert.deepEqual(await answer('PUT', { on: true }), [409, { code: 'HOOKS_NODE_MISSING' }]);
     for (const body of [{}, { on: 'yes' }, { on: false, script: 'x' }])
       assert.equal((await answer('PUT', body))[1].code, 'INVALID_INPUT');
   } finally {

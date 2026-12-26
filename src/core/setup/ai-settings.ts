@@ -1,6 +1,8 @@
 import { posix, win32 } from 'node:path';
 import type { AiContent } from './ai-content.ts';
 import { sha256Hex } from './install-download.ts';
+import { isObject } from './json.ts';
+import { hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
 import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC, and applying it. The plan only
@@ -51,6 +53,8 @@ export interface AiPrefs {
   written: Record<string, string>;
   /** While the switch for waiting questions is on: the lists it made in `settings.json`. */
   newsMade?: string[];
+  /** The user turned the notice about a short account off, so a press does not add it again. */
+  lowUsageNotice?: false;
 }
 
 export const DEFAULT_PREFS: AiPrefs = { written: {} };
@@ -65,7 +69,7 @@ export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
   if (!bytes) return { written: {} };
   try {
     const value = JSON.parse(bytes.toString('utf8')) as Partial<AiPrefs> | null;
-    const { written, newsMade } = value ?? {};
+    const { written, newsMade, lowUsageNotice } = value ?? {};
     return {
       written:
         written && typeof written === 'object' && !Array.isArray(written)
@@ -74,14 +78,15 @@ export function parsePrefs(bytes: Buffer | undefined): AiPrefs {
             )
           : {},
       ...(Array.isArray(newsMade) ? { newsMade } : {}),
+      ...(lowUsageNotice === false ? { lowUsageNotice } : {}),
     };
   } catch {
     return { written: {} };
   }
 }
 
-export const prefsText = (prefs: AiPrefs) =>
-  JSON.stringify({ version: 1, written: prefs.written, newsMade: prefs.newsMade }, null, 2) + '\n';
+export const prefsText = ({ written, newsMade, lowUsageNotice }: AiPrefs) =>
+  JSON.stringify({ version: 1, written, newsMade, lowUsageNotice }, null, 2) + '\n';
 
 export type PaseoState =
   | { kind: 'missing' }
@@ -96,6 +101,8 @@ export interface AiReader {
   exists: (path: string) => boolean;
   /** Codex CLI is there, so its rule file and skills folder get a copy. */
   codex: boolean;
+  /** Node is there, which runs our hook. */
+  node: boolean;
   paseo: PaseoState;
 }
 
@@ -140,9 +147,6 @@ export function composeRules(content: string, current: string | undefined) {
   );
   return content.replace(/\s+$/, '') + '\n' + blocks.map((block) => `\n${block}\n`).join('');
 }
-
-export const isObject = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** `ours` merged into `current`: what is missing is added, and what is there stays. */
 export function mergeSettings(
@@ -256,7 +260,23 @@ function rulesRow(
   };
 }
 
-function settingsRow(reader: AiReader, places: Places, content: string) {
+/** Our hook for a short account among the settings, unless it is there or cannot or may not be. */
+function addNotice(
+  settings: Record<string, unknown>,
+  reader: AiReader,
+  places: Places,
+  prefs: AiPrefs,
+) {
+  const script = places.join(places.skills, ...LOW_USAGE_NOTICE.script);
+  return reader.node &&
+    prefs.lowUsageNotice !== false &&
+    takesHooks(settings, LOW_USAGE_NOTICE) &&
+    !hasHooks(settings, script)
+    ? withHooks(settings, script, LOW_USAGE_NOTICE).settings
+    : settings;
+}
+
+function settingsRow(reader: AiReader, places: Places, content: string, prefs: AiPrefs) {
   const path = places.settings;
   const base = { id: 'settings', part: 'settings' as const, target: places.show(path) };
   const ours = JSON.parse(content) as Record<string, unknown>;
@@ -265,7 +285,11 @@ function settingsRow(reader: AiReader, places: Places, content: string) {
     return {
       ...base,
       action: 'add',
-      apply: { kind: 'file', path, text: JSON.stringify(ours, null, 2) + '\n' },
+      apply: {
+        kind: 'file',
+        path,
+        text: JSON.stringify(addNotice(ours, reader, places, prefs), null, 2) + '\n',
+      },
     } satisfies PlannedRow;
   let current: unknown;
   try {
@@ -294,13 +318,15 @@ function settingsRow(reader: AiReader, places: Places, content: string) {
     }
   }
   changed.push(...removed.map((key) => `${key} 빼기`));
+  const complete = addNotice(result, reader, places, prefs);
+  if (complete !== result) changed.push('hooks.UserPromptSubmit');
   if (!changed.length) return { ...base, action: 'same' } satisfies PlannedRow;
   const indent = /^([ \t]+)"/m.exec(bytes.toString('utf8'))?.[1] ?? '  ';
   return {
     ...base,
     action: 'fill',
     detail: listed(changed),
-    apply: { kind: 'file', path, text: JSON.stringify(result, null, indent) + '\n' },
+    apply: { kind: 'file', path, text: JSON.stringify(complete, null, indent) + '\n' },
   } satisfies PlannedRow;
 }
 
@@ -529,7 +555,7 @@ export function planAiSettings(
           detail: 'Codex CLI가 없어서 건너뜁니다.',
         },
   );
-  rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}'));
+  rows.push(settingsRow(reader, places, content.get('claude/settings.json') ?? '{}', prefs));
   const skills = skillsOf(content);
   for (const [name, files] of skills)
     rows.push(

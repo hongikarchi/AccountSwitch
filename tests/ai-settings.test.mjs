@@ -57,7 +57,7 @@ const content = new Map([
 ]);
 
 /** A pretend PC: files by full path; Paseo absent unless given. */
-function pc({ files = {}, codex = false, paseo = { kind: 'missing' } } = {}) {
+function pc({ files = {}, codex = false, node = false, paseo = { kind: 'missing' } } = {}) {
   const store = new Map(Object.entries(files).map(([path, text]) => [path, Buffer.from(text)]));
   const reader = {
     platform: 'win32',
@@ -66,6 +66,7 @@ function pc({ files = {}, codex = false, paseo = { kind: 'missing' } } = {}) {
     exists: (path) =>
       store.has(path) || [...store.keys()].some((file) => file.startsWith(path + '\\')),
     codex,
+    node,
     paseo,
   };
   return { store, reader };
@@ -379,6 +380,40 @@ test('the shipped settings turn the advisor off, keep the workflow warning and c
   assert.equal(real.autoCompactWindow, 300000);
   assert.equal(real.syncClaudeAiPlugins, false);
   for (const key of Object.keys(RETIRED_SETTINGS)) assert.equal(key in real, false, key);
+});
+
+test('settings: the hook for a short account comes beside the user’s own, once, unless turned off', () => {
+  const script = `${HOME}\\.claude\\skills\\account-switch\\scripts\\low-usage.mjs`;
+  assert.ok(loadAiContent().get('claude/skills/account-switch/scripts/low-usage.mjs'));
+  const handler = { type: 'command', command: 'node', args: [script], timeout: 5 };
+  const ours = { hooks: [handler] };
+  const machine = (settings, node = true) =>
+    pc({ node, files: settings ? { [SETTINGS]: JSON.stringify(settings) } : {} });
+  const after = (settings) => JSON.parse(rowOf(plan(machine(settings)), 'settings').apply.text);
+  assert.deepEqual(after().hooks, { UserPromptSubmit: [ours] });
+
+  const mine = { hooks: [{ type: 'command', command: 'mine' }] };
+  const full = JSON.parse(content.get('claude/settings.json'));
+  const own = {
+    ...full,
+    permissions: { ...full.permissions, allow: ['Bash(ls)'] },
+    hooks: { UserPromptSubmit: [mine], Stop: [mine] },
+  };
+  const row = rowOf(plan(machine(own)), 'settings');
+  assert.deepEqual([row.action, row.detail], ['fill', 'hooks.UserPromptSubmit']);
+  const result = JSON.parse(row.apply.text);
+  assert.deepEqual(result, {
+    ...own,
+    hooks: { UserPromptSubmit: [mine, ours], Stop: [mine] },
+  });
+  const action = (settings, node, over) =>
+    rowOf(plan(machine(settings, node), over), 'settings').action;
+  assert.equal(action(result), 'same');
+  assert.equal(action(own, true, { lowUsageNotice: false }), 'same');
+  assert.equal(action(own, false), 'same');
+  // Hooks of a form nobody knows are left alone.
+  for (const hooks of [[], { UserPromptSubmit: {} }])
+    assert.equal(action({ ...full, hooks }), 'same');
 });
 
 test('the settings row keeps the file indentation, and a file that is not JSON is skipped', () => {
