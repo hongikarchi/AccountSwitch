@@ -45,7 +45,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 
 `SKILL.md` section 2, with these differences:
 
-- `serverId` on `create_workspace` and `create_agent`, and on every later call about them (`send_agent_prompt`, `get_agent_status`, `get_agent_activity`, `subscribe_agent`). `path` is the checkout's path **on that computer**; `projectId` in its place fails for a worktree on another host (2026-12-26). `isolation: "managed"` is only for work that belongs to no repository, and for the cloning helper of section 2.
+- `serverId` on `create_workspace` and `create_agent`, and on every later call about them (`send_agent_prompt`, `get_agent_status`, `get_agent_activity`, `subscribe_agent`). `path` is the checkout's path **on that computer**; `projectId` in its place fails for a worktree on another host (2026-12-26). `isolation: "managed"` is only for work that belongs to no project, and for the cloning helper of section 2.
 - `list_profiles` and `list_models` have no `serverId`: they describe the hub. The provider and model must exist on the other computer.
 - **Mode and model.** `auto` with a current model ran without permission prompts; an old small model stopped for one.
 - You cannot see that computer's files, so the brief gives the agent what you would do in the worktree:

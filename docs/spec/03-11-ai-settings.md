@@ -53,7 +53,7 @@ The skills (#70; the eleven after the first three were published for anyone, use
 The first 115 characters of each shipped skill's `description` state its purpose and include at least two Korean words from common trigger phrases, since Claude Code may truncate the rest.
 
 - `paseo-workflow` carries `scripts/worktree-backup.mjs`, which a project's `paseo.json` calls by its installed path, `~/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs`, before Paseo deletes a worktree (#75, ADR-014, ADR-025; what it copies and deletes is the skill's section 3). Its `references/several-computers.md` holds the rules for handing a task to another computer (#349, ADR-041).
-- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/question-news*.test.mjs`, `tests/account-command.test.mjs`; `tests/skill-copies.test.mjs` for what two skills hold a copy of), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
+- The skills' scripts are tested by this repository's `npm test` (`tests/worktree-backup.test.mjs`, `tests/code-manager.test.mjs`, `tests/app-icons.test.mjs`, `tests/law-db.test.mjs`, `tests/app-control.test.mjs`, `tests/secret-store*.test.mjs`, `tests/question-news*.test.mjs`, `tests/clone-hint.test.mjs`, `tests/account-command.test.mjs`; `tests/skill-copies.test.mjs` for what two skills hold a copy of), and `law-db`'s TypeScript is type-checked by `npm run typecheck`. `app-icons`' renderer is also a devDependency of the same version, so its test runs offline.
 - Design System (ADR-033) and 알것 are installed separately from the wizard and connected per project through `app-control`.
 
 **Calendar and the setup wizard.**
@@ -94,7 +94,7 @@ The plan has one row per target, made when the row is checked and again at the p
 - **After the run**, as the item's `done` line, which stays on the row until the next run (3.2): what was put in by the same words, with the names of the new versions, which targets were found changed and were backed up and replaced ("고쳐져 있거나 따로 있던 2개(전체 규칙, 스킬 paseo-workflow)는 백업한 뒤 새 버전으로 바꿨습니다."), and where the backup is ("백업은 ~/.claude/backups/accountswitch-ai-settings-20261210-153000 에 있습니다."). The log holds one line per target.
 - **Installed**, with nothing left: a plain installed row with no line. It still never folds (3.2).
 
-What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. What a press applies is no choice to remember. The two other keys belong to the switches below, and every write of the file keeps them: `newsMade` to waiting questions, and `lowUsageNotice`, only ever `false`, to the notice about a short account. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode's 다음 run the item too, as the last of their run (3.2, ADR-032); it is planned, backed up and reported the same way there.
+What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1, "written": { "<target>": "<sha256>" } }`. What a press applies is no choice to remember. The other keys belong to the hooks below, and every write of the file keeps them: `newsMade` to waiting questions, `lowUsageNotice`, only ever `false`, to the notice about a short account, and `cloneHint`, only ever `true`, to the line after a clone. Pressing 설치 starts an ordinary run of `ai-settings` (3.4), so it is logged, one run at a time, and needs a press like every install. 전체 설치 and auto mode's 다음 run the item too, as the last of their run (3.2, ADR-032); it is planned, backed up and reported the same way there.
 
 **A PC that saved choices before #114** has `"mode"` and `"keep"` in that file. Neither is read, whatever its value: a row once kept by hand is planned like any other row (so it shows as left to do, and the row names it before the press), and both are gone the next time the file is written. Covered by tests of the parser, of a run and of the check (`tests/ai-settings.test.mjs`, `tests/server.test.mjs`).
 
@@ -110,7 +110,7 @@ What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1
 
 **`settings.json`.** Read as JSON; a file that does not parse is 건너뜀, never overwritten. Objects merge key by key, and anything else (strings, numbers, booleans, arrays) is one value.
 - Each key the file lacks is added.
-- The hook of the notice about a short account is added beside the user's own hooks (below).
+- The hooks of the notice about a short account and of the line after a clone are added beside the user's own hooks (below).
 - A key that is there keeps its value, whatever the content says.
 - Keys the content does not name stay, so the user's permissions, hooks and plugins remain.
 - **Retired keys** (#288, user 2026-12-15): a key an earlier content shipped and this one dropped is removed when it still holds exactly the value that was shipped, and the row lists it as removed ("advisorModel 빼기"). A value the user set otherwise stays. The list, with each shipped value, is `RETIRED_SETTINGS` in `src/core/setup/ai-settings.ts`: `advisorModel: "opus"` (the advisor, a second model reviewing the work, is off when the key is unset) and `skipWorkflowUsageWarning: true` (the warning before a workflow's token use comes back).
@@ -215,6 +215,14 @@ With numbers older than ten minutes it says so: "…은 30분 전 기준으로 7
 - **Comes with AI 작업 설정, and stays off once turned off.** A press adds the hook when Node is there, unless it is there already or the user turned it off. A second checkbox under the row, above that for waiting questions, "쓰는 계정이 부족해지면 채팅에서 알리기", takes it out and puts it back. Off is kept as `lowUsageNotice: false`, so no later press adds it. A hook taken out of the file by hand is added again, like every missing key. State shown, writing, backups (`accountswitch-low-usage-notice-…`) and what off removes are as for waiting questions.
 - **Routes**: `GET` and `PUT /api/v1/setup/low-usage-notice`, as for waiting questions, with `HOOKS_NODE_MISSING` when there is no Node to run it.
 - Claude Code and Claude accounts only: why Codex CLI is left out is in ADR-048.
+
+**A line after a clone in a workspace without a project** (#414, user 2026-12-26, ADR-050). The rules say that work on a repository runs in that repository's own Paseo project. An agent that clones into a workspace without a project is told so in one line. Nothing is refused: the clone has run by then, and one made only to look is fine.
+
+- **How.** Two `PostToolUse` handlers in `~/.claude/settings.json`, for `Bash` with `if` `Bash(* clone *)` and for `PowerShell` with `PowerShell(* clone *)`, run `node` with the `paseo-workflow` skill's `scripts/clone-hint.mjs`, without a shell and in the background (`async`), so no command waits for them. Claude Code gives the agent the line with the result of a later command, or with the next prompt.
+- **When it speaks.** The session's folder is inside `workspaces/<name>` of `PASEO_HOME` (else `~/.paseo`), and a `.git` was made while the command ran, in that workspace's folder, in the session's folder, or in a folder directly inside one of the two. Of the command it only looks whether it says `clone`, never where to. So a clone made from there to another place, one that failed, and every clone anywhere else say nothing.
+- **It never decides.** The answer holds only `additionalContext`, which neither approves nor blocks. Anything missing or unexpected: no output and exit code 0. Without Node the hook is not added.
+- **Comes with AI 작업 설정, once.** A press adds it when Node is there and notes `cloneHint: true` in `ai-settings.json`. After that the file is the user's: a hook taken out of it stays out. There is no switch.
+- Claude Code only, as the notice above.
 
 **Bundling.** `setup-content/` is read from disk when the engine runs from source, and from the engine's SEA assets (`setup-content/<path>`, next to `ui/<path>`, `scripts/build-exe.mjs`) when packaged. Its files are listed at build time, so adding a skill needs no code change.
 
