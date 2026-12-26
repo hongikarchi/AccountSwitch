@@ -2,18 +2,11 @@ import { join } from 'node:path';
 import { loadAiContent } from './ai-content.ts';
 import { paseoCli } from '../system/paseo-cli.ts';
 import { aiReader, paseoHome } from './ai-settings-pc.ts';
-import {
-  parsePrefs,
-  pendingRows,
-  placesOf,
-  planAiSettings,
-  PREFS_FILE,
-  prefsText,
-  type Places,
-} from './ai-settings.ts';
+import { pendingRows, placesOf, planAiSettings, type Places } from './ai-settings.ts';
+import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
+import type { StepContext, StepResult } from './install-context.ts';
 import { applyAiSettings, type AiWriter } from './ai-settings-apply.ts';
 import { resultSummary } from './ai-settings-text.ts';
-import type { StepContext, StepResult } from './install-steps.ts';
 
 // SPEC 3.11: apply the AI work settings. One way only (ADR-024): rule files and shipped skills
 // become the shipped version, settings files get the keys they lack. Each file is backed up

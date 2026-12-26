@@ -1,12 +1,7 @@
 import { DomainError } from '../errors.ts';
 import { nodeThere } from './ai-settings-pc.ts';
-import {
-  realCheckDeps,
-  refreshEnginePath,
-  refreshMacPath,
-  runChecks,
-  type CheckDeps,
-} from './checks.ts';
+import type { CheckDeps } from './check-deps.ts';
+import { realCheckDeps, refreshEnginePath, refreshMacPath, runChecks } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import { hooksOn, NEWS_CLAUDE, setHooks } from './hook-switch.ts';
 import {

@@ -2,18 +2,21 @@ import { DomainError } from '../errors.ts';
 import { fetchBytes } from './install-download.ts';
 import { stopIfInUse } from './install-in-use.ts';
 import { runChecks } from './checks.ts';
-import { StepStop, type InstallDeps } from './install-deps.ts';
-import { SetupLog } from './install-log.ts';
 import {
   CANCELLED_MESSAGE,
   createStepContext,
   ELEVATION_HINT,
-  executeStep,
   INSTALL_FAILED,
+  isRunningHere,
+  StepStop,
   type StepContext,
   type StepFailure,
-} from './install-steps.ts';
-import { ensureOnPathHere, isRunningHere } from './install-mac.ts';
+} from './install-context.ts';
+import type { InstallDeps } from './install-deps.ts';
+import { SetupLog } from './install-log.ts';
+import { ensureMacItemOnPath } from './install-mac.ts';
+import { executeStep } from './install-steps.ts';
+import { ensureItemOnPath } from './install-windows.ts';
 import { catalog, catalogFor } from './manifest.ts';
 import { setRunMarker } from './run-marker.ts';
 import { finishSetupState, recordSetupItem } from './state.ts';
@@ -98,6 +101,12 @@ function validated(request: RunRequest, own = catalog) {
     items: own.items.filter((item) => wanted.has(item.id)),
     replace: new Set(replace),
   };
+}
+
+/** SPEC 3.5 step 4 and its macOS counterpart. */
+async function ensureOnPathHere(context: StepContext, item: SetupItem) {
+  if (context.deps.check.platform === 'darwin') ensureMacItemOnPath(context, item);
+  else await ensureItemOnPath(context, item);
 }
 
 export class SetupRunner {

@@ -1,7 +1,5 @@
-import { StepStop } from './install-deps.ts';
-import { readForEdit, writeWithBackup } from './install-rhino.ts';
-import type { StepContext, StepResult } from './install-steps.ts';
-import { isRunningHere } from './install-mac.ts';
+import { readForEdit, writeWithBackup } from './edit-file.ts';
+import { isRunningHere, StepStop, type StepContext, type StepResult } from './install-context.ts';
 import { keepRunningState, withKeepRunning } from './paseo-desktop.ts';
 
 // SPEC 3.3 `paseo-settings`: one value of Paseo's desktop settings, only while Paseo is closed,

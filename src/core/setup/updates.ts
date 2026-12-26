@@ -1,5 +1,5 @@
 import { win32 } from 'node:path';
-import type { CheckDeps } from './checks.ts';
+import type { CheckDeps } from './check-deps.ts';
 import { expandPath, getEnv, locateProgram } from '../system/environment.ts';
 import { findLatest, type ReadText } from './install-latest.ts';
 import type { CheckReport, SetupItem, UpdateNews, UpdateSpec } from './types.ts';
@@ -33,7 +33,7 @@ export function isNewer(latest: string | undefined, installed: string | undefine
 }
 
 /** The major version an update stays in, when its item says so. */
-export const majorFor = (spec: UpdateSpec, installed: string | undefined) =>
+const majorFor = (spec: UpdateSpec, installed: string | undefined) =>
   'installer' in spec.newest && spec.newest.sameMajor
     ? plainVersion(installed)?.split('.')[0]
     : undefined;

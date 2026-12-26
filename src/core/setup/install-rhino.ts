@@ -1,71 +1,12 @@
-import { StepStop, type InstallFiles } from './install-deps.ts';
-import type { StepContext, StepResult } from './install-steps.ts';
-import { isProgramRunning } from './install-windows.ts';
+import { readForEdit, writeWithBackup } from './edit-file.ts';
+import {
+  isProgramRunning,
+  StepStop,
+  type StepContext,
+  type StepResult,
+} from './install-context.ts';
 import { setReadOnlyWarning } from './rhino-xml.ts';
 import type { CheckSpec } from './types.ts';
-
-export { setReadOnlyWarning };
-
-const occurrences = (text: string, part: string) => text.split(part).length - 1;
-
-/**
- * A marked block (the shell profile of install-mac): only the text between the two markers is ever written or replaced. Markers that are not
- * exactly one pair in order leave the file alone, because their meaning is then a guess.
- */
-export function applyMarkedBlock(
-  current: string | undefined,
-  start: string,
-  end: string,
-  body: string,
-): { text: string; changed: boolean; problem?: undefined } | { problem: 'markers' } {
-  const source = current ?? '';
-  const newline = source.includes('\r\n') ? '\r\n' : '\n';
-  const lines = body.replace(/\r?\n/g, newline);
-  const starts = occurrences(source, start);
-  const ends = occurrences(source, end);
-  if (starts === 0 && ends === 0) {
-    const gap = !source ? '' : source.endsWith('\n') ? newline : newline + newline;
-    return {
-      text: `${source}${gap}${start}${newline}${lines}${newline}${end}${newline}`,
-      changed: true,
-    };
-  }
-  const startAt = source.indexOf(start);
-  const endAt = source.indexOf(end);
-  if (starts !== 1 || ends !== 1 || endAt < startAt) return { problem: 'markers' };
-  const text =
-    source.slice(0, startAt + start.length) + newline + lines + newline + source.slice(endAt);
-  return { text, changed: text !== source };
-}
-
-const BACKUP_SUFFIX = '.accountswitch-bak';
-
-/**
- * A file this code may rewrite. `missing` is only a file that does not exist; `read-error` could be
- * anything, and must not be taken for an empty file. `not-text`: decoding and encoding again would
- * not give the same bytes (UTF-16, CP949), so a write would destroy the rest. A NUL byte counts too,
- * because UTF-16 without a byte order mark can pass that test.
- */
-export function readForEdit(files: InstallFiles, path: string) {
-  let bytes: Buffer | undefined;
-  try {
-    bytes = files.read(path);
-  } catch {
-    return { state: 'read-error' as const };
-  }
-  if (!bytes) return { state: 'missing' as const };
-  const text = bytes.toString('utf8');
-  if (bytes.includes(0) || !Buffer.from(text, 'utf8').equals(bytes))
-    return { state: 'not-text' as const };
-  return { state: 'text' as const, text };
-}
-
-/** Only a change gets here. The backup is of the file before the first change, so it is kept after. */
-export function writeWithBackup(files: InstallFiles, path: string, text: string) {
-  const backup = path + BACKUP_SUFFIX;
-  if (!files.read(backup)) files.copy(path, backup);
-  files.write(path, text);
-}
 
 /** SPEC 3.8. A missing settings file leaves Rhino's default warning on. */
 function applySettingsFile(context: StepContext, path: string) {

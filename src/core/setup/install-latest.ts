@@ -1,4 +1,4 @@
-import { StepStop } from './install-deps.ts';
+import { StepStop } from './install-context.ts';
 import type { LatestSource } from './types.ts';
 
 // SPEC 3.3, latest installers: the newest release of a fallback installer, found when the step
