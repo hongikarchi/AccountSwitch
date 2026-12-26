@@ -11,6 +11,7 @@ import {
   type WindowsSnapshot,
 } from '../system/environment.ts';
 import { StepStop, type StepContext } from './install-context.ts';
+import type { InstallFiles } from './install-deps.ts';
 import { BLENDER_PLACE, PINS } from './manifest.ts';
 import type { ControlHost } from './types.ts';
 
@@ -21,6 +22,8 @@ const receipt = (host: ControlHost) => base + '\\' + host + '.json';
 const sender = base + '\\control.exe';
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
+// Cleanup for versions before 0.3.41, shipped in v0.3.41 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+// Every use of this name and of `retiredRhino` goes with it.
 const previousRhino = '1.0.0';
 
 function filesFor(
@@ -175,113 +178,183 @@ async function buildCad(ctx: StepContext, location: string, load: typeof asset) 
   }
 }
 
-export async function installControl(ctx: StepContext, load = asset) {
-  const { check } = ctx.item;
-  if (check.kind !== 'window-control') throw new Error('Wrong step');
-  const { host } = check;
+/** One program's files, its receipt and what the others hold, before anything changes. */
+async function readControl(ctx: StepContext, host: ControlHost) {
   const { files, check: disk } = ctx.deps;
-  const path = ctx.path;
-  const names = filesFor(host, disk, path);
-  const client = path(sender);
-  const marker = path(receipt(host));
+  const names = filesFor(host, disk, ctx.path);
+  const marker = ctx.path(receipt(host));
   const previous = files.read(marker);
   const info = readReceipt(host, previous);
-  const version = PINS.control[host];
-  const upgrade = host === 'rhino' && info?.version === previousRhino;
-  const expected = info?.hashes ?? [];
   const siblings = hosts
     .filter((h) => h !== host)
-    .map((h) => readReceipt(h, files.read(path(receipt(h)))))
+    .map((h) => readReceipt(h, files.read(ctx.path(receipt(h)))))
     .filter((b) => !!b);
   const entry =
     host === 'zwcad' ? cad(await readWindowsSnapshot(disk.run, disk.env, disk.home)) : undefined;
   if (host === 'zwcad' && !entry) fail('설치된 ZWCAD 전문가판을 찾지 못했습니다.');
-  if (upgrade) {
-    const oldFiles = filesFor(host, disk, path, previousRhino);
-    for (const [i, file] of [client, ...oldFiles].entries()) {
-      const content = files.read(file);
-      if (!content || hash(content) !== expected[i])
-        fail('연결 파일이 바뀌어 업데이트하지 않았습니다.');
-    }
+  const expected = info?.hashes ?? [];
+  return {
+    host,
+    client: ctx.path(sender),
+    names,
+    marker,
+    previous,
+    info,
+    /** The hashes of our receipt: of the sender, then of `names`. */
+    expected,
+    /** The sender is shared: ours by any row's receipt. */
+    senders: [expected[0], ...siblings.map((s) => s.hashes[0])],
+    shared: siblings.length > 0,
+    entry,
+  };
+}
+type Control = Awaited<ReturnType<typeof readControl>>;
+
+/** The files with their contents, or a stop when one is not what the receipt says. */
+function readUnchanged(files: InstallFiles, paths: string[], expected: string[], message: string) {
+  const contents = new Map<string, Buffer>();
+  for (const [i, file] of paths.entries()) {
+    const content = files.read(file);
+    if (!content || hash(content) !== expected[i]) fail(message);
+    contents.set(file, content);
+  }
+  return contents;
+}
+
+/** Writes a missing file, keeps one whose hash is in `ours` and refuses any other. */
+function put(
+  files: InstallFiles,
+  file: string,
+  data: Buffer,
+  ours: string[],
+  created: string[],
+): Buffer {
+  const existing = files.read(file);
+  if (!existing) {
+    files.write(file, data);
+    created.push(file);
+    return data;
+  }
+  if (!ours.includes(hash(existing))) fail('다른 연결 파일이 있어 덮어쓰지 않았습니다.');
+  return existing;
+}
+
+/** What the sender and then each of `names` hold in this version. */
+async function newContents(
+  ctx: StepContext,
+  { host, entry }: Control,
+  load: typeof asset,
+): Promise<Buffer[]> {
+  const client = load('control.exe');
+  if (entry) return [client, await buildCad(ctx, entry.location, load)];
+  if (host === 'blender') return [client, load('control.py')];
+  const version = PINS.control[host];
+  const metadata = [
+    'name: accountswitch-control',
+    'version: ' + version,
+    'authors:',
+    '  - AccountSwitch',
+    'description: AccountSwitch window control',
+    '',
+  ].join('\n');
+  return [client, load('Control.rhp'), Buffer.from(metadata), Buffer.from(version + '\n')];
+}
+
+export async function installControl(ctx: StepContext, load = asset) {
+  const { check } = ctx.item;
+  if (check.kind !== 'window-control') throw new Error('Wrong step');
+  const { files, check: disk } = ctx.deps;
+  const control = await readControl(ctx, check.host);
+  const { host, client, info, expected } = control;
+  const old = host === 'rhino' && info?.version === previousRhino;
+  if (old) {
+    const oldFiles = filesFor(host, disk, ctx.path, previousRhino);
+    const message = '연결 파일이 바뀌어 업데이트하지 않았습니다.';
+    readUnchanged(files, [client, ...oldFiles], expected, message);
   }
   if (ctx.replace) {
-    // Only the verified files from our receipt, never a caller-supplied path.
-    if (host === 'rhino' && info?.retiredRhino) {
-      names.push(...filesFor(host, disk, path, previousRhino).slice(0, 2));
-      expected.push(...info.retiredRhino);
-    }
-    const saved = new Map<string, Buffer>();
-    for (const [i, file] of [client, ...names].entries()) {
-      const content = files.read(file);
-      if (!content || hash(content) !== expected[i])
-        fail('연결 파일이 바뀌어 제거하지 않았습니다.');
-      if (i !== 0 || !siblings.length) saved.set(file, content);
-    }
-    if (!previous) fail('설치 기록이 없습니다.');
-    saved.set(marker, previous);
-    try {
-      for (const file of saved.keys()) files.remove(file);
-      if (entry) await registration(ctx, entry, names[0], true, true);
-    } catch {
-      for (const [file, content] of saved) if (!files.read(file)) files.write(file, content);
-      fail('프로그램을 닫은 뒤 빠른 연결 제거를 다시 시도하세요.');
-    }
-    for (const f of names) files.removeEmptyFolder(win32.dirname(f));
-    files.removeEmptyFolder(path(base));
+    await removeControl(ctx, control);
     return { ran: true };
   }
-  const data: Buffer[] = [load('control.exe')];
-  if (entry) data.push(await buildCad(ctx, entry.location, load));
-  else if (host === 'blender') data.push(load('control.py'));
-  else
-    data.push(
-      load('Control.rhp'),
-      Buffer.from(
-        [
-          'name: accountswitch-control',
-          'version: ' + version,
-          'authors:',
-          '  - AccountSwitch',
-          'description: AccountSwitch window control',
-          '',
-        ].join('\n'),
-      ),
-      Buffer.from(version + '\n'),
-    );
+  const data = await newContents(ctx, control, load);
+  if (old) updateRhino(files, control, data);
+  else await addControl(ctx, control, data);
+  return { ran: true, note: '프로그램을 다시 열면 빠른 연결이 시작됩니다.' };
+}
+
+async function addControl(ctx: StepContext, control: Control, data: Buffer[]) {
+  const { files } = ctx.deps;
+  const { host, client, names, marker, previous, info, expected, senders, entry } = control;
   const created: string[] = [];
-  let oldManifest: Buffer | undefined;
   try {
-    const targets = [client, ...names];
-    for (const [i, file] of targets.entries()) {
-      const existing = files.read(file);
-      if (existing) {
-        const digest = hash(existing);
-        if (expected[i] !== digest && !(i === 0 && siblings.some((s) => s.hashes[0] === digest)))
-          fail('다른 연결 파일이 있어 덮어쓰지 않았습니다.');
-        if (upgrade && file !== client) {
-          // The old receipt owns the shared pointer but no files in the new version folder.
-          if (file !== names[2]) fail('다른 연결 파일이 있어 덮어쓰지 않았습니다.');
-          files.write(file, data[i]);
-          oldManifest = existing;
-          continue;
-        }
-        data[i] = existing;
-      }
-      if (!existing) {
-        files.write(file, data[i]);
-        created.push(file);
-      }
-    }
-    // Rhino can still hold the old plug-in open. Remove it with this row after shutdown.
-    const retiredRhino = upgrade ? expected.slice(1, 3) : info?.retiredRhino;
-    files.write(marker, JSON.stringify({ version, hashes: data.map(hash), retiredRhino }));
+    const hashes = [client, ...names].map((file, i) =>
+      hash(put(files, file, data[i], i === 0 ? senders : [expected[i]], created)),
+    );
+    const { retiredRhino } = info ?? {};
+    files.write(marker, JSON.stringify({ version: PINS.control[host], hashes, retiredRhino }));
     created.push(marker);
     if (entry) await registration(ctx, entry, names[0], false, !!previous);
-    return { ran: true, note: '프로그램을 다시 열면 빠른 연결이 시작됩니다.' };
   } catch (error) {
-    if (oldManifest) files.write(names[2], oldManifest);
     for (const file of created.reverse()) files.remove(file);
     if (previous) files.write(marker, previous);
     throw error;
   }
+}
+
+// Cleanup for versions before 0.3.41, shipped in v0.3.41 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+/** Puts this version beside 1.0.0 and points Rhino's next start at it. */
+function updateRhino(files: InstallFiles, control: Control, data: Buffer[]) {
+  const { client, names, marker, previous, expected, senders } = control;
+  const [plugin, metadata, pointer] = names;
+  const created: string[] = [];
+  let oldPointer: Buffer | undefined;
+  try {
+    const kept = put(files, client, data[0], senders, created);
+    // The old receipt owns the shared pointer but no files in the new version folder.
+    put(files, plugin, data[1], [], created);
+    put(files, metadata, data[2], [], created);
+    // So `put` keeps it, and it is replaced here.
+    const current = put(files, pointer, data[3], [expected[3]], created);
+    if (current !== data[3]) {
+      files.write(pointer, data[3]);
+      oldPointer = current;
+    }
+    const hashes = [kept, ...data.slice(1)].map(hash);
+    // Rhino can still hold the old plug-in open. Remove it with this row after shutdown.
+    const retiredRhino = expected.slice(1, 3);
+    files.write(marker, JSON.stringify({ version: PINS.control.rhino, hashes, retiredRhino }));
+  } catch (error) {
+    // The pointer first: it must never name a version whose files are gone.
+    if (oldPointer) files.write(pointer, oldPointer);
+    for (const file of created.reverse()) files.remove(file);
+    if (previous) files.write(marker, previous);
+    throw error;
+  }
+}
+
+async function removeControl(ctx: StepContext, control: Control) {
+  const { files, check: disk } = ctx.deps;
+  const { host, client, marker, previous, info, shared, entry } = control;
+  const names = [...control.names];
+  const expected = [...control.expected];
+  // Cleanup for versions before 0.3.41, shipped in v0.3.41 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  if (host === 'rhino' && info?.retiredRhino) {
+    names.push(...filesFor(host, disk, ctx.path, previousRhino).slice(0, 2));
+    expected.push(...info.retiredRhino);
+  }
+  // Only the verified files from our receipt, never a caller-supplied path.
+  const message = '연결 파일이 바뀌어 제거하지 않았습니다.';
+  const saved = readUnchanged(files, [client, ...names], expected, message);
+  if (shared) saved.delete(client);
+  if (!previous) fail('설치 기록이 없습니다.');
+  saved.set(marker, previous);
+  try {
+    for (const file of saved.keys()) files.remove(file);
+    if (entry) await registration(ctx, entry, names[0], true, true);
+  } catch {
+    for (const [file, content] of saved) if (!files.read(file)) files.write(file, content);
+    fail('프로그램을 닫은 뒤 빠른 연결 제거를 다시 시도하세요.');
+  }
+  for (const f of names) files.removeEmptyFolder(win32.dirname(f));
+  files.removeEmptyFolder(ctx.path(base));
 }
