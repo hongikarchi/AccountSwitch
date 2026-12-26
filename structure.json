@@ -19,6 +19,18 @@
       "check": ["cargo test --locked --target-dir ../../../.build/measure-engine/cargo"]
     },
     {
+      "root": "scripts/measure-engine/probe",
+      "language": "rust",
+      "why": "A probe for #389, not in the product: how much memory an engine in Rust needs.",
+      "check": ["cargo test --locked --target-dir ../../../.build/measure-engine/cargo"]
+    },
+    {
+      "root": "scripts/measure-engine/cert",
+      "language": "rust",
+      "why": "Makes the certificates of the probe's local TLS server with the crates cargo already has.",
+      "check": ["cargo build --locked --target-dir ../../../.build/measure-engine/cargo"]
+    },
+    {
       "root": "src/control",
       "language": "csharp",
       "check": ["dotnet build rhino", "node --test ../../tests/control.test.mjs"]
