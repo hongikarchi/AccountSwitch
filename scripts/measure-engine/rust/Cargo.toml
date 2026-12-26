@@ -1,0 +1,20 @@
+[package]
+name = "measure-empty"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+# One library that Node loads and one program that runs on its own, over the same few lines.
+[lib]
+name = "measure_empty_addon"
+crate-type = ["cdylib"]
+path = "src/addon.rs"
+
+[[bin]]
+name = "measure-empty"
+path = "src/main.rs"
+
+[profile.release]
+strip = true
+lto = true
+panic = "abort"
