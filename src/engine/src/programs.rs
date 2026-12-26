@@ -87,9 +87,18 @@ impl Provider {
             })
             .or_else(|| {
                 // An entry that is no full path would mean another folder in the terminal.
-                env::split_paths(&variable("PATH")?)
+                let path = variable("PATH")?;
+                path.to_string_lossy()
+                    .split(if cfg!(windows) { ';' } else { ':' })
+                    .map(PathBuf::from)
                     .filter(|folder| folder.is_absolute())
                     .find_map(there)
+            })
+            // The Node that the wizard installs on a Mac (SPEC 3.12), with what its npm installs.
+            .or_else(|| {
+                let node = !cfg!(windows);
+                node.then(|| under(home(), ".local/node/bin"))
+                    .and_then(there)
             })
     }
 }

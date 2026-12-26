@@ -87,9 +87,10 @@ pub fn usable_folder(folder: &str) -> Result<String, &'static str> {
         .filter(|_| !folder[2..].contains(['<', '>', ':', '"', '|', '?', '*']))
         .ok_or("FOLDER_INVALID")?;
     // With this prefix Windows takes the name as it is and does not drop a dot or space at its end.
-    match fs::metadata(format!("\\\\?\\{folder}")) {
-        Ok(found) if found.is_dir() => Ok(folder),
-        _ => Err("FOLDER_NOT_FOUND"),
+    // Reading it, because Windows also describes a folder that this user may not open.
+    match fs::read_dir(format!("\\\\?\\{folder}")) {
+        Ok(_) => Ok(folder),
+        Err(_) => Err("FOLDER_NOT_FOUND"),
     }
 }
 
@@ -117,15 +118,16 @@ fn terminal(provider: Provider, folder: &str, program: &Path) -> Command {
     let cmd = PathBuf::from(windows).join("System32").join("cmd.exe");
     // CLAUDECODE would make Claude Code refuse to start, as if inside another session.
     let foreign = [provider.foreign_logins(), &["CLAUDECODE", "COMSPEC"]].concat();
+    let line = COMMAND_LINE;
+    #[cfg(feature = "stand-ins")]
+    let line = crate::stand_ins::command_line(line, folder);
     let mut command = hidden(&cmd);
     #[cfg(windows)]
-    std::os::windows::process::CommandExt::raw_arg(&mut command, COMMAND_LINE);
+    std::os::windows::process::CommandExt::raw_arg(&mut command, line);
     #[cfg(not(windows))]
-    command.arg(COMMAND_LINE);
-    command
+    command.arg(line);
+    environment_without(&mut command, &foreign)
         .current_dir(folder)
-        .env_clear()
-        .envs(environment_without(&foreign))
         .env("ComSpec", cmd)
         .env("ACCOUNTSWITCH_LAUNCH_TITLE", title(provider, folder))
         .env("ACCOUNTSWITCH_LAUNCH_PROGRAM", program);

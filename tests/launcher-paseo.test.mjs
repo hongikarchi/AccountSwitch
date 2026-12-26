@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   changedFrom,
+  engine,
   engineTests,
   openPage,
   startEngine,
@@ -194,13 +196,12 @@ test(
   async (t) => {
     const { folder: make, say, open, calls, opened } = await withPaseo(t);
     const folder = make('Project');
+    const local = { workspaceId: 'w-0', isolation: 'local', background: false };
     say({
-      'workspace ls': list({
-        workspaceId: 'w-1',
-        isolation: 'local',
-        cwd: folder.toUpperCase() + '\\',
-        background: false,
-      }),
+      'workspace ls': list(
+        { cwd: '가'.repeat(100_000), ...local }, // A long list is read to its end.
+        { ...local, workspaceId: 'w-1', cwd: folder.toUpperCase() + '\\' },
+      ),
       ls: list(
         { id: 'helper', workspaceId: 'w-1', background: true },
         { id: 'agent-2', workspaceId: 'w-1', background: false },
@@ -261,6 +262,18 @@ test(
     assert.deepEqual(opened(), []);
   },
 );
+
+// Today's engine ends once the command has: after 30 seconds, or when the PC program ends both.
+const node = engine === 'node' && 'it waits for the command';
+test('a command that hangs ends with the engine', { skip: node || !windows }, async (t) => {
+  const { app, folder, open, calls, opened } = await withPaseo(t, { status: null });
+  const answer = open(folder('Project')).catch(() => {}); // The engine ends before it.
+  while (!calls().length) await setTimeout(50);
+  await app.close();
+  await answer;
+  assert.throws(() => process.kill(calls()[0].pid, 0), { code: 'ESRCH' });
+  assert.deepEqual([calls().length, opened()], [1, []], 'nothing starts in its place');
+});
 
 test('Paseo is there when its command line is, for one user or for all', async (t) => {
   const runner = 'resources/app.asar.unpacked/dist/daemon/node-entrypoint-runner.js';

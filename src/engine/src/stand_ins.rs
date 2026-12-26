@@ -58,37 +58,21 @@ pub fn open_window(command: &mut Command) -> io::Result<Child> {
         return Err(io::Error::other("as the test says"));
     }
     if let Some(output) = ends["output"].as_str() {
-        return without_window(command, File::create(output)?);
+        let output = File::create(output)?;
+        command.stdout(output.try_clone()?).stderr(output);
+        return command.spawn();
     }
     let code = ends.as_i64().unwrap_or(0).to_string();
     hidden("cmd.exe").args(["/D", "/C", "exit", &code]).spawn()
 }
 
-/// The real command line, but its terminal stays in the console of the hidden cmd.
-#[cfg(windows)]
-fn without_window(command: &Command, output: File) -> io::Result<Child> {
-    use std::os::windows::process::CommandExt;
-
-    let line = command.get_args().next().unwrap_or_default();
-    let line = line.to_string_lossy();
+/// The command line of the terminal of this folder: the engine's own, or when the terminal is to run
+/// without a window, the same with the terminal in the console of the hidden cmd.
+pub fn command_line(line: &str, folder: &str) -> String {
+    if given()["terminals"][folder]["output"].is_null() {
+        return line.to_owned();
+    }
     let quiet = line.replace("\"start \"", "\"start /B \"");
     assert_ne!(quiet, line, "this would open a window");
-    let mut hushed = hidden(command.get_program());
-    hushed
-        .raw_arg(quiet)
-        .current_dir(command.get_current_dir().expect("a terminal has a folder"))
-        .env_clear()
-        .envs(
-            command
-                .get_envs()
-                .filter_map(|(name, value)| Some((name, value?))),
-        )
-        .stdout(output.try_clone()?)
-        .stderr(output)
-        .spawn()
-}
-
-#[cfg(not(windows))]
-fn without_window(_command: &Command, _output: File) -> io::Result<Child> {
-    unreachable!("the launcher is refused before")
+    quiet
 }

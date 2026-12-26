@@ -90,12 +90,8 @@ fn workspace(cli: &PaseoCli, folder: &str) -> Option<String> {
 /// What a command of Paseo's answers.
 fn ask(cli: &PaseoCli, arguments: &[&str]) -> Value {
     let mut command = hidden(&cli.program);
-    command
-        .args(&cli.before)
-        .args(arguments)
-        .env_clear()
-        .envs(environment_without(&AGENT_MARKS))
-        .envs(cli.environment.iter().copied());
+    command.args(&cli.before).args(arguments);
+    environment_without(&mut command, &AGENT_MARKS).envs(cli.environment.iter().copied());
     json_in(&output_of(&mut command, CLI_LIMIT))
 }
 
@@ -123,12 +119,8 @@ fn text(answer: &Value, name: &str) -> Option<String> {
 /// Starts the app, or hands a link to the one that runs.
 fn start_desktop(cli: &PaseoCli, arguments: &[&str]) {
     let mut command = detached(&cli.program);
-    command
-        .args(arguments)
-        .env_clear()
-        .envs(environment_without(
-            &[&AGENT_MARKS[..], &NODE_MARKS].concat(),
-        ));
+    command.args(arguments);
+    environment_without(&mut command, &[&AGENT_MARKS[..], &NODE_MARKS].concat());
     // When it does not start, the daemon does not answer either, and that is what the page hears.
     let _ = open_window(&mut command);
 }

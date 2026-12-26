@@ -27,6 +27,7 @@ fn main() -> io::Result<()> {
     println!("AccountSwitch launch: {}", access.launch_url());
     thread::spawn(move || server::serve(&listener, access));
     // The PC program writes nothing: it holds this open for as long as the engine is to run.
-    io::copy(&mut io::stdin(), &mut io::sink())?;
-    Ok(())
+    let closed = io::copy(&mut io::stdin(), &mut io::sink());
+    running::end_running();
+    closed.map(drop)
 }

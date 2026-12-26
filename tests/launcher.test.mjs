@@ -91,6 +91,8 @@ test('folders: only an existing local folder is accepted', windowsOnly, async (t
   await refused(join(root, 'nothing'), 'FOLDER_NOT_FOUND');
   await refused(ok + '.', 'FOLDER_NOT_FOUND');
   await refused(program('a-file.txt'), 'FOLDER_NOT_FOUND');
+  // There, but nobody may open it.
+  await refused('C:\\System Volume Information', 'FOLDER_NOT_FOUND');
   await refused('\\\\server\\share', 'FOLDER_NETWORK');
   await refused('//server/share', 'FOLDER_NETWORK');
   await refused('\\\\?\\C:\\Windows', 'FOLDER_NETWORK');
@@ -256,7 +258,8 @@ test('the folder and the program never appear on the command line', windowsOnly,
   assert.equal(options.env.ACCOUNTSWITCH_LAUNCH_TITLE, `Claude Code - ${basename(target)}`);
   assert.equal(options.env.ComSpec, command);
   assert.equal(options.env.CLAUDE_CONFIG_DIR, undefined);
-  // Rust knows no shell, and does not tell the other two: the test of the real cmd sees them.
+  // Rust knows no shell and does not tell the other two. The real cmd below understands the line only
+  // as it is; no test sees there that the console stays hidden.
   if (engine === 'rust') return;
   assert.equal(options.shell, false);
   assert.equal(options.windowsHide, true);
@@ -329,16 +332,17 @@ test('status: whether each CLI resolves, for the disabled buttons', async (t) =>
 
 test('of several copies of a CLI, the one its installer last put there is opened', async (t) => {
   const { root, folder, program, start } = workspace(t);
-  const PATH = [folder('bin'), windows ? `${process.env.SystemRoot}\\System32` : '/usr/bin'];
+  const system = windows
+    ? ['"C:\\one stray quote', `${process.env.SystemRoot}\\System32`]
+    : ['/usr/bin'];
+  const PATH = [...system, folder('bin')];
   const { status, open, opened } = await start({ env: { PATH: PATH.join(delimiter) } });
   if (!windows) {
     // Only whether it is there: there is no launcher on a Mac.
-    for (const [name, provider] of [
-      ['bin/codex', 'codex-cli'],
-      ['home/.local/bin/claude', 'claude-cli'],
-    ]) {
-      program(name);
-      assert.equal((await status()).installed[provider], true, name);
+    for (const name of ['bin/codex', 'home/.local/bin/codex', 'home/.local/node/bin/codex']) {
+      const file = program(name);
+      assert.equal((await status()).installed['codex-cli'], true, name);
+      rmSync(file);
     }
     return;
   }
@@ -369,7 +373,7 @@ test('of several copies of a CLI, the one its installer last put there is opened
 
 /** The output of a terminal without a window, once it holds what `done` looks for. */
 async function outputOf(file, done) {
-  for (let left = 200; left; left--) {
+  for (let left = 600; left; left--) {
     // cmd writes the ANSI code page; the assertions read only the ASCII part.
     const text = existsSync(file) ? readFileSync(file, 'latin1') : '';
     if (done(text)) return text;
@@ -408,13 +412,21 @@ test('a terminal that stays open keeps nothing of an engine that ends', windowsO
   const { root, folder, start } = workspace(t);
   const file = join(root, 'output');
   const claude = join(root, 'claude.cmd');
-  writeFileSync(claude, '@echo begun\r\n@ping -n 7 127.0.0.1 >nul\r\n@echo done\r\n');
+  // Runs until the test lets it go, and not for ever when the test fails before.
+  const wait = '@for /L %%i in (1,1,20) do @if not exist go ping -n 2 127.0.0.1 >nul';
+  writeFileSync(claude, `@echo begun[%ANTHROPIC_API_KEY%]\r\n${wait}\r\n@echo done\r\n`);
   const target = folder('work');
-  const { app, open } = await start({ claude, terminals: { [target]: { output: file } } });
+  const { app, open } = await start({
+    claude,
+    env: { ANTHROPIC_API_KEY: 'x' },
+    terminals: { [target]: { output: file } },
+  });
   assert.equal((await open('claude-cli', target))[0], 200);
-  await outputOf(file, (text) => text.includes('begun'));
+  const begun = await outputOf(file, (text) => /begun\[.*\]/.test(text));
+  assert.match(begun, /begun\[\]/, 'the program sees no key');
   // Waits, as the PC program does, until nobody can write to the engine's output any more.
   await app.close();
   assert.ok(!readFileSync(file, 'latin1').includes('done'), 'the terminal still runs');
+  writeFileSync(join(target, 'go'), '');
   await outputOf(file, (text) => text.includes('done'));
 });

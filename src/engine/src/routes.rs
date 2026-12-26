@@ -29,8 +29,10 @@ pub fn answer(request: &Request, body: &mut dyn Read) -> Result<Value, Refused> 
             paseo::open(a_path(folder)?).map_err(conflict)
         }
         // Whether each CLI is there. Whether it is signed in, which today's engine answers without
-        // `installed=1`, comes with the accounts.
-        ("GET", "/api/v1/providers") if query.split('&').any(|it| it == "installed=1") => {
+        // `installed=1`, comes with the accounts, and `stuck` (SPEC 3.10) with the setup.
+        ("GET", "/api/v1/providers")
+            if query.split('&').find(|it| it.starts_with("installed=")) == Some("installed=1") =>
+        {
             let each = Provider::ALL
                 .map(|it| json!({ "id": it.id(), "installed": it.program().is_some() }));
             Ok(json!(each))
@@ -56,9 +58,9 @@ fn texts<'a, const N: usize>(input: &'a Value, names: [&str; N]) -> Result<[&'a 
     Ok(values)
 }
 
-/// No longer than today's engine takes one, counted as JavaScript does.
+/// No longer than today's engine takes one.
 fn a_path(text: &str) -> Result<&str, Refused> {
-    match text.encode_utf16().count() {
+    match text.chars().count() {
         ..=4096 => Ok(text),
         _ => Err(INVALID_INPUT),
     }
