@@ -17,12 +17,11 @@ import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { Agent, request } from 'node:http';
 import { connect } from 'node:net';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
+import { dataFolder, plain, shown } from './shared.mjs';
 
 const NAMES = { 'claude-cli': 'Claude', 'codex-cli': 'ChatGPT' };
 const SERVICES = new Map([
@@ -88,25 +87,7 @@ class Exit extends Error {
 const known = (error) => (error instanceof Exit ? error : new Exit(3, TOO_OLD));
 const say = (text) => process.stdout.write(text + '\n');
 
-/** Text of the app or a CLI with nothing in it that a terminal acts on. */
-const plain = (text) =>
-  stripVTControlCharacters(String(text)).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
-/** The same with mail addresses masked: "so***@example.com". A quoted part is hidden whole. */
-const shown = (text) =>
-  plain(text).replace(
-    /((?:"(?:\\.|[^"\\])*"|[^\s@＠﹫"])+)([@＠﹫])(?=[^\s@＠﹫])/gu,
-    (_, name, at) =>
-      (name.includes('"') ? '' : name.slice(0, name.length > 3 ? 2 : 1)) + '***' + at,
-  );
-
 // --- The running app
-
-function dataFolder() {
-  if (process.env.ACCOUNTSWITCH_DATA) return process.env.ACCOUNTSWITCH_DATA;
-  if (process.platform === 'darwin')
-    return join(homedir(), 'Library', 'Application Support', 'AccountSwitch');
-  return join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'AccountSwitch');
-}
 
 /** Port, token and process of the app, from the file it leaves at each start. */
 function launch() {

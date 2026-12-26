@@ -16,6 +16,8 @@ const CODEX_USAGE = 'https://chatgpt.com/backend-api/wham/usage';
 /** Claude's usage endpoint allows about 30 calls an hour per account. */
 const MIN_INTERVAL_MS = 3 * 60_000;
 const FORCED_INTERVAL_MS = 60_000;
+/** The least wait after a service said that it was asked too often (429). */
+const REFUSED_MS = 5 * 60_000;
 /** Percentage points below the auto-switch threshold an account must be to be switched to. */
 const HYSTERESIS = 10;
 /** How long auto switch goes by the last numbers of an account that could not be read since. */
@@ -46,12 +48,46 @@ export interface AccountUsage {
   state: 'ok' | 'signed-out' | 'token-expired' | 'error';
   error?: string;
 }
+/** What is kept of an account: with the time it was last asked, and a wait the service told. */
+type Kept = AccountUsage & { fetchedAt?: number; waitMs?: number };
 // Usage is always looked up (a former "usage lookup" switch in saved settings is ignored).
 const settingsSchema = z.object({
   autoSwitch: z.boolean().default(false),
   threshold: z.number().int().min(50).max(100).default(90),
 });
 export type UsageSettings = z.infer<typeof settingsSchema>;
+
+/** The use that counts: the higher of the 5-hour and the 7-day one. */
+export const load = (usage: AccountUsage) =>
+  usage.limitReached ? Infinity : Math.max(usage.session?.percent ?? 0, usage.weekly?.percent ?? 0);
+/** Whether the numbers were read in the last ten minutes. */
+const recent = (usage: AccountUsage, now: number) =>
+  Math.abs(now - Date.parse(usage.checkedAt ?? '')) < UNREAD_MS;
+/**
+ * Whether an account can take over at this threshold: signed in, its use known and not for long
+ * unread, and at least HYSTERESIS below (so two accounts near the line do not take turns).
+ */
+export const hasRoom = (usage: AccountUsage, threshold: number, now: number) =>
+  usage.signedIn &&
+  // A login the provider refused looks signed in but fails on first use.
+  usage.error !== 'LOGIN_EXPIRED' &&
+  !!(usage.session || usage.weekly) &&
+  (usage.state === 'ok' || recent(usage, now)) &&
+  load(usage) < threshold - HYSTERESIS;
+
+/** Too many requests, and how long the service wants to be left alone. */
+class AskedTooOften extends Error {
+  waitMs: number;
+  constructor(retryAfter: string, now: number) {
+    super('HTTP_429');
+    // Seconds or a date; nothing, 0 and what is neither give the least wait.
+    const told = /^\d+$/.test(retryAfter)
+      ? Number(retryAfter) * 1000
+      : Date.parse(retryAfter) - now;
+    this.waitMs = Math.max(REFUSED_MS, told || 0);
+  }
+}
+const visible = ({ fetchedAt: _fetchedAt, waitMs: _waitMs, ...usage }: Kept): AccountUsage => usage;
 
 const readJson = (file: string): unknown => {
   try {
@@ -102,7 +138,7 @@ const known = (now: { email?: string; account?: string }) => !!(now.email || now
 export class AccountUsageService {
   private options: Required<Omit<Options, 'profiles' | 'file' | 'claudeCredentials' | 'refresh'>> &
     Options;
-  private cache = new Map<string, AccountUsage & { fetchedAt?: number }>();
+  private cache = new Map<string, Kept>();
   private people = new Map<string, string>();
   private pending = new Map<string, { login: string; answer: Promise<AccountUsage | undefined> }>();
   private renewing = new Map<string, Promise<RenewResult>>();
@@ -224,8 +260,8 @@ export class AccountUsageService {
       return this.store(key, { ...base, limitReached: false, state: 'signed-out' });
     // Either way: numbers from before the clock was put back are old, not from the future.
     const age = cached?.fetchedAt ? Math.abs(this.options.now() - cached.fetchedAt) : Infinity;
-    if (cached?.fetchedAt && age < (force ? FORCED_INTERVAL_MS : MIN_INTERVAL_MS))
-      return { ...cached, ...base };
+    const wait = Math.max(cached?.waitMs ?? 0, force ? FORCED_INTERVAL_MS : MIN_INTERVAL_MS);
+    if (cached && age < wait) return visible({ ...cached, ...base });
     // An account not used for a while has an expired token: renew it as its CLI would.
     if (identity.expiresAt && identity.expiresAt < this.options.now()) {
       const renewed = await this.renew(provider, id);
@@ -244,7 +280,7 @@ export class AccountUsageService {
     const login = loginOf(identity);
     let running = this.pending.get(key);
     if (running?.login !== login) {
-      const keep = (value: AccountUsage & { fetchedAt?: number }) =>
+      const keep = (value: Kept) =>
         loginOf(this.identity(provider, id)) === login ? this.store(key, value) : undefined;
       const answer = this.fetchUsage(provider, identity)
         .then((usage) =>
@@ -263,6 +299,7 @@ export class AccountUsageService {
             state: 'error' as const,
             error: error.message,
             fetchedAt: this.options.now(),
+            waitMs: error instanceof AskedTooOften ? error.waitMs : undefined,
           }),
         )
         .finally(() => {
@@ -304,10 +341,16 @@ export class AccountUsageService {
     }
     return running;
   }
-  private store(key: string, value: AccountUsage & { fetchedAt?: number }) {
+  private store(key: string, value: Kept) {
     this.cache.set(key, value);
-    const { fetchedAt: _fetchedAt, ...visible } = value;
-    return visible;
+    return visible(value);
+  }
+  /** The body of a service's answer. */
+  private async body(response: Response) {
+    if (response.status === 429)
+      throw new AskedTooOften(response.headers.get('retry-after') ?? '', this.options.now());
+    if (!response.ok) throw Error('HTTP_' + response.status);
+    return response.json();
   }
   private async fetchUsage(
     provider: Provider,
@@ -327,14 +370,13 @@ export class AccountUsageService {
         },
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw Error('HTTP_' + response.status);
       const window = z
         .object({ utilization: z.number(), resets_at: z.string().nullish() })
         .nullish();
       const body = z
         .object({ five_hour: window, seven_day: window, limits: z.unknown().optional() })
         .passthrough()
-        .parse(await response.json());
+        .parse(await this.body(response));
       const view = (value: z.infer<typeof window>) =>
         value ? { percent: value.utilization, resetsAt: iso(value.resets_at) } : undefined;
       const session = view(body.five_hour),
@@ -371,7 +413,6 @@ export class AccountUsageService {
       },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw Error('HTTP_' + response.status);
     const window = z
       .object({
         used_percent: z.number(),
@@ -392,7 +433,7 @@ export class AccountUsageService {
           .nullish(),
       })
       .passthrough()
-      .parse(await response.json());
+      .parse(await this.body(response));
     const windows = [body.rate_limit?.primary_window, body.rate_limit?.secondary_window].filter(
       (value): value is NonNullable<z.infer<typeof window>> => !!value,
     );
@@ -424,48 +465,37 @@ export class AccountUsageService {
       for (const id of accountIds(data, provider)) rows.push(await this.get(provider, id, force));
     return rows;
   }
-  private load(usage: AccountUsage) {
-    if (usage.limitReached) return Infinity;
-    return Math.max(usage.session?.percent ?? 0, usage.weekly?.percent ?? 0);
+  /** What was read last of a service's accounts, old or not. Asks nobody. */
+  cached(provider: Provider) {
+    return accountIds(this.options.profiles.list(), provider)
+      .map((id): AccountUsage | undefined => this.cache.get(this.key(provider, id)))
+      .filter((usage) => usage !== undefined);
   }
   /**
    * The account to use: the current one unless it is signed out, limited or at the threshold;
-   * then the signed-in account of the same service with the most headroom, among those whose
-   * usage is known, not for long unread, and at least HYSTERESIS below the threshold (so two
-   * accounts near the line do not take turns). `limited`: the current one cannot be used at all.
+   * then the account of the same service with the most headroom, among those with room (hasRoom).
+   * `limited`: the current one cannot be used at all.
    */
   async choose(provider: Provider, current: string) {
     const settings = this.settings();
     if (!settings.autoSwitch) return { id: current, switched: false };
     const now = await this.get(provider, current);
-    if (now.signedIn && this.load(now) < settings.threshold)
-      return { id: current, switched: false };
+    if (now.signedIn && load(now) < settings.threshold) return { id: current, switched: false };
     const data = this.options.profiles.list();
     const others = await Promise.all(
       accountIds(data, provider)
         .filter((id) => id !== current)
         .map((id) => this.get(provider, id)),
     );
-    const known = (usage: AccountUsage) => !!(usage.session || usage.weekly);
-    const age = (usage: AccountUsage) =>
-      Math.abs(this.options.now() - Date.parse(usage.checkedAt ?? ''));
     const best = others
-      .filter(
-        (usage) =>
-          usage.signedIn &&
-          // A login the provider refused looks signed in but fails on first use.
-          usage.error !== 'LOGIN_EXPIRED' &&
-          known(usage) &&
-          (usage.state === 'ok' || age(usage) < UNREAD_MS) &&
-          this.load(usage) < settings.threshold - HYSTERESIS,
-      )
-      .sort((a, b) => this.load(a) - this.load(b))[0];
+      .filter((usage) => hasRoom(usage, settings.threshold, this.options.now()))
+      .sort((a, b) => load(a) - load(b))[0];
     if (!best) return { id: current, switched: false };
     return {
       id: best.id,
       switched: true,
       from: current,
-      limited: !now.signedIn || this.load(now) >= 100,
+      limited: !now.signedIn || load(now) >= 100,
     };
   }
 }
