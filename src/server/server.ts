@@ -22,7 +22,6 @@ import type { ServiceLogin, ServiceLoginOptions } from '../core/connections/serv
 import { SetupService } from '../core/setup/service.ts';
 import type { CheckDeps } from '../core/setup/checks.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
-import { UsageSender, type UsageSenderOptions } from '../core/usage-report/usage-sender.ts';
 
 // A local web app on 127.0.0.1 only. The page gets a session cookie from the one-time token in
 // its launch link (#token); every API call needs that cookie and, for writes, this origin.
@@ -106,8 +105,6 @@ export interface Options {
   /** Tests: stand-in wrangler and vercel (SPEC 8.7). */
   cloudflare?: ServiceLoginOptions;
   vercel?: ServiceLoginOptions;
-  /** Tests: a receiving server on this computer, and the time (SPEC 2.7). */
-  usageReport?: UsageSenderOptions;
 }
 
 export async function startServer({
@@ -121,7 +118,6 @@ export async function startServer({
   github: githubOptions,
   cloudflare: cloudflareOptions,
   vercel: vercelOptions,
-  usageReport,
 }: Options) {
   const launcher = new Launcher({ spawnProcess: launcherSpawn });
   const paseoLauncher = new PaseoLauncher(launcherPaseo);
@@ -183,14 +179,6 @@ export async function startServer({
     });
   const autoSwitch = new AutoSwitch({ usage: accountUsage, profiles, switchTo });
   autoSwitch.start();
-  const usageSender = new UsageSender({
-    directory,
-    secrets,
-    profiles,
-    usage: accountUsage,
-    ...usageReport,
-  });
-  usageSender.start();
   /** An added account's own folder, to sign in or out; the active one's login is the default. */
   /**
    * Where an account signs in: its folder, or (the account in use) the CLI's own login, so a
@@ -314,30 +302,6 @@ export async function startServer({
         // Turned on or retuned: check now instead of within the minute.
         if (settings.autoSwitch) void autoSwitch.tick().catch(() => {});
         send(200, { settings });
-        return;
-      }
-      // 사용량 보내기 (SPEC 2.7): the address, the code and the key go in and never come back out.
-      if (url.pathname === '/api/v1/usage-report' && request.method === 'GET') {
-        send(200, usageSender.status());
-        return;
-      }
-      if (url.pathname === '/api/v1/usage-report/connect' && request.method === 'POST') {
-        const input = z
-          .object({
-            address: z.string().max(2048),
-            code: z.string().max(64),
-            computer: z.string().max(400),
-          })
-          .strict()
-          .parse(await body(request));
-        send(200, await usageSender.connect(input));
-        return;
-      }
-      if (url.pathname === '/api/v1/usage-report/disconnect' && request.method === 'POST') {
-        z.object({})
-          .strict()
-          .parse(await body(request));
-        send(200, await usageSender.disconnect());
         return;
       }
       if (url.pathname === '/api/v1/accounts/remove' && request.method === 'POST') {
@@ -644,7 +608,6 @@ export async function startServer({
         setup.close(),
         accountLogin.close(),
         defaultLogin.close(),
-        usageSender.close(),
         ...Object.values(connections).map((service) => service.close()),
       ]);
       await new Promise<void>((resolve) => server.close(() => resolve()));
