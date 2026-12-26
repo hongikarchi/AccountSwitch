@@ -35,8 +35,11 @@ function scratch(name) {
   return root;
 }
 after(() => {
+  const left = roots.flatMap((root) => readdirSync(root, { recursive: true }));
   for (const root of roots)
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  const lists = left.filter((name) => name.endsWith('.tmp'));
+  assert.deepEqual(lists, [], 'an engine left what it made to look at the permissions');
 });
 
 /**
@@ -81,8 +84,6 @@ async function setPermissions(folder, { env, home, by, ...standIns } = {}) {
   } finally {
     await app.close();
   }
-  const left = readdirSync(folder).filter((name) => name.endsWith('.tmp'));
-  assert.deepEqual(left, [], 'nothing it made to look is left');
   const failed = /^Permissions of the data folder: (?:Error: )?(.*?)\r?$/m.exec(app.log());
   if (failed) throw new Error(failed[1]);
 }
