@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path';
 import { expandPath, type Env } from './environment.ts';
-import { PASEO_FOLDERS } from './program-places.ts';
+import { MAC_PASEO_CLI_FOLDERS, PASEO_FOLDERS } from './program-places.ts';
 
 /** How to run Paseo's CLI without a shell, or undefined when Paseo is not installed. */
 export function paseoCli(deps: {
@@ -41,8 +41,9 @@ export function paseoCli(deps: {
     return undefined;
   }
   if (deps.platform === 'darwin')
-    for (const app of ['/Applications', posix.join(deps.home, 'Applications')]) {
-      const program = posix.join(app, 'Paseo.app', 'Contents', 'Resources', 'bin', 'paseo');
+    for (const template of MAC_PASEO_CLI_FOLDERS) {
+      const folder = expandPath(template, deps.env, deps.home);
+      const program = posix.join(folder, 'Paseo.app', 'Contents', 'Resources', 'bin', 'paseo');
       if (deps.exists(program)) return (args: string[]) => ({ program, args, env: {} });
     }
   return undefined;

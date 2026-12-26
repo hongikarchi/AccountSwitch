@@ -1,6 +1,6 @@
 ### 3.4 Engine
 
-The code that runs programs and finds them (PATH, the registry snapshot, Paseo's CLI) is in `src/core/system/`, shared by setup, the launcher and the connections. It imports nothing from `src/core/setup/`, `src/core/accounts/` or `src/core/connections/` (#392).
+The code that runs programs and finds them (PATH, the registry snapshot, Paseo's CLI, where Git, GitHub CLI, Node and Paseo install) is in `src/core/system/`, shared by setup, the launcher and the connections. It imports nothing from `src/core/setup/`, `src/core/accounts/` or `src/core/connections/` (#392).
 
 New module `src/core/setup/` (manifest, checks, runner) and endpoints:
 

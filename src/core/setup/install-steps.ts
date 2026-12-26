@@ -16,7 +16,7 @@ import {
   runUvPython,
   unpackLatest,
 } from './install-mac.ts';
-import { MAC_FOLDERS } from './manifest.ts';
+import { MAC_FOLDERS, NODE_FOLDERS } from '../system/program-places.ts';
 import {
   CANCELLED_MESSAGE,
   cleanUp,
@@ -235,7 +235,7 @@ async function runNpm(context: StepContext, step: Extract<InstallStep, { kind: '
   const windows = check.platform === 'win32';
   const node = findProgram(
     'node',
-    (windows ? ['%ProgramFiles%\\nodejs'] : MAC_FOLDERS).map(context.path),
+    (windows ? NODE_FOLDERS : MAC_FOLDERS).map(context.path),
     check.env,
     check.exists,
     check.platform,

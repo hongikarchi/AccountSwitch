@@ -1,6 +1,7 @@
 import { posix, win32 } from 'node:path';
 import { z } from 'zod';
 import type { CommandRunner } from './command-types.ts';
+import { MAC_FOLDERS } from './program-places.ts';
 
 // PATH and the user's settings as Windows has them now (SPEC 3.5 step 1). The engine keeps the PATH
 // it started with, which goes stale when something is installed while it runs. Reading only: the
@@ -221,10 +222,6 @@ export function findProgram(
   return locateProgram(program, folders, env, exists, platform)?.file;
 }
 
-/** Where user-scope programs go on macOS, and where Homebrew puts its own (SPEC 3.12). */
-const MAC_PATH_FOLDERS = ['.local/bin', '.local/node/bin'];
-const MAC_SYSTEM_FOLDERS = ['/opt/homebrew/bin', '/usr/local/bin'];
-
 const samePosixFolder = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '');
 
 /** Whether a folder is on a `:` list, ignoring a trailing slash. */
@@ -238,10 +235,9 @@ export function posixPathHasFolder(list: string | null | undefined, folder: stri
  */
 export function macEnginePath(startPath: string | undefined, home: string) {
   const start = (startPath ?? '').split(':').filter(Boolean);
-  const more = [
-    ...MAC_PATH_FOLDERS.map((folder) => posix.join(home, folder)),
-    ...MAC_SYSTEM_FOLDERS,
-  ].filter((folder) => !start.some((entry) => samePosixFolder(entry, folder)));
+  const more = MAC_FOLDERS.map((folder) => posix.normalize(expandPath(folder, {}, home))).filter(
+    (folder) => !start.some((entry) => samePosixFolder(entry, folder)),
+  );
   return [...start, ...more].join(':');
 }
 

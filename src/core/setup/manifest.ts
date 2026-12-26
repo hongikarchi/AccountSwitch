@@ -1,4 +1,15 @@
-import { PASEO_FOLDERS } from '../system/program-places.ts';
+import {
+  GH_FOLDERS,
+  GIT_FOLDERS,
+  GIT_ROOTS,
+  MAC_APP_FOLDERS,
+  MAC_BIN,
+  MAC_FOLDERS,
+  MAC_NODE,
+  MAC_NODE_BIN,
+  NODE_FOLDERS,
+  PASEO_FOLDERS,
+} from '../system/program-places.ts';
 import type {
   BlenderPlace,
   InstallStep,
@@ -44,9 +55,6 @@ const PY_FOLDERS = [
   '%LOCALAPPDATA%\\Programs\\Python\\Launcher',
   '%LOCALAPPDATA%\\Programs\\Python\\Python313',
 ];
-const GIT_ROOTS = [`${PROGRAM_FILES}\\Git`, '%LOCALAPPDATA%\\Programs\\Git'];
-const GIT_FOLDERS = GIT_ROOTS.map((folder) => `${folder}\\cmd`);
-const GH_FOLDERS = [`${PROGRAM_FILES}\\GitHub CLI`, '%LOCALAPPDATA%\\Programs\\GitHub CLI'];
 const PASEO_EXE = PASEO_FOLDERS.map((folder) => `${folder}\\Paseo.exe`);
 /** Paseo on Windows keeps the PATH it started with (SPEC 3.3). */
 const PASEO_RESTART_MESSAGE =
@@ -453,13 +461,13 @@ const items: SetupItem[] = [
     check: {
       kind: 'command',
       commands: [{ program: 'node', args: ['-v'], versionPattern: 'v?(\\d+\\.\\d+\\.\\d+)' }],
-      knownFolders: [`${PROGRAM_FILES}\\nodejs`],
+      knownFolders: NODE_FOLDERS,
       acceptVersion: `>=${PINS.nodeMinimumMajor}`,
     },
     install: {
       summary: 'winget으로 최신 LTS를 설치하고, 안 되면 공식 설치 파일을 받습니다.',
       automatic: true,
-      pathFolders: onPath('node', [`${PROGRAM_FILES}\\nodejs`]),
+      pathFolders: onPath('node', NODE_FOLDERS),
       // Without `--version` this id installs the newest LTS (SPEC 3.3).
       steps: [winget('OpenJS.NodeJS.LTS'), latestMsi('node-lts')],
     },
@@ -467,9 +475,9 @@ const items: SetupItem[] = [
     mayElevate: true,
     update: {
       newest: { installer: 'node-lts', sameMajor: true },
-      folders: [`${PROGRAM_FILES}\\nodejs`],
+      folders: NODE_FOLDERS,
       unlessVariable: 'NVM_SYMLINK',
-      inUse: { paths: [under(`${PROGRAM_FILES}\\nodejs`)], names: ['node.exe'] },
+      inUse: { paths: NODE_FOLDERS.map(under), names: ['node.exe'] },
       steps: [updateMsi('node-lts', true)],
     },
   },
@@ -896,16 +904,7 @@ const items: SetupItem[] = [
 
 // --- macOS (SPEC 3.12): straight from each publisher, no Homebrew, no password (ADR-016).
 
-/** Where user-scope programs live on macOS. */
-const MAC_BIN = '%HOME%/.local/bin';
-/** The Node the wizard installs: the unpacked tarball, whole. */
-const MAC_NODE = '%HOME%/.local/node';
-const MAC_NODE_BIN = `${MAC_NODE}/bin`;
-/** Looked in after PATH; the engine's PATH already ends with these (SPEC 3.12). */
-export const MAC_FOLDERS = [MAC_BIN, MAC_NODE_BIN, '/opt/homebrew/bin', '/usr/local/bin'];
 const MAC_PYTHON = `python${PINS.python}`;
-/** The user's own applications folder first: it is where the wizard installs. */
-const MAC_APP_FOLDERS = ['%HOME%/Applications', '/Applications'];
 const DESIGN_MAC = {
   kind: 'mac-app',
   source: { repo: APP_REPOS['design-system'], asset: 'DesignSystem.dmg' },
