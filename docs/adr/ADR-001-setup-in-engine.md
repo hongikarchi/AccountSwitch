@@ -1,6 +1,6 @@
 # ADR-001 The setup wizard lives in the engine and page; the shell only does native windows
 
-Status: accepted, 2026-11-06
+Status: accepted, 2026-11-06. Amended by ADR-053 (2026-12-27, #420): a check runs in a process of its own that the engine starts; install runs stay in the engine.
 
 ## Context
 

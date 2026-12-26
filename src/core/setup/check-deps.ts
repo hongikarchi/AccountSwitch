@@ -26,6 +26,8 @@ export interface CheckDeps {
    * is rebuilt from it, and it tells what a new terminal already finds.
    */
   startPath?: string;
+  /** Told the PATH rebuilt from the registry: a check in its own process passes it to the engine. */
+  pathRebuilt?: (path: string) => void;
   home: string;
   exists: (path: string) => boolean;
   /** Names of the folders directly inside a folder; empty when it cannot be read. */
@@ -122,6 +124,9 @@ export async function refreshEnginePath(deps: CheckDeps) {
   }
   const snapshot = await readWindowsSnapshot(deps.run, deps.env, deps.home);
   const path = snapshot && rebuildPath(snapshot, deps.env, deps.home);
-  if (path) setEnginePath(deps.env, path);
+  if (path) {
+    setEnginePath(deps.env, path);
+    deps.pathRebuilt?.(path);
+  }
   return { snapshot, refreshed: !!path };
 }
