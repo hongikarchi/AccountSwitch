@@ -9,22 +9,19 @@ import type {
 import { api, errors } from '../shared/gateway.ts';
 import {
   canStart,
-  confirmationsFor,
   groupsOfRun,
   hasPrograms,
   inCatalogOrder,
   initialPicks,
   isRunActive,
   missingItems,
-  parseLog,
-  parseOverview,
-  parseReport,
-  parseUpdates,
   picksCli,
   runRequest,
   usingGroups,
   type Confirmation,
 } from './setup-logic.ts';
+import { confirmationsFor } from './setup-sentences.ts';
+import { parseLog, parseOverview, parseReport, parseUpdates } from './setup-answers.ts';
 import { LogPanel, WarningDialog } from './setup-stepper.tsx';
 import { EmptyState } from '../shared/empty-state.tsx';
 import { failureMessage, parseRun } from '../shared/engine-answers.ts';
@@ -32,10 +29,11 @@ import { checklist } from './setup-checklist.tsx';
 import { FirstScreen, ProgramScreen, SetupScreen } from './setup-screens.tsx';
 import './setup.css';
 
-// The 설치 tab (SPEC 3): the first screen, the checklist of the two modes, and the run screen. The
-// server owns a run, so this page only ever draws what it answers, and comes back to the same place
-// after a reload. Nothing starts a run but the buttons that call `startRun`. On macOS the catalog
-// has nothing to pick, so the tab is only the checklist, in 점검만 (SPEC 1, 3.11).
+// The 설치 tab (SPEC 3): the first screen, the program screen, and the checklist of the two modes,
+// which shows a run on its rows. The server owns a run, so this page only ever draws what it
+// answers, and comes back to the same place after a reload. Nothing starts a run but the buttons
+// that call `startRun`. With a catalog that has nothing to pick (none today), the tab is only the
+// checklist, in 점검만 (DESIGN 5.6).
 
 const POLL_MS = 1000;
 const message = (error: unknown) => failureMessage(error, errors);

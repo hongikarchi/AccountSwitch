@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Hint } from '../shared/hint.tsx';
 import { IconButton, Mark } from '../shared/icon.tsx';
-import { ELEVATION_NOTE, type Confirmation, type NodeState, type StepView } from './setup-logic.ts';
+import { type Confirmation } from './setup-logic.ts';
+import { ELEVATION_NOTE, type NodeState, type StepView } from './setup-sentences.ts';
 
 /** The circle of a step (DESIGN 5.6), on the 24 px grid. Only the running ring moves. */
 function StepNode({ state, label }: { state: NodeState; label: string }) {
