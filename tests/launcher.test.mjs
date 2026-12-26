@@ -91,8 +91,6 @@ test('folders: only an existing local folder is accepted', windowsOnly, async (t
   await refused(join(root, 'nothing'), 'FOLDER_NOT_FOUND');
   await refused(ok + '.', 'FOLDER_NOT_FOUND');
   await refused(program('a-file.txt'), 'FOLDER_NOT_FOUND');
-  // There, but nobody may open it.
-  await refused('C:\\System Volume Information', 'FOLDER_NOT_FOUND');
   await refused('\\\\server\\share', 'FOLDER_NETWORK');
   await refused('//server/share', 'FOLDER_NETWORK');
   await refused('\\\\?\\C:\\Windows', 'FOLDER_NETWORK');

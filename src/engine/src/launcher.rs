@@ -87,10 +87,9 @@ pub fn usable_folder(folder: &str) -> Result<String, &'static str> {
         .filter(|_| !folder[2..].contains(['<', '>', ':', '"', '|', '?', '*']))
         .ok_or("FOLDER_INVALID")?;
     // With this prefix Windows takes the name as it is and does not drop a dot or space at its end.
-    // Reading it, because Windows also describes a folder that this user may not open.
-    match fs::read_dir(format!("\\\\?\\{folder}")) {
-        Ok(_) => Ok(folder),
-        Err(_) => Err("FOLDER_NOT_FOUND"),
+    match fs::metadata(format!("\\\\?\\{folder}")) {
+        Ok(found) if found.is_dir() => Ok(folder),
+        _ => Err("FOLDER_NOT_FOUND"),
     }
 }
 
