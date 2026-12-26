@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
-import { runChecks } from '../src/core/setup/checks.ts';
+import { runChecks } from '../src/core/setup/run-checks.ts';
 import { claudeFolders, stuckClaudeUpdate } from '../src/core/setup/claude-update.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
 import {

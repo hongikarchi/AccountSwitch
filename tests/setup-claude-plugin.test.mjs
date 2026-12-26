@@ -1,7 +1,7 @@
 // SPEC 3.3, 3.7, 3.12 (#337). Only the pretend CLI sees these arguments.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks } from '../src/core/setup/checks.ts';
+import { runChecks } from '../src/core/setup/run-checks.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import {
   BIN,

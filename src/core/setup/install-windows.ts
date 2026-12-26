@@ -7,6 +7,7 @@ import {
   readWindowsSnapshot,
   type WindowsSnapshot,
 } from '../system/environment.ts';
+import { planExecutionPolicy, POLICY_BLOCKED } from './execution-policy.ts';
 import { StepStop, type StepContext, type StepResult } from './install-context.ts';
 import type { InstallStep, SetupItem } from './types.ts';
 
@@ -32,28 +33,6 @@ export function appendPathEntry(
   const value = kept ? `${kept};${entry}` : entry;
   if (value.length > MAX_PATH_VALUE) throw new Error('USER_PATH_TOO_LONG');
   return { value, changed: true };
-}
-
-type PolicyPlan =
-  /** Nothing to do: scripts are allowed. */
-  | 'fine'
-  | 'set'
-  /** A group policy wins over CurrentUser (SPEC 3.5). */
-  | 'blocked-by-group'
-  /** The user chose something else on purpose. */
-  | 'left-alone';
-
-const ALLOWED_POLICIES = ['RemoteSigned', 'Unrestricted', 'Bypass'];
-
-/** SPEC 3.5: set only from `Undefined` or `Restricted`, and only with no group policy over it. */
-export function planExecutionPolicy(policies: Record<string, string>): PolicyPlan {
-  const enforced = [policies.MachinePolicy, policies.UserPolicy].find(
-    (policy) => policy && policy !== 'Undefined',
-  );
-  if (enforced) return ALLOWED_POLICIES.includes(enforced) ? 'fine' : 'blocked-by-group';
-  const current = policies.CurrentUser ?? 'Undefined';
-  if (ALLOWED_POLICIES.includes(current)) return 'fine';
-  return current === 'Undefined' || current === 'Restricted' ? 'set' : 'left-alone';
 }
 
 const READ_USER_PATH = [
@@ -195,7 +174,9 @@ export async function applyEnvironment(
   }
   if (variableChanged) await broadcast(context);
 
-  const plan = planExecutionPolicy(snapshot.executionPolicy);
+  const spec = context.item.check;
+  const allowed = spec.kind === 'environment' ? spec.allowedPolicies : [];
+  const plan = planExecutionPolicy(snapshot.executionPolicy, allowed);
   if (plan === 'set') {
     const set = await powershell(context, SET_EXECUTION_POLICY, 'execution policy', {
       ACCOUNTSWITCH_VALUE: step.executionPolicy,
@@ -205,10 +186,7 @@ export async function applyEnvironment(
   if (plan === 'blocked-by-group')
     return {
       ran: true,
-      needsUser: {
-        reason: 'POLICY_BLOCKED',
-        message: '회사나 학교의 정책이 스크립트 실행을 막고 있습니다. 관리자에게 문의하세요.',
-      },
+      needsUser: { reason: 'POLICY_BLOCKED', message: POLICY_BLOCKED },
     };
   if (plan === 'left-alone')
     return {

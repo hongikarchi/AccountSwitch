@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { executable } from '../src/core/cli.ts';
 import { loadAiContent } from '../src/core/setup/ai-content.ts';
-import { listFiles, listFolders } from '../src/core/setup/checks.ts';
+import { listFiles, listFolders } from '../src/core/setup/check-deps.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { dataFolder } from '../src/server/data-folder.ts';
 import { devAiSync, formatDevSync, parseDevSyncArgs } from './dev-ai-sync.ts';

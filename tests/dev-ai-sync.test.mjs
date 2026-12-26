@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { devAiSync, formatDevSync, parseDevSyncArgs } from '../scripts/dev-ai-sync.ts';
 import { SKILL_MANIFEST } from '../src/core/setup/ai-settings.ts';
-import { listFiles, listFolders } from '../src/core/setup/checks.ts';
+import { listFiles, listFolders } from '../src/core/setup/check-deps.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 
 const content = new Map([

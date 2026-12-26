@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyMarkedBlock, sha256Hex } from '../src/core/setup/edit-file.ts';
+import { planExecutionPolicy } from '../src/core/setup/execution-policy.ts';
 import { installEnvironment, StepStop, tasklistHas } from '../src/core/setup/install-context.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import {
@@ -15,7 +16,7 @@ import {
 } from '../src/core/setup/install-download.ts';
 import { describeCommand, readLogTail, redactLog } from '../src/core/setup/install-log.ts';
 import { readOnlyWarningOn, setReadOnlyWarning } from '../src/core/setup/rhino-xml.ts';
-import { appendPathEntry, planExecutionPolicy } from '../src/core/setup/install-windows.ts';
+import { appendPathEntry } from '../src/core/setup/install-windows.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
 import { memoryFiles } from './helpers/setup-install-helpers.mjs';
 
@@ -278,8 +279,9 @@ test('the execution policy changes only from Undefined or Restricted, under no g
     [{ MachinePolicy: 'RemoteSigned', CurrentUser: 'Undefined' }, 'fine'],
     [{ MachinePolicy: 'Undefined', UserPolicy: 'Undefined', CurrentUser: 'Undefined' }, 'set'],
   ];
+  const { allowedPolicies } = catalog.items.find((item) => item.id === 'env').check;
   for (const [policies, plan] of cases)
-    assert.equal(planExecutionPolicy(policies), plan, JSON.stringify(policies));
+    assert.equal(planExecutionPolicy(policies, allowedPolicies), plan, JSON.stringify(policies));
 });
 
 test('tasklist: only that exact program counts, in any letter case and any language', () => {

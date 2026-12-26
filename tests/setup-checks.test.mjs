@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
-import {
-  DEFAULT_TIMEOUTS,
-  refreshEnginePath,
-  runChecks,
-  versionMatches,
-} from '../src/core/setup/checks.ts';
+import { DEFAULT_TIMEOUTS, refreshEnginePath } from '../src/core/setup/check-deps.ts';
+import { versionMatches } from '../src/core/setup/checks.ts';
+import { runChecks } from '../src/core/setup/run-checks.ts';
 import { expandPath, pathHasFolder, rebuildPath } from '../src/core/system/environment.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
 
