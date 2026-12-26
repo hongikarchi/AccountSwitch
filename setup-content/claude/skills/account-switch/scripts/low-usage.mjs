@@ -12,6 +12,7 @@
 
 import {
   closeSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -174,6 +175,8 @@ setTimeout(() => process.exit(0), HOOK_MS).unref();
 try {
   // First, as Claude Code is still writing a long prompt.
   const { transcript_path: transcript } = await readEvent();
+  // Not recursive: without the app's data folder there is no app to leave it for.
+  if (!stat(FOLDER)) mkdirSync(FOLDER);
   writeFileSync(join(FOLDER, 'prompt'), '');
   // Not there: no account runs short, as nearly always.
   const low = JSON.parse(readFileSync(join(FOLDER, 'account.json'), 'utf8'));

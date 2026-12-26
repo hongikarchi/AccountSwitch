@@ -192,7 +192,6 @@ export async function startServer({
     on: () => setup.lowUsageNotice().on,
   });
   autoSwitch.start();
-  lowUsage.update();
   /** An added account's own folder, to sign in or out; the active one's login is the default. */
   /**
    * Where an account signs in: its folder, or (the account in use) the CLI's own login, so a
@@ -601,7 +600,9 @@ export async function startServer({
           .object({ on: z.boolean() })
           .strict()
           .parse(await body(request));
-        send(200, setup.setLowUsageNotice(on));
+        const answer = setup.setLowUsageNotice(on);
+        lowUsage.update();
+        send(200, answer);
         return;
       }
       if (url.pathname === '/api/v1/setup/log' && request.method === 'GET') {

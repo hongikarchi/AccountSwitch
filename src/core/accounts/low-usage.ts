@@ -137,12 +137,12 @@ export class LowUsage {
   /** Writes the file, or takes it away. Never fails: a notice is not worth an error elsewhere. */
   update() {
     try {
-      mkdirSync(this.folder, { recursive: true }); // The hook leaves its sign in it.
       const low = this.low();
-      const text = low ? JSON.stringify(low) : '';
+      const text = low && this.options.on() ? JSON.stringify(low) : '';
       if (text === this.written) return;
       const file = join(this.folder, 'account.json');
       if (text) {
+        mkdirSync(this.folder, { recursive: true });
         writeFileSync(file + '.tmp', text, { mode: 0o600 });
         renameSync(file + '.tmp', file);
       } else rmSync(file, { force: true });

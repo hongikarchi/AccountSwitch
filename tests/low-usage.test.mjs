@@ -193,15 +193,20 @@ test('numbers older than ten minutes come with their age, and an account without
   );
 });
 
-test('each prompt leaves a sign, also while no account runs short; without the app nothing is made', async (t) => {
+test('each prompt leaves a sign, the first one too; without the data folder nothing is made', async (t) => {
   const pc = computer(t);
   const sign = join(pc.data, 'low-usage', 'prompt');
-  rmSync(join(pc.data, 'low-usage', 'account.json'));
-  assert.equal(await pc.chat('chat').prompt(), '');
-  assert.equal(readFileSync(sign, 'utf8'), '');
+  const chat = pc.chat('chat');
+  // No account runs short, and on a computer where the notice was just turned on there is no folder.
   rmSync(join(pc.data, 'low-usage'), { recursive: true });
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await chat.prompt(), '');
+    assert.equal(readFileSync(sign, 'utf8'), '');
+    rmSync(sign);
+  }
+  rmSync(pc.data, { recursive: true });
   assert.equal(await pc.hook('{"prompt":"다음"}'), '');
-  assert.equal(existsSync(join(pc.data, 'low-usage')), false);
+  assert.equal(existsSync(pc.data), false);
 });
 
 test('old numbers, a limit that has refilled, an app that is off and a broken file say nothing', async (t) => {
@@ -227,8 +232,7 @@ test('old numbers, a limit that has refilled, an app that is off and a broken fi
   rmSync(join(pc.data, 'low-usage'), { recursive: true });
   assert.equal(await chat.prompt(), '');
   // Nothing of it used the notice up, and an event it cannot read is no error either.
-  mkdirSync(join(pc.data, 'low-usage'));
-  writeFileSync(join(pc.data, 'low-usage', 'account.json'), JSON.stringify(LOW));
+  pc.low();
   for (const input of ['', 'text', '{}']) assert.equal(await pc.hook(input), '', input);
   assert.ok(await chat.prompt());
 });
@@ -276,6 +280,7 @@ function app(t, rows, { settings, failure } = {}) {
     active: 'default',
     settings: { autoSwitch: false, threshold: 90, ...settings },
     autoSwitch: { failure },
+    on: true,
   };
   const low = new LowUsage({
     directory,
@@ -291,7 +296,7 @@ function app(t, rows, { settings, failure } = {}) {
     },
     usage: { cached: () => state.rows, settings: () => state.settings },
     autoSwitch: state.autoSwitch,
-    on: () => true,
+    on: () => state.on,
   });
   return {
     state,
@@ -326,6 +331,17 @@ test('the file is there while the account in use runs short, and says only what 
   assert.equal(next.look(), undefined);
   next.state.rows = [row('default', 95, 95, { signedIn: false })];
   assert.equal(next.look(), undefined);
+});
+
+test('with the notice off the app makes nothing, and what it had made goes at once', (t) => {
+  const pc = app(t, [row('default', 40, 91)]);
+  pc.state.on = false;
+  assert.equal(pc.look(), undefined);
+  assert.equal(existsSync(join(pc.file, '..')), false);
+  pc.state.on = true;
+  assert.ok(pc.look());
+  pc.state.on = false;
+  assert.equal(pc.look(), undefined);
 });
 
 test('an account has room only when it is signed in and its last numbers are under 80 %', (t) => {
@@ -443,8 +459,8 @@ function readings(t) {
     on: () => state.on,
     now,
   });
-  low.update();
   const sign = join(directory, 'low-usage', 'prompt');
+  mkdirSync(join(sign, '..'));
   return {
     state,
     usage,
