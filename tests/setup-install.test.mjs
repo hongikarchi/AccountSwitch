@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyMarkedBlock } from '../src/core/setup/edit-file.ts';
+import { applyMarkedBlock, sha256Hex } from '../src/core/setup/edit-file.ts';
 import { installEnvironment, StepStop, tasklistHas } from '../src/core/setup/install-context.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import {
@@ -12,7 +12,6 @@ import {
   fetchBytes,
   isAllowedDownload,
   saveDownload,
-  sha256Hex,
 } from '../src/core/setup/install-download.ts';
 import { describeCommand, readLogTail, redactLog } from '../src/core/setup/install-log.ts';
 import { readOnlyWarningOn, setReadOnlyWarning } from '../src/core/setup/rhino-xml.ts';

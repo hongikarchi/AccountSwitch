@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { InstallFiles } from './install-deps.ts';
 
 // Changing a file that is not all ours: read it only when it can be written back whole, change only
@@ -62,4 +63,8 @@ export function writeWithBackup(files: InstallFiles, path: string, text: string)
   const backup = path + BACKUP_SUFFIX;
   if (!files.read(backup)) files.copy(path, backup);
   files.write(path, text);
+}
+
+export function sha256Hex(bytes: string | Uint8Array) {
+  return createHash('sha256').update(bytes).digest('hex');
 }

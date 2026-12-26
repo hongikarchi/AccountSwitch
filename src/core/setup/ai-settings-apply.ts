@@ -7,7 +7,7 @@ import {
   type StaleFile,
 } from './ai-settings.ts';
 import { rowLabel } from './ai-settings-text.ts';
-import { sha256Hex } from './install-download.ts';
+import { sha256Hex } from './edit-file.ts';
 
 // SPEC 3.11: applying the plan of ai-settings.ts. What is replaced is backed up before it is
 // written. Files and Paseo are reached only through the `AiWriter` given.

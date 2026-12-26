@@ -2,15 +2,8 @@ import { join } from 'node:path';
 import { loadAiContent } from './ai-content.ts';
 import { paseoCli } from '../system/paseo-cli.ts';
 import { aiReader, paseoHome } from './ai-settings-pc.ts';
-import {
-  parsePrefs,
-  pendingRows,
-  placesOf,
-  planAiSettings,
-  PREFS_FILE,
-  prefsText,
-  type Places,
-} from './ai-settings.ts';
+import { pendingRows, placesOf, planAiSettings, type Places } from './ai-settings.ts';
+import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
 import type { StepContext, StepResult } from './install-context.ts';
 import { applyAiSettings, type AiWriter } from './ai-settings-apply.ts';
 import { resultSummary } from './ai-settings-text.ts';

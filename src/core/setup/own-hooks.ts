@@ -1,4 +1,4 @@
-import type { AiPrefs } from './ai-settings.ts';
+import type { AiPrefs } from './ai-settings-prefs.ts';
 import { isObject } from './json.ts';
 
 // SPEC 3.11: the hook handlers of this app in Claude Code's settings.json, always beside the user's

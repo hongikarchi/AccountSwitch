@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadAiContent } from '../src/core/setup/ai-content.ts';
-import { DEFAULT_PREFS, planAiSettings } from '../src/core/setup/ai-settings.ts';
+import { planAiSettings } from '../src/core/setup/ai-settings.ts';
+import { DEFAULT_PREFS } from '../src/core/setup/ai-settings-prefs.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
 import { keepRunningState, withKeepRunning } from '../src/core/setup/paseo-desktop.ts';
 import { cardGroups, initialPicks } from '../src/ui/setup/setup-logic.ts';

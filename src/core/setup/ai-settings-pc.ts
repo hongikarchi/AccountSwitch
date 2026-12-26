@@ -3,14 +3,8 @@ import type { CheckDeps } from './check-deps.ts';
 import type { CommandRequest, CommandResult } from '../system/command-types.ts';
 import { findProgram, getEnv } from '../system/environment.ts';
 import { paseoCli, type PaseoCli } from '../system/paseo-cli.ts';
-import {
-  DEFAULT_PREFS,
-  parsePrefs,
-  PREFS_FILE,
-  type AiPrefs,
-  type AiReader,
-  type PaseoState,
-} from './ai-settings.ts';
+import type { AiReader, PaseoState } from './ai-settings.ts';
+import { DEFAULT_PREFS, parsePrefs, PREFS_FILE, type AiPrefs } from './ai-settings-prefs.ts';
 
 // SPEC 3.11: what the AI work settings need from this PC: the saved choices, Codex CLI, and
 // Paseo's config through Paseo's own CLI. Shared by the check, the step and the plan route.

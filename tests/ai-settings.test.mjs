@@ -8,17 +8,15 @@ import { applyAiSettings } from '../src/core/setup/ai-settings-apply.ts';
 import { planDetail, planSummary, resultSummary } from '../src/core/setup/ai-settings-text.ts';
 import {
   composeRules,
-  DEFAULT_PREFS,
   mergeSettings,
-  parsePrefs,
   pendingRows,
   placesOf,
   planAiSettings,
-  prefsText,
   RETIRED_SETTINGS,
   ruleHash,
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
+import { DEFAULT_PREFS, parsePrefs, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
 import { paseoCli } from '../src/core/system/paseo-cli.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
