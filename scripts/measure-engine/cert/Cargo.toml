@@ -1,0 +1,11 @@
+# Part of the probe of issue #389: a root and a certificate for the measuring script's own HTTPS
+# server on this computer, made anew for each run, so that no key is in the repository.
+[package]
+name = "probe-cert"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+rcgen = "0.14"
+time = "0.3"
