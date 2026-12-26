@@ -1,5 +1,5 @@
 // What the account-switch skill's programs share: where AccountSwitch keeps its data, and how an
-// account's name is shown.
+// account's name and a time are shown.
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -22,3 +22,13 @@ export const shown = (text) =>
     (_, name, at) =>
       (name.includes('"') ? '' : name.slice(0, name.length > 3 ? 2 : 1)) + '***' + at,
   );
+
+/**
+ * "오후 9:27". By hand, as are the dates beside it: Node's own Korean differs from version to version
+ * (24.15 writes "PM 9:27").
+ */
+export function clock(date) {
+  const hour = date.getHours();
+  const minute = String(date.getMinutes()).padStart(2, '0');
+  return `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${minute}`;
+}

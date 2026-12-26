@@ -23,7 +23,7 @@ import {
 } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { dataFolder, shown } from './shared.mjs';
+import { clock, dataFolder, shown } from './shared.mjs';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -102,9 +102,8 @@ function moment(iso) {
   const time = new Date(Math.round(Date.parse(iso) / MINUTE) * MINUTE);
   const midnight = (date) => new Date(date).setHours(0, 0, 0, 0);
   const days = Math.round((midnight(time) - midnight(Date.now())) / (24 * HOUR));
-  const day =
-    ['오늘', '내일'][days] ?? time.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
-  return `${day} ${time.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}`;
+  const day = ['오늘', '내일'][days] ?? `${time.getMonth() + 1}월 ${time.getDate()}일`;
+  return `${day} ${clock(time)}`;
 }
 
 const percent = (value) => `${Math.round(value)}%`;

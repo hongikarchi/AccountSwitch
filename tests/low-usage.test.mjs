@@ -115,6 +115,27 @@ test('one chat is told once, with the computer, the account, the limit, the refi
   }
 });
 
+test('the refill is written the Korean way on every Node, at midnight and noon too', async (t) => {
+  const times = [
+    [0, 0, '오전 12:00'],
+    [0, 5, '오전 12:05'],
+    [9, 5, '오전 9:05'],
+    [12, 0, '오후 12:00'],
+    [21, 27, '오후 9:27'],
+  ];
+  await Promise.all(
+    times.map(async ([hour, minute, words]) => {
+      const time = new Date();
+      time.setDate(time.getDate() + 3);
+      time.setHours(hour, minute, 0, 0);
+      const pc = computer(t, { limits: [{ ...LOW.limits[0], resetsAt: time.toISOString() }] });
+      const line = lineOf(await pc.chat('chat').prompt());
+      const day = `${time.getMonth() + 1}월 ${time.getDate()}일`;
+      assert.ok(line.includes(` 91%를 썼고 ${day} ${words}에 다시 채워집니다.`), line);
+    }),
+  );
+});
+
 test('another limit, another refill and another account are each told', async (t) => {
   const pc = computer(t);
   const chat = pc.chat('chat');
