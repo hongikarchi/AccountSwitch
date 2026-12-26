@@ -38,8 +38,8 @@ import {
   type Confirmation,
 } from './setup-logic.ts';
 import { ConfirmPanel, GroupLabel, StepRow, SummaryBar } from './setup-stepper.tsx';
-import { QuestionNews } from './question-news.tsx';
 import { IconButton } from '../shared/icon.tsx';
+import { HookSwitches } from './hook-switches.tsx';
 import { PageHead, SetupScreen } from './setup-screens.tsx';
 
 interface ChecklistProps {
@@ -202,7 +202,7 @@ export function checklist({
     ) : undefined;
     return (
       <StepRow key={item.id} view={view} describe={nested} control={control}>
-        {hasOwnRow(item) ? <QuestionNews disabled={busy || !!run} /> : null}
+        {hasOwnRow(item) ? <HookSwitches disabled={busy || !!run} /> : null}
       </StepRow>
     );
   };

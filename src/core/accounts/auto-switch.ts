@@ -26,6 +26,8 @@ interface Options {
   profiles: AccountProfiles;
   /** Make an account the default login, as the 사용 button does. */
   switchTo: (provider: Provider, id: string) => Promise<void>;
+  /** After each check, when its switches are made or have failed. */
+  checked?: () => void;
   now?: () => number;
   cooldownMs?: number;
 }
@@ -34,7 +36,7 @@ export class AutoSwitch {
   /** The latest automatic switch and the latest failed one, for the page. */
   last?: AutoSwitchEvent;
   failure?: AutoSwitchFailure;
-  private options: Required<Options>;
+  private options: Options & Required<Pick<Options, 'now' | 'cooldownMs'>>;
   private switchedAt = new Map<Provider, number>();
   private timer?: ReturnType<typeof setInterval>;
   private running = false;
@@ -78,6 +80,7 @@ export class AutoSwitch {
       }
     } finally {
       this.running = false;
+      this.options.checked?.();
     }
     return made;
   }
