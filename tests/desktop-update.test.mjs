@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -88,10 +88,14 @@ class Probe {
     }
 }`,
     );
-    execFileSync('dotnet', ['build', '-o', 'current', '-p:NuGetAudit=false'], {
-      cwd: root,
-      stdio: 'inherit',
-    });
+    // The build leaves logs and folders in its temp folder, and its servers would live on with it.
+    const temp = join(root, '.temp');
+    mkdirSync(temp);
+    execFileSync(
+      'dotnet',
+      ['build', '-o', 'current', '-p:NuGetAudit=false', '--disable-build-servers'],
+      { cwd: root, stdio: 'inherit', env: { ...process.env, TEMP: temp, TMP: temp } },
+    );
     const exe = join(root, 'current', 'Probe.exe');
     copyFileSync(exe, join(root, 'Update.exe'));
     execFileSync(exe, [], { cwd: root, stdio: 'inherit', timeout: 20000 });

@@ -17,10 +17,11 @@ import {
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
 import { DEFAULT_PREFS, parsePrefs, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
+import { removeOldBackups } from '../src/core/setup/install-ai-settings.ts';
 import { paseoCli } from '../src/core/system/paseo-cli.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
-import { itemOf, withRunner } from './helpers/setup-install-helpers.mjs';
+import { itemOf, until, withRunner } from './helpers/setup-install-helpers.mjs';
 
 const HOME = 'C:\\Users\\tester';
 const RULES = `${HOME}\\.claude\\CLAUDE.md`;
@@ -1020,6 +1021,59 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     // Nothing of Paseo or Codex ran: neither is on this pretend PC.
     assert.equal(pc.calls.filter((call) => /Paseo\.exe$/i.test(call.program)).length, 0);
   }));
+
+test('a run removes the old backups of its kind, and a failed one removes none (#410)', async () => {
+  const place = `${HOME}\\.claude\\backups`;
+  const old = [1, 2, 3, 4].map((n) => `accountswitch-ai-settings-2026010${n}-000000`);
+  for (const fails of [false, true])
+    await withRunner({}, async ({ runner, pc, directory }) => {
+      pc.check.dataDirectory = directory;
+      pc.files.store.set(RULES, Buffer.from('mine\n'));
+      const made = () => [
+        ...new Set(
+          [...pc.files.store.keys()]
+            .filter((path) => path.startsWith(`${place}\\`))
+            .map((path) => path.slice(place.length + 1).split('\\')[0]),
+        ),
+      ];
+      pc.check.listFolders = (path) => (path === place ? [...old, ...made()] : []);
+      const removed = [];
+      pc.files.remove = (path) => removed.push(path);
+      const { write } = pc.files;
+      pc.files.write = (path, data) => {
+        if (fails && path.startsWith(SKILLS)) throw new Error('disk full');
+        write(path, data);
+      };
+      runner.start({ items: ['ai-settings'], mode: 'check' });
+      await until(() =>
+        ['done', 'failed'].includes(itemOf(runner.progress(), 'ai-settings').status),
+      );
+      assert.equal(itemOf(runner.progress(), 'ai-settings').status, fails ? 'failed' : 'done');
+      assert.equal(made().length, 1);
+      assert.deepEqual(removed, fails ? [] : [`${place}\\${old[1]}`]);
+    });
+});
+
+test('the backups are found in the home folder of Windows and of macOS (#410)', () => {
+  for (const [platform, home, place] of [
+    ['win32', HOME, `${HOME}\\.claude\\backups\\`],
+    ['darwin', '/Users/tester', '/Users/tester/.claude/backups/'],
+  ]) {
+    // In no order, as a disk may list them.
+    const names = [3, 1, 5, 2, 4].map((n) => `accountswitch-mcp-2026010${n}-000000`);
+    const removed = [];
+    const disk = {
+      listFolders: (path) => (path + place.at(-1) === place ? [...names] : []),
+      remove: (path) => removed.push(path),
+    };
+    const places = placesOf(platform, home);
+    const made = `${place}accountswitch-mcp-20260105-000000`;
+    removeOldBackups(disk, places, home, `${made}x`, 'mcp');
+    assert.deepEqual(removed, [], 'its own backup is not there');
+    removeOldBackups(disk, places, home, made, 'mcp');
+    assert.deepEqual(removed, [`${place}accountswitch-mcp-20260102-000000`]);
+  }
+});
 
 test('with nothing saved one run does it all: nothing is chosen or typed first', () =>
   withRunner({}, async ({ runner, pc, directory }) => {

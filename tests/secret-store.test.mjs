@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,8 +32,18 @@ const USER = 'example-user';
 // Spaces, quotes, a backslash, a dollar sign and Korean: a password is kept exactly.
 const PASSWORD = ' not real "pass" \\ $HOME 가나다 ';
 
+const scratches = [];
+// A program a test started can hold a file a moment longer on Windows.
+test.after(() =>
+  scratches.forEach((folder) =>
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+  ),
+);
+
 async function scratch() {
-  return mkdtemp(join(tmpdir(), 'accountswitch-secrets-'));
+  const directory = await mkdtemp(join(tmpdir(), 'accountswitch-secrets-'));
+  scratches.push(directory);
+  return directory;
 }
 
 /** A store on the fake keychain, which works on any OS (macOS's path of SPEC 8.2). */

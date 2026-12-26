@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,17 @@ const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh.mjs', import.meta.url))
 const FAKE_GIT = fileURLToPath(new URL('./helpers/fake-git.mjs', import.meta.url));
 const TOKEN = 'gho_FAKEtokenFAKEtokenFAKEtokenFAKE0000';
 
+const scratches = [];
+// A program a test started can hold a file a moment longer on Windows.
+test.after(() =>
+  scratches.forEach((folder) =>
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+  ),
+);
+
 function fakeGh(state = {}, git) {
   const folder = mkdtempSync(join(tmpdir(), 'accountswitch-gh-'));
+  scratches.push(folder);
   writeFileSync(join(folder, 'state.json'), JSON.stringify(state));
   if (git) writeFileSync(join(folder, 'git.json'), JSON.stringify(git));
   process.env.FAKE_GH_DIR = folder;

@@ -2079,7 +2079,8 @@ test('design-system add takes modules, pictures and served files, and the web ch
   const format = spawnSync(
     process.execPath,
     [prettier, '--check', '{src,tests,scripts}/**/*.{ts,tsx,css,mjs,json}', '*.{json,ts,html}'],
-    { cwd: root, encoding: 'utf8' },
+    // Without Node's cache, which Prettier leaves in the temp folder.
+    { cwd: root, encoding: 'utf8', env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: '1' } },
   );
   assert.equal(format.status, 0, format.stdout + format.stderr);
 

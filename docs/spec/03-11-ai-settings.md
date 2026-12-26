@@ -220,6 +220,8 @@ With numbers older than ten minutes it says so: "…은 30분 전 기준으로 7
 
 **Backup.** Before a file is first written in a run, it is copied to `~/.claude/backups/accountswitch-ai-settings-<YYYYMMDD-HHMMSS>/`, under `claude/…`, `codex/…`, `agents/…` or `paseo/…`. A skill folder is copied whole before it is replaced. A failed backup writes nothing for that target, and the run reports it.
 
+**Old backups (#410).** Every backup folder of the app in `~/.claude/backups/` is named `accountswitch-<kind>-<YYYYMMDD-HHMMSS>`; the kinds are `ai-settings` (a press and `npm run dev:ai-sync`), `question-news`, `low-usage-notice` and `mcp` (3.7). When a run, or a press of a switch, has succeeded and its own backup is there, the older ones of the same kind go, except the very first, which holds the user's own files from before the app touched them, and the newest three, the new one among them. Only a folder directly in that place whose whole name has that form is removed: a link is neither followed nor removed, and everything else there stays. A run that failed or backed up nothing removes nothing. A folder that cannot be removed does not fail the run; the next one tries again.
+
 **Check.** `installed` when no row is left to write: each is 같음 or 건너뜀. Otherwise `missing`. Either way it carries the line and the parts of "What the row says". Read only, like every check.
 
 **macOS.** `ai-settings` applies there as on Windows. The programs of the 설치 tab on macOS are in 3.12.

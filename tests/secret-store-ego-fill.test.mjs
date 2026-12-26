@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,8 +23,17 @@ const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', impor
 const USER = 'example-user-ego';
 const PASSWORD = 'not-real "pass" \\ $HOME 가나다';
 
+const scratches = [];
+// A program a test started can hold a file a moment longer on Windows.
+test.after(() =>
+  scratches.forEach((folder) =>
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+  ),
+);
+
 async function storeWithLogin() {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-ego-fill-'));
+  scratches.push(directory);
   process.env.FAKE_KEYCHAIN_FILE = join(directory, 'fake-keychain.json');
   const store = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
   await store.save({

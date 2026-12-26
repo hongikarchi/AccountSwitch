@@ -112,8 +112,8 @@ export const realInstallFiles: InstallFiles = {
   },
   rename: (from, to) => renameSync(from, to),
   // `maxRetries` is ignored without `recursive`. An installer that was just killed can hold its
-  // file a moment longer. Only ever given a file this code wrote, or what a stopped Claude Code
-  // update left behind (SPEC 3.10).
+  // file a moment longer. Only ever given a file this code wrote, an old backup of ours (SPEC
+  // 3.11), or what a stopped Claude Code update left behind (SPEC 3.10).
   remove: (path) => rmSync(path, { force: true, recursive: true, maxRetries: 3, retryDelay: 100 }),
   removeEmptyFolder: (path) => {
     try {

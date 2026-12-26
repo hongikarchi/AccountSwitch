@@ -24,6 +24,31 @@ export const backupFolderOf = (places: Places, home: string, now: Date, what = '
   places.join(home, '.claude', 'backups', `accountswitch-${what}-${stamp(now)}`);
 
 /**
+ * After a run that succeeded: of its kind of backup the very first and the newest three stay, `made`
+ * among them, and the others go (SPEC 3.11). Nothing goes when `made` is not there.
+ */
+export function removeOldBackups(
+  disk: { listFolders: (path: string) => string[]; remove: (path: string) => void },
+  places: Places,
+  home: string,
+  made: string,
+  what = 'ai-settings',
+) {
+  const root = places.join(home, '.claude', 'backups');
+  const name = new RegExp(`^accountswitch-${what}-\\d{8}-\\d{6}$`);
+  // A link is not among the folders listed. The time in the name sorts them, oldest first.
+  const found = disk.listFolders(root).filter((folder) => name.test(folder));
+  const folders = found.sort().map((folder) => places.join(root, folder));
+  if (!folders.includes(made)) return;
+  for (const folder of folders.filter((path) => path !== made).slice(1, -2))
+    try {
+      disk.remove(folder);
+    } catch {
+      // Held by a program: the next run tries again.
+    }
+}
+
+/**
  * The writer of a run, from plain file access: shared by the app's step and `npm run dev:ai-sync`
  * (SPEC 3.11). A backup copy is a read and a write, so its folders are made like any write.
  */
@@ -97,6 +122,8 @@ export async function applyAiSettingsStep(context: StepContext): Promise<StepRes
         message: outcome.failed.map((failed) => failed.message).join(' '),
       },
     };
+  const disk = { listFolders: check.listFolders, remove: files.remove };
+  removeOldBackups(disk, places, check.home, backupFolder);
   return {
     ran: true,
     // The result the row shows (SPEC 3.11): what was put in, what was replaced, the backup.

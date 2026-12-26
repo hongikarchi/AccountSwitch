@@ -2,7 +2,16 @@
 // files and skills only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { devAiSync, formatDevSync, parseDevSyncArgs } from '../scripts/dev-ai-sync.ts';
@@ -222,6 +231,80 @@ test('dev:ai-sync: a rules file not written by AccountSwitch is replace, and kee
   assert.equal(prefs.written['rules:codex'], 'abc');
   assert.deepEqual(prefs.newsMade, ['hooks']);
   assert.ok(prefs.written['rules:claude']);
+});
+
+/** The home after a first run, with these older backups in it, each with a file inside. */
+async function withBackups(t, names) {
+  const pc = scratch(t);
+  await pc.run();
+  const place = join(pc.home, '.claude', 'backups');
+  for (const name of names) pc.put(join(place, name, 'claude', 'CLAUDE.md'), name);
+  /** Changes a skill on this PC and applies again, which backs it up. */
+  const again = (options) => {
+    pc.put(join(pc.home, '.claude', 'skills', 'demo', 'SKILL.md'), 'my own edit\n');
+    return pc.run({ replace: true, ...options });
+  };
+  return { ...pc, place, again, left: () => readdirSync(place).sort() };
+}
+const day = (n) => `accountswitch-ai-settings-2026010${n}-000000`;
+const NEW = 'accountswitch-ai-settings-20261214-010203';
+
+test('old backups go after a run, except the very first and the newest three (#410)', async (t) => {
+  const others = [
+    // Other kinds, and names that only look like ours.
+    ...[1, 2, 3, 4, 5].map((n) => `accountswitch-question-news-2026010${n}-000000`),
+    `${day(2)}-copy`,
+    `my-${day(2)}`,
+    'accountswitch-ai-settings-old',
+    'mine',
+  ];
+  const pc = await withBackups(t, [...[1, 2, 3, 4, 5].map(day), ...others]);
+  // A link and a file with such a name are no backup of ours.
+  const elsewhere = join(pc.home, 'elsewhere');
+  pc.put(join(elsewhere, 'kept.txt'), 'kept');
+  symlinkSync(elsewhere, join(pc.place, day(6)), 'junction');
+  pc.put(join(pc.place, day(7)), 'a file');
+  const result = await pc.again();
+  assert.match(result.backupFolder, new RegExp(`${NEW}$`));
+  assert.deepEqual(
+    pc.left(),
+    [...[1, 4, 5, 6, 7].map(day), NEW, ...others].sort(),
+    'the days 2 and 3 went',
+  );
+  assert.equal(readFileSync(join(pc.place, day(1), 'claude', 'CLAUDE.md'), 'utf8'), day(1));
+  assert.deepEqual(readdirSync(elsewhere), ['kept.txt']);
+});
+
+test('up to four backups all stay, and so do all when a run made none or failed (#410)', async (t) => {
+  const few = await withBackups(t, [1, 2, 3].map(day));
+  await few.again();
+  assert.deepEqual(few.left(), [...[1, 2, 3].map(day), NEW]);
+
+  const names = [1, 2, 3, 4, 5].map(day);
+  const pc = await withBackups(t, names);
+  assert.equal((await pc.run()).backupFolder, undefined);
+  assert.deepEqual(pc.left(), names);
+  const manifest = join(pc.home, '.claude', 'skills', 'demo', SKILL_MANIFEST);
+  const failed = await pc.again({
+    write: (path, data) => {
+      if (path === manifest) throw new Error('disk full');
+      realInstallFiles.write(path, data);
+    },
+  });
+  assert.equal(byId(failed)['skill:demo'].result, 'failed');
+  assert.deepEqual(pc.left(), [...names, NEW]);
+});
+
+test('an old backup that cannot be removed does not fail the run, and the others go (#410)', async (t) => {
+  const pc = await withBackups(t, [1, 2, 3, 4, 5].map(day));
+  const result = await pc.again({
+    remove: (path) => {
+      if (path.endsWith(day(2))) throw Object.assign(new Error('held'), { code: 'EBUSY' });
+      realInstallFiles.remove(path);
+    },
+  });
+  assert.equal(byId(result)['skill:demo'].result, 'done');
+  assert.deepEqual(pc.left(), [...[1, 2, 4, 5].map(day), NEW]);
 });
 
 test('dev:ai-sync: options', () => {
