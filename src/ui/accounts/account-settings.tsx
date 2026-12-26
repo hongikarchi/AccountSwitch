@@ -9,6 +9,7 @@ import { Hint } from '../shared/hint.tsx';
 import { remaining } from '../keys/service-logic.ts';
 import { providers } from '../../core/providers.ts';
 import type { Provider } from '../../core/providers.ts';
+import { useBeat } from '../shared/beat.ts';
 const schema = z.object({
   profiles: z.array(z.object({ id: z.string(), provider: z.enum(providers), label: z.string() })),
   active: z.record(z.string(), z.string()),
@@ -37,6 +38,61 @@ const loginSchema = z.array(
   }),
 );
 type Login = z.infer<typeof loginSchema>[number];
+const inProgress = (login?: Login | null) =>
+  login?.state === 'running' || login?.state === 'stopping';
+
+// How long after an answer the page asks again (SPEC 2.5).
+const ACCOUNTS_MS = 2000;
+const LOGINS_MS = 5000;
+const LOGIN_RUNNING_MS = 1000;
+
+/** The value there was when the new one says the same, so an answer without news draws nothing. */
+const kept =
+  <T,>(next: T) =>
+  (now?: T) =>
+    now && JSON.stringify(now) === JSON.stringify(next) ? now : next;
+
+/** The accounts and the sign-ins of both services, read once for the page while `shown`. */
+export function useAccounts(shown: boolean) {
+  const [data, setData] = useState<z.infer<typeof schema>>();
+  const [logins, setLogins] = useState<Login[]>();
+  const [failure, setFailure] = useState<{ text: string }>();
+  const refresh = async () => setData(kept(schema.parse(await api('/accounts'))));
+  useBeat(
+    () =>
+      refresh().then(
+        () => setFailure(undefined),
+        () => setFailure({ text: '계정 목록을 불러오지 못했습니다.' }),
+      ),
+    shown ? ACCOUNTS_MS : undefined,
+  );
+  // An answer already on its way when a sign-in starts or is cancelled here is older than that.
+  const latest = useRef(0);
+  const loggingIn = !!logins?.some(inProgress);
+  useBeat(
+    async () => {
+      const mine = ++latest.current;
+      try {
+        const value = loginSchema.parse(await api('/accounts/login'));
+        if (mine === latest.current) setLogins(kept(value));
+      } catch {
+        setFailure({ text: '로그인 상태를 확인하지 못했습니다. 새로고침하세요.' });
+      }
+    },
+    loggingIn ? LOGIN_RUNNING_MS : shown ? LOGINS_MS : undefined,
+    // The person is in the browser then, with this window behind it.
+    loggingIn,
+  );
+  /** What the engine answered to a sign-in started or cancelled here. */
+  const setLogin = (changed: Login[]) => {
+    latest.current++;
+    setLogins((now = []) => [
+      ...now.filter((row) => !changed.some(({ provider }) => provider === row.provider)),
+      ...changed,
+    ]);
+  };
+  return { data, setData, refresh, logins, setLogin, failure };
+}
 const failures: Record<string, string> = {
   LOGIN_TIMEOUT: '10분 안에 로그인을 마치지 못했습니다.',
   DEVICE_LOGIN_DISABLED:
@@ -178,16 +234,19 @@ export function ServiceHead({ provider }: { provider: Provider }) {
 
 export function AccountSettings({
   provider,
+  accounts,
   usage,
   notice,
 }: {
   provider: Provider;
+  accounts: ReturnType<typeof useAccounts>;
   /** This service's accounts from the page's usage view (who is signed in, usage). */
   usage?: AccountUsage[];
   /** A line between the head and the accounts (SPEC 3.10). */
   notice?: ReactNode;
 }) {
-  const [data, setData] = useState<z.infer<typeof schema>>();
+  const { data, setData, refresh, logins, setLogin, failure } = accounts;
+  const login = logins?.find((row) => row.provider === provider);
   const [label, setLabel] = useState('');
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState('');
@@ -197,7 +256,6 @@ export function AccountSettings({
     setMessageFailed(true);
   };
   const [busy, setBusy] = useState(false);
-  const [login, setLogin] = useState<Login>();
   // A failed login stays until dismissed or retried; success and cancel leave nothing behind.
   const [dismissed, setDismissed] = useState<string>();
   const [renaming, setRenaming] = useState<string>();
@@ -207,8 +265,7 @@ export function AccountSettings({
   // Dragging a row onto another moves it there (the order is saved per service).
   const [dragging, setDragging] = useState<string>();
   const [over, setOver] = useState<string>();
-  const loggingIn = login?.state === 'running' || login?.state === 'stopping';
-  const refresh = async () => setData(schema.parse(await api('/accounts')));
+  const loggingIn = inProgress(login);
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const notify = (text: string) => {
     setMessage(text);
@@ -229,58 +286,21 @@ export function AccountSettings({
     ]),
   );
   useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const value = schema.parse(await api('/accounts'));
-        if (alive) setData(value);
-      } catch {
-        if (alive) fail('계정 목록을 불러오지 못했습니다.');
-      }
-      if (alive) timer = setTimeout(() => void poll(), 2000);
-    };
-    void poll();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, []);
-  // The login or logout this screen is following, so its end is noticed even between polls.
-  const watching = useRef<string>(undefined);
+    if (failure) fail(failure.text);
+  }, [failure]);
+  // The login or logout last seen here (null: none), so its end is noticed even between looks.
+  const seen = useRef<Login | null>(undefined);
   useEffect(() => {
-    let alive = true,
-      timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const statuses = loginSchema.parse(await api('/accounts/login'));
-        if (alive) {
-          const status = statuses.find((row) => row.provider === provider);
-          setLogin(status);
-          if (status && ['running', 'stopping'].includes(status.state))
-            watching.current = status.id;
-          const ended =
-            status &&
-            status.id === watching.current &&
-            !['running', 'stopping'].includes(status.state);
-          if (ended) {
-            watching.current = undefined;
-            window.dispatchEvent(new Event('accounts-changed'));
-            if (status.state === 'succeeded')
-              notify(status.operation === 'logout' ? '로그아웃됨' : '로그인됨');
-          }
-        }
-      } catch {
-        if (alive) fail('로그인 상태를 확인하지 못했습니다. 새로고침하세요.');
-      }
-      if (alive) timer = setTimeout(() => void poll(), 1000);
-    };
-    void poll();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [provider]);
+    if (!logins) return;
+    const before = seen.current;
+    seen.current = login ?? null;
+    if (before === undefined || !login || inProgress(login)) return;
+    const followed = before?.id === login.id;
+    if (followed && !inProgress(before)) return;
+    window.dispatchEvent(new Event('accounts-changed'));
+    if (followed && login.state === 'succeeded')
+      notify(login.operation === 'logout' ? '로그아웃됨' : '로그인됨');
+  }, [logins]);
   const action = async (task: () => Promise<void>) => {
     setBusy(true);
     setMessage('');
@@ -302,14 +322,11 @@ export function AccountSettings({
         id,
         ...(browser ? { browser: true } : {}),
       });
-      const started = loginSchema.parse([result])[0];
-      watching.current = started.id;
-      setLogin(started);
+      setLogin(loginSchema.parse([result]));
     });
   const cancelLogin = () =>
     void action(async () => {
-      const result = loginSchema.parse(await api('/accounts/login/cancel', 'POST', { provider }));
-      setLogin(result.find((row) => row.provider === provider));
+      setLogin(loginSchema.parse(await api('/accounts/login/cancel', 'POST', { provider })));
     });
   const remove = async (id: string) => {
     await api('/accounts/remove', 'POST', { provider, id, deleteLocalData: true });
