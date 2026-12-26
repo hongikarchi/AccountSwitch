@@ -1201,8 +1201,18 @@ test('정리: only what AccountSwitch wrote goes, saved first, inside the lock, 
       },
     },
     async ({ runner, pc }) => {
+      const place = CLAUDE_CONFIG.replace('.claude.json', '.claude\\backups');
+      const old = [1, 2, 3, 4].map((n) => `accountswitch-mcp-2026010${n}-000000`);
+      pc.check.listFolders = (path) =>
+        path === place
+          ? [...old, ...new Set(backups(pc).map((file) => file.split('\\').at(-2)))]
+          : [];
+      const removed = [];
+      pc.files.remove = (path) => removed.push(path);
       runner.start(confirmed);
       await runner.settled();
+      // Of the older backups only the second goes (SPEC 3.11, #410).
+      assert.deepEqual(removed, [`${place}\\${old[1]}`]);
       const item = itemOf(runner.progress(), 'shared-mcp');
       assert.equal(item.status, 'done');
       assert.match(

@@ -1,5 +1,5 @@
 // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
-import { backupFolderOf } from './install-ai-settings.ts';
+import { backupFolderOf, removeOldBackups } from './install-ai-settings.ts';
 import { StepStop, type StepContext, type StepResult } from './install-context.ts';
 import { placesOf } from './ai-settings.ts';
 import { codexCleanUp, programNames, sharedClaudeServers } from './shared-mcp.ts';
@@ -62,6 +62,8 @@ export async function removeSharedMcp(context: StepContext): Promise<StepResult>
     }
   }
   if (!removed.length) return { ran: true };
+  const disk = { listFolders: check.listFolders, remove: files.remove };
+  removeOldBackups(disk, places, check.home, folder, 'mcp');
   return {
     ran: true,
     note: `${programNames(removed)} 공통 연결을 지웠습니다. 백업은 ${places.show(folder)} 에 있습니다.`,

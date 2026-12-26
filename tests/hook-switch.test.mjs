@@ -32,9 +32,19 @@ function pretendPc(settings, { script = true, ours = QUESTION_NEWS } = {}) {
     home: HOME,
     directory: DATA,
     now: () => new Date('2026-01-02T03:04:05Z'),
+    listFolders: (path) => [
+      ...new Set(
+        [...store.keys()]
+          .filter((file) => file.startsWith(`${path}\\`))
+          .map((file) => file.slice(path.length + 1).split('\\')[0]),
+      ),
+    ],
     files: {
       read: (path) => store.get(path),
       write: (path, bytes) => void store.set(path, Buffer.from(bytes)),
+      remove: (path) => {
+        for (const file of [...store.keys()]) if (file.startsWith(`${path}\\`)) store.delete(file);
+      },
     },
   };
   return {
@@ -76,6 +86,23 @@ test('the switch adds one handler to each of five events, in the form Claude Cod
     `${HOME}\\.claude\\backups\\accountswitch-question-news-20260102-030405\\claude\\settings.json`,
   );
   assert.equal(pc.store.get(backup).toString(), print({ model: 'opus' }));
+});
+
+test('of its backups the first and the newest three stay, whatever the other switch has (#410)', () => {
+  const pc = pretendPc(print({ model: 'opus' }));
+  const press = (ours, day, on) => {
+    pc.deps.now = () => new Date(`2026-01-0${day}T03:04:05Z`);
+    setHooks(pc.deps, ours, on);
+  };
+  press(LOW_USAGE_NOTICE, 1, true);
+  press(LOW_USAGE_NOTICE, 2, false);
+  for (const day of [1, 2, 3, 4, 5, 6]) press(QUESTION_NEWS, day, day % 2 === 1);
+  // Nothing to change, so no backup and nothing removed.
+  press(QUESTION_NEWS, 7, false);
+  const left = (name) =>
+    pc.backups().flatMap((path) => path.match(`${name}-2026010(.)-030405`)?.[1] ?? []);
+  assert.deepEqual(left('question-news').sort(), ['1', '4', '5', '6']);
+  assert.deepEqual(left('low-usage-notice').sort(), ['1', '2']);
 });
 
 test('the script the handlers run is one the app delivers', () => {

@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { DomainError } from '../errors.ts';
 import { placesOf } from './ai-settings.ts';
 import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
-import { backupFolderOf } from './install-ai-settings.ts';
+import { backupFolderOf, removeOldBackups } from './install-ai-settings.ts';
 import type { InstallFiles } from './install-deps.ts';
 import { isObject } from './json.ts';
 import { hasHooks, takesHooks, withHooks, withoutHooks, type OwnHooks } from './own-hooks.ts';
@@ -28,7 +28,8 @@ function settingsOf(bytes: Buffer | undefined, ours: OwnHooks) {
 }
 
 interface HookDeps {
-  files: Pick<InstallFiles, 'read' | 'write'>;
+  files: Pick<InstallFiles, 'read' | 'write' | 'remove'>;
+  listFolders: (path: string) => string[];
   platform: string;
   home: string;
   /** AccountSwitch's data folder, which holds `ai-settings.json`. */
@@ -66,6 +67,7 @@ export function setHooks(deps: HookDeps, ours: OwnHooks, on: boolean) {
   if (on && !files.read(script)) throw new DomainError('HOOKS_NOT_INSTALLED');
   const prefsPath = join(deps.directory, PREFS_FILE);
   const prefs = parsePrefs(files.read(prefsPath));
+  const folder = backupFolderOf(places, deps.home, deps.now(), ours.name);
   // A running Claude Code may write the file too, so it is read again just before the write.
   for (let attempt = 0; attempt < 3; attempt++) {
     const bytes = readSettings(deps, places.settings);
@@ -73,10 +75,7 @@ export function setHooks(deps: HookDeps, ours: OwnHooks, on: boolean) {
     const without = withoutHooks(current, script, ours.made(prefs));
     const next = on ? withHooks(without, script, ours) : { settings: without, made: [] };
     if (next.settings !== current) {
-      if (bytes) {
-        const folder = backupFolderOf(places, deps.home, deps.now(), ours.name);
-        files.write(places.join(folder, 'claude', 'settings.json'), bytes);
-      }
+      if (bytes) files.write(places.join(folder, 'claude', 'settings.json'), bytes);
       const indent = /^([ \t]+)"/m.exec(bytes?.toString('utf8') ?? '')?.[1] ?? '  ';
       const again = readSettings(deps, places.settings);
       if (bytes ? !again?.equals(bytes) : again) continue;
@@ -84,6 +83,8 @@ export function setHooks(deps: HookDeps, ours: OwnHooks, on: boolean) {
     }
     const kept = prefsText({ ...prefs, ...ours.prefs(on, next.made) });
     if (kept !== prefsText(prefs)) files.write(prefsPath, kept);
+    const disk = { listFolders: deps.listFolders, remove: files.remove };
+    removeOldBackups(disk, places, deps.home, folder, ours.name);
     return;
   }
   throw new DomainError('HOOKS_SETTINGS_BUSY');

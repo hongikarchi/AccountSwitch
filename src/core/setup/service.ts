@@ -118,8 +118,8 @@ export class SetupService {
 
   private hookDeps() {
     const { files = realInstallFiles, now = () => new Date() } = this.installOverrides;
-    const { platform, home } = this.deps;
-    return { files, now, platform, home, directory: this.directory };
+    const { platform, home, listFolders } = this.deps;
+    return { files, now, platform, home, listFolders, directory: this.directory };
   }
   private setHooks(ours: OwnHooks, on: boolean) {
     // A run may be writing the same files.

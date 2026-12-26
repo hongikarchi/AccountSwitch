@@ -8,7 +8,11 @@ import {
 } from '../src/core/setup/ai-settings.ts';
 import { parsePrefs, PREFS_FILE, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
 import { applyAiSettings } from '../src/core/setup/ai-settings-apply.ts';
-import { aiWriter, backupFolderOf } from '../src/core/setup/install-ai-settings.ts';
+import {
+  aiWriter,
+  backupFolderOf,
+  removeOldBackups,
+} from '../src/core/setup/install-ai-settings.ts';
 
 // SPEC 3.11, `npm run dev:ai-sync`: a developer's command that applies this repository's
 // `setup-content/claude/` (the rule files and the skills) to this PC without a release, with the
@@ -140,6 +144,7 @@ export async function devAiSync(options: DevSyncOptions): Promise<DevSyncResult>
     for (const id of recorded) current.written[id] = outcome.written[id];
     options.write(prefsPath, prefsText(current));
   }
+  if (!outcome.failed.length) removeOldBackups(options, places, options.home, backupFolder);
   return { rows, backupFolder: outcome.backedUp ? places.show(backupFolder) : undefined };
 }
 
