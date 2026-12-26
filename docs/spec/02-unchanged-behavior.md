@@ -65,6 +65,16 @@ Sparkle can resume a pending install without looking for a newer one ([Sparkle #
   - Only the data folder: a link inside it is left as it is, and so is what it points to. When `ACCOUNTSWITCH_DATA` names another folder that already holds something, or the usual data folder is itself a link, only `profiles` and `launch.json` in it are set. A folder on a network share is left as it is.
   - The start waits for this, three seconds at most, before it signs anybody in and writes `launch.json`; what is left is done while the app runs. The user's own access is never taken away in between. When something cannot be set the app starts all the same, and the server names on its error output what is left: the folder, or an account's folder in `profiles`.
 - **A second start** on the same data folder shows the running app, whose address and process are in `launch.json`, only when that process is this user's and is the one that listens on that port of `127.0.0.1`; the system is asked (`netstat`, on macOS `lsof`). Otherwise it starts the app. When the process lives and the system does not answer within five seconds, it starts the app if nothing listens on that port; if something does, it ends and says in Korean to restart the computer (ADR-043).
+- **When the page asks the server (#394).** One reading serves the whole page, and the next one starts this long after its answer:
+
+  | What | At rest | |
+  |---|---|---|
+  | The accounts and which is in use | 2 s | so a switch made elsewhere (2.2, 2.6) shows within 2 s |
+  | The sign-ins | 5 s | 1 s while one runs, also with the window out of sight, because the person is in the browser then |
+  | The use (2.3) | 1 min | also with the window out of sight: it keeps the numbers and the logins of unused accounts fresh |
+  | Whether the CLIs and Paseo are there | never | 5 s while one is missing |
+
+  Out of sight (in the tray, or all of it covered) it asks for nothing else, and reads at once when it is shown again. The accounts and the sign-ins at rest are asked for only on the 계정 tab, at once when it is opened. What the user does on the page shows from its own answer.
 - **When the server ends by itself**, the Windows shell starts it again, three times at most, and writes when it ended, with its exit code, its process id and how long it ran, to `logs\engine-stderr-YYYY-MM-DD.log` in the data folder, after whatever the server printed on its error output (#14). An end the shell asked for writes nothing.
 - **Without WebView2 (#5).** When Windows finds no WebView2 runtime, the window says so in plain Korean, "화면을 보여 줄 프로그램 없음", with the program's name, a button to Microsoft's own download page for it (`https://developer.microsoft.com/ko-kr/microsoft-edge/webview2/consumer/`, in the default browser) and 다시 확인, which tries again after the install without restarting AccountSwitch. Nothing is downloaded or installed by AccountSwitch. Any other failure to show the window asks to quit and start again. Windows' English message goes only to `logs\shell-YYYY-MM-DD.log` in the data folder.
 - Claude Code is found as its own install, a global npm package or on the PATH; Codex CLI as a global npm package, through Homebrew or on the PATH. The macOS app takes the PATH of the login shell. `ACCOUNTSWITCH_CLAUDE_PATH` and `ACCOUNTSWITCH_CODEX_PATH` name the programs when they are elsewhere.
