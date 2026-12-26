@@ -738,7 +738,7 @@ test('the Paseo 열기 route (SPEC 4.1) needs the session and origin; no real Pa
         [200, { folder: project, workspaceId: 'w-1', shown: 'window' }],
       );
       // No agent made, no message sent, and nothing started: the shell brings Paseo forward.
-      assert.ok(!written(log).some((c) => c[0] === 'run' || c[0] === 'send'));
+      assert.ok(!written(log).some(({ args: [c] }) => c === 'run' || c === 'send'));
       assert.deepEqual(written(windows), []);
     } else {
       assert.deepEqual([opened.status, (await opened.json()).code], [409, 'UNSUPPORTED_PLATFORM']);

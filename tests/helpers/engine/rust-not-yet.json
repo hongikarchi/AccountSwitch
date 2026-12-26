@@ -32,7 +32,6 @@
   ],
   "server.test.mjs": [
     "the API needs the launch token session, this origin for writes, and this address",
-    "the launcher routes need the session and origin; open never starts a real process",
     "the 계정 tab hears when Claude Code is missing only because its update stopped (SPEC 3.10)",
     "the AI work settings: no plan and no choices to save, only the check and a run (SPEC 3.11)",
     "the switch for waiting questions: read, turned, and nothing else in the body (SPEC 3.11)",
@@ -50,8 +49,7 @@
     "skip, retry and cancel answer with the run, and only when they apply",
     "GET /api/v1/setup/log gives the end of the log of today, with no secret in it",
     "elsewhere than Windows and macOS a run is refused and nothing starts",
-    "a server started with no fakes cannot start a real install under the test runner",
-    "the Paseo 열기 route (SPEC 4.1) needs the session and origin; no real Paseo"
+    "a server started with no fakes cannot start a real install under the test runner"
   ],
   "setup-check-process.test.mjs": [
     "the page gets the answer of a failed check, and the app goes on",

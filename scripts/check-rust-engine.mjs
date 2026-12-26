@@ -2,9 +2,10 @@
 // today's. Only the files that start an engine run; the others do not depend on which one it is.
 // What it does not answer yet is in tests/helpers/engine/rust-not-yet.json and is skipped.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RUST_ENGINE, RUST_PRODUCT } from '../tests/helpers/engine/start-engine.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const userCargo = join(process.env.USERPROFILE ?? '', '.cargo', 'bin', 'cargo.exe');
@@ -19,14 +20,21 @@ const run = (program, args, env) => {
   if (error) process.exit(1);
 };
 
-run(existsSync(userCargo) ? userCargo : 'cargo', [
-  'build',
-  '--locked',
-  '--manifest-path',
-  'src/engine/Cargo.toml',
-  '--target-dir',
-  '.build/engine-target',
-]);
+const build = (...options) =>
+  run(existsSync(userCargo) ? userCargo : 'cargo', [
+    'build',
+    '--locked',
+    '--manifest-path',
+    'src/engine/Cargo.toml',
+    '--target-dir',
+    '.build/engine-target',
+    ...options,
+  ]);
+
+// First as an installed one would be: a test looks whether it knows of the stand-ins (ADR-052).
+build();
+copyFileSync(RUST_ENGINE, RUST_PRODUCT);
+build('--features', 'stand-ins');
 const files = readdirSync(join(root, 'tests'))
   .filter((name) => name.endsWith('.test.mjs'))
   .map((name) => join('tests', name))
