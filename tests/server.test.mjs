@@ -326,6 +326,8 @@ test('the switch for the notice about a short account: read, turned, and nothing
       return [response.status, await response.json()];
     };
     assert.deepEqual(await answer(), [200, { on: false }]);
+    // From the start there is a place for the hook's sign of a prompt.
+    assert.ok(existsSync(join(server.directory, 'low-usage')));
     // No Node on this pretend PC.
     assert.deepEqual(await answer('PUT', { on: true }), [409, { code: 'HOOKS_NODE_MISSING' }]);
     for (const body of [{}, { on: 'yes' }, { on: false, script: 'x' }])

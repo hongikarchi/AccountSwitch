@@ -16,8 +16,9 @@ export function HookSwitches({ disabled }: { disabled: boolean }) {
         disabled={disabled}
       >
         이 컴퓨터에서 쓰는 Claude 계정이 5시간이나 7일 한도의 90%를 넘으면, Claude Code가 다음 답
-        끝에 한 번 알리고 어느 계정으로 바꿀지 묻습니다. 계정은 바꿀 계정을 말했을 때만 바뀝니다. AI
-        작업 설정을 설치하면 켜지고, 끄면 다시 설치해도 꺼져 있습니다.
+        끝에 한 번 알리고 어느 계정으로 바꿀지 묻습니다. 계정은 바꿀 계정을 말했을 때만 바뀝니다.
+        창이 닫혀 있어도 알 수 있도록, 채팅에 말을 걸면 앱이 이 계정의 사용량을 5분에 한 번까지
+        읽습니다. AI 작업 설정을 설치하면 켜지고, 끄면 다시 설치해도 꺼져 있습니다.
       </HookSwitch>
       <HookSwitch
         path="/setup/question-news"

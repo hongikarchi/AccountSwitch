@@ -2,8 +2,9 @@
 // Has the AI tell the user, once, that the Claude account in use on this computer runs short.
 // Claude Code runs it as a hook before each prompt (AccountSwitch SPEC 3.11, ADR-048); no agent does.
 //
-// It reads the file AccountSwitch keeps while that account is over 90 % of a limit, and asks nobody.
-// It prints context for the AI or nothing, and always ends with 0.
+// It leaves a sign of the prompt, so that AccountSwitch reads the use when nothing else has it do so.
+// Then it reads the file AccountSwitch keeps while that account is over 90 % of a limit. It asks nobody
+// itself, prints context for the AI or nothing, and always ends with 0.
 //
 // A note per account, limit and refill, in the same folder, says which chat was given the line. It is
 // told once the line stands in an answer of that chat. A chat that never says it (a turn cut short, a
@@ -27,8 +28,10 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** Claude Code gives the hook 5 seconds. */
 const HOOK_MS = 2000;
-/** Older numbers tell nothing. */
+/** Older numbers are given with their age. */
 const FRESH_MS = 10 * MINUTE;
+/** Older ones of the account in use tell nothing. */
+const OLD_MS = HOUR;
 /** Claude Code ends a command after 10 minutes at most, so an answer still in work writes sooner. */
 const QUIET_MS = 15 * MINUTE;
 /** A session that keeps no transcript can never be seen saying it. */
@@ -105,19 +108,39 @@ function moment(iso) {
 
 const percent = (value) => `${Math.round(value)}%`;
 
-function lineOf({ name, others }, limits) {
+/** "3시간 전 ", or nothing for fresh numbers. */
+function age(iso, after = '') {
+  const ms = Date.now() - Date.parse(iso);
+  if (ms < FRESH_MS) return '';
+  const [unit, word] = [
+    [24 * HOUR, '일'],
+    [HOUR, '시간'],
+    [MINUTE, '분'],
+  ].find(([unit]) => ms >= unit);
+  return `${Math.floor(ms / unit)}${word} 전 ${after}`;
+}
+
+function lineOf({ name, checkedAt, others }, limits) {
   const computer = shown(hostname().split('.')[0]);
   const used = limits.map(
     ({ limit, usedPercent, resetsAt }) =>
       `${LIMITS[limit]} 한도의 ${percent(usedPercent)}를 썼고 ${moment(resetsAt)}에 다시 채워집니다.`,
   );
-  const room = others.map((other) => `${shown(other.name)}(${percent(other.usedPercent)} 사용)`);
+  const room = others
+    .filter((other) => other.checkedAt)
+    .map(({ name, checkedAt, usedPercent }) => {
+      const use =
+        usedPercent === undefined
+          ? '한도가 다시 채워짐'
+          : `${age(checkedAt)}${percent(usedPercent)} 사용`;
+      return `${shown(name)}(${use})`;
+    });
+  const unknown = others.filter((other) => !other.checkedAt).map((other) => shown(other.name));
   return [
-    `${MARK} ${computer}에서 쓰는 Claude 계정(${shown(name)})은`,
-    ...used,
-    room.length
-      ? `여유가 있는 계정: ${room.join(', ')}. 어느 계정으로 바꿀까요?`
-      : '여유가 확인된 다른 계정은 없습니다.',
+    `${MARK} ${computer}에서 쓰는 Claude 계정(${shown(name)})은 ${age(checkedAt, '기준으로 ')}${used.join(' ')}`,
+    ...(room.length ? [`여유가 있는 계정: ${room.join(', ')}.`] : []),
+    ...(unknown.length ? [`사용량을 모르는 계정: ${unknown.join(', ')}.`] : []),
+    others.length ? '어느 계정으로 바꿀까요?' : '여유가 확인된 다른 계정은 없습니다.',
   ].join(' ');
 }
 
@@ -151,10 +174,11 @@ setTimeout(() => process.exit(0), HOOK_MS).unref();
 try {
   // First, as Claude Code is still writing a long prompt.
   const { transcript_path: transcript } = await readEvent();
+  writeFileSync(join(FOLDER, 'prompt'), '');
   // Not there: no account runs short, as nearly always.
   const low = JSON.parse(readFileSync(join(FOLDER, 'account.json'), 'utf8'));
   process.kill(low.pid, 0); // Only asks whether the app still runs.
-  if (Math.abs(Date.now() - Date.parse(low.checkedAt)) < FRESH_MS) {
+  if (Math.abs(Date.now() - Date.parse(low.checkedAt)) < OLD_MS) {
     const limits = low.limits.filter(
       (limit) => Date.parse(limit.resetsAt) > Date.now() && claim(low.id, limit, transcript),
     );

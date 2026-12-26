@@ -182,10 +182,17 @@ export async function startServer({
     usage: accountUsage,
     profiles,
     switchTo,
-    checked: () => lowUsage.update(),
+    checked: () => void lowUsage.look(),
   });
-  const lowUsage = new LowUsage({ directory, profiles, usage: accountUsage, autoSwitch });
+  const lowUsage = new LowUsage({
+    directory,
+    profiles,
+    usage: accountUsage,
+    autoSwitch,
+    on: () => setup.lowUsageNotice().on,
+  });
   autoSwitch.start();
+  lowUsage.update();
   /** An added account's own folder, to sign in or out; the active one's login is the default. */
   /**
    * Where an account signs in: its folder, or (the account in use) the CLI's own login, so a

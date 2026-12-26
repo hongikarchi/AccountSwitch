@@ -14,6 +14,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
+import { AccountUsageService } from '../src/core/accounts/account-usage.ts';
+import { AutoSwitch } from '../src/core/accounts/auto-switch.ts';
 import { LowUsage } from '../src/core/accounts/low-usage.ts';
 
 // The notice that the Claude account in use runs short (SPEC 3.11, ADR-048): the file the app keeps,
@@ -39,7 +42,7 @@ const LOW = {
   name: '회사 계정',
   checkedAt: ago(MINUTE).toISOString(),
   limits: [{ limit: 'sevenDay', usedPercent: 91.4, resetsAt: later(3 * HOUR) }],
-  others: [{ name: '개인 계정', usedPercent: 20 }],
+  others: [{ name: '개인 계정', checkedAt: ago(MINUTE).toISOString(), usedPercent: 20 }],
 };
 
 function computer(t, over) {
@@ -166,6 +169,41 @@ test('a session that keeps no transcript does not use the notice up', async (t) 
   assert.ok(await chat.prompt());
 });
 
+test('numbers older than ten minutes come with their age, and an account without numbers apart', async (t) => {
+  const read = (ms) => ago(ms).toISOString();
+  const pc = computer(t, {
+    checkedAt: read(31 * MINUTE),
+    others: [
+      { name: '예비', checkedAt: read(50 * HOUR) },
+      { name: '개인 계정', checkedAt: read(3.5 * HOUR), usedPercent: 20 },
+      { name: '새 계정' },
+      { name: '팀 계정', checkedAt: read(MINUTE), usedPercent: 30 },
+    ],
+  });
+  const line = lineOf(await pc.chat('chat').prompt());
+  assert.match(line, /\(회사 계정\)은 31분 전 기준으로 7일 한도의 91%를 썼고 /);
+  assert.match(
+    line,
+    /여유가 있는 계정: 예비\(한도가 다시 채워짐\), 개인 계정\(3시간 전 20% 사용\), 팀 계정\(30% 사용\)\. 사용량을 모르는 계정: 새 계정\. 어느 계정으로 바꿀까요\?$/,
+  );
+  const unread = computer(t, { others: [{ name: '새 계정' }] });
+  assert.match(
+    lineOf(await unread.chat('chat').prompt()),
+    /다시 채워집니다\. 사용량을 모르는 계정: 새 계정\. 어느 계정으로 바꿀까요\?$/,
+  );
+});
+
+test('each prompt leaves a sign, also while no account runs short; without the app nothing is made', async (t) => {
+  const pc = computer(t);
+  const sign = join(pc.data, 'low-usage', 'prompt');
+  rmSync(join(pc.data, 'low-usage', 'account.json'));
+  assert.equal(await pc.chat('chat').prompt(), '');
+  assert.equal(readFileSync(sign, 'utf8'), '');
+  rmSync(join(pc.data, 'low-usage'), { recursive: true });
+  assert.equal(await pc.hook('{"prompt":"다음"}'), '');
+  assert.equal(existsSync(join(pc.data, 'low-usage')), false);
+});
+
 test('old numbers, a limit that has refilled, an app that is off and a broken file say nothing', async (t) => {
   const pc = computer(t);
   const chat = pc.chat('chat');
@@ -175,7 +213,7 @@ test('old numbers, a limit that has refilled, an app that is off and a broken fi
   });
   assert.equal(child.exitCode, 0);
   for (const over of [
-    { checkedAt: ago(11 * MINUTE).toISOString() },
+    { checkedAt: ago(61 * MINUTE).toISOString() },
     { checkedAt: undefined },
     { limits: [{ ...LOW.limits[0], resetsAt: ago(MINUTE).toISOString() }] },
     { limits: 'many' },
@@ -198,7 +236,7 @@ test('old numbers, a limit that has refilled, an app that is off and a broken fi
 test('mail addresses in names are masked, and without room nothing is asked', async (t) => {
   const pc = computer(t, {
     name: 'someone@example.com',
-    others: [{ name: '팀 other@example.com', usedPercent: 3 }],
+    others: [{ ...LOW.others[0], name: '팀 other@example.com', usedPercent: 3 }],
   });
   const context = await pc.chat('chat').prompt();
   assert.match(
@@ -245,13 +283,15 @@ function app(t, rows, { settings, failure } = {}) {
       selected: () => state.active,
       list: () => ({
         profiles: [
-          { id: OTHER, label: '개인 계정' },
-          { id: THIRD, label: '예비' },
+          { provider: 'claude-cli', id: OTHER, label: '개인 계정' },
+          { provider: 'claude-cli', id: THIRD, label: '예비' },
+          { provider: 'codex-cli', id: 'codex', label: '다른 서비스' },
         ],
       }),
     },
     usage: { cached: () => state.rows, settings: () => state.settings },
     autoSwitch: state.autoSwitch,
+    on: () => true,
   });
   return {
     state,
@@ -264,20 +304,19 @@ function app(t, rows, { settings, failure } = {}) {
 }
 
 test('the file is there while the account in use runs short, and says only what is needed', (t) => {
-  const pc = app(t, [row('default', 40, 91), row(OTHER, 20, 10)]);
-  const [current] = pc.state.rows;
+  const pc = app(t, [row('default', 40, 91), row(OTHER, 20, 10), row(THIRD, 5, 96)]);
+  const [current, other] = pc.state.rows;
   assert.deepEqual(pc.look(), {
     pid: process.pid,
     id: 'default',
     name: '기본 계정',
     checkedAt: current.checkedAt,
     limits: [{ limit: 'sevenDay', usedPercent: 91, resetsAt: current.weekly.resetsAt }],
-    others: [{ name: '개인 계정', usedPercent: 20 }],
+    others: [{ name: '개인 계정', checkedAt: other.checkedAt, usedPercent: 20 }],
   });
   // The same again after the account was changed, and one of an earlier start goes too.
   pc.state.active = OTHER;
   assert.equal(pc.look(), undefined);
-  mkdirSync(join(pc.file, '..'), { recursive: true });
   const next = app(t, [row('default', 40, 89.9)]);
   mkdirSync(join(next.file, '..'));
   writeFileSync(next.file, '{}');
@@ -289,7 +328,7 @@ test('the file is there while the account in use runs short, and says only what 
   assert.equal(next.look(), undefined);
 });
 
-test('an account has room only when it is signed in and its fresh numbers are under 80 %', (t) => {
+test('an account has room only when it is signed in and its last numbers are under 80 %', (t) => {
   const others = (more, session = 10) => {
     const rows = [row('default', 95, 10), row(OTHER, session, 10, more), row(THIRD, 5, 60)];
     return app(t, rows)
@@ -303,11 +342,31 @@ test('an account has room only when it is signed in and its fresh numbers are un
     { signedIn: false },
     { error: 'LOGIN_EXPIRED' },
     { loginEndsAt: ago(MINUTE).toISOString() },
-    { checkedAt: ago(11 * MINUTE).toISOString() },
-    { session: undefined, weekly: undefined },
-    { limitReached: true },
   ])
     assert.deepEqual(others(more), ['예비'], JSON.stringify(more));
+});
+
+test('old numbers of another account count until its limit refills, and none at all is said', (t) => {
+  const checkedAt = ago(3 * HOUR).toISOString();
+  const other = (session, weekly) => {
+    const window = ([percent, resetsAt]) => ({ percent, resetsAt });
+    const more = { checkedAt, session: window(session), weekly: window(weekly) };
+    const rows = [row('default', 95, 10), row(OTHER, 0, 0, more), row(THIRD, 95, 10)];
+    return app(t, rows).look().others;
+  };
+  const [past, next] = [ago(MINUTE).toISOString(), later(HOUR)];
+  const name = '개인 계정';
+  assert.deepEqual(other([20, next], [10, next]), [{ name, checkedAt, usedPercent: 20 }]);
+  // Full by its last numbers, and not refilled since.
+  assert.deepEqual(other([20, next], [100, next]), []);
+  assert.deepEqual(other([100, past], [40, next]), [{ name, checkedAt, usedPercent: 40 }]);
+  assert.deepEqual(other([0, null], [100, past]), [{ name, checkedAt }]);
+  // Never read since the app started, or read without an answer.
+  const without = { session: undefined, weekly: undefined, checkedAt: undefined, state: 'error' };
+  assert.deepEqual(app(t, [row('default', 95, 10), row(OTHER, 0, 0, without)]).look().others, [
+    { name },
+    { name: '예비' },
+  ]);
 });
 
 test('with auto switch on it speaks only when auto switch cannot help', (t) => {
@@ -316,14 +375,15 @@ test('with auto switch on it speaks only when auto switch cannot help', (t) => {
   assert.equal(app(t, [row('default', 95, 10), row(OTHER, 20, 10)], on(90)).look(), undefined);
   assert.equal(app(t, [row('default', 95, 10)], on(99)).look(), undefined);
   // Nowhere to go.
-  assert.deepEqual(app(t, [row('default', 95, 10), row(OTHER, 85, 10)], on(90)).look().others, []);
+  const full = [row('default', 95, 10), row(OTHER, 85, 10), row(THIRD, 85, 10)];
+  assert.deepEqual(app(t, full, on(90)).look().others, []);
   // 75 % is too much for auto switch at 80, and still room for a person who asks for it.
   assert.equal(
-    app(t, [row('default', 95, 10), row(OTHER, 75, 10)], on(80)).look().others.length,
+    app(t, [row('default', 95, 10), row(OTHER, 75, 10), full[2]], on(80)).look().others.length,
     1,
   );
   // Its last try failed, for this service.
-  const rows = [row('default', 95, 10), row(OTHER, 20, 10)];
+  const rows = [row('default', 95, 10), row(OTHER, 20, 10), full[2]];
   const failed = (provider) => app(t, rows, { ...on(99), failure: { provider } }).look();
   assert.equal(failed('codex-cli'), undefined);
   assert.equal(failed('claude-cli').others.length, 1);
@@ -333,4 +393,121 @@ test('a folder that cannot be written is no error', (t) => {
   const pc = app(t, [row('default', 95, 10)]);
   writeFileSync(join(pc.file, '..'), 'a file in the place of the folder');
   assert.equal(pc.look(), undefined);
+});
+
+// --- The reading a prompt gives cause for (SPEC 2.3), with the app's own parts and a pretend service
+
+function readings(t) {
+  const directory = scratch(t);
+  const home = join(directory, 'home');
+  const profiles = new AccountProfiles(join(directory, 'profiles'), () => false);
+  const second = profiles.add('claude-cli', '개인 계정').id;
+  const signIn = (folder, token) => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(
+      join(folder, '.credentials.json'),
+      JSON.stringify({ claudeAiOauth: { accessToken: token } }),
+    );
+  };
+  signIn(join(home, '.claude'), 'first');
+  signIn(profiles.directory('claude-cli', second), 'second');
+  const state = { now: Date.now(), on: true, asked: [], switched: [], answer: undefined };
+  const now = () => state.now;
+  const usage = new AccountUsageService({
+    profiles,
+    file: join(directory, 'usage-settings.json'),
+    home,
+    now,
+    fetch: async (_, { headers }) => {
+      state.asked.push(headers.Authorization.slice('Bearer '.length));
+      return (
+        state.answer ??
+        Response.json({
+          five_hour: { utilization: 40, resets_at: later(HOUR) },
+          seven_day: { utilization: 99, resets_at: later(50 * HOUR) },
+        })
+      );
+    },
+  });
+  const auto = new AutoSwitch({
+    usage,
+    profiles,
+    now,
+    switchTo: async (...to) => void state.switched.push(to),
+  });
+  const low = new LowUsage({
+    directory,
+    profiles,
+    usage,
+    autoSwitch: auto,
+    on: () => state.on,
+    now,
+  });
+  low.update();
+  const sign = join(directory, 'low-usage', 'prompt');
+  return {
+    state,
+    usage,
+    sign,
+    file: join(directory, 'low-usage', 'account.json'),
+    /** Minutes go by, with a prompt before the last of them; how often the service was asked. */
+    async after(minutes, prompts = 1) {
+      const before = state.asked.length;
+      state.now += (minutes - 1) * MINUTE;
+      for (let i = 0; i < prompts; i++) {
+        writeFileSync(sign, '');
+        utimesSync(sign, new Date(state.now), new Date(state.now));
+      }
+      state.now += MINUTE;
+      await auto.tick();
+      await low.look();
+      return state.asked.length - before;
+    },
+  };
+}
+
+test('a prompt has the account in use read, that one only, once in five minutes and only when prompted', async (t) => {
+  const pc = readings(t);
+  assert.equal(await pc.after(60, 0), 0);
+  assert.equal(await pc.after(1, 5), 1);
+  assert.equal(JSON.parse(readFileSync(pc.file, 'utf8')).limits[0].usedPercent, 99);
+  assert.equal(await pc.after(1), 0);
+  assert.equal(await pc.after(3), 0);
+  assert.equal(await pc.after(1), 1);
+  assert.equal(await pc.after(60, 0), 0);
+  // Read a moment ago for another reason, such as the open window.
+  await pc.usage.get('claude-cli', 'default');
+  assert.equal(await pc.after(4), 0);
+  assert.equal(await pc.after(1), 1);
+  assert.deepEqual([...new Set(pc.state.asked)], ['first']);
+  // 99 %, and still nothing is switched.
+  assert.deepEqual(pc.state.switched, []);
+});
+
+test('a failed reading counts, and one the service refused waits as long as it says', async (t) => {
+  const pc = readings(t);
+  pc.state.answer = new Response('', { status: 500 });
+  assert.equal(await pc.after(1), 1);
+  assert.equal(await pc.after(4), 0);
+  pc.state.answer = new Response('', { status: 429, headers: { 'Retry-After': '1800' } });
+  assert.equal(await pc.after(1), 1);
+  for (let minutes = 6; minutes < 30; minutes += 6) assert.equal(await pc.after(6), 0);
+  assert.equal(await pc.after(6), 1);
+});
+
+test('no reading with the notice off, with auto switch on or for a prompt of long ago', async (t) => {
+  const pc = readings(t);
+  pc.state.on = false;
+  assert.equal(await pc.after(10), 0);
+  pc.state.on = true;
+  // That prompt was seen, so turning the notice on does not bring it back.
+  assert.equal(await pc.after(1, 0), 0);
+  writeFileSync(pc.sign, '');
+  utimesSync(pc.sign, new Date(pc.state.now), new Date(pc.state.now));
+  assert.equal(await pc.after(6, 0), 0);
+  assert.equal(existsSync(pc.sign), false);
+  // Auto switch reads for itself, and a prompt adds nothing to it.
+  pc.usage.setSettings({ autoSwitch: true, threshold: 99 });
+  const alone = await pc.after(10, 0);
+  assert.equal(await pc.after(10), alone);
 });
