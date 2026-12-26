@@ -15,7 +15,10 @@ if (process.env.PROBE_HTTPS_URL) {
 }
 
 if (process.env.PROBE_TIDY) {
-  require('node:v8').setFlagsFromString('--expose-gc');
-  const collect = require('node:vm').runInNewContext('gc');
-  setInterval(collect, 30_000).unref();
+  // Later than the engine's start: a changed flag makes V8 throw the engine's compiled code away.
+  setTimeout(() => {
+    require('node:v8').setFlagsFromString('--expose-gc');
+    const collect = require('node:vm').runInNewContext('gc');
+    setInterval(collect, 30_000).unref();
+  }, 5_000).unref();
 }

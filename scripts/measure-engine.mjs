@@ -86,7 +86,11 @@ if (!['all', 'starts', 'fresh', 'memory', 'soak'].includes(only))
 
 if (!existsSync(engine)) throw new Error('There is no engine: run `npm run build:exe` first.');
 mkdirSync(built, { recursive: true });
-writeFileSync(join(built, 'catalog.json'), JSON.stringify(catalogFor(process.platform)));
+// Only when it changed: the probe is built again for a newer file.
+const catalog = JSON.stringify(catalogFor(process.platform));
+const catalogFile = join(built, 'catalog.json');
+if (!existsSync(catalogFile) || readFileSync(catalogFile, 'utf8') !== catalog)
+  writeFileSync(catalogFile, catalog);
 const small = 'small-server,system-tls';
 const certMaker = cargo('cert', 'cert', 'probe-cert');
 const kinds = {
@@ -631,6 +635,7 @@ const uses = [
   ['engine', 'at rest', []],
   ['engine', 'at rest, used HTTPS', ['https']],
   ['engine', 'page on the screen', ['page']],
+  ['engine', 'page and HTTPS, no check', ['page', 'https']],
   ['engine', 'after one setup check', ['check']],
   ['engine', 'all three', DAY],
   ['engine', 'all three, memory given back', [...DAY, 'tidy']],
