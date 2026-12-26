@@ -1722,6 +1722,150 @@ test('design-system update reads the source mapping as it is now and brings a ne
   assert.doesNotMatch(recorded.out, /gone from the source/);
 });
 
+/** A project that took one badge out of everything the source maps, and the source moved on. */
+function projectWithSelection(t) {
+  const root = webProject(t);
+  const source = valuesFirstDesignSystem(t);
+  addComponentsLane(source);
+  const chosen = path.join(scratch(t), 'chosen.json');
+  const choose = (map) => fs.writeFileSync(chosen, JSON.stringify(map));
+  choose({ components: { 'src/components/badge/Badge.tsx': 'badge/Badge.tsx' } });
+  const added = run(root, 'design-system', 'add', source, '--map', chosen);
+  assert.equal(added.code, 0, added.out + added.err);
+  // A part mapped later, and a change in the one the project has.
+  write(source, 'src/components/chip/Chip.tsx', 'export const Chip = () => "ds";\n');
+  write(source, 'src/components/badge/Badge.tsx', 'export const Badge = () => "ds 2";\n');
+  const map = JSON.parse(fs.readFileSync(path.join(source, 'design-system.map.json'), 'utf8'));
+  map.components['src/components/chip'] = 'chip';
+  write(source, 'design-system.map.json', JSON.stringify(map));
+  commit(source, 'chip');
+  const file = path.join(root, 'design-system.json');
+  return {
+    root,
+    source,
+    chosen,
+    choose,
+    record: () => JSON.parse(fs.readFileSync(file, 'utf8')),
+    /** Writes the record as it was before it said whose mapping it is, at a commit of choice. */
+    makeOlder(commitOf = (now) => now) {
+      const { ownMap: _, ...older } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      older.source.commit = commitOf(older.source.commit);
+      fs.writeFileSync(file, JSON.stringify(older, null, 2) + '\n');
+    },
+  };
+}
+
+const KEPT = /^kept this project's own selection, so nothing outside it comes in; --map <file> /m;
+const BADGE = 'src/components/badge/Badge.tsx';
+
+test('design-system update keeps to the files a project chose with add --map', (t) => {
+  const { root, record } = projectWithSelection(t);
+  assert.equal(record().ownMap, true);
+  const { map } = record();
+
+  const dry = run(root, 'design-system', 'update', '--dry-run');
+  assert.equal(dry.code, 0, dry.out + dry.err);
+  assert.match(dry.out, KEPT);
+  assert.doesNotMatch(dry.out, /new in the mapping|added|dropped|gone from|not certain/);
+
+  const updated = run(root, 'design-system', 'update');
+  assert.match(updated.out, KEPT);
+  assert.match(updated.out, /updated \(1\):\n {2}src\/components\/badge\/Badge\.tsx/);
+  assert.deepEqual(Object.keys(record().files), [BADGE]);
+  assert.deepEqual(record().map, map);
+  assert.equal(record().ownMap, true);
+  assert.ok(!fs.existsSync(path.join(root, 'src/components/chip')));
+});
+
+test('design-system update --map changes what a project chose, and back to everything', (t) => {
+  const { root, source, chosen, choose, record } = projectWithSelection(t);
+  const everything = path.join(source, 'design-system.map.json');
+
+  // A mapping that names nothing real changes nothing.
+  choose({ components: { 'src/components/none': 'none' } });
+  const wrong = run(root, 'design-system', 'update', '--map', chosen);
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /names what the source does not have: src\/components\/none/);
+  const missing = run(root, 'design-system', 'update', '--map', chosen + '.none');
+  assert.equal(missing.code, 2);
+  assert.match(missing.err, /no mapping file/);
+  assert.deepEqual(Object.keys(record().files), [BADGE]);
+
+  // Another choice: one part more, and it is kept from then on.
+  choose({ components: { 'src/components/badge': 'badge', 'src/components/card': 'card' } });
+  const wider = run(root, 'design-system', 'update', '--map', chosen);
+  assert.equal(wider.code, 0, wider.out + wider.err);
+  assert.match(wider.out, /by the mapping given with --map/);
+  assert.match(
+    wider.out,
+    /added \(new in the source\) \(1\):\n {2}src\/components\/card\/Card\.tsx/,
+  );
+  assert.equal(record().ownMap, true);
+  assert.match(run(root, 'design-system', 'update').out, KEPT);
+  assert.deepEqual(Object.keys(record().files), [BADGE, 'src/components/card/Card.tsx']);
+
+  // The source's own mapping: everything, and what it maps later too.
+  const all = run(root, 'design-system', 'update', '--map', everything);
+  assert.equal(all.code, 0, all.out + all.err);
+  assert.equal(record().ownMap, false);
+  assert.ok('src/components/chip/Chip.tsx' in record().files);
+  write(source, 'src/lib/layout/layout.ts', 'export const layout = 1;\n');
+  const map = JSON.parse(fs.readFileSync(everything, 'utf8'));
+  write(source, 'design-system.map.json', JSON.stringify({ ...map, lib: { 'src/lib': '.' } }));
+  commit(source, 'layout');
+  const later = run(root, 'design-system', 'update');
+  assert.doesNotMatch(later.out, KEPT);
+  assert.ok('src/lib/layout/layout.ts' in record().files);
+
+  // A project that took everything may choose later. What it leaves out stays until it is removed.
+  choose({ components: { 'src/components/badge': 'badge' } });
+  const fewer = run(root, 'design-system', 'update', '--map', chosen, '--remove-gone');
+  assert.equal(fewer.code, 0, fewer.out + fewer.err);
+  assert.equal(record().ownMap, true);
+  assert.deepEqual(Object.keys(record().files), [BADGE]);
+  assert.match(run(root, 'design-system', 'update').out, KEPT);
+});
+
+test('design-system update finds out whether an older record is a choice of the project', (t) => {
+  // It leaves out part of what the source mapped at the recorded commit: a choice.
+  const chose = projectWithSelection(t);
+  chose.makeOlder();
+  const kept = run(chose.root, 'design-system', 'update');
+  assert.equal(kept.code, 0, kept.out + kept.err);
+  assert.match(kept.out, KEPT);
+  assert.doesNotMatch(kept.out, /not certain/);
+  assert.deepEqual(Object.keys(chose.record().files), [BADGE]);
+  assert.equal(chose.record().ownMap, true, 'written down for the next time');
+
+  // The commit is not in this checkout: the choice is kept, and the doubt is said.
+  const lost = projectWithSelection(t);
+  lost.makeOlder(() => '0'.repeat(40));
+  const doubt = run(lost.root, 'design-system', 'update');
+  assert.equal(doubt.code, 0, doubt.out + doubt.err);
+  assert.match(doubt.out, /^not certain that this project chose its files/m);
+  assert.match(doubt.out, KEPT);
+  assert.deepEqual(Object.keys(lost.record().files), [BADGE]);
+
+  // It took everything there was at that commit, and the Design System program added a part since:
+  // an entry more is no choice, so what the source maps now comes in.
+  const all = projectWithSelection(t);
+  fs.rmSync(path.join(all.root, 'design-system.json'));
+  const source = all.source;
+  git(source, 'checkout', '-q', 'HEAD~1');
+  assert.equal(run(all.root, 'design-system', 'add', source, '--replace', BADGE).code, 0);
+  assert.equal(all.record().ownMap, false);
+  git(source, 'checkout', '-q', 'main');
+  all.makeOlder();
+  const more = all.record();
+  more.map.components['src/components/later'] = 'later';
+  write(all.root, 'design-system.json', JSON.stringify(more));
+  const followed = run(all.root, 'design-system', 'update');
+  assert.equal(followed.code, 0, followed.out + followed.err);
+  assert.doesNotMatch(followed.out, KEPT);
+  assert.ok('src/components/chip/Chip.tsx' in all.record().files);
+  assert.equal(all.record().ownMap, false);
+});
+
 test('design-system --replace swaps a stand-in in the way for the source file, backed up first', (t) => {
   const root = webProject(t);
   const source = valuesFirstDesignSystem(t);

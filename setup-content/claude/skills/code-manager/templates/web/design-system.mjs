@@ -4,9 +4,9 @@
 //
 //   node code-manager.mjs design-system add <source folder> [--map <file>] [--project <folder>]
 //                                                           [--replace <path or glob>]... [--dry-run]
-//   node code-manager.mjs design-system update [--from <source folder>] [--project <folder>]
-//                                              [--replace <path or glob>]... [--remove-gone]
-//                                              [--dry-run]
+//   node code-manager.mjs design-system update [--from <source folder>] [--map <file>]
+//                                              [--project <folder>] [--replace <path or glob>]...
+//                                              [--remove-gone] [--dry-run]
 //
 // The source's layout is not assumed. A small mapping file says what goes where:
 //
@@ -21,11 +21,14 @@
 // components (a folder each, with its `<Name>.tsx`); code without a screen of its own, such as a
 // design system's layout modules, is `lib`. `public` takes what the page loads as it is (a browser
 // build, its CSS). Without --map, `design-system.map.json` at the source's
-// root is used. The project's `design-system.json` records the mapping, the source's commit, and
-// for every file where it came from and its SHA-256; never the source's repository address, which
-// holds an account name. Where the source is on this PC is kept out of the repository, in
-// `git config code-manager.designSystem`. `update` reads the
-// source's current mapping, so a kind or path mapped later comes in too.
+// root is used. The project's `design-system.json` records the mapping, whether it is the project's
+// own (`ownMap`), the source's commit, and for every file where it came from and its SHA-256; never
+// the source's repository address, which holds an account name. Where the source is on this PC is
+// kept out of the repository, in `git config code-manager.designSystem`.
+//
+// `update` reads the source's current mapping, so a kind or path mapped later comes in too. A
+// project with a mapping of its own keeps to that one. `--map <file>` on `update` gives the project
+// another mapping; the source's own `design-system.map.json` there makes it follow the source again.
 //
 // A file of the project where the source brings a new one is "in the way" and stays. `--replace`
 // (repeatable; a path, a folder, or a glob with `*`, `**`, `?`, quoted so the shell leaves it)
@@ -195,12 +198,11 @@ function isPlaceholder(dest, text) {
 }
 
 function writeManifest(project, manifest) {
-  const files = Object.fromEntries(
-    Object.entries(manifest.files).sort(([a], [b]) => a.localeCompare(b)),
-  );
+  const { files, ...head } = manifest;
+  const sorted = Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
   fs.writeFileSync(
     path.join(project, MANIFEST),
-    JSON.stringify({ ...manifest, files }, null, 2) + '\n',
+    JSON.stringify({ ...head, files: sorted }, null, 2) + '\n',
   );
 }
 
@@ -288,6 +290,40 @@ function dropEmptyFolders(project, to) {
   }
 }
 
+/** What a mapping given to the command brings; all it names must be in the source. */
+function expandGiven(source, map, Stop) {
+  const found = expand(source, map);
+  if (found.gone.length)
+    throw new Stop(1, `the mapping names what the source does not have: ${found.gone.join(', ')}`);
+  if (!found.pairs.length) throw new Stop(1, 'the mapping names no file');
+  return found;
+}
+
+/** Whether a mapping file is the project's own, not the one at the source's root. */
+function isOwn(mapFile, source) {
+  const theirs = path.join(source, MAP);
+  return (
+    !fs.existsSync(theirs) || fs.realpathSync.native(mapFile) !== fs.realpathSync.native(theirs)
+  );
+}
+
+/**
+ * Whether the project chose its files itself. A record without `ownMap` (an older version's, or the
+ * Design System program's) did when it leaves out part of the source's mapping at the recorded
+ * commit. `sure` is false when this checkout cannot show that mapping: today's stands in for it, so
+ * a doubt keeps the selection (ADR-047).
+ */
+function ownSelection(manifest, source) {
+  if (typeof manifest.ownMap === 'boolean') return { own: manifest.ownMap, sure: true };
+  const then = git(source, 'cat-file', 'blob', `${manifest.source?.commit}:./${MAP}`);
+  const today = path.join(source, MAP);
+  // Without any mapping in the source, `add` ran with one of the project's own.
+  if (then === null && !fs.existsSync(today)) return { own: true, sure: true };
+  const theirs = mapEntries(JSON.parse(then ?? fs.readFileSync(today, 'utf8')));
+  const recorded = new Set(mapEntries(manifest.map));
+  return { own: theirs.some((entry) => !recorded.has(entry)), sure: then !== null };
+}
+
 const backupFolder = () => `${BACKUP}/${new Date().toISOString().replace(/[:.]/g, '-')}`;
 
 /** The mapping's paths, each as `kind: from -> place in the project`. */
@@ -342,12 +378,15 @@ function add(argv, { Stop, parse }) {
           .join(', ')}`,
     );
   const map = checkMap(JSON.parse(fs.readFileSync(mapFile, 'utf8')), Stop);
-  const { pairs, gone, filled } = expand(source, map);
-  if (gone.length)
-    throw new Stop(1, `the mapping names what the source does not have: ${gone.join(', ')}`);
-  if (!pairs.length) throw new Stop(1, 'the mapping names no file');
+  const { pairs, filled } = expandGiven(source, map, Stop);
 
-  const manifest = { version: 1, source: sourceInfo(source), map, files: {} };
+  const manifest = {
+    version: 1,
+    source: sourceInfo(source),
+    map,
+    ownMap: isOwn(mapFile, source),
+    files: {},
+  };
   const added = [];
   const replaced = [];
   const same = [];
@@ -402,7 +441,10 @@ function add(argv, { Stop, parse }) {
 
 function update(argv, { Stop, parse }) {
   const { rest, patterns } = takeReplace(argv, Stop);
-  const args = parse(rest, { flags: ['dry-run', 'remove-gone'], values: ['from', 'project'] });
+  const args = parse(rest, {
+    flags: ['dry-run', 'remove-gone'],
+    values: ['from', 'map', 'project'],
+  });
   const replace = replacer(patterns);
   const folder = backupFolder();
   if (args._.length)
@@ -421,19 +463,24 @@ function update(argv, { Stop, parse }) {
       2,
       `Where the design system's checkout is on this PC is not known (${source ? `${source} is not there` : `git config ${CONFIG_KEY} is not set`}). Say it with --from <folder>: a checkout of the design system's repository (docs/DESIGN.md names it)${manifest.source?.commit ? ` that has commit ${manifest.source.commit.slice(0, 12)}, the one last brought` : ''}. It is then kept in git config ${CONFIG_KEY}, outside the repository.`,
     );
-  // The source's mapping as it is now, so a kind or path it maps since the last time comes in too.
-  const mapFile = path.join(source, MAP);
-  const fromSource = fs.existsSync(mapFile);
-  const map = checkMap(
-    fromSource ? JSON.parse(fs.readFileSync(mapFile, 'utf8')) : manifest.map,
-    Stop,
-  );
+  const given = args.map && path.resolve(args.map);
+  if (given && !fs.existsSync(given)) throw new Stop(2, `no mapping file: ${given}`);
+  const { own, sure } = given
+    ? { own: isOwn(given, source), sure: true }
+    : ownSelection(manifest, source);
+  // The source's mapping as it is now, so a kind or path it maps since the last time comes in too;
+  // the recorded one when the project chose its files itself.
+  const theirs = path.join(source, MAP);
+  const fromSource = !own && fs.existsSync(theirs);
+  const mapFile = given || (fromSource && theirs);
+  const map = checkMap(mapFile ? JSON.parse(fs.readFileSync(mapFile, 'utf8')) : manifest.map, Stop);
   const before = new Set(mapEntries(manifest.map));
   const now = mapEntries(map);
   const newInMap = now.filter((entry) => !before.has(entry));
   const droppedFromMap = [...before].filter((entry) => !now.includes(entry));
   manifest.map = map;
-  const { pairs, gone, filled } = expand(source, map);
+  manifest.ownMap = own;
+  const { pairs, gone, filled } = given ? expandGiven(source, map, Stop) : expand(source, map);
   const written = [];
 
   const lists = {
@@ -514,9 +561,21 @@ function update(argv, { Stop, parse }) {
     if (args.from && git(project, 'rev-parse', '--git-dir'))
       git(project, 'config', CONFIG_KEY, source);
   }
+  let by = 'the mapping recorded at `add` (the source has no ' + MAP + ')';
+  if (given) by = 'the mapping given with --map';
+  else if (own) by = `the mapping recorded in ${MANIFEST}`;
+  else if (fromSource) by = `its ${MAP}`;
   console.log(
-    `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source, by ${fromSource ? `its ${MAP}` : 'the mapping recorded at `add` (the source has no ' + MAP + ')'}`,
+    `design-system update${args['dry-run'] ? ' (nothing written)' : ''}: ${pairs.length} file(s) in the source, by ${by}`,
   );
+  if (!sure && own)
+    console.log(
+      `not certain that this project chose its files: the source's mapping of the version last brought is not in this checkout, and ${MANIFEST} leaves out part of today's`,
+    );
+  if (own && !given)
+    console.log(
+      `kept this project's own selection, so nothing outside it comes in; --map <file> changes it${fs.existsSync(theirs) ? `, and --map "${theirs}" takes everything` : ''}`,
+    );
   show('new in the mapping since the last time', newInMap);
   show(
     `dropped from the mapping (${args['remove-gone'] ? 'their unchanged files go, the rest stay' : 'their files stay here'})`,

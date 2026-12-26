@@ -33,7 +33,7 @@ Then, in the list:
 | add a value | `create_value`; the name has its group's word in it (`--color-…`, `--space-…`) |
 | remove a value or a part | `delete_value`, `delete_part` |
 | see the parts and who uses them | `list_parts` |
-| add a part from the preset | `list_presets`, `get_preset`, then `create_part` |
+| add a part from the preset | `list_presets`, `get_preset`, then `create_part`. A project without React takes the files as [`docs/ui.md`, "Taking one part"](https://github.com/hongikarchi/design-system/blob/main/docs/ui.md#taking-one-part) in the design-system repository says |
 | bring the preset's newer version | `update_design_system`, when `get_project` says `preset.update`. Only selected files and their dependencies update. Tell each `needed_files` note (extra files and what needs them) as step 2 of "Every write takes two calls" says. What the project changed itself stays (`kept`): show it |
 | give a project without a design system one | `create_design_system`, with the preset or empty |
 | say where a project's values and parts lie | `update_project_map`; it replaces the whole map, so begin from the one `get_project` gives |
