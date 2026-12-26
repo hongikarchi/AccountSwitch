@@ -15,6 +15,7 @@ const {
   opened,
   pc,
   programs = {},
+  setupCheck,
 } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
 
 // The providers' addresses: { "https://api.anthropic.com": "http://127.0.0.1:<port>" }.
@@ -64,6 +65,8 @@ export async function startServer(options) {
           ((args) => ({ program: process.execPath, args: [programs.paseo, ...args], env: {} })),
         startDesktop: (_program, args) => open({ paseo: args }),
       },
+      // A pretend PC is there only inside this process, so the checks stay in it too.
+      setupCheckProgram: setupCheck ?? (pc ? undefined : options.setupCheckProgram),
       setupChecks: { platform: platform.value, ...setup?.checks },
       setupInstall: setup?.install,
       secretStore: programs.security && { platform: 'darwin', security: programs.security },

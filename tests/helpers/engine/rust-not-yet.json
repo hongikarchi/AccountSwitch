@@ -53,6 +53,11 @@
     "a server started with no fakes cannot start a real install under the test runner",
     "the Paseo 열기 route (SPEC 4.1) needs the session and origin; no real Paseo"
   ],
+  "setup-check-process.test.mjs": [
+    "the page gets the answer of a failed check, and the app goes on",
+    "nothing of a check is left when the engine is told to stop",
+    "nothing of a check is left when the engine is killed"
+  ],
   "setup-quit.test.mjs": [
     "a server closing during a run stops it gently, and the state reads right afterwards"
   ],
