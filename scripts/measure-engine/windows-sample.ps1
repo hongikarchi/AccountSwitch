@@ -80,9 +80,9 @@ public static class Sampler {
         throw new Win32Exception();
       CloseHandle(process);
       rows.Add(string.Format(CultureInfo.InvariantCulture,
-        "{{\"root\":{0},\"pid\":{1},\"name\":\"{2}\",\"memory\":{3},\"private\":{4},\"cpuMs\":{5}}}",
+        "{{\"root\":{0},\"pid\":{1},\"name\":\"{2}\",\"memory\":{3},\"private\":{4},\"cpuMs\":{5},\"all\":{6}}}",
         root[one.Id], one.Id, one.File, memory.PrivateWorkingSet, memory.Private,
-        cycles / cyclesPerMs));
+        cycles / cyclesPerMs, memory.WorkingSet));
     }
     return "[" + string.Join(",", rows) + "]";
   }

@@ -1,6 +1,8 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import {
+  appendFileSync,
   chmodSync,
   copyFileSync,
   existsSync,
@@ -13,48 +15,59 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { Agent, request } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import { createServer } from 'node:net';
 import { cpus, tmpdir, totalmem } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { catalogFor } from '../src/core/setup/manifest.ts';
 
-// What the engine costs in start time, memory and CPU time, beside an empty Node program, an empty
-// Rust program, and the two together (issue #389). About two minutes, on Windows and macOS:
+// What the Node engine costs in memory, CPU time and start time, beside a PROBE of an engine in Rust
+// (issue #389). On Windows and macOS, with Node 24.15 or later and `cargo`:
 //
+//   npm ci
 //   npm run build:exe
-//   node scripts/measure-engine.mjs [engine]     release/engine/AccountSwitch-engine(.exe) if not given
+//   node scripts/measure-engine.mjs           builds the probe, then the three parts: 15 minutes
+//   node scripts/measure-engine.mjs starts    start times only: 1 minute
+//   node scripts/measure-engine.mjs fresh     first start of a new file: 1 minute
+//   node scripts/measure-engine.mjs memory    memory and CPU time: 4 minutes a round, 3 rounds
+//   node scripts/measure-engine.mjs soak 30   one of each for 30 minutes, with the page's requests
 //
-// Run it with the Node that built the engine: the empty Node program is made of the running one. The
-// Rust rows need `cargo` and are left out without it.
-//
-// It prints tables for an issue: no name of the computer, the user or a folder is in them. Nothing
-// real is touched (SPEC 2.5, 3.2):
+// Leave the computer alone meanwhile. It prints tables for an issue: no name of the computer, the
+// user or a folder is in them. Nothing real is touched (SPEC 2.5, 3.2):
 //   - Every program gets a made-up home, data folder, CODEX_HOME and CLAUDE_CONFIG_DIR in a scratch
 //     folder, and an environment that holds nothing else of the user's.
 //   - The four accounts are made up and have no login, so the engine has nothing to ask a service
-//     with. Claude Code and Codex are stand-ins that print a version.
+//     with. Claude Code and Codex are stand-ins that print a version. The probe has no login code.
 //   - Only the requests below are sent. None signs in, switches, installs or looks for updates.
+//   - HTTPS goes to a server of this script on this computer, with a certificate made for the run.
 //   - What the engine starts is given a proxy that only counts who came and hangs up, and the
 //     connections of every program are looked at as it runs. Both counts are printed.
 // The setup check is the engine's own (SPEC 3.2): it runs the version commands of the programs on this
 // computer, and asks a Paseo in /Applications or Program Files for its settings. It changes nothing.
+// The probe runs the same commands.
 
 const START_ROUNDS = 8;
-/** Programs of each kind that run side by side for memory and CPU time. */
+/** New files of each kind whose first start is timed. */
+const FRESH = 5;
+/** Programs of each row that run side by side for memory and CPU time. */
 const COPIES = 3;
-/** Seconds after the start: CPU time is counted from the first to the last, memory at the middle. */
-const COUNT_FROM = 20;
+const MEMORY_ROUNDS = 3;
+/** Setup checks that run at once, so a round ends in minutes. */
+const CHECKS_AT_ONCE = 3;
+/** Seconds after the last setup check: CPU time from the first to the last, memory at the middle. */
+const COUNT_FROM = 15;
 const MEMORY_AT = 60;
-const COUNT_TO = 80;
+const COUNT_TO = 90;
 /**
  * A round is disturbed, and measured again, when more than this share of the processors was busy.
  * Start times grew by half at 36%, where memory was the same.
  */
-const START_CALM = { busy: 0.33, repeats: 2 };
-const REST_CALM = { busy: 0.5, repeats: 1 };
+const START_CALM = { busy: 0.33, repeats: 3 };
+const MEMORY_CALM = { busy: 0.5, repeats: 1 };
 
 const mac = process.platform === 'darwin';
 if (!mac && process.platform !== 'win32') throw new Error('This measures on Windows or macOS.');
@@ -62,42 +75,51 @@ const suffix = mac ? '' : '.exe';
 const repository = fileURLToPath(new URL('..', import.meta.url));
 const parts = join(repository, 'scripts', 'measure-engine');
 const built = join(repository, '.build', 'measure-engine');
-const engine = resolve(
-  process.argv[2] ?? join(repository, 'release', 'engine', 'AccountSwitch-engine' + suffix),
-);
+const engine = join(repository, 'release', 'engine', 'AccountSwitch-engine' + suffix);
 const run = promisify(execFile);
 const quiet = { windowsHide: true, maxBuffer: 64 * 1024 * 1024, stdio: 'pipe' };
+const [only = 'all', minutesAsked = '30'] = process.argv.slice(2);
+if (!['all', 'starts', 'fresh', 'memory', 'soak'].includes(only))
+  throw new Error('No part ' + only);
 
 // --- The programs ---
 
 if (!existsSync(engine)) throw new Error('There is no engine: run `npm run build:exe` first.');
-const engineNode = nodeOf(engine);
-if (!engineNode)
-  console.error(`Which Node the engine holds could not be read; this is ${process.version}.`);
-else if (engineNode !== process.version)
-  throw new Error(
-    `The engine holds Node ${engineNode}, this is ${process.version}: run it with that.`,
-  );
 mkdirSync(built, { recursive: true });
-const node = buildNode();
-const rust = buildRust();
-
+writeFileSync(join(built, 'catalog.json'), JSON.stringify(catalogFor(process.platform)));
+const small = 'small-server,system-tls';
+const certMaker = cargo('cert', 'cert', 'probe-cert');
 const kinds = {
-  engine: { title: 'Engine', command: [engine, '--desktop'] },
-  node: { title: 'Empty Node', command: [node] },
-  ...(rust && {
-    rust: { title: 'Empty Rust', command: [rust.program] },
-    beside: { title: '(a) Node, Rust beside it', command: [node, '--beside', rust.program] },
-    addon: { title: '(b) Node, Rust loaded by it', command: [node, '--addon', rust.library] },
-    outer: { title: '(c) Rust, Node started by it', command: [rust.program, node] },
-  }),
+  engine: { title: 'Node engine', command: [engine, '--desktop'] },
+  probe: { title: 'Rust probe', command: [cargo('probe', 'probe', 'probe-engine', small)] },
+  rustls: {
+    title: 'Rust probe, rustls',
+    command: [cargo('probe', 'probe-rustls', 'probe-engine', 'small-server,bundled-tls')],
+  },
+  tokio: {
+    title: 'Rust probe, hyper on tokio',
+    command: [cargo('probe', 'probe-tokio', 'probe-engine', 'tokio-server,system-tls')],
+  },
+  node: { title: 'Empty Node', command: [buildNode()] },
+  rust: { title: 'Empty Rust', command: [cargo('rust', 'cargo', 'measure-empty')] },
 };
+/** Those that take the engine's place: the same first line, folder and addresses. */
+const whole = new Set(['engine', 'probe', 'rustls', 'tokio']);
 
-/** The version of the Node inside a program, read from the address of its headers. */
-function nodeOf(file) {
-  const bytes = readFileSync(file);
-  const at = bytes.indexOf('/download/release/v');
-  return at < 0 ? undefined : bytes.toString('latin1', at + 18, at + 40).split('/')[0];
+/** With few jobs at a low priority, because the computer can be in use. */
+function cargo(crate, target, program, features) {
+  const args = [
+    ...['build', '--release', '--locked', '--jobs', '3'],
+    ...['--manifest-path', join(parts, crate, 'Cargo.toml'), '--target-dir', join(built, target)],
+    ...(features ? ['--no-default-features', '--features', features] : []),
+  ];
+  const home = join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.cargo', 'bin');
+  const own = join(home, 'cargo' + suffix);
+  // What cargo downloads stays in this folder too.
+  const env = { ...process.env, CARGO_HOME: join(repository, '.build', 'cargo-home') };
+  env.PATH = home + (mac ? ':' : ';') + env.PATH;
+  execFileSync(existsSync(own) ? own : 'cargo', args, { ...quiet, env });
+  return join(built, target, 'release', program + suffix);
 }
 
 /** As scripts/build-exe.mjs makes the engine, without the page. */
@@ -134,25 +156,6 @@ function buildNode() {
   return file;
 }
 
-/** Undefined without the Rust tools. */
-function buildRust() {
-  const target = join(built, 'cargo');
-  const manifest = join(parts, 'rust', 'Cargo.toml');
-  const args = ['--release', '--locked', '--manifest-path', manifest, '--target-dir', target];
-  try {
-    execFileSync('cargo', ['build', ...args], quiet);
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    console.error('cargo was not found on PATH: the Rust rows are left out.');
-    return undefined;
-  }
-  const library = mac ? 'libmeasure_empty_addon.dylib' : 'measure_empty_addon.dll';
-  return {
-    program: join(target, 'release', 'measure-empty' + suffix),
-    library: join(target, 'release', library),
-  };
-}
-
 // --- The made-up computer ---
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-measure-')));
@@ -177,8 +180,31 @@ const proxy = createServer((socket) => {
 proxy.listen(0, '127.0.0.1');
 await once(proxy, 'listening');
 
+/** The stand-in for a service: it answers with a made-up use. */
+execFileSync(certMaker, [scratch], quiet);
+let httpsAnswers = 0;
+const service = createSecureServer(
+  { key: readFileSync(join(scratch, 'key.pem')), cert: readFileSync(join(scratch, 'cert.pem')) },
+  (_request, response) => {
+    httpsAnswers++;
+    const window = (percent, hours) => ({
+      percent,
+      resetsAt: new Date(Date.now() + hours * 3_600_000).toISOString(),
+    });
+    const text = JSON.stringify({ five_hour: window(37.5, 3), seven_day: window(61, 90) });
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(text);
+  },
+);
+service.on('tlsClientError', () => {}); // The probe's first request, which must not trust it.
+service.listen(0, '127.0.0.1');
+await once(service, 'listening');
+const serviceUrl = `https://localhost:${service.address().port}/usage`;
+
+/** What a setup check of the Node engine starts on this computer; the probe starts the same. */
+let commands;
+
 /** A folder of its own for one program, and the environment that points there. */
-function computer(name) {
+function computer(name, does = []) {
   const home = join(scratch, name);
   const local = join(home, 'local');
   const data = mac
@@ -197,6 +223,7 @@ function computer(name) {
       removedDefaults: { 'claude-cli': true, 'codex-cli': true },
     }),
   );
+  if (commands) writeFileSync(join(data, 'commands.json'), JSON.stringify(commands));
   const nowhere = `http://127.0.0.1:${proxy.address().port}`;
   const system = mac
     ? { PATH: '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin' }
@@ -207,6 +234,7 @@ function computer(name) {
           ...['NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'],
         ].map((key) => [key, process.env[key]]),
       );
+  const preload = join(parts, 'preload.cjs').replaceAll('\\', '/');
   return {
     ...system,
     // On macOS the keychain is asked by this name, for which it holds nothing.
@@ -228,8 +256,25 @@ function computer(name) {
     HTTPS_PROXY: nowhere,
     ALL_PROXY: nowhere,
     NO_PROXY: '127.0.0.1,localhost',
+    ...(does.includes('https') && {
+      PROBE_HTTPS_URL: serviceUrl,
+      PROBE_HTTPS_ROOT: join(scratch, 'root.pem'),
+      NODE_EXTRA_CA_CERTS: join(scratch, 'root.pem'),
+    }),
+    ...(does.includes('tidy') && { PROBE_TIDY: '1' }),
+    ...(does.some((one) => one === 'https' || one === 'tidy') && {
+      NODE_OPTIONS: `--require="${preload}"`,
+    }),
   };
 }
+
+/** What a setup check of the Node engine starts on this computer; the probe starts the same. */
+commands = JSON.parse(
+  execFileSync(process.execPath, [join(parts, 'commands.mjs')], {
+    ...quiet,
+    env: computer('commands'),
+  }),
+);
 
 // --- Starting, asking, stopping ---
 
@@ -241,10 +286,10 @@ process.on('exit', () => {
 process.on('SIGINT', () => process.exit(130));
 
 /** Starts a program and waits for its first answer; `ms` is how long that took. */
-async function start(kind, env) {
-  const [file, ...args] = kinds[kind].command;
+async function start(kind, env, program = kinds[kind].command[0]) {
+  const args = kinds[kind].command.slice(1);
   const from = performance.now();
-  const child = spawn(file, args, { env, cwd: scratch, windowsHide: true });
+  const child = spawn(program, args, { env, cwd: scratch, windowsHide: true });
   started.add(child);
   child.once('exit', () => started.delete(child));
   let errors = '';
@@ -252,12 +297,12 @@ async function start(kind, env) {
   const line = await Promise.race([
     once(createInterface({ input: child.stdout }), 'line').then(([text]) => text),
     once(child, 'exit').then(() => undefined),
-    sleep(30_000, undefined, { ref: false }),
+    sleep(60_000, undefined, { ref: false }),
   ]);
   const [, url, token] = /(http:\/\/127\.0\.0\.1:\d+)\/(?:#(\S+))?/.exec(line ?? '') ?? [];
   if (!url) throw new Error(`${kinds[kind].title} did not start: ${line ?? errors}`);
   await ask(url + '/');
-  return { child, pid: child.pid, url, token, ms: performance.now() - from };
+  return { child, url, token, pid: child.pid, ms: performance.now() - from, errors: () => errors };
 }
 
 async function stop({ child }) {
@@ -288,11 +333,14 @@ function ask(url, { method = 'GET', headers, body, agent } = {}) {
 
 // --- The page ---
 
-/** Usage rows seen, and how many of them had no login. */
+/** Usage rows of the Node engine, and how many of them had no login. */
 const usage = { rows: 0, signedOut: 0 };
+/** Bytes of each answer, by kind and address: the probe's must be like the engine's. */
+const sizes = {};
+let requests = 0;
 
 /** The page of one engine, with the requests of SPEC 2.5. `get` and `post` take what follows /api/v1. */
-async function openPage(app) {
+async function openPage(app, kind) {
   const agent = new Agent({ keepAlive: true });
   const json = { 'content-type': 'application/json', origin: app.url };
   const { text: html } = await ask(app.url + '/', { agent });
@@ -305,15 +353,15 @@ async function openPage(app) {
   const cookie = signedIn.headers['set-cookie'][0].split(';')[0];
   const get = async (path) => {
     const { text } = await ask(`${app.url}/api/v1${path}`, { headers: { cookie }, agent });
+    requests++;
+    (sizes[path] ??= {})[kind] = text.length;
     const answer = JSON.parse(text);
-    if (path !== '/accounts/usage') return answer;
+    if (path !== '/accounts/usage' || kind !== 'engine') return answer;
     const states = answer.accounts.map(({ state }) => state);
     usage.rows += states.length;
     usage.signedOut += states.filter((state) => state === 'signed-out').length;
     if (usage.signedOut !== usage.rows || states.length !== accounts.length)
-      throw new Error(
-        'Not only the made-up accounts, or not without a login: ' + states.join(', '),
-      );
+      throw new Error('Not only the made-up accounts without a login: ' + states.join(', '));
     return answer;
   };
   const post = (path) =>
@@ -337,16 +385,13 @@ async function beat(page, path, ms, end) {
   }
 }
 
-/** What a page asks that knows it is out of sight, and what one on the screen asks. */
-const hidden = async (app, end) => beat(await openPage(app), '/accounts/usage', 60_000, end);
-async function visible(app, end) {
-  const page = await openPage(app);
-  await Promise.all([
+/** What a page on the screen asks. */
+const visible = (page, end) =>
+  Promise.all([
     beat(page, '/accounts/usage', 60_000, end),
     beat(page, '/accounts', 2_000, end),
     beat(page, '/accounts/login', 5_000, end),
   ]);
-}
 
 // --- Memory, CPU time, connections ---
 
@@ -386,13 +431,14 @@ async function windowsSampler() {
 }
 
 async function macProcesses(roots) {
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,ppid=,cputime=,comm='], quiet);
+  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,ppid=,rss=,cputime=,comm='], quiet);
   const all = stdout.split('\n').flatMap((line) => {
-    const [, pid, parent, time, name] =
-      /^\s*(\d+)\s+(\d+)\s+(?:\d+-)?([\d:.]+)\s+(.*)$/.exec(line) ?? [];
+    const [, pid, parent, rss, time, name] =
+      /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(?:\d+-)?([\d:.]+)\s+(.*)$/.exec(line) ?? [];
     if (!pid) return [];
     const seconds = time.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
-    return [{ pid: Number(pid), parent: Number(parent), name, cpuMs: seconds * 1000 }];
+    const cpuMs = seconds * 1000;
+    return [{ pid: Number(pid), parent: Number(parent), name, cpuMs, all: Number(rss) * 1024 }];
   });
   const root = new Map(roots.map((pid) => [pid, pid]));
   for (let size = 0; size !== root.size; ) {
@@ -445,6 +491,15 @@ async function outside(pids) {
   }
   return ends.filter((end) => !/^(127\.|\[::1\]|0\.0\.0\.0:0$|\[::\]:0$)/.test(end));
 }
+const outsiders = new Set();
+/** Looks every second at where the programs, and what they started, are connected to. */
+async function watch(roots, end) {
+  while (!end.aborted) {
+    const rows = await processes(roots);
+    for (const other of await outside(rows.map(({ pid }) => pid))) outsiders.add(other);
+    await sleep(1_000, undefined, { signal: end }).catch(() => {});
+  }
+}
 
 /** Processor time of the whole computer: call it at the start, and its answer at the end. */
 function load() {
@@ -482,153 +537,6 @@ async function calm(round, { busy, repeats }) {
   }
 }
 
-// --- Start time: one program at a time, the kinds in turn ---
-
-const starts = Object.fromEntries(Object.keys(kinds).map((kind) => [kind, []]));
-const onDemand = [];
-const homes = Object.fromEntries(
-  Object.keys(kinds).map((kind) => [kind, computer(`start-${kind}`)]),
-);
-
-async function startRound() {
-  const times = {};
-  for (const kind of Object.keys(kinds)) {
-    const app = await start(kind, homes[kind]);
-    times[kind] = app.ms;
-    if (kind === 'outer') {
-      const from = performance.now();
-      await startInner(app);
-      times.onDemand = performance.now() - from;
-    }
-    await stop(app);
-  }
-  return times;
-}
-/** Has the outer Rust program start Node, and waits for Node's own answer. */
-async function startInner(app) {
-  const { text } = await ask(app.url + '/start');
-  await ask(/http:\S+/.exec(text)[0]);
-}
-
-const whole = performance.now();
-await startRound(); // The first start of a file is looked at by the virus scanner.
-for (let round = 0; round < START_ROUNDS; round++) {
-  const { onDemand: inner, ...times } = await calm(startRound, START_CALM);
-  for (const kind of Object.keys(times)) starts[kind].push(times[kind]);
-  if (inner) onDemand.push(inner);
-}
-
-// --- Memory and CPU time: every row side by side ---
-
-const uses = {
-  engine: { title: 'Engine, at rest', kind: 'engine' },
-  hidden: { title: 'Engine, page that knows it is hidden', kind: 'engine', use: hidden },
-  visible: { title: 'Engine, page on the screen', kind: 'engine', use: visible },
-  checked: { title: 'Engine, after one setup check', kind: 'engine' },
-  ...Object.fromEntries(
-    Object.entries(kinds)
-      .filter(([kind]) => kind !== 'engine')
-      .map(([kind, { title }]) => [kind, { title, kind }]),
-  ),
-};
-const outsiders = new Set();
-
-async function restRound() {
-  const rows = Object.entries(uses).flatMap(([use, { kind }]) =>
-    Array.from({ length: COPIES }, (_, copy) => ({ use, kind, env: computer(`${use}-${copy}`) })),
-  );
-  // The first start of a data folder sets its permissions, which every later one finds done.
-  await Promise.all(
-    rows.map(async (row) => row.kind === 'engine' && (await stop(await start(row.kind, row.env)))),
-  );
-  const from = performance.now();
-  await Promise.all(rows.map(async (row) => (row.app = await start(row.kind, row.env))));
-  await Promise.all(rows.map((row) => row.kind === 'outer' && startInner(row.app)));
-  const until = (seconds) => sleep(Math.max(0, from + seconds * 1000 - performance.now()));
-  const roots = rows.map(({ app }) => app.pid);
-
-  const end = new AbortController();
-  const work = [
-    ...rows.map((row) => uses[row.use].use?.(row.app, end.signal)),
-    watch(roots, end.signal),
-    checkInTurn(rows.filter(({ use }) => use === 'checked').map(({ app }) => app)),
-  ];
-  const measured = (async () => {
-    await until(COUNT_FROM);
-    const first = { rows: await sample(roots), at: performance.now() };
-    await until(MEMORY_AT);
-    const middle = await sample(roots);
-    await until(COUNT_TO);
-    const last = { rows: await sample(roots), at: performance.now() };
-    end.abort();
-    return { first, middle, last };
-  })();
-  const ended = await Promise.all([measured, ...work]);
-  const { first, middle, last } = ended[0];
-  const checks = ended.at(-1);
-
-  const minutes = (last.at - first.at) / 60_000;
-  const cpu = new Map(first.rows.map(({ pid, cpuMs }) => [pid, cpuMs]));
-  const result = rows.map(({ use, app }) => {
-    const own = middle.filter(({ root }) => root === app.pid);
-    const consoles = own.filter(({ name }) => name === 'conhost.exe');
-    return {
-      use,
-      processes: own.length,
-      memory: total(own, 'memory'),
-      consoles: total(consoles, 'memory'),
-      private: total(own, 'private'),
-      cpuMs:
-        last.rows
-          .filter(({ root, pid }) => root === app.pid && cpu.has(pid))
-          .reduce((sum, { pid, cpuMs }) => sum + cpuMs - cpu.get(pid), 0) / minutes,
-    };
-  });
-
-  // Once Node is no longer needed, what does the outer Rust program keep?
-  const outer = rows.filter(({ use }) => use === 'outer').map(({ app }) => app);
-  await Promise.all(outer.map((app) => ask(app.url + '/stop')));
-  const left = outer.length ? await sample(outer.map(({ pid }) => pid)) : [];
-  await Promise.all(rows.map(({ app }) => stop(app)));
-  return { rows: result, checks, afterNode: left.map(({ memory }) => memory) };
-}
-const total = (rows, key) => rows.reduce((sum, row) => sum + (row[key] ?? 0), 0);
-
-/** One setup check in each engine, one engine after another. */
-async function checkInTurn(apps) {
-  const checks = [];
-  for (const app of apps) {
-    const page = await openPage(app);
-    const own = (rows) => rows.find(({ pid }) => pid === app.pid)?.memory ?? 0;
-    const before = own(await sample([app.pid]));
-    const from = performance.now();
-    let done = false;
-    const check = page.post('/setup/check').finally(() => (done = true));
-    const peak = { engine: 0, all: 0 };
-    while (!done) {
-      const rows = await sample([app.pid]);
-      peak.engine = Math.max(peak.engine, own(rows));
-      peak.all = Math.max(peak.all, total(rows, 'memory'));
-      await sleep(200);
-    }
-    await check;
-    checks.push({ before, peak, ms: performance.now() - from });
-  }
-  return checks;
-}
-
-/** Looks every second at where the programs, and what they started, are connected to. */
-async function watch(roots, end) {
-  while (!end.aborted) {
-    const pids = (await processes(roots)).map(({ pid }) => pid);
-    for (const other of await outside(pids)) outsiders.add(other);
-    await sleep(1_000, undefined, { signal: end }).catch(() => {});
-  }
-}
-
-const { rows: rest, checks, afterNode } = await calm(restRound, REST_CALM);
-const minutes = (performance.now() - whole) / 60_000;
-
 // --- The tables ---
 
 const MB = 1024 * 1024;
@@ -655,67 +563,256 @@ const table = (...rows) => {
 };
 const percent = (share) => `${Math.round(share * 100)}%`;
 const size = (file) => (statSync(file).size / MB).toFixed(1);
+const total = (rows, key) => rows.reduce((sum, row) => sum + (row[key] ?? 0), 0);
+
+// --- Start time: one program at a time, the kinds in turn ---
+
+async function starts() {
+  // On Windows the engine looks at the permissions of its folder with three programs before it
+  // starts, and so does the probe. The last row leaves that out: Windows can be asked directly.
+  const rows = [
+    ...Object.entries(kinds).map(([kind, { title }]) => ({ title, kind, times: [] })),
+    ...(mac ? [] : [{ title: 'Rust probe, asks Windows itself', kind: 'probe', bare: true }]),
+  ].map((row) => ({
+    ...row,
+    times: [],
+    env: { ...computer(`start-${row.title}`), ...(row.bare && { PROBE_BARE_START: '1' }) },
+  }));
+  const round = async () => {
+    const times = [];
+    for (const { kind, env } of rows) {
+      const app = await start(kind, env);
+      times.push(app.ms);
+      await stop(app);
+    }
+    return times;
+  };
+  await round(); // The first start of a file is looked at by the virus scanner.
+  for (let left = START_ROUNDS; left; left--)
+    for (const [i, ms] of (await calm(round, START_CALM)).entries()) rows[i].times.push(ms);
+  table(
+    ['Start to first answer', `ms, ${START_ROUNDS} rounds`, 'file, MB'],
+    ...rows.map(({ title, kind, times }) => [title, spread(times), size(kinds[kind].command[0])]),
+  );
+}
+
+// --- The first start of a new file, as after an update ---
+
+async function fresh() {
+  const rows = ['engine', 'probe', 'node'].map((kind) => ({ kind, first: [], second: [] }));
+  for (let count = 0; count < FRESH; count++)
+    for (const row of rows) {
+      const file = join(scratch, `fresh-${row.kind}-${count}${suffix}`);
+      copyFileSync(kinds[row.kind].command[0], file);
+      // A file no scanner has seen: other bytes at its end, on macOS another signature.
+      if (mac) {
+        const name = 'probe-' + randomBytes(8).toString('hex');
+        execFileSync('codesign', ['--force', '--sign', '-', '--identifier', name, file], quiet);
+      } else appendFileSync(file, randomBytes(64));
+      const env = computer(`fresh-${row.kind}`);
+      for (const times of [row.first, row.second]) {
+        const app = await start(row.kind, env, file);
+        times.push(app.ms);
+        await stop(app);
+      }
+      rmSync(file, { force: true, maxRetries: 10, retryDelay: 200 });
+    }
+  table(
+    [`New file, ${FRESH} of each`, 'first start, ms', 'second start, ms'],
+    ...rows.map(({ kind, first, second }) => [kinds[kind].title, spread(first), spread(second)]),
+  );
+}
+
+// --- Memory and CPU time: every row side by side ---
+
+/** page: on the screen. https: one request, and one every three minutes. check: one setup check. */
+const DAY = ['page', 'https', 'check'];
+const uses = [
+  ['engine', 'at rest', []],
+  ['engine', 'at rest, used HTTPS', ['https']],
+  ['engine', 'page on the screen', ['page']],
+  ['engine', 'after one setup check', ['check']],
+  ['engine', 'all three', DAY],
+  ['engine', 'all three, memory given back', [...DAY, 'tidy']],
+  ['probe', 'at rest', []],
+  ['probe', 'at rest, used HTTPS', ['https']],
+  ['probe', 'page on the screen', ['page']],
+  ['probe', 'after one setup check', ['check']],
+  ['probe', 'all three', DAY],
+  ['rustls', 'at rest', []],
+  ['rustls', 'all three', DAY],
+  ['tokio', 'at rest', []],
+  ['tokio', 'all three', DAY],
+  ['node', 'at rest', []],
+  ['rust', 'at rest', []],
+].map(([kind, what, does]) => ({ kind, does, title: `${kinds[kind].title}, ${what}` }));
+
+const checkTimes = { engine: [], probe: [] };
+let rounds = 0;
+
+async function memoryRound() {
+  const name = `memory-${rounds++}`;
+  const rows = uses.flatMap((use, i) =>
+    Array.from({ length: COPIES }, (_, copy) => ({
+      use,
+      env: computer(`${name}-${i}-${copy}`, use.does),
+    })),
+  );
+  // The first start of a data folder sets its permissions, which every later one finds done.
+  for (const { use, env } of rows)
+    if (use.kind === 'engine') await stop(await start(use.kind, env));
+  await Promise.all(rows.map(async (row) => (row.app = await start(row.use.kind, row.env))));
+  const roots = rows.map(({ app }) => app.pid);
+  const end = new AbortController();
+  const work = [watch(roots, end.signal)];
+  const waiting = [];
+  for (const { use, app } of rows) {
+    if (!use.does.includes('page') && !use.does.includes('check')) continue;
+    const page = await openPage(app, use.kind);
+    if (use.does.includes('page')) work.push(visible(page, end.signal));
+    if (use.does.includes('check')) waiting.push({ page, use });
+  }
+  await Promise.all(
+    Array.from({ length: CHECKS_AT_ONCE }, async () => {
+      for (let next; (next = waiting.shift()); ) {
+        const from = performance.now();
+        await next.page.post('/setup/check');
+        checkTimes[next.use.kind]?.push(performance.now() - from);
+      }
+    }),
+  );
+  const from = performance.now();
+  const until = (seconds) => sleep(Math.max(0, from + seconds * 1000 - performance.now()));
+  await until(COUNT_FROM);
+  const first = { rows: await sample(roots), at: performance.now() };
+  await until(MEMORY_AT);
+  const middle = await sample(roots);
+  await until(COUNT_TO);
+  const last = { rows: await sample(roots), at: performance.now() };
+  end.abort();
+  await Promise.all(work);
+
+  const minutes = (last.at - first.at) / 60_000;
+  const cpu = new Map(first.rows.map(({ pid, cpuMs }) => [pid, cpuMs]));
+  const result = rows.map(({ use, app }) => {
+    const own = middle.filter(({ root }) => root === app.pid);
+    return {
+      use,
+      memory: total(own, 'memory'),
+      consoles: total(
+        own.filter(({ name }) => name === 'conhost.exe'),
+        'memory',
+      ),
+      all: total(
+        own.filter(({ pid }) => pid === app.pid),
+        'all',
+      ),
+      cpuMs:
+        last.rows
+          .filter(({ root, pid }) => root === app.pid && cpu.has(pid))
+          .reduce((sum, { pid, cpuMs }) => sum + cpuMs - cpu.get(pid), 0) / minutes,
+    };
+  });
+  for (const { app, use } of rows)
+    if (app.errors()) console.error(use.title, app.errors().slice(0, 500));
+  await Promise.all(rows.map(({ app }) => stop(app)));
+  return result;
+}
+
+async function memory() {
+  const all = [];
+  for (let left = MEMORY_ROUNDS; left; left--) all.push(...(await calm(memoryRound, MEMORY_CALM)));
+  table(
+    [
+      `${COPIES} of each, ${MEMORY_ROUNDS} rounds`,
+      mac ? 'physical footprint, MB' : 'private working set, MB',
+      ...(mac ? [] : ['of it console host, MB']),
+      mac ? 'resident with shared, MB' : 'the program with shared, MB',
+      'CPU ms a minute',
+    ],
+    ...uses.map((use) => {
+      const of = (key) => all.filter((row) => row.use === use).map((row) => row[key]);
+      return [
+        use.title,
+        megabytes(of('memory')),
+        ...(mac ? [] : [megabytes(of('consoles'))]),
+        megabytes(of('all')),
+        spread(of('cpuMs'), 1),
+      ];
+    }),
+  );
+  table(
+    ['Setup check', `s, ${commands.length} programs, ${CHECKS_AT_ONCE} checks at once`],
+    ...Object.entries(checkTimes).map(([kind, times]) => [
+      kinds[kind].title,
+      spread(
+        times.map((ms) => ms / 1000),
+        1,
+      ),
+    ]),
+  );
+  table(
+    ['Answer, bytes', 'Node engine', 'Rust probe'],
+    ...Object.entries(sizes).map(([path, of]) => [path, of.engine, of.probe]),
+  );
+}
+
+// --- One of each for a long time ---
+
+async function soak(minutes) {
+  const rows = ['engine', 'probe'].map((kind) => ({ kind, env: computer(`soak-${kind}`, DAY) }));
+  for (const row of rows) row.app = await start(row.kind, row.env);
+  const roots = rows.map(({ app }) => app.pid);
+  const end = new AbortController();
+  const work = [watch(roots, end.signal)];
+  for (const { kind, app } of rows) {
+    const page = await openPage(app, kind);
+    work.push(visible(page, end.signal));
+    await page.post('/setup/check');
+  }
+  const from = performance.now();
+  const lines = [];
+  for (let minute = 1; minute <= minutes; minute++) {
+    await sleep(Math.max(0, from + minute * 60_000 - performance.now()));
+    const now = await sample(roots);
+    lines.push([
+      minute,
+      ...roots.map((root) => {
+        const own = now.filter((row) => row.root === root);
+        return (total(own, 'memory') / MB).toFixed(1);
+      }),
+    ]);
+    console.error(lines.at(-1).join('  '));
+  }
+  end.abort();
+  await Promise.all(work);
+  for (const { app } of rows) if (app.errors()) console.error(app.errors().slice(0, 500));
+  await Promise.all(rows.map(({ app }) => stop(app)));
+  const shown = lines.filter(([minute]) => minute === 1 || minute % 5 === 0);
+  table(['Minutes', ...rows.map(({ kind }) => kinds[kind].title + ', MB')], ...shown);
+}
 
 console.log(
   `${mac ? 'macOS' : 'Windows'} ${process.arch}, ${cpus().length} processors, ` +
     `${Math.round(totalmem() / 1024 / MB)} GB, Node ${process.version}. Median (least-most).`,
 );
+const began = performance.now();
+if (only === 'all' || only === 'starts') await starts();
+if (only === 'all' || only === 'fresh') await fresh();
+if (only === 'all' || only === 'memory') await memory();
+if (only === 'soak') await soak(Number(minutesAsked));
 table(
-  ['Start to first answer', `ms, ${START_ROUNDS} rounds`, 'file, MB'],
-  ...Object.entries(kinds).map(([kind, { title, command }]) => [
-    title,
-    spread(starts[kind]),
-    size(command[0]),
-  ]),
-  ...(rust ? [['(c) then Node, when it is needed', spread(onDemand), '']] : []),
-);
-table(
-  [
-    `At ${MEMORY_AT} s, ${COPIES} of each`,
-    'processes',
-    mac ? 'physical footprint, MB' : 'private working set, MB',
-    ...(mac ? [] : ['of it console host, MB', 'private bytes, MB']),
-    'CPU ms a minute',
-  ],
-  ...Object.entries(uses).map(([use, { title }]) => {
-    const own = rest.filter((row) => row.use === use);
-    const of = (key) => own.map((row) => row[key]);
-    return [
-      title,
-      median(of('processes')),
-      megabytes(of('memory')),
-      ...(mac ? [] : [megabytes(of('consoles')), megabytes(of('private'))]),
-      spread(of('cpuMs'), 1),
-    ];
-  }),
-  ...(rust
-    ? [['(c) after Node was ended', 1, megabytes(afterNode), ...(mac ? [] : ['', '']), '']]
-    : []),
-);
-table(
-  ['One setup check', 'value'],
-  [
-    'time, s',
-    spread(
-      checks.map(({ ms }) => ms / 1000),
-      1,
-    ),
-  ],
-  ['engine before, MB', megabytes(checks.map(({ before }) => before))],
-  ['engine at most, MB', megabytes(checks.map(({ peak }) => peak.engine))],
-  ['with the programs it runs at most, MB', megabytes(checks.map(({ peak }) => peak.all))],
-);
-table(
-  ['The round itself', 'value'],
-  ['processors busy, median', percent(median(loads))],
-  ['processors busy, most', percent(Math.max(...loads))],
+  ['The run itself', 'value'],
+  ['processors busy, median', loads.length ? percent(median(loads)) : '-'],
+  ['processors busy, most', loads.length ? percent(Math.max(...loads)) : '-'],
   ['rounds repeated, disturbed', repeated],
   ['rounds kept although disturbed', disturbed],
-  ['minutes', minutes.toFixed(1)],
-  ['usage rows without a login', `${usage.signedOut} of ${usage.rows}`],
-  ['connections to another computer', [...outsiders].length],
+  ['minutes', ((performance.now() - began) / 60_000).toFixed(1)],
+  ['requests of the page', requests],
+  ['usage rows of the engine without a login', `${usage.signedOut} of ${usage.rows}`],
+  ['HTTPS answers of the server here', httpsAnswers],
+  ['connections to another computer', outsiders.size],
   ['requests that came to the proxy', proxied.length],
 );
 for (const line of new Set([...outsiders, ...proxied])) console.error('Went out:', line);
-proxy.close();
 process.exit(outsiders.size || proxied.length ? 1 : 0);

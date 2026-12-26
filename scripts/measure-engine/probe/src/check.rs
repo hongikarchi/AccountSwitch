@@ -4,6 +4,7 @@
 //! check of the AI work settings does.
 
 use std::{
+    collections::BTreeMap,
     fs,
     io::Read,
     path::Path,
@@ -35,6 +36,8 @@ struct Run {
     program: String,
     args: Vec<String>,
     timeout_ms: u64,
+    /// Given to it besides: Paseo's program runs without a window only with it.
+    env: BTreeMap<String, String>,
 }
 
 pub fn run(folder: &Path, catalog: &Value) -> Report {
@@ -117,7 +120,7 @@ pub fn permissions(folder: &Path) {
         let mut args = vec![of.display().to_string()];
         args.extend(more.iter().map(|one| one.to_string()));
         args.extend(["/save".into(), list.display().to_string(), "/C".into(), "/Q".into()]);
-        output(&Run { program: system("icacls.exe"), args, timeout_ms: 10_000 });
+        output(&Run { program: system("icacls.exe"), args, timeout_ms: 10_000, env: BTreeMap::new() });
         let _ = fs::read(&list);
         let _ = fs::remove_file(&list);
     };
@@ -125,13 +128,13 @@ pub fn permissions(folder: &Path) {
         scope.spawn(|| icacls(folder, &[], "a.tmp"));
         scope.spawn(|| icacls(&folder.join("profiles"), &["/T"], "b.tmp"));
         let args = ["/user", "/fo", "csv", "/nh"].map(str::to_owned).to_vec();
-        output(&Run { program: system("whoami.exe"), args, timeout_ms: 10_000 });
+        output(&Run { program: system("whoami.exe"), args, timeout_ms: 10_000, env: BTreeMap::new() });
     });
 }
 
 /// What a program prints on both outputs, without a window, and nothing when it takes too long.
 fn output(run: &Run) -> String {
-    let Ok(mut child) = command(run).spawn() else {
+    let Ok(mut child) = command(run).envs(&run.env).spawn() else {
         return String::new();
     };
     let (out, errors) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
