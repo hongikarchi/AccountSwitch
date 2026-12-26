@@ -9,18 +9,24 @@ use std::{
     time::Duration,
 };
 
-use crate::access::{Access, Reply, Request, MOST_BODY};
+use crate::access::{Access, Reply, Request};
 
 /// The largest start of a request, its headers included.
 const MOST_HEAD: usize = 16 * 1024;
 /// The page is told to use a quiet connection for less long than this (`Keep-Alive` in `send`).
 const QUIET: Duration = Duration::from_secs(10);
-/// Enough for every connection; only what one touches is really taken.
-const STACK: usize = 256 * 1024;
+/// Address space for every connection; only what one touches is really taken.
+/// The deepest JSON that serde reads takes about a third of it in a debug build.
+const STACK: usize = 1024 * 1024;
 
 pub fn serve(listener: &TcpListener, access: Access) {
     let access = Arc::new(access);
-    for stream in listener.incoming().flatten() {
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else {
+            // Such as no file handles left: that passes, and trying at once would only burn time.
+            thread::sleep(Duration::from_millis(100));
+            continue;
+        };
         let access = access.clone();
         // No thread for it, or a connection that breaks: that concerns nobody else.
         let _ = thread::Builder::new()
@@ -30,11 +36,11 @@ pub fn serve(listener: &TcpListener, access: Access) {
 }
 
 /// Answers the requests of one connection in turn, until one side ends it.
-fn connection(mut stream: TcpStream, access: &Access) -> io::Result<()> {
+fn connection(stream: TcpStream, access: &Access) -> io::Result<()> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(QUIET))?;
     let mut got = Vec::with_capacity(2048);
-    while let Some(head) = read_head(&mut stream, &mut got)? {
+    while let Some(head) = read_head(&stream, &mut got)? {
         let mut headers = [httparse::EMPTY_HEADER; 64];
         let mut parsed = httparse::Request::new(&mut headers);
         parsed.parse(&got[..head]).map_err(io::Error::other)?;
@@ -43,33 +49,38 @@ fn connection(mut stream: TcpStream, access: &Access) -> io::Result<()> {
         if header("transfer-encoding")?.is_some() {
             return Err(io::Error::other("a body of unknown length"));
         }
-        let length = header("content-length")?
+        let length: usize = header("content-length")?
             .map_or(Ok(0), str::parse)
             .map_err(io::Error::other)?;
+        // The part of the body that came with the headers, then the rest.
+        let came = length.min(got.len() - head);
+        let mut body = got[head..head + came].chain((&stream).take((length - came) as u64));
 
-        let body = read_body(&mut stream, &got[head..], length)?;
         let method = parsed.method.unwrap_or_default();
-        let reply = access.answer(&Request {
+        let request = Request {
             method,
             target: parsed.path.unwrap_or_default(),
             host: header("host")?,
             origin: header("origin")?,
             cookie: header("cookie")?,
             content_type: header("content-type")?,
-            body: body.as_deref(),
-        });
-        send(&mut stream, &reply, method != "HEAD")?;
+            length,
+        };
+        let reply = access.answer(&request, &mut body);
+        send(&stream, &reply, method != "HEAD")?;
+        // What the answer did not need: the next request comes after it.
+        io::copy(&mut body, &mut io::sink())?;
         let last = header("connection")?.is_some_and(|it| it.eq_ignore_ascii_case("close"));
         if last || parsed.version == Some(0) {
             break;
         }
-        got.drain(..got.len().min(head + length));
+        got.drain(..head + came);
     }
     Ok(())
 }
 
 /// Reads until the headers are there; how long they are, or `None` when the other side has ended.
-fn read_head(stream: &mut TcpStream, got: &mut Vec<u8>) -> io::Result<Option<usize>> {
+fn read_head(mut stream: &TcpStream, got: &mut Vec<u8>) -> io::Result<Option<usize>> {
     loop {
         let mut headers = [httparse::EMPTY_HEADER; 64];
         let parsed = httparse::Request::new(&mut headers)
@@ -102,24 +113,7 @@ fn only<'a>(headers: &[httparse::Header<'a>], name: &str) -> io::Result<Option<&
     first.transpose().map_err(io::Error::other)
 }
 
-/// The body, of which `start` came with the headers. One over the limit is read to its end and not
-/// kept: only then does the other side read the answer.
-fn read_body(stream: &mut TcpStream, start: &[u8], length: usize) -> io::Result<Option<Vec<u8>>> {
-    let start = &start[..start.len().min(length)];
-    let mut rest = stream.take((length - start.len()) as u64);
-    if length > MOST_BODY {
-        io::copy(&mut rest, &mut io::sink())?;
-        return Ok(None);
-    }
-    let mut body = start.to_vec();
-    rest.read_to_end(&mut body)?;
-    if body.len() < length {
-        return Err(io::ErrorKind::UnexpectedEof.into());
-    }
-    Ok(Some(body))
-}
-
-fn send(stream: &mut TcpStream, reply: &Reply, with_body: bool) -> io::Result<()> {
+fn send(mut stream: &TcpStream, reply: &Reply, with_body: bool) -> io::Result<()> {
     let body = reply.body.to_string();
     let mut answer = format!(
         "HTTP/1.1 {} \r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\
@@ -140,16 +134,22 @@ fn send(stream: &mut TcpStream, reply: &Reply, with_body: bool) -> io::Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::access::MOST_BODY;
 
-    /// Everything the server sends back for these bytes on one connection.
-    fn exchange(sent: impl Fn(u16) -> Vec<u8>) -> String {
+    /// A connection to a server of its own that was sent these bytes.
+    fn connected(sent: impl Fn(u16) -> Vec<u8>) -> TcpStream {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         thread::spawn(move || serve(&listener, Access::new(port)));
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         stream.write_all(&sent(port)).unwrap();
+        stream
+    }
+
+    /// Everything the server sends back for them.
+    fn exchange(sent: impl Fn(u16) -> Vec<u8>) -> String {
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
+        connected(sent).read_to_string(&mut answer).unwrap();
         answer
     }
 
@@ -184,6 +184,36 @@ mod tests {
             1,
             "HEAD has no body"
         );
+    }
+
+    #[test]
+    fn a_refused_request_is_answered_before_its_body_comes() {
+        for length in [5, usize::MAX] {
+            let request = format!(
+                "POST /api/v1/session HTTP/1.1\r\nHost: elsewhere\r\nConnection: close\r\n\
+                 Content-Length: {length}\r\n\r\n"
+            );
+            let mut stream = connected(|_| request.clone().into_bytes());
+            let mut answer = [0; 12];
+            stream.read_exact(&mut answer).unwrap();
+            assert_eq!(&answer, b"HTTP/1.1 403");
+        }
+    }
+
+    #[test]
+    fn the_deepest_body_does_not_end_the_engine() {
+        for deep in ["[".repeat(MOST_BODY), "[{\"a\":".repeat(MOST_BODY / 6)] {
+            let answer = exchange(|port| {
+                format!(
+                    "POST /api/v1/session HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+                     Origin: http://127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
+                     Connection: close\r\nContent-Length: {}\r\n\r\n{deep}",
+                    deep.len()
+                )
+                .into_bytes()
+            });
+            assert_eq!(statuses(&answer), ["400"]);
+        }
     }
 
     #[test]

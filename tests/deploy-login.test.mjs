@@ -121,6 +121,8 @@ test('Cloudflare: one press, the browser address, then connected by itself; no t
   } finally {
     await app.close();
   }
+  // Once more when it has ended: nothing it wrote is still on its way.
+  for (const text of app.logged) assert.ok(!text.includes('cfat_'), text);
 });
 
 test('Vercel: the code from the device page, connected by itself, and no token leaves', async () => {
@@ -158,6 +160,8 @@ test('Vercel: the code from the device page, connected by itself, and no token l
   } finally {
     await app.close();
   }
+  // Once more when it has ended: nothing it wrote is still on its way.
+  for (const text of app.logged) assert.ok(!text.includes('vca_'), text);
 });
 
 test('cancel stops the sign-in and the program it started, so a late approval changes nothing', async () => {

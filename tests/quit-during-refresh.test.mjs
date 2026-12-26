@@ -19,10 +19,13 @@ test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }
   const directory = join(root, 'data');
   // Stands in for Anthropic: everything but the renewal is out of order.
   const renewal = Promise.withResolvers();
+  const quitting = Promise.withResolvers();
   const anthropic = createServer(async (request, response) => {
     const body = (await request.toArray()).join('');
     if (request.url !== '/v1/oauth/token') return response.writeHead(503).end();
     renewal.resolve(JSON.parse(body).refresh_token);
+    // The answer comes only after the user has quit.
+    await quitting.promise;
     await new Promise((resolve) => setTimeout(resolve, 300));
     response.end(JSON.stringify({ access_token: 'new', refresh_token: 'r2' }));
   }).listen(0, '127.0.0.1');
@@ -59,7 +62,9 @@ test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }
   // The user quits: the window goes first, then the server is told to stop.
   window.abort();
   await usage;
-  await app.close();
+  const closing = app.close();
+  quitting.resolve();
+  await closing;
   // The provider has taken r1 back by now, so only r2 still signs in.
   assert.equal(login().refreshToken, 'r2');
   // The renewed login may then be asked for its usage: from the stand-in, never over the network.

@@ -76,17 +76,25 @@ export async function startServer(options) {
   }
 }
 
-let replaced = false;
+/**
+ * What main.ts gets for `./folder-access.ts`. The real one starts whoami and icacls, which can
+ * outlive the engine on a slow PC; tests/folder-access.test.mjs tries it with the product's start.
+ */
+export const keepToUser = async () => {};
+
+const REPLACED = ['./server.ts', './folder-access.ts'];
+const replaced = new Set();
 registerHooks({
   resolve(specifier, context, next) {
-    if (context.parentURL !== MAIN || specifier !== './server.ts') return next(specifier, context);
-    replaced = true;
+    if (context.parentURL !== MAIN || !REPLACED.includes(specifier))
+      return next(specifier, context);
+    replaced.add(specifier);
     return { url: import.meta.url, shortCircuit: true };
   },
 });
 void import(MAIN).then(() => {
   // Without its stand-ins the engine would use the real programs and addresses.
-  if (replaced) return;
+  if (replaced.size === REPLACED.length) return;
   console.error('main.ts did not take the stand-ins');
   process.exit(1);
 });

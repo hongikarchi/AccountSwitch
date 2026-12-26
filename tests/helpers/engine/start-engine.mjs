@@ -112,7 +112,7 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
   const child = spawn(program, [...args, '--desktop'], {
-    cwd: cwd ?? scratch,
+    cwd: cwd ?? tmpdir(), // not `scratch`: a program it leaves behind would hold that folder
     env: environment({ directory, home, standIns, env }),
     windowsHide: true,
   });
@@ -146,7 +146,7 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
         const late = setTimeout(() => child.kill('SIGKILL'), 30_000);
         const [code, signal] = await ended;
         clearTimeout(late);
-        rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
+        rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         assert.deepEqual([code, signal], [0, null], 'the engine did not end well: ' + errors);
         assert.deepEqual([...new Set(outside())], expectedOutside, 'it tried to leave this PC');
       })()),

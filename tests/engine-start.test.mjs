@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { ENGINE_BUNDLE } from '../scripts/engine-bundle.mjs';
 import { engine, engineTests, RUST_ENGINE, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
@@ -14,7 +14,7 @@ const { test } = engineTests(import.meta);
 // What the PC program relies on when it starts an engine and ends it (SPEC 2.5), and that what the
 // tests hand to one (docs/PLAN.md section 2) does nothing in an installed one.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-start-')));
-after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
 
 const signIn = (app, token) =>
   fetch(app.url + '/api/v1/session', {
@@ -93,19 +93,12 @@ test('the addresses that a test sets are nothing to an installed engine', async 
 
 test('nothing that is built knows of the settings of the tests', async () => {
   if (engine === 'rust') {
+    // Built as an installed one would be. The part that adds a cargo feature for stand-ins (ADR-052)
+    // has to look here at a build without it.
     assert.equal(readFileSync(RUST_ENGINE).includes('ACCOUNTSWITCH_TEST'), false);
     return;
   }
-  // As scripts/build-exe.mjs puts the installed engine together.
-  const { metafile, outputFiles } = await build({
-    entryPoints: [fileURLToPath(new URL('../src/server/main.ts', import.meta.url))],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    write: false,
-    metafile: true,
-    logOverride: { 'empty-import-meta': 'silent' },
-  });
+  const { metafile, outputFiles } = await build({ ...ENGINE_BUNDLE, write: false, metafile: true });
   assert.ok(Object.keys(metafile.inputs).some((path) => path.endsWith('src/server/server.ts')));
   assert.deepEqual(
     Object.keys(metafile.inputs).filter((path) => /(^|\/)tests\//.test(path)),

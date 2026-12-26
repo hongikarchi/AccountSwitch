@@ -15,6 +15,7 @@ import {
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { ENGINE_BUNDLE } from './engine-bundle.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const [major, minor] = process.versions.node.split('.').map(Number);
@@ -37,16 +38,7 @@ const exe = join(out, mac ? 'AccountSwitch-engine' : 'AccountSwitch-engine.exe')
 rmSync(out, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
-await build({
-  entryPoints: [join(root, 'src', 'server', 'main.ts')],
-  outfile: join(work, 'main.cjs'),
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  target: 'node24',
-  legalComments: 'none',
-  logOverride: { 'empty-import-meta': 'silent' },
-});
+await build({ ...ENGINE_BUNDLE, outfile: join(work, 'main.cjs') });
 
 const ui = join(root, 'dist', 'ui');
 const files = (folder) =>

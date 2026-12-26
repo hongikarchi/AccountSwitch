@@ -1,6 +1,8 @@
 //! Who may ask, in the order of `src/server/access.ts`: this address, this page, then the session
 //! that the token of the launch link gives (SPEC 2.5).
 
+use std::io::Read;
+
 use serde_json::{json, Value};
 
 /// The largest body a request may have.
@@ -13,8 +15,8 @@ pub struct Request<'a> {
     pub origin: Option<&'a str>,
     pub cookie: Option<&'a str>,
     pub content_type: Option<&'a str>,
-    /// `None`: larger than `MOST_BODY`.
-    pub body: Option<&'a [u8]>,
+    /// How long the body is.
+    pub length: usize,
 }
 
 #[derive(Debug, PartialEq)]
@@ -56,15 +58,17 @@ impl Access {
         format!("http://{}/#{}", self.authority, self.launch)
     }
 
-    pub fn answer(&self, request: &Request) -> Reply {
-        self.route(request).unwrap_or_else(|(status, code)| Reply {
-            status,
-            cookie: None,
-            body: json!({ "code": code }),
-        })
+    /// Reads `body` only for a request that it does not refuse without it.
+    pub fn answer(&self, request: &Request, body: &mut dyn Read) -> Reply {
+        self.route(request, body)
+            .unwrap_or_else(|(status, code)| Reply {
+                status,
+                cookie: None,
+                body: json!({ "code": code }),
+            })
     }
 
-    fn route(&self, request: &Request) -> Result<Reply, Refused> {
+    fn route(&self, request: &Request, body: &mut dyn Read) -> Result<Reply, Refused> {
         // Only this address, never another site's page (DNS rebinding, cross-site requests).
         if request.host != Some(self.authority.as_str()) {
             return Err(FORBIDDEN);
@@ -84,7 +88,7 @@ impl Access {
             return Err(FORBIDDEN);
         }
         if (request.method, path) == ("POST", "/api/v1/session") {
-            return self.sign_in(&json_body(request)?);
+            return self.sign_in(&json_body(request, body)?);
         }
         if !self.signed_in(request.cookie.unwrap_or_default()) {
             return Err(UNAUTHORIZED);
@@ -114,13 +118,17 @@ impl Access {
     }
 }
 
-fn json_body(request: &Request) -> Result<Value, Refused> {
+fn json_body(request: &Request, body: &mut dyn Read) -> Result<Value, Refused> {
     let kind = request.content_type.unwrap_or_default();
     if !kind.starts_with("application/json") {
         return Err((400, "JSON_REQUIRED"));
     }
-    let body = request.body.ok_or((413, "INPUT_TOO_LARGE"))?;
-    serde_json::from_slice(body).map_err(|_| INVALID_INPUT)
+    if request.length > MOST_BODY {
+        return Err((413, "INPUT_TOO_LARGE"));
+    }
+    let mut text = vec![0; request.length];
+    body.read_exact(&mut text).map_err(|_| INVALID_INPUT)?;
+    serde_json::from_slice(&text).map_err(|_| INVALID_INPUT)
 }
 
 /// 43 characters of 6 random bits each, which a link and a cookie can hold as they are.
@@ -147,6 +155,8 @@ fn equal(given: &str, secret: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+
     use super::*;
 
     const GET: Request = Request {
@@ -156,12 +166,12 @@ mod tests {
         origin: None,
         cookie: None,
         content_type: None,
-        body: Some(b""),
+        length: 0,
     };
 
     /// The status and the code that a refused request gets.
     fn refused(access: &Access, request: &Request) -> (u16, String) {
-        let reply = access.answer(request);
+        let reply = access.answer(request, &mut io::empty());
         assert_eq!(reply.cookie, None);
         (
             reply.status,
@@ -191,10 +201,10 @@ mod tests {
             target: "/api/v1/session",
             origin: Some("http://127.0.0.1:4000"),
             content_type: Some("application/json; charset=utf-8"),
-            body: Some(body.as_bytes()),
+            length: body.len(),
             ..GET
         };
-        let reply = access.answer(&post);
+        let reply = access.answer(&post, &mut body.as_bytes());
         assert_eq!(
             (reply.status, reply.body),
             (200, json!({ "authenticated": true }))

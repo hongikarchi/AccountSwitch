@@ -138,6 +138,8 @@ test('sign in: code shown, then connected by itself, and no token ever leaves th
   } finally {
     await app.close();
   }
+  // Once more when it has ended: nothing it wrote is still on its way.
+  for (const text of app.logged) assert.ok(!text.includes('gho_'), text);
 });
 
 test('sign out names the active login, and is refused when not connected', async () => {
@@ -292,6 +294,8 @@ test('after a sign-in, git gets the account name and the noreply e-mail, only wh
   } finally {
     await app.close();
   }
+  // Once more when it has ended: nothing it wrote is still on its way.
+  for (const text of app.logged) assert.ok(!text.includes('gho_'), text);
 
   // A name already there stays; only the empty e-mail is filled, and gh's login is the name.
   const kept = fakeGh({}, { config: { 'user.name': 'Someone Else' } });
