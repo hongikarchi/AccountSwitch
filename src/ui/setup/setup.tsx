@@ -10,7 +10,6 @@ import { api, errors } from '../shared/gateway.ts';
 import {
   canStart,
   confirmationsFor,
-  failureMessage,
   groupsOfRun,
   hasPrograms,
   inCatalogOrder,
@@ -20,7 +19,6 @@ import {
   parseLog,
   parseOverview,
   parseReport,
-  parseRun,
   parseUpdates,
   picksCli,
   runRequest,
@@ -28,7 +26,8 @@ import {
   type Confirmation,
 } from './setup-logic.ts';
 import { LogPanel, WarningDialog } from './setup-stepper.tsx';
-import { EmptyState } from '../accounts/usage.tsx';
+import { EmptyState } from '../shared/empty-state.tsx';
+import { failureMessage, parseRun } from '../shared/engine-answers.ts';
 import { checklist } from './setup-checklist.tsx';
 import { FirstScreen, ProgramScreen, SetupScreen } from './setup-screens.tsx';
 import './setup.css';

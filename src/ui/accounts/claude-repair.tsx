@@ -7,7 +7,7 @@ import {
   startFailure,
   STUCK_NOTICE,
 } from './claude-repair-logic.ts';
-import { parseRun } from '../setup/setup-logic.ts';
+import { parseRun } from '../shared/engine-answers.ts';
 
 // SPEC 3.10, DESIGN 5.3: above the Claude accounts while a stopped update left no claude.exe.
 // Nothing runs until 고치기 is pressed.
