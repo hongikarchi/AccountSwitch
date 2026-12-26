@@ -1,17 +1,19 @@
 import './shared/zod-config.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { z } from 'zod';
-import { AccountSettings, ServiceHead } from './accounts/account-settings.tsx';
+import { AccountSettings, ServiceHead, useAccounts } from './accounts/account-settings.tsx';
 import { ClaudeRepairNotice } from './accounts/claude-repair.tsx';
-import { EmptyState, UsageToolbar, useUsage } from './accounts/usage.tsx';
+import { UsageToolbar, useUsage } from './accounts/usage.tsx';
 import { LauncherNotice, PaseoButton, TerminalButton, useLauncher } from './launcher/launcher.tsx';
 import { SecretsTab } from './keys/secrets.tsx';
 import { SetupTab } from './setup/setup.tsx';
 import { showSetupItem, useSetupAutoOpen } from './setup/setup-open.ts';
+import { EmptyState } from './shared/empty-state.tsx';
 import { followScrollbarWidth, TabScreen } from './shared/tab-screen.tsx';
 import { api, connect } from './shared/gateway.ts';
 import { providers, type Provider } from '../core/providers.ts';
+import { useBeat } from './shared/beat.ts';
 
 // One page with two tabs. 계정: each service's accounts (add, sign in, rename, choose, remove) and
 // every account's usage. 설치: the setup wizard; on macOS only what its catalog has there (SPEC 1).
@@ -197,47 +199,28 @@ function App() {
   const [installed, setInstalled] = useState<Record<string, boolean>>();
   // SPEC 3.10: missing only because an update stopped midway; the accounts stay, with 고치기.
   const [stuck, setStuck] = useState<Record<string, boolean>>({});
-  const recheck = useRef(() => {});
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    // Only the newest request answers, so an early look (after 고치기) starts no second loop.
-    let latest = 0;
-    const check = () => {
-      const mine = ++latest;
-      clearTimeout(timer);
-      void api('/providers?installed=1')
-        .then((value) => {
-          if (mine !== latest) return;
-          const rows = installedSchema.parse(value);
-          const next = Object.fromEntries(rows.map((row) => [row.id, row.installed]));
-          setStuck(Object.fromEntries(rows.map((row) => [row.id, row.stuck === true])));
-          setInstalled((before) => {
-            // Just installed: load the accounts and usage of the new CLI.
-            if (before && providers.some((p) => next[p] && !before[p]))
-              window.dispatchEvent(new Event('accounts-changed'));
-            return next;
-          });
-          // While a CLI is missing, look again every few seconds: no reload after installing.
-          if (providers.some((p) => !next[p])) timer = setTimeout(check, 5000);
-        })
-        .catch(() => {
-          if (mine === latest) timer = setTimeout(check, 5000);
-        });
-    };
-    recheck.current = check;
-    check();
-    return () => {
-      latest++;
-      clearTimeout(timer);
-      recheck.current = () => {};
-    };
-  }, []);
+  const check = async () => {
+    const rows = installedSchema.parse(await api('/providers?installed=1'));
+    const next = Object.fromEntries(rows.map((row) => [row.id, row.installed]));
+    setStuck(Object.fromEntries(rows.map((row) => [row.id, row.stuck === true])));
+    setInstalled((before) => {
+      // Just installed: load the accounts and usage of the new CLI.
+      if (before && providers.some((p) => next[p] && !before[p]))
+        window.dispatchEvent(new Event('accounts-changed'));
+      return next;
+    });
+  };
+  const recheck = () => check().catch(() => undefined);
+  // While a CLI is missing, look again every few seconds: no reload after installing.
+  useBeat(recheck, providers.every((p) => installed?.[p]) ? undefined : 5000);
   const [tab, setTab] = useState(savedTab);
   // SPEC 3.1: only a new PC opens on 설치, and that does not become the saved tab. Never on macOS
   // (SPEC 3.12).
   useSetupAutoOpen(() => {
     if (!mac) setTab('setup');
   });
+  const missing = (provider: Provider) => !!installed && !installed[provider] && !stuck[provider];
+  const accounts = useAccounts(tab === 'accounts' && !providers.every(missing));
   const chooseTab = (next: Tab) => {
     setTab(next);
     try {
@@ -278,7 +261,7 @@ function App() {
                   data-provider={provider}
                   aria-labelledby={`${provider}-title`}
                 >
-                  {installed && !installed[provider] && !stuck[provider] ? (
+                  {missing(provider) ? (
                     <>
                       <ServiceHead provider={provider} />
                       <CliMissing
@@ -289,10 +272,11 @@ function App() {
                   ) : (
                     <AccountSettings
                       provider={provider}
+                      accounts={accounts}
                       usage={usage?.accounts.filter((account) => account.provider === provider)}
                       notice={
                         stuck[provider] ? (
-                          <ClaudeRepairNotice onFixed={() => recheck.current()} />
+                          <ClaudeRepairNotice onFixed={() => void recheck()} />
                         ) : undefined
                       }
                     />

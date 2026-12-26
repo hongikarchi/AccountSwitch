@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RESERVED_NAME_MESSAGE } from '../shared/reserved-name.ts';
 
 // The 키 tab (SPEC 8.5, DESIGN 5.8), the parts without React. The page never receives a
 // value: rows carry names, states and at most the last characters of a long key. A draft holds
@@ -47,17 +48,9 @@ const RESERVED = [
  * A Cloudflare deploy token of one account, allowed despite the prefix: the same rule as
  * `CLOUDFLARE_TOKEN_NAME` in src/core/secret-store.ts (#209).
  */
-export const CLOUDFLARE_TOKEN_NAME = /^CLOUDFLARE_API_TOKEN_([A-Z0-9][A-Z0-9_]{0,42})$/;
+const CLOUDFLARE_TOKEN_NAME = /^CLOUDFLARE_API_TOKEN_([A-Z0-9][A-Z0-9_]{0,42})$/;
 export const CLOUDFLARE_TOKEN_PREFIX = 'CLOUDFLARE_API_TOKEN_';
 export const isCloudflareToken = (name: string) => CLOUDFLARE_TOKEN_NAME.test(name);
-
-/**
- * The refusal of a reserved name or site, the same on the page and from the engine
- * (`SECRET_NAME_RESERVED`, `SECRET_SITE_RESERVED` in gateway.ts). It replaces the standing warning
- * the tab once had (SPEC 8.5, #206).
- */
-export const RESERVED_NAME_MESSAGE =
-  'Claude·ChatGPT·GitHub·Cloudflare·Vercel·AccountSwitch 계정은 여기에 넣지 않습니다. GitHub·Cloudflare·Vercel은 위의 연결을 쓰세요.';
 
 /** Why a typed name cannot be used, in Korean; empty when it can. */
 export function nameProblem(name: string, taken: readonly string[]) {

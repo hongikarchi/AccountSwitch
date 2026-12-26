@@ -12,6 +12,7 @@ import type {
   SetupOverview,
   UpdateNews,
 } from '../../core/setup/types.ts';
+import { isRecord, REQUEST_FAILED_MESSAGE } from '../shared/engine-answers.ts';
 
 // The rules of the 설치 tab with no React in them, so they can be tested without a page: what gets
 // checked, what may be installed, what a row says. Everything is derived from the catalog; no item
@@ -21,7 +22,6 @@ export const ELEVATION_NOTE =
   "권한 확인 창이 뜨면 '예'를 누르세요. 창이 안 보이면 작업 표시줄을 확인하세요.";
 const ELEVATION_DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀습니다.";
 const FAILED_MESSAGE = '설치하지 못했습니다.';
-const REQUEST_FAILED_MESSAGE = '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.';
 
 /** The stepper's circle. DESIGN 5.6 has the first five; the others are the check states it adds. */
 export type NodeState =
@@ -922,19 +922,6 @@ export function runAnnouncement(catalog: SetupCatalog, run: RunProgress) {
   return `${name(running)} ${what}하는 중. ${item?.mayElevate ? ELEVATION_NOTE : ''}`.trim();
 }
 
-/** A failure's sentence: the page's own Korean for a known code, never a bare code. */
-export function failureMessage(error: unknown, known: Record<string, string>) {
-  if (!(error instanceof Error)) return REQUEST_FAILED_MESSAGE;
-  const code = (error as Error & { code?: unknown }).code;
-  if (typeof code === 'string' && !(code in known)) return REQUEST_FAILED_MESSAGE;
-  return error.message || REQUEST_FAILED_MESSAGE;
-}
-
-// The page trusts the shape of src/core/setup/types.ts, but an answer that is not that shape at all
-// must end in the error state, not in a crash inside a render.
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
 export function parseOverview(value: unknown): SetupOverview {
   const catalog = isRecord(value) ? value.catalog : undefined;
   if (!isRecord(catalog) || !Array.isArray(catalog.items) || !Array.isArray(catalog.groups))
@@ -955,12 +942,6 @@ export function parseUpdates(value: unknown): UpdateNews[] {
           [news.id, news.installed, news.latest].every((v) => typeof v === 'string'),
       )
     : [];
-}
-export function parseRun(value: unknown): RunProgress | null {
-  const run = isRecord(value) ? value.run : undefined;
-  if (run === null) return null;
-  if (!isRecord(run) || !Array.isArray(run.items)) throw new Error(REQUEST_FAILED_MESSAGE);
-  return run as unknown as RunProgress;
 }
 export function parseLog(value: unknown): string {
   if (!isRecord(value) || typeof value.text !== 'string') throw new Error(REQUEST_FAILED_MESSAGE);

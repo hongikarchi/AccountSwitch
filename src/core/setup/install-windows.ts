@@ -6,7 +6,7 @@ import {
   programInFolder,
   readWindowsSnapshot,
   type WindowsSnapshot,
-} from './environment.ts';
+} from '../system/environment.ts';
 import { StepStop } from './install-deps.ts';
 import type { StepContext, StepResult } from './install-steps.ts';
 import type { InstallStep, SetupItem } from './types.ts';

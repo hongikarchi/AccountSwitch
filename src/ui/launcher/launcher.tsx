@@ -11,6 +11,7 @@ import {
 import type { z } from 'zod';
 import { api, errors } from '../shared/gateway.ts';
 import { providers, type Provider } from '../../core/providers.ts';
+import { useBeat } from '../shared/beat.ts';
 import {
   cliNames,
   failureMessage,
@@ -60,15 +61,16 @@ export function useLauncher(openSetup: (item: string) => void) {
     if (paseoFound) setNeedsPaseo(false);
   }, [paseoFound]);
 
-  const recheck = useCallback(() => {
-    void api('/launcher')
-      .then((value) => setStatus(statusSchema.parse(value)))
-      // Answered by the next look; an engine that is gone has its own message elsewhere.
-      .catch(() => undefined);
-  }, []);
+  const recheck = useCallback(
+    () =>
+      api('/launcher')
+        .then((value) => setStatus(statusSchema.parse(value)))
+        // Answered by the next look; an engine that is gone has its own message elsewhere.
+        .catch(() => undefined),
+    [],
+  );
 
   useEffect(() => {
-    recheck();
     window.addEventListener('focus', recheck);
     return () => window.removeEventListener('focus', recheck);
   }, [recheck]);
@@ -79,11 +81,7 @@ export function useLauncher(openSetup: (item: string) => void) {
     !status ||
     (status.platform === 'win32' &&
       (providers.some((p) => !status.installed[p]) || status.paseo === false));
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(recheck, RECHECK_MS);
-    return () => clearInterval(timer);
-  }, [waiting, recheck]);
+  useBeat(recheck, waiting ? RECHECK_MS : undefined);
 
   /** The engine opens the folder in Paseo; the failure in words, or undefined. */
   const openPaseo = useCallback(

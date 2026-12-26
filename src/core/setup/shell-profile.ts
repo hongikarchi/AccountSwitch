@@ -1,5 +1,5 @@
 import { posix } from 'node:path';
-import { getEnv, posixPathHasFolder, type Env } from './environment.ts';
+import { getEnv, posixPathHasFolder, type Env } from '../system/environment.ts';
 
 // SPEC 3.12: how new terminals on macOS find user-scope programs. One block in the shell profile,
 // AccountSwitch's alone, holding one line. Pure, so the check and the step read the file the same

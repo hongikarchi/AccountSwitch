@@ -178,7 +178,7 @@ namespace AccountSwitch.Desktop
             }
             // No window: Paseo was quit while its daemon kept running (keepRunningAfterQuit, SPEC
             // 3.3), so the engine found it answering and started nothing. A first start opens one window.
-            // The folders of PASEO_FOLDERS in the setup manifest, in its order.
+            // The folders of PASEO_FOLDERS in src/core/system/program-places.ts, in its order.
             foreach (string folder in new[]
             {
                 Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Programs\Paseo"),

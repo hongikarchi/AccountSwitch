@@ -1,6 +1,6 @@
 import { posix, win32 } from 'node:path';
 import { z } from 'zod';
-import type { CommandRunner } from './commands.ts';
+import type { CommandRunner } from './command-types.ts';
 
 // PATH and the user's settings as Windows has them now (SPEC 3.5 step 1). The engine keeps the PATH
 // it started with, which goes stale when something is installed while it runs. Reading only: the

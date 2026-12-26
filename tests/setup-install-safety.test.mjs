@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathExists, realCheckDeps, runChecks } from '../src/core/setup/checks.ts';
-import { readWindowsSnapshot } from '../src/core/setup/environment.ts';
+import { readWindowsSnapshot } from '../src/core/system/environment.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import {

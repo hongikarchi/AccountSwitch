@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { powershellPath } from './environment.ts';
+import { powershellPath } from '../system/environment.ts';
 import { isRunningHere } from './install-mac.ts';
 import { StepStop } from './install-deps.ts';
 import type { StepContext } from './install-steps.ts';

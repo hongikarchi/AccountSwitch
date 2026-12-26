@@ -5,7 +5,11 @@ import { isSea, getAsset } from 'node:sea';
 import { fileURLToPath } from 'node:url';
 import { blenderPaths } from './blender-place.ts';
 import type { CheckDeps } from './checks.ts';
-import { powershellPath, readWindowsSnapshot, type WindowsSnapshot } from './environment.ts';
+import {
+  powershellPath,
+  readWindowsSnapshot,
+  type WindowsSnapshot,
+} from '../system/environment.ts';
 import { StepStop } from './install-deps.ts';
 import type { StepContext } from './install-steps.ts';
 import { BLENDER_PLACE, PINS } from './manifest.ts';

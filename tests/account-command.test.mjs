@@ -283,13 +283,16 @@ test('list shows every account, with mail addresses masked and control character
   assert.match(claude, /^Claude\n {2}기본 계정 \[사용 중\]\n {4}fi\*\*\*@example\.com · max\n/);
   assert.match(
     claude,
-    / {2}작업 계정\n {4}th\*\*\*@example\.com · max\n {4}5시간 93% \(.+에 초기화\)\n {4}7일 41%\n {4}로그인 끝나는 날: 2099\. 3\. [45]\.\n/,
+    / {2}작업 계정\n {4}th\*\*\*@example\.com · max\n {4}5시간 93% \(\d+\. \d+\. (?:오전|오후) \d+:\d\d에 초기화\)\n {4}7일 41%\n {4}로그인 끝나는 날: 2099\. 3\. [45]\.\n/,
   );
   assert.match(claude, / {2}fo\*\*\*@example\.com\n/);
   assert.match(claude, / {2}공용\n(?: {4}.+\n)+? {4}로그인이 끝남\. 다시 로그인해야 함\n/);
   assert.match(claude, / {2}빈 계정\n {4}로그인되어 있지 않음\n/);
   // ChatGPT reports only its 7-day limit here.
-  assert.match(chatgpt, / {2}빨강\n {4}se\*\*\*@example\.com\n {4}7일 20% \(.+에 초기화\)\n/);
+  assert.match(
+    chatgpt,
+    / {2}빨강\n {4}se\*\*\*@example\.com\n {4}7일 20% \(\d+\. \d+\. (?:오전|오후) \d+:\d\d에 초기화\)\n/,
+  );
   assert.match(chatgpt, /자동 전환: 꺼짐\n$/);
 });
 
@@ -831,7 +834,10 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
   const text = (await command(['list'], { env })).out;
   const [fresh, old, empty, short, failed] = text.split(/\n {2}(?! )/).slice(1);
   for (const part of [fresh, empty, short]) assert.doesNotMatch(part, /마지막으로/);
-  assert.match(old, /104%.+\n.+\n {4}마지막으로 확인한 값 \(.*2\. .+\)\n {4}로그인이 끝남/);
+  assert.match(
+    old,
+    /104%.+\n.+\n {4}마지막으로 확인한 값 \(2\. [123]\. (?:오전|오후) \d+:\d\d\)\n {4}로그인이 끝남/,
+  );
   assert.match(failed, /3시간 9%.+\n.+\n {4}사용량 확인 실패\n {4}마지막으로 확인한 값 \(/);
 });
 
