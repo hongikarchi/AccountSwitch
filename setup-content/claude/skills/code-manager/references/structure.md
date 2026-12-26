@@ -34,7 +34,7 @@ A project is one or more **parts**: a folder with one kind of code in it. Most p
 | `parts[].root` | the part's folder, from the project's root |
 | `parts[].template` | the template whose tree the part follows; left out, only the general rules and the language's usual files apply |
 | `parts[].language` | the language the part is written in, chosen by `languages.md`: `typescript`, `python`, `rust`, `csharp`, `cpp`, `html` (a page without a build), or another name in lowercase. A template states it for its part (`web`: `typescript`, `page`: `html`) |
-| `parts[].why` | what requires that language, by name, in one line: for `python` the library, the host or the study; for `cpp` the library it links; for a language the table does not give, the decision record. Not needed for `typescript`, `rust`, `csharp` and `html`, which the table gives by the kind of work |
+| `parts[].why` | what requires that language, by name, in one line: for `python` the library, the host or the study; for `cpp` the library it links; for `typescript` outside the browser the host or the library, or that the part is older than the rule (Several parts); for a language the table does not give, the decision record. Not needed for `rust`, `csharp`, `html` and a screen in `typescript`, which the table gives by the kind of work |
 | `parts[].check` | the command that runs the part's own checks, or a list of them, run in the part's folder (Several parts) |
 | `parts[].rules` | the part's own additions, with the keys of a template's rules file (below) |
 | `allow[]` | an exception: a file or a folder that is exempt from every rule. It needs its `why`; one without a reason is an error (`config`) |
@@ -68,7 +68,7 @@ One part alone lies at the project's root. A project with more than one part is 
   scripts/                                   the checker, and tools for the whole repository
   contracts/                                 what crosses between parts, written once
   web/                                       the screen (TypeScript, the web template)
-  server/                                    the thin server of a web program (TypeScript)
+  server/                                    the thin server of a web program (Rust)
   core/                                      computation and long-lived logic (Rust)
   pipeline/                                  what requires Python: a library, a study
   plugins/<host>/                            one folder per host: plugins/rhino/, plugins/zwcad/
@@ -78,10 +78,10 @@ The two usual divisions:
 
 | Project | Parts | The data shapes | Who owns the contract |
 |---|---|---|---|
-| A web program with a server | `web/` (the screen) and `server/` (sign-in, records, calls to other services), both TypeScript | `contracts/`, as TypeScript that both import: written once, nothing generated | the server: it answers, the screen follows |
+| A web program with a server | `web/` (the screen: TypeScript) and `server/` (sign-in, records, calls to other services: Rust) | `contracts/`, as OpenAPI | the server: it answers, the screen follows |
 | A computation core with an analysis pipeline | `core/` (Rust: the computation, as a library with a command) and `pipeline/` (Python: the study that uses it, with its notebooks and data) | `contracts/`, as JSON Schema of the files the core reads and writes | the core |
 
-A web program that also computes has all three: `web/`, `server/` and `core/`; the server calls the core and stays thin.
+In a web program that also computes the server stays thin and calls a core; where the core lies is in `languages.md`, Which language.
 
 | Rule | Exactly |
 |---|---|
@@ -96,8 +96,10 @@ A web program that also computes has all three: `web/`, `server/` and `core/`; t
 What the checker holds, each an error (`language`): a warning does not fail the check, and a choice nobody has to write down is the silent default the table of `languages.md` is there to stop. The fix is one line.
 
 - In a project with more than one part, a part with code whose language is not recorded. Found by a marker is not recorded.
-- A language other than `typescript`, `rust` and `csharp` without its `why`, in any project. The checker can tell that a reason is there, not that it is a good one: whether it names a library, a host or a study is read by the person who reviews the change.
+- A language other than `typescript`, `rust`, `csharp` and `html` without its `why`, in any project. The checker can tell that a reason is there, not that it is a good one: whether it names a library, a host or a study is read by the person who reviews the change.
 - A recorded language that the part's marker files contradict (`rust` on a part that holds only `pyproject.toml`).
+
+Only a warning: `typescript` without its `why` on a part with no template and no file of a screen (`.html`, `.tsx`, `.jsx`, `.vue`, `.svelte`). Servers written before Rust became the default (2026-12-26) stay as they are; their `why` says that.
 
 A part with code and no `check`, in a project that states more than one part, draws a warning (`check`): the root command then runs none of its tests.
 
@@ -300,7 +302,7 @@ Three templates are decided and **not built**: each is made when a first real pr
 ```
 <part root>
   Cargo.toml, Cargo.lock      the lockfile is tracked
-  src/lib.rs                  the core as a library; src/main.rs when it is also a command
+  src/lib.rs                  the code as a library; src/main.rs when it runs on its own: a server, a command
   tests/                      tests of the whole library from outside
   benches/                    timings, where speed is a requirement
   pyproject.toml              only when Python calls it (languages.md, bindings)

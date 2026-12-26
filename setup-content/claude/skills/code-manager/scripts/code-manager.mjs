@@ -315,7 +315,7 @@ const CHOICES = {
   built: 'Add it to `.gitignore` and take it out of git (`git rm -r --cached`).',
   config: 'Correct `structure.json`.',
   language:
-    "State the part's language in `structure.json`, chosen by the table of the skill's `references/languages.md`: `language` in the part's entry under `parts`, and `why` wherever the language is not typescript, rust or csharp (Python: the library, host or study that requires it).",
+    "State the part's language in `structure.json`, chosen by the table of the skill's `references/languages.md`: `language` in the part's entry under `parts`, and `why` where that table asks for it (Python: the library, host or study that requires it).",
   scripts:
     "Move the code the product runs out of `scripts/`, by hand: into the part's source, or into a part of its own when it is a server, a program or a library. Then change the imports that named it.",
   document:
