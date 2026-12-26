@@ -49,9 +49,12 @@ const COPIES = 3;
 const COUNT_FROM = 20;
 const MEMORY_AT = 60;
 const COUNT_TO = 80;
-/** A round is disturbed, and measured again, when more than this share of the processors was busy. */
-const BUSY = 0.5;
-const REPEATS = 4;
+/**
+ * A round is disturbed, and measured again, when more than this share of the processors was busy.
+ * Start times grew by half at 36%, where memory was the same.
+ */
+const START_CALM = { busy: 0.33, repeats: 2 };
+const REST_CALM = { busy: 0.5, repeats: 1 };
 
 const mac = process.platform === 'darwin';
 if (!mac && process.platform !== 'win32') throw new Error('This measures on Windows or macOS.');
@@ -69,7 +72,9 @@ const quiet = { windowsHide: true, maxBuffer: 64 * 1024 * 1024, stdio: 'pipe' };
 
 if (!existsSync(engine)) throw new Error('There is no engine: run `npm run build:exe` first.');
 const engineNode = nodeOf(engine);
-if (engineNode !== process.version)
+if (!engineNode)
+  console.error(`Which Node the engine holds could not be read; this is ${process.version}.`);
+else if (engineNode !== process.version)
   throw new Error(
     `The engine holds Node ${engineNode}, this is ${process.version}: run it with that.`,
   );
@@ -88,11 +93,11 @@ const kinds = {
   }),
 };
 
-/** The version of the Node inside a program, from the address of its headers. */
+/** The version of the Node inside a program, read from the address of its headers. */
 function nodeOf(file) {
   const bytes = readFileSync(file);
   const at = bytes.indexOf('/download/release/v');
-  return at < 0 ? 'unknown' : bytes.toString('latin1', at + 18, at + 40).split('/')[0];
+  return at < 0 ? undefined : bytes.toString('latin1', at + 18, at + 40).split('/')[0];
 }
 
 /** As scripts/build-exe.mjs makes the engine, without the page. */
@@ -332,7 +337,7 @@ async function beat(page, path, ms, end) {
   }
 }
 
-/** What a window in the tray asks, and what the window on the screen asks. */
+/** What a page asks that knows it is out of sight, and what one on the screen asks. */
 const hidden = async (app, end) => beat(await openPage(app), '/accounts/usage', 60_000, end);
 async function visible(app, end) {
   const page = await openPage(app);
@@ -461,17 +466,17 @@ function load() {
 let repeated = 0;
 let disturbed = 0;
 const loads = [];
-/** Measures `round` until it was not disturbed, `REPEATS` more times at most over all of them. */
-async function calm(round) {
-  for (;;) {
-    const busy = load();
+/** Measures `round` until it was not disturbed, `repeats` more times at most. */
+async function calm(round, { busy, repeats }) {
+  for (let left = repeats; ; left--) {
+    const read = load();
     const result = await round();
-    const share = busy();
-    if (share > BUSY && repeated < REPEATS) {
+    const share = read();
+    if (share > busy && left > 0) {
       repeated++;
       continue;
     }
-    if (share > BUSY) disturbed++;
+    if (share > busy) disturbed++;
     loads.push(share);
     return result;
   }
@@ -508,7 +513,7 @@ async function startInner(app) {
 const whole = performance.now();
 await startRound(); // The first start of a file is looked at by the virus scanner.
 for (let round = 0; round < START_ROUNDS; round++) {
-  const { onDemand: inner, ...times } = await calm(startRound);
+  const { onDemand: inner, ...times } = await calm(startRound, START_CALM);
   for (const kind of Object.keys(times)) starts[kind].push(times[kind]);
   if (inner) onDemand.push(inner);
 }
@@ -517,7 +522,7 @@ for (let round = 0; round < START_ROUNDS; round++) {
 
 const uses = {
   engine: { title: 'Engine, at rest', kind: 'engine' },
-  hidden: { title: 'Engine, page in the tray', kind: 'engine', use: hidden },
+  hidden: { title: 'Engine, page that knows it is hidden', kind: 'engine', use: hidden },
   visible: { title: 'Engine, page on the screen', kind: 'engine', use: visible },
   checked: { title: 'Engine, after one setup check', kind: 'engine' },
   ...Object.fromEntries(
@@ -621,7 +626,7 @@ async function watch(roots, end) {
   }
 }
 
-const { rows: rest, checks, afterNode } = await calm(restRound);
+const { rows: rest, checks, afterNode } = await calm(restRound, REST_CALM);
 const minutes = (performance.now() - whole) / 60_000;
 
 // --- The tables ---
