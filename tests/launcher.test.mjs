@@ -38,6 +38,7 @@ const COMMAND_LINE =
 function workspace(t) {
   const root = mkdtempSync(join(tmpdir(), 'accountswitch-launcher-'));
   const apps = [];
+  let started = 0;
   t.after(async () => {
     await Promise.all(apps.map((app) => app.close()));
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -54,7 +55,7 @@ function workspace(t) {
   };
   /** `claude` and `codex` are the programs; '' for one that is not installed. */
   async function start({ claude = '', codex = '', env, terminals } = {}) {
-    const name = `engine-${apps.length}`;
+    const name = `engine-${++started}`;
     const opened = join(root, `${name}-opened`);
     const app = await startEngine({
       directory: join(root, name),
