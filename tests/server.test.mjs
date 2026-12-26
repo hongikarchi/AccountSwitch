@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
 import { startServer } from '../src/server/server.ts';
-import { fakePc, SECRET } from './setup-install-helpers.mjs';
+import { fakePc, SECRET } from './helpers/setup-install-helpers.mjs';
 
 test('the API needs the launch token session, this origin for writes, and this address', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-'));

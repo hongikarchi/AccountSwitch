@@ -14,7 +14,7 @@ import {
   PRETEND_INSTALLER,
   until,
   withRunner,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 /** A reader over the pretend publishers, with some answers changed. */
 const reader =

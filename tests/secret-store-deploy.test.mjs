@@ -24,9 +24,9 @@ import {
 const SCRIPTS = new URL('../setup-content/claude/skills/secret-store/scripts/', import.meta.url);
 const READER = fileURLToPath(new URL('secret.mjs', SCRIPTS));
 const SAVE = fileURLToPath(new URL('ego-save.mjs', SCRIPTS));
-const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
-const FAKE_GH = fileURLToPath(new URL('./fake-gh-secret.mjs', import.meta.url));
-const FAKE_EGO = fileURLToPath(new URL('./fake-ego-save.mjs', import.meta.url));
+const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
+const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh-secret.mjs', import.meta.url));
+const FAKE_EGO = fileURLToPath(new URL('./helpers/fake-ego-save.mjs', import.meta.url));
 const TOKEN = 'fakeCfToken_0000000000000000000000000000-test';
 const OTHER = 'fakeCfOther_1111111111111111111111111111-test';
 const PASS = 'fake share "pass" \\ $HOME 가나다';

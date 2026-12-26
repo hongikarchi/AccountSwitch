@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { actionFor, runRequest } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor } from '../src/ui/setup/setup-sentences.ts';
-import { itemOf, ok, PROGRAMS, withRunner } from './setup-install-helpers.mjs';
+import { itemOf, ok, PROGRAMS, withRunner } from './helpers/setup-install-helpers.mjs';
 
 const BLENDER_FOLDER = `${PROGRAMS}\\Blender Foundation`;
 const other = (id) => ({ id, status: 'version-mismatch', pinnedVersion: 'x', foundVersion: '1.0' });

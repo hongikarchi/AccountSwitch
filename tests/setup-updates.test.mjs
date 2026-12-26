@@ -32,7 +32,7 @@ import {
   PRETEND_INSTALLER,
   PROGRAMS,
   until,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 const WITH_NEWS = [
   'git',

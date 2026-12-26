@@ -1,18 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startServer } from '../src/server/server.ts';
 import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/connections/github-login.ts';
 import { incomplete, plan, readAccount, readValue } from '../src/core/connections/git-settings.ts';
+import { signedInServer } from './helpers/signed-in-server.mjs';
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here.
-const FAKE_GH = fileURLToPath(new URL('./fake-gh.mjs', import.meta.url));
+const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh.mjs', import.meta.url));
 // git is always the stand-in here, so no test can change this PC's real git configuration.
-const FAKE_GIT = fileURLToPath(new URL('./fake-git.mjs', import.meta.url));
+const FAKE_GIT = fileURLToPath(new URL('./helpers/fake-git.mjs', import.meta.url));
 const TOKEN = 'gho_FAKEtokenFAKEtokenFAKEtokenFAKE0000';
 
 function fakeGh(state = {}, git) {
@@ -45,46 +44,7 @@ function fakeGh(state = {}, git) {
   };
 }
 
-async function server(options) {
-  const directory = mkdtempSync(join(tmpdir(), 'accountswitch-data-'));
-  const logged = [];
-  const original = { log: console.log, error: console.error, warn: console.warn };
-  for (const name of Object.keys(original))
-    console[name] = (...parts) => logged.push(parts.map(String).join(' '));
-  const app = await startServer({ directory, github: { git: FAKE_GIT, ...options } });
-  const origin = new URL(app.url).origin;
-  const token = new URL(app.launchUrl).hash.slice(1);
-  const session = await fetch(origin + '/api/v1/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin },
-    body: JSON.stringify({ token }),
-  });
-  const cookie = session.headers.get('set-cookie').split(';')[0];
-  const texts = [];
-  const call = async (path, data) => {
-    const response = await fetch(origin + '/api/v1' + path, {
-      method: data ? 'POST' : 'GET',
-      headers: data
-        ? { 'Content-Type': 'application/json', Cookie: cookie, Origin: origin }
-        : { Cookie: cookie },
-      body: data ? JSON.stringify(data) : undefined,
-    });
-    const text = await response.text();
-    texts.push(text);
-    return { status: response.status, body: JSON.parse(text) };
-  };
-  return {
-    directory,
-    call,
-    texts,
-    logged,
-    close: async () => {
-      await app.close();
-      Object.assign(console, original);
-      await rm(directory, { recursive: true, force: true });
-    },
-  };
-}
+const server = (options) => signedInServer({ github: { git: FAKE_GIT, ...options } });
 
 /** How often gh and git were started so far: each start adds a line to a log. */
 const started = () =>

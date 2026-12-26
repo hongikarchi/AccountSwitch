@@ -18,8 +18,8 @@ import {
 const FILL = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/ego-fill.mjs', import.meta.url),
 );
-const FAKE_EGO = fileURLToPath(new URL('./fake-ego.mjs', import.meta.url));
-const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
+const FAKE_EGO = fileURLToPath(new URL('./helpers/fake-ego.mjs', import.meta.url));
+const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 const USER = 'example-user-ego';
 const PASSWORD = 'not-real "pass" \\ $HOME 가나다';
 

@@ -18,7 +18,7 @@ import {
   ok,
   PROGRAMS,
   withRunner,
-} from './setup-install-helpers.mjs';
+} from './helpers/setup-install-helpers.mjs';
 
 const byId = new Map(catalog.items.map((item) => [item.id, item]));
 const MINE = `${LOCAL}\\Programs\\Paseo\\Paseo.exe`;

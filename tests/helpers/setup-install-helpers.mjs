@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { realCheckDeps } from '../src/core/setup/checks.ts';
-import { buildInstallDeps } from '../src/core/setup/install-deps.ts';
-import { catalog } from '../src/core/setup/manifest.ts';
-import { SetupRunner } from '../src/core/setup/runner.ts';
+import { realCheckDeps } from '../../src/core/setup/checks.ts';
+import { buildInstallDeps } from '../../src/core/setup/install-deps.ts';
+import { catalog } from '../../src/core/setup/manifest.ts';
+import { SetupRunner } from '../../src/core/setup/runner.ts';
 
 export const HOME = 'C:\\Users\\tester';
 export const APPDATA = `${HOME}\\AppData\\Roaming`;

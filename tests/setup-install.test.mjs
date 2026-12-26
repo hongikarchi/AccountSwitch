@@ -22,7 +22,7 @@ import {
   tasklistHas,
 } from '../src/core/setup/install-windows.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { memoryFiles } from './setup-install-helpers.mjs';
+import { memoryFiles } from './helpers/setup-install-helpers.mjs';
 
 // --- Hosts (SPEC 3.3)
 

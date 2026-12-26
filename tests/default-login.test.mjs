@@ -18,7 +18,7 @@ import { DefaultLogin } from '../src/core/accounts/default-login.ts';
 import { restoreDefaultLogins } from '../src/core/accounts/restore.ts';
 import { claudeKeychainService } from '../src/core/accounts/keychain.ts';
 import { createHash } from 'node:crypto';
-import { hold } from './hold-file.mjs';
+import { hold } from './helpers/hold-file.mjs';
 
 // Everything runs in a temporary home; the real ~/.claude and ~/.codex are never touched.
 function fixture(t) {

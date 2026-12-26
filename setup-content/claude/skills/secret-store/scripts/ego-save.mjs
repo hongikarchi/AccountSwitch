@@ -15,10 +15,10 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findEgo } from './ego-fill.mjs';
+import { findEgo, isMain, parseArgs } from './ego-shared.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const READER = path.join(HERE, 'secret.mjs');
@@ -28,22 +28,6 @@ const USAGE =
 function fail(code, message) {
   process.stderr.write(`ego-save: ${message}\n`);
   process.exit(code);
-}
-
-function parseArgs(argv) {
-  const out = { name: '', host: '', file: '', ego: '', egoArgs: [] };
-  const rest = [...argv];
-  while (rest.length) {
-    const arg = rest.shift();
-    if (arg === '--host') out.host = rest.shift() ?? '';
-    else if (arg === '--ego') out.ego = rest.shift() ?? '';
-    else if (arg === '--ego-arg') out.egoArgs.push(rest.shift() ?? '');
-    else if (!out.name) out.name = arg;
-    else if (!out.file) out.file = arg;
-    else fail(2, USAGE);
-  }
-  if (!out.name || !out.host || !out.file) fail(2, USAGE);
-  return out;
 }
 
 /** The helper put in front of the agent's script. The value leaves the page only through it. */
@@ -70,17 +54,8 @@ export function helper(host, mark) {
   );
 }
 
-const real = (file) => {
-  try {
-    return realpathSync(file);
-  } catch {
-    return path.resolve(file);
-  }
-};
-const isMain =
-  Boolean(process.argv[1]) && real(process.argv[1]) === real(fileURLToPath(import.meta.url));
-if (isMain) {
-  const args = parseArgs(process.argv.slice(2));
+if (isMain(import.meta.url)) {
+  const args = parseArgs(process.argv.slice(2), () => fail(2, USAGE));
   // The name is not repeated: a value passed here by mistake must not be printed.
   if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(args.name))
     fail(2, 'that is not an entry name (A-Z, 0-9, _).');

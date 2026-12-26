@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../src/server/server.ts';
-import { hold } from './hold-file.mjs';
+import { hold } from './helpers/hold-file.mjs';
 
 // "다시 로그인" on the account in use (SPEC 2.1). A scratch home, logins in files (never the macOS
 // keychain) and a stand-in for Claude Code: no real login is read or written.
