@@ -453,6 +453,101 @@ test('claude installed while Paseo runs says Paseo has to start again; nothing i
     },
   ));
 
+const isScript = (request) => /-install\.sh$/.test(request.args[0] ?? '');
+
+test('a script runs from the home folder, and the log names its address', () =>
+  withMacRunner({}, async ({ runner, mac }) => {
+    await runItems(runner, ['claude']);
+    const [script, ...more] = mac.calls.filter(isScript);
+    assert.deepEqual(more, []);
+    assert.equal(script.args.length, 1);
+    assert.match(script.args[0], /[\\/]downloads[\\/]claude-install\.sh$/);
+    assert.equal(script.cwd, HOME);
+    assert.match(mac.log(), /\$ \/bin\/bash: https:\/\/claude\.ai\/install\.sh/);
+  }));
+
+for (const [how, end, reason] of [
+  ['failed', () => exit(1), 'INSTALL_FAILED'],
+  ['timed out', () => ({ ...exit(null), timedOut: true }), 'TIMEOUT'],
+  [
+    'was killed by a cancel',
+    (runner) => {
+      runner.cancel();
+      return { ...exit(null), cancelled: true };
+    },
+    'CANCELLED',
+  ],
+])
+  test(`a script that ${how} is removed all the same`, () => {
+    let running;
+    let saved;
+    return withMacRunner(
+      {
+        on: (request, _name, pc) => {
+          if (!isScript(request)) return undefined;
+          [saved] = request.args;
+          assert.equal(pc.text(saved), PRETEND_DOWNLOAD);
+          return end(running);
+        },
+      },
+      async ({ runner, mac }) => {
+        running = runner;
+        const run = await runItems(runner, ['uv']);
+        assert.equal(itemOf(run, 'uv').reason, reason);
+        assert.ok(saved);
+        assert.equal(mac.has(saved), false);
+      },
+    );
+  });
+
+test('a script that timed out and cannot be removed stays a TIMEOUT', () =>
+  withMacRunner(
+    { on: (request) => (isScript(request) ? { ...exit(null), timedOut: true } : undefined) },
+    async ({ runner, mac }) => {
+      mac.files.remove = () => {
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      };
+      const run = await runItems(runner, ['uv']);
+      assert.equal(itemOf(run, 'uv').reason, 'TIMEOUT');
+      assert.match(mac.log(), /임시 파일 지우기 실패: .*uv-install\.sh \(EPERM\)/);
+    },
+  ));
+
+test('a cancel while a script waits for the account lock runs nothing and removes the script', () =>
+  withMacRunner({}, async ({ runner, mac }) => {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    mac.check.exclusive = (task) => held.then(task);
+    const script = () =>
+      [...mac.files.store.keys()].find((path) => path.endsWith('claude-install.sh'));
+    runner.start({ items: ['claude'], mode: 'check' });
+    await until(script, 'script saved');
+    runner.cancel();
+    await runner.settled();
+    assert.equal(itemOf(runner.progress(), 'claude').reason, 'CANCELLED');
+    assert.equal(script(), undefined);
+    release();
+    await held;
+    assert.deepEqual(mac.calls.filter(isScript), []);
+  }));
+
+test('a script that leaves the host list is never saved nor run', () =>
+  withMacRunner(
+    {
+      fetch: async () =>
+        new Response(null, { status: 302, headers: { location: 'https://example.com/a.sh' } }),
+    },
+    async ({ runner, mac }) => {
+      const run = await runItems(runner, ['uv']);
+      assert.equal(itemOf(run, 'uv').reason, 'DOWNLOAD_BLOCKED');
+      assert.deepEqual(mac.calls.filter(isScript), []);
+      assert.equal(
+        [...mac.files.store.keys()].some((path) => path.includes('uv-install')),
+        false,
+      );
+    },
+  ));
+
 // --- Python through uv
 
 test('python: uv installs 3.13, and an item without uv waits for it', () =>
@@ -484,6 +579,32 @@ test('python without uv is skipped, naming what it waits for', () =>
     assert.match(itemOf(run, 'python').message, /uv/);
     assert.equal(mac.named('uv').length, 0);
   }));
+
+test('a uv that went away since the check: the item says to install it first', async () => {
+  for (const id of ['python', 'py-packages'])
+    await withMacRunner(
+      {
+        present: [`${BIN}/uv`, `${BIN}/uvx`, `${BIN}/python3.13`],
+        on: (_request, name, pc) => {
+          // The last look before the step: uv is there for its own check and gone after.
+          if (name === 'uvx') pc.drop(`${BIN}/uv`);
+          // Without this Python is there already, and the python item has nothing to do.
+          return id === 'python' && name === 'python3.13' ? exit(1) : undefined;
+        },
+      },
+      async ({ runner, mac }) => {
+        const item = itemOf(await runItems(runner, [id]), id);
+        assert.deepEqual(
+          [item.status, item.reason, item.message],
+          ['failed', 'UV_MISSING', 'uv를 찾지 못했습니다. 먼저 설치하세요.'],
+        );
+        assert.deepEqual(
+          mac.named('uv').filter((call) => call.args[0] !== '--version'),
+          [],
+        );
+      },
+    );
+});
 
 test('packages are asked of the interpreter itself, and only the missing ones are installed', () =>
   withMacRunner(

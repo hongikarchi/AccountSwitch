@@ -4,8 +4,8 @@ import { posix, win32 } from 'node:path';
 import type { CommandRequest, CommandResult, CommandRunner } from '../system/command-types.ts';
 import { locateProgram, pathHasFolder, type WindowsSnapshot } from '../system/environment.ts';
 import type { CheckDeps } from './check-deps.ts';
-import { findBlender, isOlderVersion } from './blender-place.ts';
-import { newestFirst, stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
+import { findBlender } from './blender-place.ts';
+import { stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';
 import { loadAiContent } from './ai-content.ts';
 import { pendingRows, planAiSettings, type PlannedRow } from './ai-settings.ts';
@@ -23,6 +23,7 @@ import {
 } from './shared-mcp.ts';
 import { onTerminalPath, profileFile } from './shell-profile.ts';
 import type { CheckPart, CheckResult, CheckSpec, SetupItem } from './types.ts';
+import { isOlderVersion, newestFirst } from './versions.ts';
 
 // The checks of SPEC 3.3; run-checks.ts runs them. Strictly read only: they look at files and run
 // version commands. They never install, never write the registry or a setting, and never read
@@ -32,7 +33,7 @@ import type { CheckPart, CheckResult, CheckSpec, SetupItem } from './types.ts';
 export function versionMatches(pinned: string | null, found: string) {
   if (pinned === null || pinned === 'latest') return true;
   if (pinned.endsWith('.x')) return found.startsWith(pinned.slice(0, -1));
-  if (pinned.startsWith('>=')) return newestFirst(found, pinned.slice(2)) <= 0;
+  if (pinned.startsWith('>=')) return !isOlderVersion(found, pinned.slice(2));
   return found === pinned;
 }
 

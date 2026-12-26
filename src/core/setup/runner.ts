@@ -30,7 +30,8 @@ import type {
   SetupStateItem,
   UpdateSpec,
 } from './types.ts';
-import { isNewer, isOurs, newestVersion, plainVersion } from './updates.ts';
+import { isOurs, newestVersion } from './updates.ts';
+import { isNewer, plainVersion } from './versions.ts';
 
 // One install run at a time, in catalog order (SPEC 3.4). Installs start only from `start`, which
 // only POST /setup/run calls, and only for the items in the request.

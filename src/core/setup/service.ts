@@ -18,7 +18,8 @@ import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
 import type { CheckReport, RunProgress, RunRequest, SetupOverview, UpdateNews } from './types.ts';
-import { isNewer, UpdateFinder } from './updates.ts';
+import { UpdateFinder } from './updates.ts';
+import { isNewer } from './versions.ts';
 
 // What /api/v1/setup answers from. Nothing here starts a program until a route asks.
 

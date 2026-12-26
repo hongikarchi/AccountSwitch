@@ -1,12 +1,13 @@
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
 import type { CommandRequest, CommandResult } from '../system/command-types.ts';
-import { expandPath } from '../system/environment.ts';
+import { expandPath, findProgram } from '../system/environment.ts';
 import type { InstallDeps, InstallFiles } from './install-deps.ts';
 import { describeCommand, type SetupLog } from './install-log.ts';
 import type { CheckResult, SetupItem } from './types.ts';
 
-// What every install step shares: its context, how it ends and what that says, the look at the bytes
-// before they run, and whether a program runs. It calls no step, so each step's file can import it.
+// What the install steps share: their context, how they end and what that says, the look at the bytes
+// before they run, whether a program runs, and where uv is. It calls no step, so each step's file can
+// import it.
 
 export const INSTALL_FAILED = '설치하지 못했습니다. 로그를 확인해 보세요.';
 const DECLINED_MESSAGE = "권한 확인에서 '아니요'를 눌렀습니다.";
@@ -248,6 +249,14 @@ export async function isProgramRunning(context: StepContext, image: string) {
   );
   if (result.code !== 0) return undefined;
   return tasklistHas(result.stdout, image);
+}
+
+/** uv, on PATH or in `folders`; without it the item ends with this message. */
+export function findUv(context: StepContext, folders: string[], missing: string) {
+  const { env, exists, platform } = context.deps.check;
+  const uv = findProgram('uv', folders.map(context.path), env, exists, platform);
+  if (!uv) throw new StepStop('failed', 'UV_MISSING', missing);
+  return uv;
 }
 
 const PGREP = '/usr/bin/pgrep';

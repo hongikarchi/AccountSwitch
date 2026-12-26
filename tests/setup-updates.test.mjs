@@ -10,7 +10,8 @@ import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
 import { SetupService } from '../src/core/setup/service.ts';
-import { isInside, isNewer, plainVersion } from '../src/core/setup/updates.ts';
+import { isInside } from '../src/core/setup/updates.ts';
+import { isNewer, plainVersion } from '../src/core/setup/versions.ts';
 import { newsById, runRequest, updatable } from '../src/ui/setup/setup-logic.ts';
 import {
   checkSummary,
@@ -449,6 +450,24 @@ test('when Windows does not say what runs, nothing is updated', () =>
     assert.deepEqual([uv.status, uv.reason], ['needs-user', 'IN_USE_UNKNOWN']);
     assert.deepEqual(started(pc), []);
   }));
+
+test('a uv that went away since the check is not updated, and the row says so', () =>
+  withUpdates(
+    {
+      inUse: (_request, pc) => {
+        pc.drop(`${BIN}\\uv.exe`);
+        return [];
+      },
+    },
+    async ({ service, pc }) => {
+      const uv = itemOf(await update(service, 'uv'), 'uv');
+      assert.deepEqual(
+        [uv.status, uv.reason, uv.message],
+        ['failed', 'UV_MISSING', 'uv를 찾지 못했습니다.'],
+      );
+      assert.deepEqual(started(pc), []);
+    },
+  ));
 
 test('a program installed another way is left alone, also when the engine is asked', () =>
   withUpdates({ present: ['C:\\Windows\\System32\\gh.exe'] }, async ({ service, pc }) => {

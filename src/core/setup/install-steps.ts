@@ -1,18 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { installControl } from './window-control.ts';
-import { join, posix, win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { appVersion } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import type { CommandResult } from '../system/command-types.ts';
-import { findProgram, powershellPath } from '../system/environment.ts';
+import { findProgram } from '../system/environment.ts';
 import { applyAiSettingsStep } from './install-ai-settings.ts';
 import {
   applyShellPath,
   installMacApp,
   installSignedMacApp,
   openDeveloperTools,
-  runShellScript,
   runUvPip,
   runUvPython,
   unpackLatest,
@@ -21,6 +20,7 @@ import { MAC_FOLDERS, NODE_FOLDERS } from '../system/program-places.ts';
 import {
   CANCELLED_MESSAGE,
   cleanUp,
+  findUv,
   isRunningHere,
   judge,
   REBOOT_NOTE,
@@ -32,15 +32,16 @@ import {
   type StepFailure,
   type StepResult,
 } from './install-context.ts';
-import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
+import { fetchBytes, saveDownload } from './install-download.ts';
 import { applyPaseoSettings } from './install-paseo.ts';
 import { applyRhinoSettings } from './install-rhino.ts';
+import { runPowershellScript, runShellScript } from './install-script.ts';
 import { applyEnvironment } from './install-windows.ts';
 import { findLatest } from './install-latest.ts';
 import { removeRetiredMcp } from './retired-mcp.ts';
 import { removeSharedMcp } from './install-shared-mcp.ts';
 import type { InstallStep } from './types.ts';
-import { isNewer, plainVersion } from './updates.ts';
+import { isNewer, plainVersion } from './versions.ts';
 
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
 // its full path whenever it can be known.
@@ -160,44 +161,6 @@ async function runClaudeRestore(context: StepContext): Promise<StepResult> {
   // A running Claude Code holds its own .old file; that one cannot go and stays, logged.
   for (const leftover of stuck.leftovers) cleanUp(files, log, leftover);
   return { ran: true, note: `받아 둔 새 버전(${stuck.version})으로 고쳤습니다.` };
-}
-
-/** Save the install script through the host list, then run what was saved (SPEC 3.3). */
-async function runScript(
-  context: StepContext,
-  step: Extract<InstallStep, { kind: 'powershell-script' }>,
-) {
-  const { check, fetch: fetcher, files, directory } = context.deps;
-  const bytes = await fetchBytes(step.url, {
-    fetcher,
-    cancel: context.cancelSignal,
-    timeoutMs: context.remainingMs(),
-  });
-  const file = join(downloadsFolder(directory), `${context.item.id}-install.ps1`);
-  files.write(file, bytes);
-  const run = async () =>
-    judge(
-      await context.exec(
-        {
-          program: powershellPath(check.env, check.home),
-          args: [
-            '-NoProfile',
-            '-NonInteractive',
-            '-ExecutionPolicy',
-            'Bypass',
-            '-Command',
-            'iex (Get-Content -Raw -Encoding UTF8 -LiteralPath $env:ACCOUNTSWITCH_SCRIPT)',
-          ],
-          env: { ...context.childEnv(), ACCOUNTSWITCH_SCRIPT: file },
-        },
-        { label: `PowerShell: ${step.url}` },
-      ),
-    );
-  try {
-    return await (step.insideClaudeLock ? context.claudeLock(run) : run());
-  } finally {
-    cleanUp(files, context.log, file);
-  }
 }
 
 type Installer = Omit<Extract<InstallStep, { kind: 'download-installer' }>, 'kind'>;
@@ -332,9 +295,7 @@ async function runUvSelfUpdate(
   context: StepContext,
   step: Extract<InstallStep, { kind: 'uv-self-update' }>,
 ) {
-  const { check } = context.deps;
-  const program = findProgram('uv', step.folders.map(context.path), check.env, check.exists);
-  if (!program) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했습니다.');
+  const program = findUv(context, step.folders, 'uv를 찾지 못했습니다.');
   return judge(await context.exec({ program, args: ['self', 'update'] }));
 }
 
@@ -402,7 +363,7 @@ export async function executeStep(context: StepContext, step: InstallStep): Prom
       return judgeWinget(result, step.declinedExitCodes);
     }
     case 'powershell-script':
-      return runScript(context, step);
+      return runPowershellScript(context, step);
     case 'claude-restore':
       return runClaudeRestore(context);
     case 'download-installer':

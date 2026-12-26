@@ -1,4 +1,5 @@
 import { win32 } from 'node:path';
+import { newestFirst } from './versions.ts';
 
 // SPEC 3.10: a Claude Code update that stopped after moving the old claude.exe aside and before
 // putting the new one in its place. Read only; the repair is the `claude-restore` install step.
@@ -22,8 +23,6 @@ interface FolderReader {
 const LEFTOVER = /^claude\.exe\.(new|old)\./i;
 // Only a finished build is named by its version alone.
 const BUILD = /^\d+\.\d+\.\d+$/;
-/** Newest first, comparing the numbers in version names. */
-export const newestFirst = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
 
 /** The native installer's folders, on Windows. */
 export function claudeFolders(home: string) {

@@ -601,6 +601,8 @@ test('any Blender from 3.0 on counts; it runs only from its known folder, only -
   const older = await check('Blender 4.5', ok('Blender 4.5.2\n'));
   assert.equal(older.result.status, 'installed');
   assert.equal(older.result.foundVersion, '4.5.2');
+  const first = await check('Blender 3.0', ok('Blender 3.0.0\n'));
+  assert.equal(first.result.status, 'installed');
   const ancient = await check('Blender 2.93', ok('Blender 2.93.18\n'));
   assert.equal(ancient.result.status, 'version-mismatch');
   const hanging = await check('Blender 5.2', timedOut());
@@ -625,6 +627,18 @@ test('Blender on PATH alone is not used, and the newest folder is the one that c
   assert.deepEqual(
     many.calls.filter((call) => /blender/i.test(call.program)).map((call) => call.program),
     [`${root}\\Blender 5.3\\blender.exe`],
+  );
+  // By number, not by letter: 5.10 comes after 5.9.
+  const folders = ['Blender 5.9', 'Blender 5.10', 'Blender 4.12'];
+  const tenth = fakePc({
+    files: folders.map((folder) => `${root}\\${folder}\\blender.exe`),
+    folders: { [root]: folders },
+    answers: { blender: () => ok('Blender 5.10.0\n') },
+  });
+  await runChecks(tenth.deps);
+  assert.deepEqual(
+    tenth.calls.filter((call) => /blender/i.test(call.program)).map((call) => call.program),
+    [`${root}\\Blender 5.10\\blender.exe`],
   );
 });
 
