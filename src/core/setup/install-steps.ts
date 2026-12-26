@@ -5,8 +5,8 @@ import { join, posix, win32 } from 'node:path';
 import { codexEnvironment, subscriptionEnvironment } from '../cli.ts';
 import { appVersion } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
-import type { CommandRequest, CommandResult } from './commands.ts';
-import { expandPath, findProgram, powershellPath } from './environment.ts';
+import type { CommandRequest, CommandResult } from '../system/command-types.ts';
+import { expandPath, findProgram, powershellPath } from '../system/environment.ts';
 import { applyAiSettingsStep } from './install-ai-settings.ts';
 import {
   applyShellPath,

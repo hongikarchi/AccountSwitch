@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FIND_PACKAGES, runChecks } from '../src/core/setup/checks.ts';
-import { macEnginePath } from '../src/core/setup/environment.ts';
+import { macEnginePath } from '../src/core/system/environment.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';

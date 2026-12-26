@@ -3,7 +3,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { onPath } from '../cli.ts';
-import { runCommand } from '../setup/commands.ts';
+import { runCommand } from '../system/commands.ts';
 import { DomainError } from '../errors.ts';
 
 // git's settings after GitHub 연결 (SPEC 8.6, ADR-030): the global user.name and user.email, only

@@ -21,7 +21,7 @@ import {
   ruleHash,
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
-import { paseoCli } from '../src/core/setup/ai-settings-pc.ts';
+import { paseoCli } from '../src/core/system/paseo-cli.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
 import { itemOf, withRunner } from './setup-install-helpers.mjs';

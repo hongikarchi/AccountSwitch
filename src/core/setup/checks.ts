@@ -5,12 +5,8 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { codexEnvironment, executable, subscriptionEnvironment } from '../cli.ts';
-import {
-  runCommand,
-  type CommandRequest,
-  type CommandResult,
-  type CommandRunner,
-} from './commands.ts';
+import type { CommandRequest, CommandResult, CommandRunner } from '../system/command-types.ts';
+import { runCommand } from '../system/commands.ts';
 import {
   expandPath,
   getEnv,
@@ -22,7 +18,7 @@ import {
   setEnginePath,
   type Env,
   type WindowsSnapshot,
-} from './environment.ts';
+} from '../system/environment.ts';
 import { findBlender, isOlderVersion } from './blender-place.ts';
 import { newestFirst, stuckClaudeUpdate, stuckMessage } from './claude-update.ts';
 import { aiReader, paseoHome, readPrefs } from './ai-settings-pc.ts';

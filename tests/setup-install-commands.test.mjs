@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runCommand } from '../src/core/setup/commands.ts';
+import { runCommand } from '../src/core/system/commands.ts';
 
 // The real runner against this Node itself: the one real process tree started here is its own.
 const node = process.execPath;

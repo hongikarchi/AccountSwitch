@@ -1,9 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize, posix } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getAsset, isSea } from 'node:sea';
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { AccountProfiles } from '../core/accounts/account-profiles.ts';
 import { AccountLogin } from '../core/accounts/account-login.ts';
@@ -23,40 +20,16 @@ import type { ServiceLogin, ServiceLoginOptions } from '../core/connections/serv
 import { SetupService } from '../core/setup/service.ts';
 import type { CheckDeps } from '../core/setup/checks.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
+import { accessRoutes, checkAccess } from './access.ts';
+import { launcherRoutes } from './launcher-routes.ts';
+import { isPageFile, sendPageFile } from './page-files.ts';
+import { programRoutes } from './program-routes.ts';
+import { body, routeOf, type Routes } from './routes.ts';
+import { setupRoutes } from './setup-routes.ts';
 
-// A local web app on 127.0.0.1 only. The page gets a session cookie from the one-time token in
-// its launch link (#token); every API call needs that cookie and, for writes, this origin.
+// A local web app on 127.0.0.1 only: makes the parts of the app and answers with them. access.ts
+// says who may ask.
 
-/**
- * A file of the built page: embedded in the executable when installed (asset "ui/<path>"),
- * else read from dist/ui. Undefined when there is no such file.
- */
-async function webFile(pathname: string) {
-  const name = pathname === '/' ? 'index.html' : pathname;
-  if (isSea()) {
-    const key = posix.normalize(name).replace(/^\/+/, '');
-    if (key.split('/').includes('..')) return undefined;
-    try {
-      return Buffer.from(getAsset('ui/' + key));
-    } catch {
-      return undefined;
-    }
-  }
-  // Worked out only here: a bundled executable has no module address.
-  const web = fileURLToPath(new URL('../../dist/ui/', import.meta.url));
-  const path = normalize(join(web, name));
-  if (!path.startsWith(normalize(web))) return undefined;
-  return readFile(path).catch(() => undefined);
-}
-const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-};
 const STATUS: Record<string, number> = {
   UNAUTHORIZED: 401,
   FORBIDDEN: 403,
@@ -67,25 +40,6 @@ const STATUS: Record<string, number> = {
   INPUT_TOO_LARGE: 413,
 };
 const provider = z.enum(providers);
-const equal = (a: unknown, b: string) =>
-  typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-
-async function body(request: IncomingMessage) {
-  if (!String(request.headers['content-type']).startsWith('application/json'))
-    throw new DomainError('JSON_REQUIRED');
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > 64 * 1024) throw new DomainError('INPUT_TOO_LARGE');
-    chunks.push(chunk);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    throw new DomainError('INVALID_INPUT');
-  }
-}
 
 export interface Options {
   /** Where account folders and settings live. */
@@ -208,6 +162,13 @@ export async function startServer({
     return folder;
   };
 
+  const routes: Routes = {
+    ...accessRoutes(bootstrap, session),
+    ...launcherRoutes(launcher, paseoLauncher),
+    ...programRoutes({ executable, status, claudeUpdateStuck: () => setup.claudeUpdateStuck() }),
+    ...setupRoutes(setup, () => lowUsage.update()),
+  };
+
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const send = (code: number, data: unknown) => {
       response.writeHead(code, {
@@ -217,71 +178,17 @@ export async function startServer({
       response.end(JSON.stringify(data));
     };
     try {
-      // Only this address, never another site's page (DNS rebinding, cross-site requests).
-      if (request.headers.host !== authority) throw new DomainError('FORBIDDEN');
-      const origin = 'http://' + authority;
-      if (request.headers.origin && request.headers.origin !== origin)
-        throw new DomainError('FORBIDDEN');
-      const url = new URL(request.url || '/', origin);
-      if (!url.pathname.startsWith('/api/')) {
-        if (request.method !== 'GET') throw new DomainError('NOT_FOUND');
-        const path = url.pathname === '/' ? 'index.html' : url.pathname;
-        const file = await webFile(url.pathname);
-        if (!file) throw new DomainError('NOT_FOUND');
-        response.writeHead(200, {
-          'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream',
-          'X-Content-Type-Options': 'nosniff',
-          ...(path.endsWith('.html')
-            ? {
-                'Content-Security-Policy':
-                  "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
-              }
-            : {}),
-        });
-        response.end(file);
+      const url = checkAccess(request, authority, session);
+      if (isPageFile(url)) {
+        await sendPageFile(request, url, response);
         return;
       }
-      if (request.method !== 'GET' && request.headers.origin !== origin)
-        throw new DomainError('FORBIDDEN');
-      if (url.pathname === '/api/v1/session' && request.method === 'POST') {
-        const input = await body(request);
-        if (!equal(input?.token, bootstrap)) throw new DomainError('UNAUTHORIZED');
-        response.setHeader(
-          'Set-Cookie',
-          `accountswitch_${url.port}=${session}; HttpOnly; SameSite=Strict; Path=/`,
-        );
-        send(200, { authenticated: true });
+      const route = routes[routeOf(request, url)];
+      if (route) {
+        send(200, await route(request, url, response));
         return;
       }
-      const cookie = request.headers.cookie
-        ?.split(';')
-        .map((part) => part.trim())
-        .find((part) => part.startsWith(`accountswitch_${url.port}=`))
-        ?.split('=')[1];
-      if (!equal(cookie, session)) throw new DomainError('UNAUTHORIZED');
-
-      // "Paseo 열기" and "터미널 열기" (SPEC 4): what can open, and the browser fallback.
-      if (url.pathname === '/api/v1/launcher' && request.method === 'GET') {
-        send(200, { ...launcher.status(), paseo: paseoLauncher.available() });
-        return;
-      }
-      if (url.pathname === '/api/v1/launcher/open' && request.method === 'POST') {
-        const input = z
-          .object({ provider, folder: z.string().max(4096) })
-          .strict()
-          .parse(await body(request));
-        send(200, await launcher.open(input.provider, input.folder));
-        return;
-      }
-      // Paseo 열기 (SPEC 4.1): the folder's workspace, and the Paseo window brought to it.
-      if (url.pathname === '/api/v1/launcher/paseo' && request.method === 'POST') {
-        const input = z
-          .object({ folder: z.string().max(4096) })
-          .strict()
-          .parse(await body(request));
-        send(200, await paseoLauncher.open(input.folder));
-        return;
-      }
+      // Accounts, keys and connections are not in a table yet (#392).
       if (url.pathname === '/api/v1/accounts' && request.method === 'GET') {
         send(200, profiles.list());
         return;
@@ -448,27 +355,6 @@ export async function startServer({
         send(200, accountLogin.cancel(input.provider));
         return;
       }
-      if (url.pathname === '/api/v1/providers' && request.method === 'GET') {
-        // ?installed=1: only whether each CLI is there (cheap enough to ask every few seconds).
-        const quick = url.searchParams.get('installed') === '1';
-        send(
-          200,
-          await Promise.all(
-            providers.map(async (p) => {
-              const installed = !!executable(p);
-              // SPEC 3.10: missing only because an update stopped midway; the 계정 tab offers 고치기.
-              const stuck = p === 'claude-cli' && setup.claudeUpdateStuck();
-              return {
-                id: p,
-                installed,
-                ...(stuck ? { stuck } : {}),
-                ...(quick ? {} : await status(p, executable(p))),
-              };
-            }),
-          ),
-        );
-        return;
-      }
       // 키 (SPEC 8): names and states only; a value goes in and never comes back out.
       if (url.pathname === '/api/v1/secrets' && request.method === 'GET') {
         send(200, await secrets.list());
@@ -524,89 +410,6 @@ export async function startServer({
         if (connection[2] === 'login') send(202, await service.start());
         else if (connection[2] === 'cancel') send(200, await service.cancel());
         else send(200, await service.logout());
-        return;
-      }
-      if (url.pathname === '/api/v1/setup' && request.method === 'GET') {
-        send(200, await setup.overview());
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/check' && request.method === 'POST') {
-        // The body is optional: { record: true } when the user chose 점검만 (see SetupService.check).
-        const input = z
-          .object({ record: z.boolean().optional() })
-          .strict()
-          .parse(request.headers['content-type'] ? await body(request) : {});
-        send(200, await setup.check(input));
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/updates' && request.method === 'GET') {
-        send(200, {
-          updates: await setup.updates({ fresh: url.searchParams.get('fresh') === '1' }),
-        });
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/run' && request.method === 'GET') {
-        send(200, { run: setup.runProgress() });
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/run' && request.method === 'POST') {
-        // Item ids are checked against the catalog by the runner.
-        const input = z
-          .object({
-            items: z.array(z.string().min(1).max(100)).min(1).max(100),
-            mode: z.enum(['check', 'auto']),
-            replace: z.array(z.string().min(1).max(100)).max(100).optional(),
-            update: z.boolean().optional(),
-          })
-          .strict()
-          .parse(await body(request));
-        send(200, { run: setup.startRun(input) });
-        return;
-      }
-      if (
-        ['/api/v1/setup/run/skip', '/api/v1/setup/run/retry'].includes(url.pathname) &&
-        request.method === 'POST'
-      ) {
-        const { item } = z
-          .object({ item: z.string().min(1).max(100) })
-          .strict()
-          .parse(await body(request));
-        const run = url.pathname.endsWith('/skip') ? setup.skipItem(item) : setup.retryItem(item);
-        send(200, { run });
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/cancel' && request.method === 'POST') {
-        send(200, { run: setup.cancelRun() });
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/question-news' && request.method === 'GET') {
-        send(200, setup.questionNews());
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/question-news' && request.method === 'PUT') {
-        const { on } = z
-          .object({ on: z.boolean() })
-          .strict()
-          .parse(await body(request));
-        send(200, await setup.setQuestionNews(on));
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/low-usage-notice' && request.method === 'GET') {
-        send(200, setup.lowUsageNotice());
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/low-usage-notice' && request.method === 'PUT') {
-        const { on } = z
-          .object({ on: z.boolean() })
-          .strict()
-          .parse(await body(request));
-        const answer = setup.setLowUsageNotice(on);
-        lowUsage.update();
-        send(200, answer);
-        return;
-      }
-      if (url.pathname === '/api/v1/setup/log' && request.method === 'GET') {
-        send(200, { text: setup.log() });
         return;
       }
       throw new DomainError('NOT_FOUND');
