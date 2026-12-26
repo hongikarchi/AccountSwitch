@@ -7,6 +7,16 @@
       "check": ["npm run typecheck", "npm test"]
     },
     {
+      "root": "src/engine",
+      "language": "rust",
+      "why": "The coming engine (#389): it runs all day beside the user's work, so it must hold little memory.",
+      "check": [
+        "cargo fmt --check",
+        "cargo clippy --locked --all-targets -- -D warnings",
+        "cargo test --locked"
+      ]
+    },
+    {
       "root": "src/control/sender",
       "language": "rust",
       "why": "A small native CLI without runtime startup overhead for each Windows pipe request.",
