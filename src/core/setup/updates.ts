@@ -3,6 +3,7 @@ import type { CheckDeps } from './check-deps.ts';
 import { expandPath, getEnv, locateProgram } from '../system/environment.ts';
 import { findLatest, type ReadText } from './install-latest.ts';
 import type { CheckReport, SetupItem, UpdateNews, UpdateSpec } from './types.ts';
+import { isNewer, plainVersion } from './versions.ts';
 
 // SPEC 3.13: which installed programs have a newer version. Reads version numbers only; nothing is
 // installed here.
@@ -10,27 +11,6 @@ import type { CheckReport, SetupItem, UpdateNews, UpdateSpec } from './types.ts'
 /** Kept this long, and this long at least even when the user asks again. */
 const KEEP_MS = 6 * 60 * 60 * 1000;
 const AGAIN_MS = 10 * 60 * 1000;
-
-/**
- * `2.56.1.windows.2` (what git says) and `2.56.1.2` (what its installer is named) are the same, and
- * `.windows.1` is the plain version. Undefined: not a plain version, such as a preview.
- */
-export function plainVersion(text: string | undefined) {
-  const [, version, build] =
-    /^v?(\d+\.\d+\.\d+(?:\.\d+)?)(?:\.windows\.(\d+))?$/.exec(text?.trim() ?? '') ?? [];
-  if (!version) return undefined;
-  return build && build !== '1' ? `${version}.${build}` : version;
-}
-
-/** Whether `latest` is certainly newer than `installed`; false when either cannot be read. */
-export function isNewer(latest: string | undefined, installed: string | undefined) {
-  const [a, b] = [plainVersion(latest), plainVersion(installed)].map((version) =>
-    version?.split('.').map(Number),
-  );
-  if (!a || !b) return false;
-  for (let i = 0; i < 4; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  return false;
-}
 
 /** The major version an update stays in, when its item says so. */
 const majorFor = (spec: UpdateSpec, installed: string | undefined) =>

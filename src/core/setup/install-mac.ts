@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { join, posix } from 'node:path';
 import { appVersion } from './checks.ts';
-import { isNewer } from './updates.ts';
 import { findProgram, programInFolder } from '../system/environment.ts';
 import { applyMarkedBlock, readForEdit, writeWithBackup } from './edit-file.ts';
 import {
   cleanUp,
+  findUv,
   judge,
   StepStop,
   verifyInstaller,
@@ -24,6 +24,7 @@ import {
   profileLine,
 } from './shell-profile.ts';
 import type { InstallStep, SetupItem } from './types.ts';
+import { isNewer } from './versions.ts';
 
 // The install steps of macOS (SPEC 3.12): straight from each publisher, into the user's own folders,
 // with no password. Every command is one of macOS itself, by its full path, through the runner.
@@ -60,35 +61,6 @@ export async function openDeveloperTools(
         "화면에 뜬 창에서 '설치'를 누르세요. 설치가 끝나면 아래 줄의 도는 화살표(다시 확인)를 누르세요.",
     },
   };
-}
-
-/** Save the install script through the host list, then run what was saved (SPEC 3.3, 3.12). */
-export async function runShellScript(context: StepContext, step: Step<'shell-script'>) {
-  const { check, fetch: fetcher, files, directory } = context.deps;
-  const bytes = await fetchBytes(step.url, {
-    fetcher,
-    cancel: context.cancelSignal,
-    timeoutMs: context.remainingMs(),
-  });
-  const file = join(downloadsFolder(directory), `${context.item.id}-install.sh`);
-  files.write(file, bytes);
-  const run = async () =>
-    judge(
-      await context.exec(
-        {
-          program: step.shell,
-          args: [file],
-          env: { ...context.childEnv(), ...step.env },
-          cwd: check.home,
-        },
-        { label: `${step.shell}: ${step.url}` },
-      ),
-    );
-  try {
-    return await (step.insideClaudeLock ? context.claudeLock(run) : run());
-  } finally {
-    cleanUp(files, context.log, file);
-  }
 }
 
 /** The newest release of a source, saved and not yet checked; the caller hashes it before use. */
@@ -315,16 +287,11 @@ async function placeMacApp(
   }
 }
 
-function findUv(context: StepContext, folders: string[]) {
-  const { check } = context.deps;
-  const uv = findProgram('uv', folders.map(context.path), check.env, check.exists, check.platform);
-  if (!uv) throw new StepStop('failed', 'UV_MISSING', 'uv를 찾지 못했습니다. 먼저 설치하세요.');
-  return uv;
-}
+const UV_FIRST = 'uv를 찾지 못했습니다. 먼저 설치하세요.';
 
 /** Python without the administrator-only .pkg: uv's own build (SPEC 3.12). */
 export async function runUvPython(context: StepContext, step: Step<'uv-python'>) {
-  const program = findUv(context, step.folders);
+  const program = findUv(context, step.folders, UV_FIRST);
   return judge(
     await context.exec({
       program,
@@ -340,7 +307,7 @@ export async function runUvPython(context: StepContext, step: Step<'uv-python'>)
  */
 export async function runUvPip(context: StepContext, step: Step<'uv-pip'>) {
   const { check } = context.deps;
-  const program = findUv(context, step.folders);
+  const program = findUv(context, step.folders, UV_FIRST);
   const python = findProgram(
     step.program,
     step.folders.map(context.path),
