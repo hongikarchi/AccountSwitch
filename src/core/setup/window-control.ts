@@ -4,14 +4,13 @@ import { win32 } from 'node:path';
 import { isSea, getAsset } from 'node:sea';
 import { fileURLToPath } from 'node:url';
 import { blenderPaths } from './blender-place.ts';
-import type { CheckDeps } from './checks.ts';
+import type { CheckDeps } from './check-deps.ts';
 import {
   powershellPath,
   readWindowsSnapshot,
   type WindowsSnapshot,
 } from '../system/environment.ts';
-import { StepStop } from './install-deps.ts';
-import type { StepContext } from './install-steps.ts';
+import { StepStop, type StepContext } from './install-context.ts';
 import { BLENDER_PLACE, PINS } from './manifest.ts';
 import type { ControlHost } from './types.ts';
 

@@ -3,13 +3,18 @@ import { join, posix } from 'node:path';
 import { appVersion } from './checks.ts';
 import { isNewer } from './updates.ts';
 import { findProgram, programInFolder } from '../system/environment.ts';
-import { cleanUp, StepStop } from './install-deps.ts';
+import { applyMarkedBlock, readForEdit, writeWithBackup } from './edit-file.ts';
+import {
+  cleanUp,
+  judge,
+  StepStop,
+  verifyInstaller,
+  type StepContext,
+  type StepResult,
+} from './install-context.ts';
 import { downloadsFolder, fetchBytes, saveDownload } from './install-download.ts';
 import { findLatest } from './install-latest.ts';
 import { findSigned } from './install-signed.ts';
-import { applyMarkedBlock, readForEdit, writeWithBackup } from './install-rhino.ts';
-import { judge, verifyInstaller, type StepContext, type StepResult } from './install-steps.ts';
-import { ensureItemOnPath, isProgramRunning } from './install-windows.ts';
 import {
   onTerminalPath,
   PROFILE_END,
@@ -28,7 +33,6 @@ type Step<Kind extends InstallStep['kind']> = Extract<InstallStep, { kind: Kind 
 const TAR = '/usr/bin/tar';
 const HDIUTIL = '/usr/bin/hdiutil';
 const DITTO = '/usr/bin/ditto';
-const PGREP = '/usr/bin/pgrep';
 const CODESIGN = '/usr/bin/codesign';
 const DETACH_TIMEOUT_MS = 30 * 1000;
 
@@ -40,23 +44,6 @@ const targetExists = (target: string) =>
     'TARGET_EXISTS',
     `${target}이(가) 이미 있어서 그대로 뒀습니다. 그것을 옮기거나 지운 뒤 다시 시도하세요.`,
   );
-
-/** True, false, or undefined when `pgrep` did not say. Looks only; nothing here ever stops one. */
-async function isMacProgramRunning(context: StepContext, name: string) {
-  const result = await context.exec(
-    { program: PGREP, args: ['-x', name] },
-    { label: `pgrep: ${name}`, quiet: true },
-  );
-  if (result.code === 0) return true;
-  return result.code === 1 ? false : undefined;
-}
-
-/** Whether a program runs, asked the way this computer answers (SPEC 3.3, 3.12). */
-export function isRunningHere(context: StepContext, image: string) {
-  return context.deps.check.platform === 'darwin'
-    ? isMacProgramRunning(context, image)
-    : isProgramRunning(context, image);
-}
 
 /** Git on macOS: Apple's own window installs it, and the user presses 설치 there (SPEC 3.12). */
 export async function openDeveloperTools(
@@ -426,16 +413,10 @@ export function applyShellPath(context: StepContext, step: Step<'shell-path'>): 
 }
 
 /** The item's program is there, but new terminals do not find its folder (SPEC 3.12). */
-function ensureMacItemOnPath(context: StepContext, item: SetupItem) {
+export function ensureMacItemOnPath(context: StepContext, item: SetupItem) {
   const { check } = context.deps;
   const present = (item.install.pathFolders ?? [])
     .map(({ folder, program }) => ({ folder: context.path(folder), program }))
     .filter(({ folder, program }) => programInFolder(folder, program, check.exists, 'darwin'));
   if (present.length) addToTerminalPath(context, [...new Set(present.map(({ folder }) => folder))]);
-}
-
-/** SPEC 3.5 step 4 and its macOS counterpart. */
-export async function ensureOnPathHere(context: StepContext, item: SetupItem) {
-  if (context.deps.check.platform === 'darwin') ensureMacItemOnPath(context, item);
-  else await ensureItemOnPath(context, item);
 }

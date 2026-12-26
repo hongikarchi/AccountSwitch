@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { StepStop } from './install-context.ts';
+import type { Fetcher, InstallFiles } from './install-deps.ts';
 import { APP_REPOS } from './manifest.ts';
-import { StepStop, type Fetcher, type InstallFiles } from './install-deps.ts';
 
 // Everything the engine downloads itself, only from the hosts of SPEC 3.3, checked on every
 // redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.

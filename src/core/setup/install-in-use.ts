@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { powershellPath } from '../system/environment.ts';
-import { isRunningHere } from './install-mac.ts';
-import { StepStop } from './install-deps.ts';
-import type { StepContext } from './install-steps.ts';
+import { isRunningHere, StepStop, type StepContext } from './install-context.ts';
 import type { UpdateSpec } from './types.ts';
 
 // SPEC 3.13: an update never runs over a program in use. This looks for one and says what to close;

@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { StepStop, realInstallFiles } from '../src/core/setup/install-deps.ts';
+import { applyMarkedBlock } from '../src/core/setup/edit-file.ts';
+import { installEnvironment, StepStop, tasklistHas } from '../src/core/setup/install-context.ts';
+import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import {
   downloadFileName,
   fetchBytes,
@@ -13,14 +15,8 @@ import {
   sha256Hex,
 } from '../src/core/setup/install-download.ts';
 import { describeCommand, readLogTail, redactLog } from '../src/core/setup/install-log.ts';
-import { applyMarkedBlock } from '../src/core/setup/install-rhino.ts';
 import { readOnlyWarningOn, setReadOnlyWarning } from '../src/core/setup/rhino-xml.ts';
-import { installEnvironment } from '../src/core/setup/install-steps.ts';
-import {
-  appendPathEntry,
-  planExecutionPolicy,
-  tasklistHas,
-} from '../src/core/setup/install-windows.ts';
+import { appendPathEntry, planExecutionPolicy } from '../src/core/setup/install-windows.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
 import { memoryFiles } from './setup-install-helpers.mjs';
 

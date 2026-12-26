@@ -7,12 +7,11 @@ import {
   readWindowsSnapshot,
   type WindowsSnapshot,
 } from '../system/environment.ts';
-import { StepStop } from './install-deps.ts';
-import type { StepContext, StepResult } from './install-steps.ts';
+import { StepStop, type StepContext, type StepResult } from './install-context.ts';
 import type { InstallStep, SetupItem } from './types.ts';
 
-// What Windows itself gets told: the user PATH, a user variable, the execution policy, and whether a
-// program runs. Decisions are pure functions; the writes run in PowerShell through the runner.
+// What Windows itself gets told: the user PATH, a user variable, and the execution policy. Decisions
+// are pure functions; the writes run in PowerShell through the runner.
 
 /** Windows refuses a longer environment value. */
 const MAX_PATH_VALUE = 32000;
@@ -55,25 +54,6 @@ export function planExecutionPolicy(policies: Record<string, string>): PolicyPla
   const current = policies.CurrentUser ?? 'Undefined';
   if (ALLOWED_POLICIES.includes(current)) return 'fine';
   return current === 'Undefined' || current === 'Restricted' ? 'set' : 'left-alone';
-}
-
-/** Whether `tasklist /FO CSV /NH` lists exactly this program. Another language's "none" won't. */
-export function tasklistHas(stdout: string, image: string) {
-  const wanted = `"${image.toLowerCase()}",`;
-  return stdout.split(/\r?\n/).some((line) => line.trim().toLowerCase().startsWith(wanted));
-}
-
-/** True, false, or undefined when Windows did not say. Looks only; nothing here ever stops one. */
-export async function isProgramRunning(context: StepContext, image: string) {
-  const result = await context.exec(
-    {
-      program: context.path('%SystemRoot%\\System32\\tasklist.exe'),
-      args: ['/FI', `IMAGENAME eq ${image}`, '/FO', 'CSV', '/NH'],
-    },
-    { label: `tasklist: ${image}`, quiet: true },
-  );
-  if (result.code !== 0) return undefined;
-  return tasklistHas(result.stdout, image);
 }
 
 const READ_USER_PATH = [

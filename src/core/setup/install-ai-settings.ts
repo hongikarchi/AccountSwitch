@@ -14,7 +14,7 @@ import {
   type AiWriter,
   type Places,
 } from './ai-settings.ts';
-import type { StepContext, StepResult } from './install-steps.ts';
+import type { StepContext, StepResult } from './install-context.ts';
 
 // SPEC 3.11: apply the AI work settings. One way only (ADR-024): rule files and shipped skills
 // become the shipped version, settings files get the keys they lack. Each file is backed up

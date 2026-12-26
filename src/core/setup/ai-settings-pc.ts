@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { CheckDeps } from './checks.ts';
+import type { CheckDeps } from './check-deps.ts';
 import type { CommandRequest, CommandResult } from '../system/command-types.ts';
 import { findProgram, getEnv } from '../system/environment.ts';
 import { paseoCli, type PaseoCli } from '../system/paseo-cli.ts';
