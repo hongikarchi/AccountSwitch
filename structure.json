@@ -13,6 +13,12 @@
       "check": ["cargo test --locked"]
     },
     {
+      "root": "scripts/measure-engine/rust",
+      "language": "rust",
+      "why": "The measurement of #389 compares Node with it: the empty program and library in this language are what is measured.",
+      "check": ["cargo test --locked --target-dir ../../../.build/measure-engine/cargo"]
+    },
+    {
       "root": "src/control",
       "language": "csharp",
       "check": ["dotnet build rhino", "node --test ../../tests/control.test.mjs"]
