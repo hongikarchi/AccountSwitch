@@ -2,43 +2,43 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalog } from '../src/core/setup/manifest.ts';
 import {
-  cardFound,
   cardGroups,
   cardRequirement,
-  ELEVATION_NOTE,
   actionFor,
-  autoOpens,
   canStart,
-  checkSummary,
   cardDone,
-  clock,
-  confirmationsFor,
   inCatalogOrder,
   initialPicks,
   installAll,
   installPlan,
   missingItems,
-  foldSettled,
-  foldView,
   isOnList,
-  isSettled,
-  groupCount,
   isRunActive,
-  parseOverview,
-  parseReport,
   picksCli,
   pluginRow,
+  runRequest,
+  toggleCard,
+  usingGroups,
+  visibleItems,
+} from '../src/ui/setup/setup-logic.ts';
+import {
+  cardFound,
+  ELEVATION_NOTE,
+  checkSummary,
+  clock,
+  confirmationsFor,
+  foldSettled,
+  foldView,
+  isSettled,
+  groupCount,
   runAnnouncement,
   runOutcome,
-  runRequest,
   runSummary,
   stepFromCheck,
   stepFromGroup,
-  toggleCard,
-  usingGroups,
   stepFromRun,
-  visibleItems,
-} from '../src/ui/setup/setup-logic.ts';
+} from '../src/ui/setup/setup-sentences.ts';
+import { autoOpens, parseOverview, parseReport } from '../src/ui/setup/setup-answers.ts';
 import { failureMessage, parseRun } from '../src/ui/shared/engine-answers.ts';
 
 const item = (id) => catalog.items.find((entry) => entry.id === id);

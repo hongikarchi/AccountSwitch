@@ -1,13 +1,7 @@
 import { type ReactNode } from 'react';
 import type { CheckReport, SetupMode, SetupOverview } from '../../core/setup/types.ts';
-import {
-  cardDone,
-  cardFound,
-  cardGroups,
-  cardRequirement,
-  toggleCard,
-  usingGroups,
-} from './setup-logic.ts';
+import { cardDone, cardGroups, cardRequirement, toggleCard, usingGroups } from './setup-logic.ts';
+import { cardFound } from './setup-sentences.ts';
 import { ProgramCard, SummaryBar } from './setup-stepper.tsx';
 import { Mark } from '../shared/icon.tsx';
 import { TabScreen } from '../shared/tab-screen.tsx';
