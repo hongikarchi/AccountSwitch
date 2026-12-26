@@ -1,0 +1,20 @@
+# The coming engine (issue #389). So far only its start, who may ask, and the sign-in of the page:
+# it is in no installer, and the app still runs src/server.
+[package]
+name = "accountswitch-engine"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+getrandom = "0.3"
+httparse = "1"
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

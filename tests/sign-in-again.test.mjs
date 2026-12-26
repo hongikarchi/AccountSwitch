@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   mkdirSync,
@@ -11,21 +11,16 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../src/server/server.ts';
-import { hold } from './helpers/hold-file.mjs';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 // "다시 로그인" on the account in use (SPEC 2.1). A scratch home, logins in files (never the macOS
 // keychain) and a stand-in for Claude Code: no real login is read or written.
-Object.defineProperty(process, 'platform', { value: 'win32' });
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-again-')));
 const home = join(root, 'home');
 mkdirSync(join(home, '.claude'), { recursive: true });
-process.env.HOME = process.env.USERPROFILE = home;
-const cwd = process.cwd();
-test.after(() => {
-  process.chdir(cwd);
-  rmSync(root, { recursive: true, force: true });
-});
+after(() => rmSync(root, { recursive: true, force: true }));
 
 const put = (file, value) => writeFileSync(file, JSON.stringify(value));
 const token = (folder) =>
@@ -55,11 +50,15 @@ writeFileSync(
 
 /** The app on its own data folder, with an account P in use that is signed in as "old". */
 async function start(t, name) {
-  process.chdir(root);
-  process.env.ACCOUNTSWITCH_CLAUDE_PATH = process.execPath;
   const directory = join(root, name);
-  mkdirSync(directory);
-  const app = await startServer({ directory });
+  const held = join(root, name + '.held');
+  const app = await startEngine({
+    directory,
+    home,
+    cwd: root,
+    env: { ACCOUNTSWITCH_CLAUDE_PATH: process.execPath },
+    standIns: { logins: 'files', held },
+  });
   t.after(() => app.close());
   const { origin } = new URL(app.url);
   const headers = { 'Content-Type': 'application/json', Origin: origin };
@@ -92,7 +91,12 @@ async function start(t, name) {
     assert.equal(token(join(home, '.claude')), 'new');
     return state;
   };
-  return { id, folder, select, signInAgain };
+  /** As while another program holds the file open, until the result is called. */
+  const hold = (file) => {
+    writeFileSync(held, realpathSync(file));
+    return () => rmSync(held);
+  };
+  return { id, folder, select, signInAgain, hold };
 }
 
 test('an account in use that signs in as someone else in the app keeps that login', async (t) => {
@@ -113,8 +117,8 @@ for (const [held, expected] of [
   ['.credentials.json', 'new'], // The name is noted, and the next switch writes the token.
 ])
   test(`a sign-in that worked is not reported as failed while ${held} is held`, async (t) => {
-    const { id, folder, select, signInAgain } = await start(t, 'held' + held);
-    const release = hold(t, join(folder, held));
+    const { id, folder, select, signInAgain, hold } = await start(t, 'held' + held);
+    const release = hold(join(folder, held));
     assert.equal(await signInAgain(), 'succeeded');
     release();
 

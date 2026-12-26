@@ -3,7 +3,7 @@
 // into GitHub Actions secrets with `secret.mjs gh-secret`, handed to a program with `run`, saved
 // and removed through the running engine, and moved from an ego lite page with `ego-save.mjs`.
 // Every value here is made up for the test; gh, ego-browser and Cloudflare's API are fakes.
-import test from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -14,12 +14,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
-import { startServer } from '../src/server/server.ts';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 import {
   cloudflareLabel,
   cloudflareLabelProblem,
   nameProblem,
 } from '../src/ui/keys/secrets-logic.ts';
+
+const { test } = engineTests(import.meta);
 
 const SCRIPTS = new URL('../setup-content/claude/skills/secret-store/scripts/', import.meta.url);
 const READER = fileURLToPath(new URL('secret.mjs', SCRIPTS));
@@ -36,7 +38,7 @@ const SPARE = 'CLOUDFLARE_API_TOKEN_SPARE';
 
 const scratches = [];
 // A program a test started can hold a file a moment longer on Windows.
-test.after(() =>
+after(() =>
   scratches.forEach((folder) =>
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
   ),
@@ -87,17 +89,8 @@ function assertNoValue(text, label) {
 }
 
 /** The engine running on a scratch data folder, with the launch link a second start reads. */
-async function running(directory) {
-  const app = await startServer({
-    directory,
-    secretStore: { platform: 'darwin', security: FAKE_SECURITY },
-  });
-  writeFileSync(
-    join(directory, 'launch.json'),
-    JSON.stringify({ url: app.launchUrl, pid: process.pid }),
-  );
-  return app;
-}
+const running = (directory) =>
+  startEngine({ directory, standIns: { programs: { security: FAKE_SECURITY } } });
 
 /** Cloudflare's account-token check, passing only `tokens[account]`, and the calls it got. */
 async function fakeCloudflare(tokens) {
@@ -464,9 +457,9 @@ test('set sends only to the process that launch.json names, straight to 127.0.0.
     for (const launch of [
       { url: `http://127.0.0.1:${port}/#${token}`, pid: idle.pid }, // it lives and does not listen
       { url, pid: idle.pid },
-      { url: `http://localhost:${appPort}/#${token}`, pid: process.pid },
-      { url: `http://127.0.0.1:${appPort}/x/#${token}`, pid: process.pid },
-      { url, pid: String(process.pid) },
+      { url: `http://localhost:${appPort}/#${token}`, pid: app.pid },
+      { url: `http://127.0.0.1:${appPort}/x/#${token}`, pid: app.pid },
+      { url, pid: String(app.pid) },
       { url },
     ]) {
       writeFileSync(file, JSON.stringify(launch));
@@ -478,7 +471,7 @@ test('set sends only to the process that launch.json names, straight to 127.0.0.
     assert.equal(received, 0, 'nothing was sent');
     assert.equal(node(READER, directory, ['get', TEAM]).code, 1);
 
-    writeFileSync(file, JSON.stringify({ url, pid: process.pid }));
+    writeFileSync(file, JSON.stringify({ url, pid: app.pid }));
     const proxy = `http://127.0.0.1:${port}`;
     const saved = await nodeAsync(READER, directory, ['set', TEAM], TOKEN, {
       NODE_USE_ENV_PROXY: '1',

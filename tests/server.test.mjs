@@ -1,17 +1,19 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
-import { startServer } from '../src/server/server.ts';
-import { fakePc, SECRET } from './helpers/setup-install-helpers.mjs';
+import { fileURLToPath } from 'node:url';
+import { engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
+import { SECRET } from './helpers/setup-install-helpers.mjs';
+
+const { test } = engineTests(import.meta);
+const FAKE_PASEO = fileURLToPath(new URL('./helpers/fake-paseo.mjs', import.meta.url));
 
 test('the API needs the launch token session, this origin for writes, and this address', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-'));
-  const app = await startServer({ directory });
+  const app = await startEngine({ directory });
   try {
     const origin = new URL(app.url).origin;
     assert.equal((await fetch(origin + '/api/v1/accounts')).status, 401);
@@ -92,17 +94,12 @@ test('the launcher routes need the session and origin; open never starts a real 
   await mkdir(project);
   const claude = join(directory, 'claude.exe');
   await writeFile(claude, '');
-  const saved = process.env.ACCOUNTSWITCH_CLAUDE_PATH;
-  process.env.ACCOUNTSWITCH_CLAUDE_PATH = claude;
-  const started = [];
-  const launcherSpawn = (command, args, options) => {
-    started.push({ command, args, options });
-    const child = new EventEmitter();
-    child.kill = () => {};
-    setImmediate(() => child.emit('exit', 0));
-    return child;
-  };
-  const app = await startServer({ directory, launcherSpawn });
+  const terminals = join(directory, 'terminals');
+  const app = await startEngine({
+    directory,
+    env: { ACCOUNTSWITCH_CLAUDE_PATH: claude },
+    standIns: { opened: terminals },
+  });
   try {
     const origin = new URL(app.url).origin;
     const session = await fetch(origin + '/api/v1/session', {
@@ -132,7 +129,7 @@ test('the launcher routes need the session and origin; open never starts a real 
     assert.equal((await post('open', { ...good, extra: 1 })).status, 400);
     assert.equal((await post('open', { folder: project })).status, 400);
     assert.equal((await post('open', { ...good, provider: 'other' })).status, 400);
-    assert.equal(started.length, 0);
+    assert.equal(written(terminals).length, 0);
 
     const first = await (await status()).json();
     assert.equal(first.platform, process.platform);
@@ -142,6 +139,7 @@ test('the launcher routes need the session and origin; open never starts a real 
     const opened = await post('open', good);
     if (process.platform === 'win32') {
       assert.deepEqual([opened.status, await opened.json()], [200, { folder: project }]);
+      const started = written(terminals);
       assert.equal(started.length, 1);
       assert.equal(started[0].options.cwd, project);
       assert.ok(!started[0].args.join(' ').includes(directory));
@@ -149,48 +147,21 @@ test('the launcher routes need the session and origin; open never starts a real 
       assert.deepEqual([refused.status, (await refused.json()).code], [409, 'FOLDER_NOT_FOUND']);
     } else {
       assert.deepEqual([opened.status, (await opened.json()).code], [409, 'UNSUPPORTED_PLATFORM']);
-      assert.equal(started.length, 0);
+      assert.equal(written(terminals).length, 0);
     }
   } finally {
-    if (saved === undefined) delete process.env.ACCOUNTSWITCH_CLAUDE_PATH;
-    else process.env.ACCOUNTSWITCH_CLAUDE_PATH = saved;
     await app.close();
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-/** A server whose setup checks see a pretend PC: nothing real starts and PATH stays as it is. */
-async function setupServer(setupChecks) {
+/** An engine whose setup checks see a pretend PC: nothing real starts and PATH stays as it is. */
+async function setupServer(pc) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-setup-'));
-  const calls = [];
-  const app = await startServer({
+  const calls = join(directory, 'calls');
+  const app = await startEngine({
     directory,
-    setupChecks: {
-      platform: 'win32',
-      env: { PATH: 'C:\\stale', USERPROFILE: 'C:\\Users\\tester' },
-      home: 'C:\\Users\\tester',
-      exists: () => false,
-      listFolders: () => [],
-      listFiles: () => [],
-      readFile: () => undefined,
-      executable: () => undefined,
-      run: async (request) => {
-        calls.push(request);
-        return {
-          code: 0,
-          stderr: '',
-          timedOut: false,
-          stdout: JSON.stringify({
-            machinePath: 'C:\\Windows\\System32',
-            userPath: '',
-            pythonUtf8: null,
-            documents: null,
-            executionPolicy: { CurrentUser: 'Undefined' },
-          }),
-        };
-      },
-      ...setupChecks,
-    },
+    standIns: { pc: { platform: 'win32', calls, ...pc } },
   });
   const origin = new URL(app.url).origin;
   const session = await fetch(origin + '/api/v1/session', {
@@ -201,7 +172,9 @@ async function setupServer(setupChecks) {
   const Cookie = session.headers.get('set-cookie').split(';')[0];
   return {
     directory,
-    calls,
+    get calls() {
+      return written(calls);
+    },
     origin,
     get: () => fetch(origin + '/api/v1/setup', { headers: { Cookie } }),
     providers: () => fetch(origin + '/api/v1/providers?installed=1', { headers: { Cookie } }),
@@ -236,7 +209,7 @@ test('the 계정 tab hears when Claude Code is missing only because its update s
   const bin = 'C:\\Users\\tester\\.local\\bin';
   const versions = 'C:\\Users\\tester\\.local\\share\\claude\\versions';
   const listings = { [bin]: ['claude.exe.old.1795485666570.6208'], [versions]: ['2.1.331'] };
-  const stuck = await setupServer({ listFiles: (path) => listings[path] ?? [] });
+  const stuck = await setupServer({ listings });
   const plain = await setupServer();
   try {
     const rows = await (await stuck.providers()).json();
@@ -251,16 +224,8 @@ test('the 계정 tab hears when Claude Code is missing only because its update s
 });
 
 test('the AI work settings: no plan and no choices to save, only the check and a run (SPEC 3.11)', async () => {
-  const server = await setupServer({
-    // Only the data folder is real here; everything of the pretend PC is absent.
-    readFile: (path) => {
-      try {
-        return readFileSync(path);
-      } catch {
-        return undefined;
-      }
-    },
-  });
+  // Only the data folder is real here; everything of the pretend PC is absent.
+  const server = await setupServer({ realFiles: true });
   try {
     // #114: the routes of the panel are gone. Nothing is chosen, so nothing is asked or saved.
     for (const [path, method, body] of [
@@ -363,7 +328,7 @@ test('GET /api/v1/setup gives the catalog, the state, and whether the wizard ope
 });
 
 test('the wizard does not open where Claude Code is installed, or after a recorded check', async () => {
-  const installed = await setupServer({ executable: () => 'C:\\c\\claude.exe' });
+  const installed = await setupServer({ claude: 'C:\\c\\claude.exe' });
   try {
     const { autoOpen } = await (await installed.get()).json();
     assert.deepEqual(autoOpen, { open: false, stateFileExists: false, claudeInstalled: true });
@@ -503,13 +468,11 @@ async function signIn(app) {
   return { origin, Cookie: session.headers.get('set-cookie').split(';')[0] };
 }
 
-/** A signed-in client of a server whose installs all go to a pretend PC. */
-async function installServer(options = {}) {
+/** A signed-in client of an engine whose installs all go to a pretend PC (pretend-pc.mjs). */
+async function installServer(pc) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-run-'));
-  const pc = fakePc(options);
-  // The account lock stays the server's own, so a registration really queues with switches.
-  const { exclusive: _fakeLock, ...checks } = pc.check;
-  const app = await startServer({ directory, setupChecks: checks, setupInstall: pc.overrides });
+  const calls = join(directory, 'calls');
+  const app = await startEngine({ directory, standIns: { pc: { installs: true, calls, ...pc } } });
   const { origin, Cookie } = await signIn(app);
   const post = (path, data) =>
     fetch(origin + '/api/v1/setup' + path, {
@@ -532,7 +495,9 @@ async function installServer(options = {}) {
     throw new Error(`never happened: ${what}`);
   };
   return {
-    pc,
+    get calls() {
+      return written(calls);
+    },
     directory,
     origin,
     post,
@@ -546,16 +511,8 @@ async function installServer(options = {}) {
   };
 }
 
-const answered = (code) => ({ code, stdout: '', stderr: '', timedOut: false });
-const installsGit = (_request, name, pc) => {
-  if (name !== 'winget') return undefined;
-  pc.add('C:\\Program Files\\Git\\cmd\\git.exe');
-  return answered(0);
-};
-const DECLINED_CODE = 2316632332;
-
 test('POST /api/v1/setup/run starts a run, and GET shows it to the end', async () => {
-  const server = await installServer({ on: installsGit });
+  const server = await installServer({ winget: 'installs git' });
   try {
     assert.deepEqual(await server.get('/run'), { run: null });
     const response = await server.post('/run', { items: ['git'], mode: 'auto' });
@@ -597,7 +554,7 @@ test('POST /api/v1/setup/run refuses what it cannot run', async () => {
         JSON.stringify(data),
       );
     }
-    assert.equal(server.pc.calls.length, 0);
+    assert.equal(server.calls.length, 0);
     assert.deepEqual(await server.get('/run'), { run: null });
     assert.equal((await server.post('/run')).status, 400);
   } finally {
@@ -606,9 +563,7 @@ test('POST /api/v1/setup/run refuses what it cannot run', async () => {
 });
 
 test('a second run is refused while one is active, and runActive tells so', async () => {
-  const server = await installServer({
-    on: (_request, name) => (name === 'winget' ? answered(DECLINED_CODE) : undefined),
-  });
+  const server = await installServer({ winget: 'is declined' });
   try {
     await server.post('/run', { items: ['git'], mode: 'auto' });
     const waiting = await server.phase('waiting');
@@ -622,16 +577,10 @@ test('a second run is refused while one is active, and runActive tells so', asyn
 });
 
 test('skip, retry and cancel answer with the run, and only when they apply', async () => {
-  let attempts = 0;
   const server = await installServer({
     present: ['C:\\Users\\tester\\.local\\bin\\uv.exe', 'C:\\Users\\tester\\.local\\bin\\uvx.exe'],
-    on: (request, name, pc) => {
-      if (name !== 'winget') return undefined;
-      attempts++;
-      // Git is declined once, then comes through. Node and Blender are always declined.
-      if (attempts > 1 && request.args[2] === 'Git.Git') return installsGit(request, name, pc);
-      return answered(DECLINED_CODE);
-    },
+    // Git is declined once, then comes through. Node and Blender are always declined.
+    winget: 'is declined, git only once',
   });
   const status = (run, id) => run.items.find((item) => item.id === id).status;
   try {
@@ -670,12 +619,7 @@ test('skip, retry and cancel answer with the run, and only when they apply', asy
 });
 
 test('GET /api/v1/setup/log gives the end of the log of today, with no secret in it', async () => {
-  const server = await installServer({
-    on: (request, name, pc) => {
-      const result = installsGit(request, name, pc);
-      return result && { ...result, stdout: `done\nANTHROPIC_API_KEY=${SECRET}` };
-    },
-  });
+  const server = await installServer({ winget: 'installs git and prints a key' });
   try {
     assert.deepEqual(await server.get('/log'), { text: '' });
     await server.post('/run', { items: ['git'], mode: 'auto' });
@@ -697,7 +641,7 @@ test('the install routes need the session and this origin', async () => {
       const response = await fetch(server.origin + '/api/v1/setup' + path, { method: 'POST' });
       assert.equal(response.status, 403, path);
     }
-    assert.equal(server.pc.calls.length, 0);
+    assert.equal(server.calls.length, 0);
   } finally {
     await server.close();
   }
@@ -705,11 +649,10 @@ test('the install routes need the session and this origin', async () => {
 
 test('elsewhere than Windows and macOS a run is refused and nothing starts', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-run-mac-'));
-  const pc = fakePc();
-  const app = await startServer({
+  const calls = join(directory, 'calls');
+  const app = await startEngine({
     directory,
-    setupChecks: { ...pc.check, platform: 'linux' },
-    setupInstall: pc.overrides,
+    standIns: { pc: { installs: true, platform: 'linux', calls } },
   });
   try {
     const { origin, Cookie } = await signIn(app);
@@ -722,7 +665,7 @@ test('elsewhere than Windows and macOS a run is refused and nothing starts', asy
       [response.status, (await response.json()).code],
       [409, 'UNSUPPORTED_PLATFORM'],
     );
-    assert.equal(pc.calls.length, 0);
+    assert.equal(written(calls).length, 0);
   } finally {
     await app.close();
     await rm(directory, { recursive: true, force: true });
@@ -731,9 +674,7 @@ test('elsewhere than Windows and macOS a run is refused and nothing starts', asy
 
 test('a server started with no fakes cannot start a real install under the test runner', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-real-'));
-  const app = await startServer({ directory });
-  const errors = console.error;
-  console.error = () => {};
+  const app = await startEngine({ directory });
   try {
     const { origin, Cookie } = await signIn(app);
     const response = await fetch(origin + '/api/v1/setup/run', {
@@ -745,7 +686,6 @@ test('a server started with no fakes cannot start a real install under the test 
     const answer = await fetch(origin + '/api/v1/setup/run', { headers: { Cookie } });
     assert.deepEqual(await answer.json(), { run: null });
   } finally {
-    console.error = errors;
     await app.close();
     await rm(directory, { recursive: true, force: true });
   }
@@ -755,27 +695,12 @@ test('the Paseo 열기 route (SPEC 4.1) needs the session and origin; no real Pa
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-'));
   const project = join(directory, '내 프로젝트 & 2');
   await mkdir(project);
-  const calls = [];
-  const shown = [];
-  const answers = {
-    status: '{"serverId":"srv_A"}',
-    'workspace ls': '[]',
-    'workspace create': '{"workspaceId":"w-1"}',
-    ls: '[]',
-  };
-  const run = async ({ args }) => {
-    const rest = args.slice(1);
-    calls.push(rest);
-    const stdout = answers[rest.slice(0, 2).join(' ')] ?? answers[rest[0]] ?? '';
-    return { code: 0, stdout, stderr: '', timedOut: false };
-  };
-  const app = await startServer({
+  const log = join(directory, 'paseo-calls');
+  const windows = join(directory, 'paseo-windows');
+  const app = await startEngine({
     directory,
-    launcherPaseo: {
-      run,
-      cli: () => (args) => ({ program: 'Paseo.exe', args: ['cli', ...args], env: {} }),
-      startDesktop: (program, args) => shown.push(args),
-    },
+    env: { FAKE_PASEO_LOG: log },
+    standIns: { programs: { paseo: FAKE_PASEO }, opened: windows },
   });
   try {
     const origin = new URL(app.url).origin;
@@ -799,7 +724,7 @@ test('the Paseo 열기 route (SPEC 4.1) needs the session and origin; no real Pa
     assert.equal((await send('POST', 'paseo', { ...good, provider: 'claude-cli' })).status, 400);
     // The model list is gone with the select (ADR-012).
     assert.equal((await send('GET', 'models')).status, 404);
-    assert.equal(calls.length, 0);
+    assert.equal(written(log).length, 0);
 
     const status = await (
       await fetch(origin + '/api/v1/launcher', { headers: { Cookie: cookie } })
@@ -813,8 +738,8 @@ test('the Paseo 열기 route (SPEC 4.1) needs the session and origin; no real Pa
         [200, { folder: project, workspaceId: 'w-1', shown: 'window' }],
       );
       // No agent made, no message sent, and nothing started: the shell brings Paseo forward.
-      assert.ok(!calls.some((c) => c[0] === 'run' || c[0] === 'send'));
-      assert.deepEqual(shown, []);
+      assert.ok(!written(log).some((c) => c[0] === 'run' || c[0] === 'send'));
+      assert.deepEqual(written(windows), []);
     } else {
       assert.deepEqual([opened.status, (await opened.json()).code], [409, 'UNSUPPORTED_PLATFORM']);
     }

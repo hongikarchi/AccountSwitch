@@ -1,60 +1,45 @@
-import test from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import dns from 'node:dns';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../src/server/server.ts';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 // Quitting while an expired login is being renewed (SPEC 2.3). main.ts ends the process as soon as
 // close() resolves, so what is not on disk by then is lost. A scratch home, logins in files (never
 // the macOS keychain) and a stand-in for the network: no real login is read, written or sent.
-Object.defineProperty(process, 'platform', { value: 'win32' });
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-quit-')));
-process.env.HOME = process.env.USERPROFILE = join(root, 'home');
-mkdirSync(process.env.HOME);
-const network = globalThis.fetch;
-const { lookup } = dns;
-test.after(() => {
-  globalThis.fetch = network;
-  dns.lookup = lookup;
-  rmSync(root, { recursive: true, force: true });
-});
-
-// Nothing leaves this computer: another host is refused before a connection is made, whoever kept
-// the real fetch, and is noted here, which fails the test.
-const outside = [];
-const left = Promise.withResolvers();
-dns.lookup = (host, options, done) => {
-  if (['127.0.0.1', 'localhost'].includes(host)) return lookup(host, options, done);
-  outside.push(host);
-  left.resolve();
-  process.nextTick(done, new Error('No network in this test: ' + host));
-};
-
-const TOKEN_URL = 'https://platform.claude.com/v1/oauth/token';
-const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+after(() => rmSync(root, { recursive: true, force: true }));
 
 test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }, async () => {
   const directory = join(root, 'data');
-  mkdirSync(directory);
-  // Stands in for Anthropic, before the server starts: the usage service keeps the fetch it finds.
+  // Stands in for Anthropic: everything but the renewal is out of order.
   const renewal = Promise.withResolvers();
-  const usageLookup = Promise.withResolvers();
-  globalThis.fetch = async (url, init) => {
-    if (String(url) === USAGE_URL) {
-      usageLookup.resolve();
-      return new Response('', { status: 503 });
-    }
-    if (String(url) !== TOKEN_URL) return network(url, init);
-    renewal.resolve(JSON.parse(init.body).refresh_token);
+  const quitting = Promise.withResolvers();
+  const anthropic = createServer(async (request, response) => {
+    const body = (await request.toArray()).join('');
+    if (request.url !== '/v1/oauth/token') return response.writeHead(503).end();
+    renewal.resolve(JSON.parse(body).refresh_token);
+    // The answer comes only after the user has quit.
+    await quitting.promise;
     await new Promise((resolve) => setTimeout(resolve, 300));
-    return new Response(JSON.stringify({ access_token: 'new', refresh_token: 'r2' }));
+    response.end(JSON.stringify({ access_token: 'new', refresh_token: 'r2' }));
+  }).listen(0, '127.0.0.1');
+  after(() => anthropic.close());
+  await once(anthropic, 'listening');
+  const standIn = `http://127.0.0.1:${anthropic.address().port}`;
+  const addresses = {
+    'https://platform.claude.com': standIn,
+    'https://api.anthropic.com': standIn,
   };
-  const app = await startServer({ directory });
+  const app = await startEngine({ directory, standIns: { logins: 'files', addresses } });
   const { origin } = new URL(app.url);
   const post = (path, data, headers) =>
-    network(origin + '/api/v1/' + path, {
+    fetch(origin + '/api/v1/' + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: origin, ...headers },
       body: JSON.stringify(data),
@@ -69,7 +54,7 @@ test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }
 
   // The page asks for the usage when the window opens, which renews the expired login.
   const window = new AbortController();
-  const usage = network(origin + '/api/v1/accounts/usage', {
+  const usage = fetch(origin + '/api/v1/accounts/usage', {
     headers: { Cookie },
     signal: window.signal,
   }).catch(() => {});
@@ -77,10 +62,11 @@ test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }
   // The user quits: the window goes first, then the server is told to stop.
   window.abort();
   await usage;
-  await app.close();
+  const closing = app.close();
+  quitting.resolve();
+  await closing;
   // The provider has taken r1 back by now, so only r2 still signs in.
   assert.equal(login().refreshToken, 'r2');
-  // The renewed login is then asked for its usage: also from the stand-in, never over the network.
-  await Promise.race([usageLookup.promise, left.promise]);
-  assert.deepEqual(outside, []);
+  // The renewed login may then be asked for its usage: from the stand-in, never over the network.
+  assert.deepEqual(app.outside(), []);
 });

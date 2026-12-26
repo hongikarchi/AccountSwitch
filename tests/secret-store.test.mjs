@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
-import { startServer } from '../src/server/server.ts';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 import {
   canSave,
   emptyDraft,
@@ -19,6 +19,8 @@ import {
   stateText,
 } from '../src/ui/keys/secrets-logic.ts';
 import { errors } from '../src/ui/shared/gateway.ts';
+
+const { test } = engineTests(import.meta);
 
 // The 키 store (SPEC 8, ADR-026). Every value here is made up for the test.
 
@@ -34,7 +36,7 @@ const PASSWORD = ' not real "pass" \\ $HOME 가나다 ';
 
 const scratches = [];
 // A program a test started can hold a file a moment longer on Windows.
-test.after(() =>
+after(() =>
   scratches.forEach((folder) =>
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
   ),
@@ -378,13 +380,9 @@ test(
 
 test('the routes take values and never answer one, and nothing is logged', async () => {
   const { directory } = await keychainStore();
-  const logged = [];
-  const original = { log: console.log, error: console.error, warn: console.warn };
-  for (const name of Object.keys(original))
-    console[name] = (...parts) => logged.push(parts.map(String).join(' '));
-  const app = await startServer({
+  const app = await startEngine({
     directory,
-    secretStore: { platform: 'darwin', security: FAKE_SECURITY },
+    standIns: { programs: { security: FAKE_SECURITY } },
   });
   try {
     const origin = new URL(app.url).origin;
@@ -431,9 +429,8 @@ test('the routes take values and never answer one, and nothing is logged', async
     for (const text of answers) assertNoValue(text, 'an answer');
   } finally {
     await app.close();
-    Object.assign(console, original);
   }
-  assertNoValue(logged.join('\n'), 'the console');
+  assertNoValue(app.log(), 'the console');
   const logs = join(directory, 'logs');
   if (existsSync(logs))
     for (const name of readdirSync(logs))

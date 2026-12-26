@@ -1,7 +1,6 @@
-import test from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import dns from 'node:dns';
 import { once } from 'node:events';
 import {
   chmodSync,
@@ -20,9 +19,11 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { LOW_USAGE_NOTICE, withHooks } from '../src/core/setup/own-hooks.ts';
-import { startServer } from '../src/server/server.ts';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-// The account-switch skill's command (SPEC 2.6, ADR-042) against the app's own server: a scratch
+const { test, before } = engineTests(import.meta);
+
+// The account-switch skill's command (SPEC 2.6, ADR-042) against the app's own engine: a scratch
 // home and data folder, invented accounts, stand-ins for both CLIs and for the providers. No real
 // login is read or written, and nothing leaves this computer.
 const script = resolve('setup-content/claude/skills/account-switch/scripts/account.mjs');
@@ -129,72 +130,73 @@ writeFileSync(
   }`,
 );
 
-// Stands in for the providers' usage addresses, before the server starts and keeps the fetch it
-// finds. Any other host is noted, which fails the last test.
-const network = globalThis.fetch;
-const outside = [];
+// Stands in for the providers' usage addresses. Any other host is noted by the engine under test,
+// which fails the last test.
 const usage = new Map(); // token → percent of the 5-hour and the 7-day limit
-globalThis.fetch = async (url, init) => {
-  const { host } = new URL(url);
-  if (host.startsWith('127.0.0.1:')) return network(url, init);
-  const token = init?.headers?.Authorization?.slice(7);
-  const [short, long] = usage.get(token) ?? [10, 20];
+const providers = createServer((request, response) => {
+  const [short, long] = usage.get(request.headers.authorization?.slice(7)) ?? [10, 20];
   const at = Date.now() + 3600_000;
-  if (host === 'api.anthropic.com')
-    return Response.json({
+  const answers = {
+    '/api/oauth/usage': {
       five_hour: { utilization: short, resets_at: new Date(at).toISOString() },
       seven_day: { utilization: long, resets_at: null },
-    });
-  if (host === 'chatgpt.com')
-    return Response.json({
+    },
+    '/backend-api/wham/usage': {
       rate_limit: {
         primary_window: { used_percent: long, limit_window_seconds: 604800, reset_at: at / 1000 },
       },
-    });
-  outside.push(host);
-  throw new Error('No network in this test');
-};
-const { lookup } = dns;
-dns.lookup = (host, options, done) => {
-  if (['127.0.0.1', 'localhost'].includes(host)) return lookup(host, options, done);
-  outside.push(host);
-  process.nextTick(done ?? options, new Error('No network in this test'));
-};
+    },
+  };
+  const answer = answers[request.url];
+  response.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(answer ?? {}));
+});
 
-// The server keeps logins in files, never in the macOS keychain, when it is made as on Windows.
-const cwd = process.cwd();
-process.chdir(root);
 const data = join(root, 'data');
-mkdirSync(data);
-const real = Object.getOwnPropertyDescriptor(process, 'platform');
-Object.defineProperty(process, 'platform', { value: 'win32' });
-// The paths in the scratch home are this computer's own.
-const setupChecks = { platform: real.value };
-const app = await startServer({ directory: data, setupChecks });
-Object.defineProperty(process, 'platform', real);
-const { origin, port } = new URL(app.url);
-const token = new URL(app.launchUrl).hash.slice(1);
+let app;
+let origin;
+let port;
+let token;
+before(async () => {
+  await once(providers.listen(0, '127.0.0.1'), 'listening');
+  const standIn = `http://127.0.0.1:${providers.address().port}`;
+  app = await startEngine({
+    directory: data,
+    home,
+    cwd: root,
+    env: {
+      ACCOUNTSWITCH_CLAUDE_PATH: process.execPath,
+      ACCOUNTSWITCH_CODEX_PATH: process.execPath,
+    },
+    standIns: {
+      logins: 'files',
+      addresses: { 'https://api.anthropic.com': standIn, 'https://chatgpt.com': standIn },
+    },
+  });
+  ({ origin, port } = new URL(app.url));
+  token = new URL(app.launchUrl).hash.slice(1);
+  headers.Origin = origin;
+  await page('/session', { token });
+  await prepareAccounts();
+});
 const launch = (folder, value) => {
   mkdirSync(folder, { recursive: true });
   put(join(folder, 'launch.json'), value);
   return { ACCOUNTSWITCH_DATA: folder };
 };
-launch(data, { url: app.launchUrl, pid: process.pid });
 
 const children = new Set();
-test.after(async () => {
+after(async () => {
   for (const child of children) child.kill('SIGKILL');
-  await app.close();
-  process.chdir(cwd);
-  globalThis.fetch = network;
-  dns.lookup = lookup;
+  await app?.close();
+  providers.close();
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const headers = { 'Content-Type': 'application/json', Origin: origin };
+const headers = { 'Content-Type': 'application/json' };
 /** What the page does, to prepare accounts and to see what the command did. */
 async function page(path, input, method = 'POST') {
-  const answer = await network(origin + '/api/v1' + path, {
+  const answer = await fetch(origin + '/api/v1' + path, {
     headers,
     signal: AbortSignal.timeout(30_000),
     ...(input ? { method, body: JSON.stringify(input) } : {}),
@@ -203,7 +205,6 @@ async function page(path, input, method = 'POST') {
   assert.ok(answer.ok, `${path}: ${answer.status}`);
   return answer.json();
 }
-await page('/session', { token });
 async function account(provider, label, who, more) {
   const { id } = await page('/accounts', { provider, label });
   if (who) signIn(provider, who, join(data, 'profiles', id), more);
@@ -264,17 +265,22 @@ const command = (args, options) => {
 const login = (...args) => start(['login', ...args], { tty: terminal });
 
 // Accounts of both services; "공용" is in both. One is named after its mail address.
-signIn('claude-cli', 'firstperson');
-signIn('codex-cli', 'secondperson');
-usage.set('thirdperson', [93, 41]);
-const work = await account('claude-cli', '작업 계정', 'thirdperson', {
-  refreshTokenExpiresAt: Date.parse('2099-03-04T12:00:00Z'),
-});
-const mail = await account('claude-cli', 'fourthperson@example.com', 'fourthperson');
-await account('claude-cli', '공용', 'fifthperson', { refreshTokenExpiresAt: 1 });
-await account('claude-cli', '빈 계정');
-const shared = await account('codex-cli', '공용', 'sixthperson');
-await account('codex-cli', '\x1b[31m빨강\x1b[0m\u202e\x07', 'seventhperson');
+let work;
+let mail;
+let shared;
+async function prepareAccounts() {
+  signIn('claude-cli', 'firstperson');
+  signIn('codex-cli', 'secondperson');
+  usage.set('thirdperson', [93, 41]);
+  work = await account('claude-cli', '작업 계정', 'thirdperson', {
+    refreshTokenExpiresAt: Date.parse('2099-03-04T12:00:00Z'),
+  });
+  mail = await account('claude-cli', 'fourthperson@example.com', 'fourthperson');
+  await account('claude-cli', '공용', 'fifthperson', { refreshTokenExpiresAt: 1 });
+  await account('claude-cli', '빈 계정');
+  shared = await account('codex-cli', '공용', 'sixthperson');
+  await account('codex-cli', '\x1b[31m빨강\x1b[0m\u202e\x07', 'seventhperson');
+}
 
 test('list shows every account, with mail addresses masked and control characters gone', async () => {
   const { code, out, err } = await command(['list']);
@@ -453,7 +459,7 @@ function unreadable(file, yes = true) {
 
 test('a launch file this user may not read is not called an app that is off', async () => {
   const folder = join(root, 'unreadable');
-  const env = launch(folder, { url: app.launchUrl, pid: process.pid });
+  const env = launch(folder, { url: app.launchUrl, pid: app.pid });
   unreadable(join(folder, 'launch.json'));
   const { code, out, err } = await command(['list'], { env });
   unreadable(join(folder, 'launch.json'), false);
@@ -476,7 +482,7 @@ test('nothing is sent to a port that the named process does not hold', async (t)
   assert.equal(other.bytes, 0);
   idle.kill('SIGKILL');
   // The right process, and a port where nobody listens.
-  await refused(t, { url: `http://127.0.0.1:1/#${token}`, pid: process.pid });
+  await refused(t, { url: `http://127.0.0.1:1/#${token}`, pid: app.pid });
 });
 
 test(
@@ -498,9 +504,9 @@ test(
       SystemRoot,
       NODE_OPTIONS: `--import "data:text/javascript,${encodeURIComponent(windows)}"`,
     };
-    const { code, err } = await command(['list'], { env: { ...env, HOLDER: String(process.pid) } });
+    const { code, err } = await command(['list'], { env: { ...env, HOLDER: String(app.pid) } });
     assert.equal(code, 0, err);
-    await refused(t, { url: app.launchUrl, pid: process.pid }, { ...env, HOLDER: '4' });
+    await refused(t, { url: app.launchUrl, pid: app.pid }, { ...env, HOLDER: '4' });
   },
 );
 
@@ -523,7 +529,7 @@ test('an address that is not exactly the app’s own is never connected to', asy
 });
 
 test('a token of another start is refused', (t) =>
-  refused(t, { url: `${origin}/#${'A'.repeat(token.length)}`, pid: process.pid }));
+  refused(t, { url: `${origin}/#${'A'.repeat(token.length)}`, pid: app.pid }));
 
 /**
  * An app of this process with these answers: path → [status, body, headers], or a function that
@@ -624,7 +630,7 @@ test('whatever goes wrong ends in one line', async (t) => {
   for (const how of ['throw error;', 'done(error);'])
     await refused(
       t,
-      { url: app.launchUrl, pid: process.pid },
+      { url: app.launchUrl, pid: app.pid },
       system(`const error = new Error('spawn /invented/folder EPERM'); ${how}`),
     );
 
@@ -1511,5 +1517,5 @@ test('nothing secret was ever printed, and nothing left this computer', () => {
   assert.doesNotMatch(printed, /person@|good-|wrong-code|cut-code|SECRET-TYPED/);
   assert.doesNotMatch(printed.replaceAll('\r\n', '\n'), /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/);
   assert.doesNotMatch(printed, /\n\s+at |node:|file:|invented\/folder/);
-  assert.deepEqual(outside, []);
+  assert.deepEqual(app.outside(), []);
 });

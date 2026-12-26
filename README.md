@@ -179,6 +179,7 @@ npm run build:mac       # Mac 앱을 release/mac에 만듭니다 (Mac과 Xcode �
 |---|---|
 | `src/core/` | 계정 전환, 설치, 연결, 키 저장 |
 | `src/server/` | 이 PC 안에서만 열리는 앱 서버 |
+| `src/engine/` | 앱 서버를 대신할 Rust 엔진 (만드는 중, 설치 파일에는 없음) |
 | `src/ui/` | 화면 (탭마다 폴더 하나) |
 | `src/desktop/` | Windows와 macOS의 창 프로그램 |
 | `setup-content/` | AI 작업 설정으로 들어가는 규칙과 스킬 |

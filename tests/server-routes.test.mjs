@@ -1,11 +1,13 @@
-import test from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../src/server/server.ts';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+
+const { test, before } = engineTests(import.meta);
 
 // What the server says before an area gets a request: who is refused, in which order, and with
 // what words. What each area answers is in the test of that area.
@@ -37,18 +39,20 @@ const ROUTES = [
 const TOO_LARGE = JSON.stringify('x'.repeat(64 * 1024));
 const JSON_TYPE = { 'Content-Type': 'application/json' };
 
+/** One engine for the whole file: no test here changes anything in it. */
+let app;
+let directory;
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-routes-'));
+  app = await startEngine({ directory, standIns: { pc: {} } });
+});
+after(async () => {
+  await app?.close();
+  await rm(directory, { recursive: true, force: true });
+});
+
 /** `ask` answers with status, headers and text; fetch() cannot set Host. */
 async function withServer(work) {
-  const directory = await mkdtemp(join(tmpdir(), 'accountswitch-server-routes-'));
-  const setupChecks = {
-    exists: () => false,
-    listFolders: () => [],
-    listFiles: () => [],
-    readFile: () => undefined,
-    executable: () => undefined,
-    run: () => Promise.reject(new Error('nothing may start here')),
-  };
-  const app = await startServer({ directory, setupChecks });
   const { origin, port, hash } = new URL(app.launchUrl);
   const ask = (method, path, headers = {}, body) =>
     new Promise((resolve, reject) => {
@@ -72,12 +76,7 @@ async function withServer(work) {
     JSON.stringify({ token }),
   );
   const Cookie = signIn.headers['set-cookie'][0].split(';')[0];
-  try {
-    await work({ ask, refused, origin, port, signIn, page: { Cookie, Origin: origin }, Cookie });
-  } finally {
-    await app.close();
-    await rm(directory, { recursive: true, force: true });
-  }
+  await work({ ask, refused, origin, port, signIn, page: { Cookie, Origin: origin }, Cookie });
 }
 
 const FORBIDDEN = [403, '{"code":"FORBIDDEN"}'];
@@ -196,27 +195,18 @@ test('the page itself, with what it may load', { skip: !built && 'not built' }, 
 });
 
 test('whether Claude Code and Codex CLI are there, and signed in when that is asked too', async () => {
-  const names = ['ACCOUNTSWITCH_CLAUDE_PATH', 'ACCOUNTSWITCH_CODEX_PATH'];
-  const saved = names.map((name) => process.env[name]);
-  // Named, so taken for installed, but nothing that starts: no real CLI is asked.
-  for (const name of names) process.env[name] = join(tmpdir(), 'accountswitch-no-such-program');
-  try {
-    await withServer(async ({ ask, page }) => {
-      const answer = async (query) =>
-        JSON.parse((await ask('GET', '/api/v1/providers' + query, page)).text);
-      const quick = [
-        { id: 'claude-cli', installed: true },
-        { id: 'codex-cli', installed: true },
-      ];
-      assert.deepEqual(await answer('?installed=1'), quick);
-      const asked = quick.map((row) => ({ ...row, available: false, reason: 'CLI_UNAVAILABLE' }));
-      assert.deepEqual(await answer(''), asked);
-      assert.deepEqual(await answer('?installed=0'), asked);
-    });
-  } finally {
-    names.forEach((name, i) => {
-      if (saved[i] === undefined) delete process.env[name];
-      else process.env[name] = saved[i];
-    });
-  }
+  // startEngine names a program for each, so both are taken for installed, but nothing that starts:
+  // no real CLI is asked.
+  await withServer(async ({ ask, page }) => {
+    const answer = async (query) =>
+      JSON.parse((await ask('GET', '/api/v1/providers' + query, page)).text);
+    const quick = [
+      { id: 'claude-cli', installed: true },
+      { id: 'codex-cli', installed: true },
+    ];
+    assert.deepEqual(await answer('?installed=1'), quick);
+    const asked = quick.map((row) => ({ ...row, available: false, reason: 'CLI_UNAVAILABLE' }));
+    assert.deepEqual(await answer(''), asked);
+    assert.deepEqual(await answer('?installed=0'), asked);
+  });
 });
