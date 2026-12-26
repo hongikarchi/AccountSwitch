@@ -231,6 +231,9 @@ test('the page has no panel, no mode and no plan route left', () => {
     page,
     /setup\/ai-settings|AiSettingsPanel|채워 넣기|바꾸기|내 것 유지|설정 보기/,
   );
-  const server = readFileSync(new URL('../src/server/server.ts', import.meta.url), 'utf8');
+  const routes = new URL('../src/server/', import.meta.url);
+  const server = readdirSync(routes)
+    .map((name) => readFileSync(new URL(name, routes), 'utf8'))
+    .join('\n');
   assert.doesNotMatch(server, /setup\/ai-settings/);
 });
