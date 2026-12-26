@@ -6,10 +6,7 @@
     "the engine closing stops a running sign-in and what it started",
     "failures: missing CLI, busy port, time limit, expired login"
   ],
-  "engine-start.test.mjs": [
-    "launch.json names the running engine before the line is out",
-    "the addresses that a test sets are nothing to an installed engine"
-  ],
+  "engine-start.test.mjs": ["the addresses that a test sets are nothing to an installed engine"],
   "github-login.test.mjs": [
     "sign in: code shown, then connected by itself, and no token ever leaves the engine",
     "sign out names the active login, and is refused when not connected",
@@ -26,8 +23,6 @@
   ],
   "secret-store.test.mjs": ["the routes take values and never answer one, and nothing is logged"],
   "server-routes.test.mjs": [
-    "every address refuses in one order: the host, the page, the session, then the body",
-    "the page itself, with what it may load",
     "whether Claude Code and Codex CLI are there, and signed in when that is asked too"
   ],
   "server.test.mjs": [

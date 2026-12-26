@@ -2,11 +2,14 @@
 // gets the stand-ins that start-engine.mjs wrote into the environment. Only this file reads them,
 // and for the Rust engine src/engine/src/stand_ins.rs, which is in no build but that of the tests: an
 // installed engine has no such setting (engine-start.test.mjs).
-import { spawn } from 'node:child_process';
+import childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import { basename } from 'node:path';
+import { promisify } from 'node:util';
 import './no-network.mjs';
+import { keepToUser as setPermissions } from '../../../src/server/folder-access.ts';
 import { startServer as start } from '../../../src/server/server.ts';
 
 const MAIN = new URL('../../../src/server/main.ts', import.meta.url).href;
@@ -14,8 +17,10 @@ const {
   addresses,
   held,
   logins,
+  node,
   opened,
   pc,
+  permissions,
   programs = {},
   setupCheck,
   terminals = {},
@@ -39,12 +44,35 @@ if (held) {
         throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
     renameSync(from, to);
   };
-  syncBuiltinESMExports();
 }
 
 /** What would open a window is written down in `opened` instead, one JSON line each. */
 const open = (command, args, options) =>
   fs.appendFileSync(opened, JSON.stringify({ command, args, options }) + '\n');
+
+// The browser that a start without the PC program opens.
+const { execFile, spawn } = childProcess;
+childProcess.spawn = (program, args, options) => {
+  if (!['rundll32.exe', 'open', 'xdg-open'].includes(program)) return spawn(program, args, options);
+  open(program, args, options);
+  return { unref() {} };
+};
+// `programs` can name a script for these programs of the system too; without one they are the real ones.
+const SYSTEM = ['icacls', 'lsof', 'netstat', 'whoami'];
+const orScript = (program, args) => {
+  const name = basename(program, '.exe');
+  const script = SYSTEM.includes(name) && programs[name];
+  return script ? [node, [script, ...args]] : [program, args];
+};
+childProcess.execFile = Object.assign(
+  (program, args, ...rest) => execFile(...orScript(program, args), ...rest),
+  {
+    [promisify.custom]: (program, args, ...rest) =>
+      execFile[promisify.custom](...orScript(program, args), ...rest),
+  },
+);
+syncBuiltinESMExports();
+
 /**
  * `terminals` says by folder how the start of a terminal ends: with an exit code (0 when it says
  * nothing), 'error', 'throw', or { output }: the real command line, whose terminal stays in the
@@ -104,9 +132,17 @@ export async function startServer(options) {
 
 /**
  * What main.ts gets for `./folder-access.ts`. The real one starts whoami and icacls, which can
- * outlive the engine on a slow PC; tests/folder-access.test.mjs tries it with the product's start.
+ * outlive the engine on a slow PC, so it runs only for a test that looks at the permissions:
+ * `permissions` is the file that says that they are done.
  */
-export const keepToUser = async () => {};
+export async function keepToUser(...where) {
+  if (!permissions) return;
+  try {
+    await setPermissions(...where);
+  } finally {
+    fs.writeFileSync(permissions, '');
+  }
+}
 
 const REPLACED = ['./server.ts', './folder-access.ts'];
 const replaced = new Set();

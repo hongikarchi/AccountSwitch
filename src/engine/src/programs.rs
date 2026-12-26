@@ -191,12 +191,18 @@ fn paseo_in(folders: &[PathBuf], exists: impl Fn(&Path) -> bool) -> Option<Paseo
     })
 }
 
+/// A program of Windows itself. Never found by its name, which another folder can hold too.
+pub fn of_windows(program: &str) -> PathBuf {
+    let windows = variable("SystemRoot").unwrap_or("C:\\Windows".into());
+    PathBuf::from(windows).join("System32").join(program)
+}
+
 /// A variable that is set to something.
 pub fn variable(name: &str) -> Option<OsString> {
     env::var_os(name).filter(|value| !value.is_empty())
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     env::home_dir().unwrap_or_default()
 }
 
@@ -204,7 +210,7 @@ fn app_data() -> PathBuf {
     variable("APPDATA").map_or_else(|| under(home(), "AppData/Roaming"), PathBuf::from)
 }
 
-fn local_app_data() -> PathBuf {
+pub fn local_app_data() -> PathBuf {
     variable("LOCALAPPDATA").map_or_else(|| under(home(), "AppData/Local"), PathBuf::from)
 }
 

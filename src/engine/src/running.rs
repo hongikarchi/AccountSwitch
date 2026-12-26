@@ -4,8 +4,9 @@
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io::Read,
+    io::{self, Read},
     mem,
+    path::Path,
     process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex},
     thread,
@@ -28,6 +29,15 @@ static RUNNING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 pub fn hidden(program: impl AsRef<OsStr>) -> Command {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     alone(program.as_ref(), CREATE_NO_WINDOW)
+}
+
+/// A program that belongs to Windows or macOS, by its whole path. A test can put a script in its place.
+pub fn of_system(program: &Path) -> Command {
+    #[cfg(feature = "stand-ins")]
+    if let Some(command) = crate::stand_ins::of_system(program) {
+        return command;
+    }
+    hidden(program)
 }
 
 /// A program with windows of its own, which stays when this engine ends.
@@ -74,10 +84,19 @@ pub fn environment_without<'a>(command: &'a mut Command, names: &[&str]) -> &'a 
 /// everything it started, and what it had printed by then is the answer; one that cannot be started
 /// has printed nothing.
 pub fn output_of(command: &mut Command, limit: Duration) -> String {
+    run(command, limit, MOST_OUTPUT).map_or_else(|_| String::new(), |ended| ended.output)
+}
+
+pub struct Ended {
+    pub output: String,
+    /// `None` when it was ended, such as when the time was up.
+    pub code: Option<i32>,
+}
+
+/// As `output_of`, for a caller that has to know how it ended. Output beyond `most` bytes is dropped.
+pub fn run(command: &mut Command, limit: Duration, most: usize) -> io::Result<Ended> {
     let mut running = RUNNING.lock().unwrap();
-    let Ok(mut child) = command.stdout(Stdio::piped()).spawn() else {
-        return String::new();
-    };
+    let mut child = command.stdout(Stdio::piped()).spawn()?;
     running.push(child.id());
     drop(running);
     let mut pipe = child.stdout.take().expect("piped above");
@@ -88,13 +107,14 @@ pub fn output_of(command: &mut Command, limit: Duration) -> String {
             let mut part = [0; 8 * 1024];
             while let Ok(count @ 1..) = pipe.read(&mut part) {
                 let mut output = output.lock().unwrap();
-                if output.len() < MOST_OUTPUT {
+                if output.len() < most {
                     output.extend_from_slice(&part[..count]);
                 }
             }
         }
     });
-    if wait(&mut child, limit).is_none() {
+    let status = wait(&mut child, limit);
+    if status.is_none() {
         end_all(child.id());
         wait(&mut child, AFTER_END);
     }
@@ -105,7 +125,10 @@ pub fn output_of(command: &mut Command, limit: Duration) -> String {
         thread::sleep(LOOK_AGAIN);
     }
     let output = output.lock().unwrap();
-    String::from_utf8_lossy(&output).into_owned()
+    Ok(Ended {
+        output: String::from_utf8_lossy(&output).into_owned(),
+        code: status.and_then(|status| status.code()),
+    })
 }
 
 /// How the program ended, or `None` when it still runs after this time.
@@ -145,33 +168,6 @@ fn end_all(id: u32) {
     // That it cannot be ended, because it just did by itself, is what was wanted too.
     if let Ok(mut end) = end.spawn() {
         wait(&mut end, END_LIMIT);
-    }
-}
-
-/// Keeps the input and output of this engine to itself. Windows gives every program that is started
-/// all handles marked as inheritable, and those that the PC program gave this engine are: a terminal
-/// that stays open would hold them open as well, and the PC program would wait for their end.
-#[cfg(windows)]
-#[allow(unsafe_code)] // The standard library has no call for it.
-pub fn keep_own_streams() {
-    use std::{
-        io,
-        os::windows::io::{AsRawHandle, RawHandle},
-    };
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn SetHandleInformation(handle: RawHandle, mask: u32, flags: u32) -> i32;
-    }
-    const HANDLE_FLAG_INHERIT: u32 = 1;
-    for handle in [
-        io::stdin().as_raw_handle(),
-        io::stdout().as_raw_handle(),
-        io::stderr().as_raw_handle(),
-    ] {
-        // SAFETY: it takes three numbers and changes one mark of a handle that this process owns
-        // to its end. For a stream that is not there it only answers that it failed.
-        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
     }
 }
 

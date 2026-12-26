@@ -31,6 +31,8 @@ const build = (...options) =>
     ...options,
   ]);
 
+// The page goes into the program (src/engine/build.rs).
+run(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), 'build']);
 // First as an installed one would be: a test looks whether it knows of the stand-ins (ADR-052).
 build();
 copyFileSync(RUST_ENGINE, RUST_PRODUCT);

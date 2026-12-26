@@ -5,7 +5,7 @@ use std::{
     env,
     ffi::OsStr,
     fs, io,
-    path::{Path, PathBuf},
+    path::Path,
     process::{Child, Command},
     time::Duration,
 };
@@ -113,8 +113,7 @@ pub fn full_path(path: &str) -> Option<String> {
 
 fn terminal(provider: Provider, folder: &str, program: &Path) -> Command {
     // Never found by its name: the chosen folder would be looked in first.
-    let windows = programs::variable("SystemRoot").unwrap_or("C:\\Windows".into());
-    let cmd = PathBuf::from(windows).join("System32").join("cmd.exe");
+    let cmd = programs::of_windows("cmd.exe");
     // CLAUDECODE would make Claude Code refuse to start, as if inside another session.
     let foreign = [provider.foreign_logins(), &["CLAUDECODE", "COMSPEC"]].concat();
     let line = COMMAND_LINE;

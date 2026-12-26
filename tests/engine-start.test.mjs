@@ -13,6 +13,7 @@ import {
   RUST_ENGINE,
   RUST_PRODUCT,
   startEngine,
+  written,
 } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
@@ -57,6 +58,55 @@ test('launch.json names the running engine before the line is out', async () => 
   } finally {
     await app.close();
   }
+});
+
+test('without the PC program a start opens the browser, and a second one shows the same page', async () => {
+  const [directory, opened] = [join(root, 'browser'), join(root, 'browser.jsonl')];
+  const free = createServer().listen(0, '127.0.0.1');
+  await once(free, 'listening');
+  const { port } = free.address();
+  await new Promise((resolve) => free.close(resolve));
+  const start = (...options) =>
+    startEngine({
+      directory,
+      options,
+      env: { ACCOUNTSWITCH_PORT: String(port) },
+      standIns: { opened },
+    });
+  const app = await start();
+  const url = `http://127.0.0.1:${port}/`;
+  try {
+    assert.equal(app.line, `AccountSwitch: ${url}`);
+    const launch = JSON.parse(readFileSync(join(directory, 'launch.json'), 'utf8'));
+    assert.equal(launch.pid, app.pid);
+    assert.equal(new URL(launch.url).origin + '/', url);
+    const second = await start();
+    await second.close();
+    assert.equal(second.line, `AccountSwitch is already running: ${new URL(url).origin}`);
+    await (await start('--no-open')).close();
+    const shown = written(opened).map(({ command, args }) => [command, args.at(-1)]);
+    const browser = { win32: 'rundll32.exe', darwin: 'open' }[process.platform] ?? 'xdg-open';
+    assert.deepEqual(shown, [
+      [browser, launch.url],
+      [browser, launch.url],
+    ]);
+    assert.match(app.log(), /\nClosing this window stops AccountSwitch\.\s*$/);
+  } finally {
+    // Ctrl+C and `kill` end it well on macOS; Windows has no such signal for another program.
+    await app.close([], 'SIGTERM');
+  }
+});
+
+test('without ACCOUNTSWITCH_DATA the data is in the folder for the apps of this user', async () => {
+  const home = join(root, 'usual');
+  const apps =
+    process.platform === 'darwin'
+      ? join(home, 'Library', 'Application Support')
+      : join(home, 'AppData', 'Local');
+  const directory = join(apps, 'AccountSwitch');
+  const app = await startEngine({ directory, home, env: { ACCOUNTSWITCH_DATA: '' } });
+  await app.close();
+  assert.equal(JSON.parse(readFileSync(join(directory, 'launch.json'), 'utf8')).pid, app.pid);
 });
 
 test('the addresses that a test sets are nothing to an installed engine', async () => {
