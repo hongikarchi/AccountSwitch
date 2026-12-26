@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,8 +22,17 @@ const FAKE = {
   vercel: fileURLToPath(new URL('./helpers/fake-vercel.mjs', import.meta.url)),
 };
 
+const scratches = [];
+// A program a test started can hold a file a moment longer on Windows.
+test.after(() =>
+  scratches.forEach((folder) =>
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+  ),
+);
+
 function fake(state = {}) {
   const folder = mkdtempSync(join(tmpdir(), 'accountswitch-deploy-'));
+  scratches.push(folder);
   writeFileSync(join(folder, 'state.json'), JSON.stringify(state));
   process.env.FAKE_DEPLOY_DIR = folder;
   return {

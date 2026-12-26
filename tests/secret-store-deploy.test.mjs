@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -34,8 +34,17 @@ const ACCOUNT = '0123456789abcdef0123456789abcdef';
 const TEAM = 'CLOUDFLARE_API_TOKEN_TEAM';
 const SPARE = 'CLOUDFLARE_API_TOKEN_SPARE';
 
+const scratches = [];
+// A program a test started can hold a file a moment longer on Windows.
+test.after(() =>
+  scratches.forEach((folder) =>
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
+  ),
+);
+
 async function store() {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-deploy-'));
+  scratches.push(directory);
   process.env.FAKE_KEYCHAIN_FILE = join(directory, 'fake-keychain.json');
   return {
     directory,
