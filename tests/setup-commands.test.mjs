@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runCommand, shimCommandLine } from '../src/core/setup/commands.ts';
+import { runCommand, shimCommandLine } from '../src/core/system/commands.ts';
 
 // The real runner against this Node itself, so nothing depends on what the PC has installed.
 const node = process.execPath;

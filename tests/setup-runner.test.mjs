@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { realCheckDeps } from '../src/core/setup/checks.ts';
-import { runCommand } from '../src/core/setup/commands.ts';
+import { runCommand } from '../src/core/system/commands.ts';
 import {
   buildInstallDeps,
   CANCEL_GRACE_MS,
@@ -109,9 +109,12 @@ test('the defaults are the ones in the SPEC', () => {
 });
 
 test('no setup source stops a program by name or writes PATH through setx', () => {
-  const folder = new URL('../src/core/setup/', import.meta.url);
-  for (const file of readdirSync(folder)) {
-    const text = readFileSync(new URL(file, folder), 'utf8');
+  const core = new URL('../src/core/', import.meta.url);
+  const files = ['setup', 'system'].flatMap((folder) =>
+    readdirSync(new URL(folder, core)).map((file) => `${folder}/${file}`),
+  );
+  for (const file of files) {
+    const text = readFileSync(new URL(file, core), 'utf8');
     for (const banned of [
       /taskkill/i,
       /Stop-Process/i,

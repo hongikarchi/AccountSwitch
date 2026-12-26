@@ -7,7 +7,7 @@ import {
   runChecks,
   versionMatches,
 } from '../src/core/setup/checks.ts';
-import { expandPath, pathHasFolder, rebuildPath } from '../src/core/setup/environment.ts';
+import { expandPath, pathHasFolder, rebuildPath } from '../src/core/system/environment.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
 
 const HOME = 'C:\\Users\\tester';

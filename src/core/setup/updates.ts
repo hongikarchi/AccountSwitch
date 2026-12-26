@@ -1,6 +1,6 @@
 import { win32 } from 'node:path';
 import type { CheckDeps } from './checks.ts';
-import { expandPath, getEnv, locateProgram } from './environment.ts';
+import { expandPath, getEnv, locateProgram } from '../system/environment.ts';
 import { findLatest, type ReadText } from './install-latest.ts';
 import type { CheckReport, SetupItem, UpdateNews, UpdateSpec } from './types.ts';
 

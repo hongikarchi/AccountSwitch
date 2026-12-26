@@ -23,7 +23,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import type { CheckDeps } from './checks.ts';
-import { runCommand } from './commands.ts';
+import { runCommand } from '../system/commands.ts';
 import type { SetupLog } from './install-log.ts';
 
 // What an install needs from the outside world. Everything that can change this PC comes through

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { loadAiContent } from './ai-content.ts';
-import { aiReader, paseoCli, paseoHome } from './ai-settings-pc.ts';
+import { paseoCli } from '../system/paseo-cli.ts';
+import { aiReader, paseoHome } from './ai-settings-pc.ts';
 import {
   applyAiSettings,
   parsePrefs,
