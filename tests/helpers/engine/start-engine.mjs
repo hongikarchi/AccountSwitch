@@ -1,0 +1,154 @@
+// Starts the engine the tests talk to, the way the PC program does (src/desktop): a process of its
+// own that says its address on standard output and ends when its input closes. What it may see of
+// this computer is only what is written here. ACCOUNTSWITCH_TEST_ENGINE=rust starts the coming
+// engine instead of today's (docs/PLAN.md section 2).
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+const windows = process.platform === 'win32';
+
+export const engine = process.env.ACCOUNTSWITCH_TEST_ENGINE || 'node';
+export const RUST_ENGINE = here(
+  `../../../.build/engine-target/debug/accountswitch-engine${windows ? '.exe' : ''}`,
+);
+const COMMANDS = {
+  node: () => [process.execPath, here('node-engine.mjs')],
+  rust: () => {
+    if (!existsSync(RUST_ENGINE)) throw new Error('Not built yet: npm run test:rust builds it');
+    return [RUST_ENGINE];
+  },
+};
+/** The product's own start, with nothing of the tests in it but the refusal of the network. */
+const PRODUCT = [
+  process.execPath,
+  '--import',
+  new URL('no-network.mjs', import.meta.url).href,
+  here('../../../src/server/main.ts'),
+];
+
+/** What Windows and macOS themselves need, and what the stand-in programs read. */
+const KEPT =
+  /^(systemroot|systemdrive|windir|comspec|pathext|temp|tmp|tmpdir|lang|lc_\w+|fake_\w+)$/i;
+const system = process.env.SystemRoot ?? 'C:\\Windows';
+const PATH = windows
+  ? [`${system}\\System32`, system, `${system}\\System32\\WindowsPowerShell\\v1.0`]
+  : ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+// Nothing listens there, for a program that would go around the refusal of the network.
+const NOWHERE = 'http://127.0.0.1:9';
+
+function environment({ directory, home, standIns, env }) {
+  const missing = join(home, 'no-such-program');
+  return {
+    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => KEPT.test(name))),
+    PATH: PATH.join(delimiter),
+    HOME: home,
+    USERPROFILE: home,
+    APPDATA: join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'),
+    ProgramFiles: join(home, 'Program Files'),
+    CODEX_HOME: join(home, '.codex'),
+    USER: 'accountswitch-test', // the account name in the macOS keychain
+    HTTP_PROXY: NOWHERE,
+    HTTPS_PROXY: NOWHERE,
+    NO_PROXY: '127.0.0.1,localhost',
+    ACCOUNTSWITCH_DATA: directory,
+    ACCOUNTSWITCH_CLAUDE_PATH: missing,
+    ACCOUNTSWITCH_CODEX_PATH: missing,
+    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify(standIns),
+    // Under the test runner no real install starts (install-deps.ts).
+    NODE_TEST_CONTEXT: 'child',
+    ...env,
+  };
+}
+
+/** What a stand-in wrote down in `file` so far, one JSON line each. */
+export const written = (file) =>
+  existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : [];
+
+const notYet = JSON.parse(readFileSync(here('rust-not-yet.json'), 'utf8'));
+
+/**
+ * `test` and `before` for the tests that ask an engine. With the Rust one, those that
+ * rust-not-yet.json lists for their file ("*": all of them) are skipped; a name there that no test
+ * has any more fails the file, so that the list stays true.
+ */
+export function engineTests({ filename }) {
+  if (engine === 'node') return { test, before };
+  const listed = notYet[basename(filename)] ?? [];
+  const left = new Set(listed === '*' ? [] : listed);
+  after(() => assert.deepEqual([...left], [], 'in rust-not-yet.json, but no test has this name'));
+  const skip = 'not yet in the Rust engine';
+  return {
+    test(name, options, work = options) {
+      const wait = left.delete(name) || listed === '*';
+      return test(name, { ...(work === options ? {} : options), ...(wait ? { skip } : {}) }, work);
+    },
+    before: (work) => (listed === '*' ? undefined : before(work)),
+  };
+}
+
+/**
+ * An engine on the data folder `directory`. `standIns` is what it gets instead of real programs,
+ * addresses and windows (node-engine.mjs), `env` what a test adds to its environment, `home` a
+ * scratch home that the test prepared. `product` starts what is installed, for the tests of the
+ * start itself. `close` ends it as the PC program does and fails when it tried to leave this
+ * computer or did not end well.
+ */
+export async function startEngine({ directory, home, cwd, env, standIns = {}, product }) {
+  const [program, ...args] = product ? PRODUCT : COMMANDS[engine]();
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-engine-')));
+  home ??= scratch;
+  mkdirSync(directory, { recursive: true });
+  const child = spawn(program, [...args, '--desktop'], {
+    cwd: cwd ?? scratch,
+    env: environment({ directory, home, standIns, env }),
+    windowsHide: true,
+  });
+  const ended = once(child, 'close');
+  let output = '';
+  let errors = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => (errors += text));
+  const late = setTimeout(() => child.kill('SIGKILL'), 60_000);
+  const line = await new Promise((resolve, reject) => {
+    child.stdout.setEncoding('utf8').on('data', (text) => {
+      output += text;
+      if (output.includes('\n')) resolve(output.slice(0, output.indexOf('\n')).trimEnd());
+    });
+    ended.then(() => reject(new Error('The engine ended before its line: ' + errors)), reject);
+  }).finally(() => clearTimeout(late));
+  const launchUrl = line.replace(/^AccountSwitch launch: /, '');
+  const outside = () => [...errors.matchAll(/^No network in a test: (.*)$/gm)].map(([, to]) => to);
+  let closing;
+  return {
+    line,
+    launchUrl,
+    url: new URL(launchUrl).origin,
+    pid: child.pid,
+    /** Everything it wrote, on both of its outputs. */
+    log: () => output + errors,
+    /** The names of other computers it tried to reach. */
+    outside,
+    close: (expectedOutside = []) =>
+      (closing ??= (async () => {
+        child.stdin.end();
+        const late = setTimeout(() => child.kill('SIGKILL'), 30_000);
+        const [code, signal] = await ended;
+        clearTimeout(late);
+        rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
+        assert.deepEqual([code, signal], [0, null], 'the engine did not end well: ' + errors);
+        assert.deepEqual([...new Set(outside())], expectedOutside, 'it tried to leave this PC');
+      })()),
+  };
+}

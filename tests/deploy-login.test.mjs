@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +14,10 @@ import {
   vercelDevice,
   vercelEnvironment,
 } from '../src/core/connections/deploy-login.ts';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
+
+const { test } = engineTests(import.meta);
 
 // Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here.
 const FAKE = {
@@ -24,7 +27,7 @@ const FAKE = {
 
 const scratches = [];
 // A program a test started can hold a file a moment longer on Windows.
-test.after(() =>
+after(() =>
   scratches.forEach((folder) =>
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
   ),
@@ -50,8 +53,6 @@ function fake(state = {}) {
   };
 }
 
-const server = (options) => signedInServer({ github: { gh: null }, ...options });
-
 async function until(check, ms = 10_000) {
   const end = Date.now() + ms;
   for (;;) {
@@ -73,9 +74,10 @@ const alive = (pid) => {
 
 test('Cloudflare: one press, the browser address, then connected by itself; no token leaves', async () => {
   const cf = fake();
-  process.env.CLOUDFLARE_API_TOKEN = 'cfat_fromTheEnvironment';
-  process.env.CI = '1';
-  const app = await server({ cloudflare: { program: FAKE.cloudflare } });
+  const app = await signedInServer({
+    programs: { wrangler: FAKE.cloudflare },
+    env: { CLOUDFLARE_API_TOKEN: 'cfat_fromTheEnvironment', CI: '1' },
+  });
   try {
     assert.deepEqual((await app.call('/cloudflare')).body, { state: 'disconnected' });
     const started = await app.call('/cloudflare/login', {});
@@ -117,16 +119,16 @@ test('Cloudflare: one press, the browser address, then connected by itself; no t
     assert.deepEqual(out.body, { state: 'disconnected', job: { state: 'succeeded' } });
     assert.equal((await app.call('/cloudflare/logout', {})).body.code, 'CLOUDFLARE_NOT_CONNECTED');
   } finally {
-    delete process.env.CLOUDFLARE_API_TOKEN;
-    delete process.env.CI;
     await app.close();
   }
 });
 
 test('Vercel: the code from the device page, connected by itself, and no token leaves', async () => {
   const vc = fake();
-  process.env.VERCEL_TOKEN = 'vca_fromTheEnvironment';
-  const app = await server({ vercel: { program: FAKE.vercel } });
+  const app = await signedInServer({
+    programs: { vercel: FAKE.vercel },
+    env: { VERCEL_TOKEN: 'vca_fromTheEnvironment' },
+  });
   try {
     assert.deepEqual((await app.call('/vercel')).body, { state: 'disconnected' });
     const started = await app.call('/vercel/login', {});
@@ -143,14 +145,17 @@ test('Vercel: the code from the device page, connected by itself, and no token l
       const { body } = await app.call('/vercel');
       return body.job?.state === 'succeeded' ? body : undefined;
     });
-    assert.deepEqual(done, { state: 'connected', login: 'octo-cat', job: { state: 'succeeded' } });
+    assert.deepEqual(done, {
+      state: 'connected',
+      login: 'octo-cat',
+      job: { state: 'succeeded' },
+    });
     assert.ok(vc.calls().every((item) => !item.tokenEnv));
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('vca_'), text);
     assert.deepEqual(readdirSync(app.directory), ['profiles']);
     assert.equal((await app.call('/vercel/logout', {})).body.state, 'disconnected');
     assert.deepEqual(vc.calls().find((item) => item.args[0] === 'logout').args, ['logout']);
   } finally {
-    delete process.env.VERCEL_TOKEN;
     await app.close();
   }
 });
@@ -173,7 +178,7 @@ test('cancel stops the sign-in and the program it started, so a late approval ch
 
 test('the engine closing stops a running sign-in and what it started', async () => {
   const vc = fake();
-  const app = await server({ vercel: { program: FAKE.vercel } });
+  const app = await signedInServer({ programs: { vercel: FAKE.vercel } });
   await app.call('/vercel/login', {});
   await until(async () => (await app.call('/vercel')).body.job?.code);
   const pid = vc.grandchild();
@@ -195,7 +200,7 @@ test('a CLI that hangs after saving the login is stopped, and the state decides'
 });
 
 test('failures: missing CLI, busy port, time limit, expired login', async () => {
-  const missing = await server({ cloudflare: { program: null }, vercel: { program: null } });
+  const missing = await signedInServer({ programs: { wrangler: null, vercel: null } });
   try {
     assert.deepEqual((await missing.call('/cloudflare')).body, { state: 'missing' });
     assert.deepEqual((await missing.call('/vercel')).body, { state: 'missing' });

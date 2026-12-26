@@ -1,20 +1,19 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startServer } from '../../src/server/server.ts';
+import { startEngine } from './engine/start-engine.mjs';
 
 /**
- * The app's server on a scratch data folder, signed in as its page is. It keeps every answer
- * (`texts`) and every line for the console (`logged`), so a test can look for what must not be there.
+ * An engine on a scratch data folder, signed in as its page is, with stand-ins for `programs`. It
+ * keeps every answer (`texts`) and everything the engine wrote on its outputs (`logged`), so a test
+ * can look for what must not be there.
  */
-export async function signedInServer(options) {
+export async function signedInServer({ programs, env }) {
   const directory = mkdtempSync(join(tmpdir(), 'accountswitch-data-'));
-  const logged = [];
-  const original = { log: console.log, error: console.error, warn: console.warn };
-  for (const name of Object.keys(original))
-    console[name] = (...parts) => logged.push(parts.map(String).join(' '));
-  const app = await startServer({ directory, ...options });
+  const app = await startEngine({ directory, env, standIns: { programs } });
+  // Written by every start; the tests look at what else comes into the folder.
+  rmSync(join(directory, 'launch.json'), { force: true });
   const origin = new URL(app.url).origin;
   const token = new URL(app.launchUrl).hash.slice(1);
   const session = await fetch(origin + '/api/v1/session', {
@@ -40,10 +39,11 @@ export async function signedInServer(options) {
     directory,
     call,
     texts,
-    logged,
+    get logged() {
+      return [app.log()];
+    },
     close: async () => {
       await app.close();
-      Object.assign(console, original);
       await rm(directory, { recursive: true, force: true });
     },
   };

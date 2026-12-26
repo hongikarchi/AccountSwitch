@@ -1,0 +1,92 @@
+// The Node engine as the tests start it: the product's own start, src/server/main.ts, whose server
+// gets the stand-ins that start-engine.mjs wrote into the environment. Only this file reads them.
+// Nothing under src/ knows of it, so an installed engine has no such setting (engine-start.test.mjs).
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import './no-network.mjs';
+import { startServer as start } from '../../../src/server/server.ts';
+
+const MAIN = new URL('../../../src/server/main.ts', import.meta.url).href;
+const {
+  addresses,
+  held,
+  logins,
+  opened,
+  pc,
+  programs = {},
+} = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
+
+// The providers' addresses: { "https://api.anthropic.com": "http://127.0.0.1:<port>" }.
+const { fetch } = globalThis;
+globalThis.fetch = (url, init) => {
+  const { origin, href } = new URL(url);
+  const standIn = addresses?.[origin];
+  return fetch(standIn ? standIn + href.slice(origin.length) : url, init);
+};
+
+// As while another program holds a file open on Windows: it can be read but not replaced. `held`
+// is a file that names it, for as long as it is there.
+if (held) {
+  const { renameSync } = fs;
+  fs.renameSync = (from, to) => {
+    if (fs.existsSync(held) && fs.existsSync(to))
+      if (fs.realpathSync(to) === fs.readFileSync(held, 'utf8'))
+        throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    renameSync(from, to);
+  };
+  syncBuiltinESMExports();
+}
+
+/** What would open a window is written down instead, one JSON line each. */
+const open = (what) => fs.appendFileSync(opened, JSON.stringify(what) + '\n');
+function launcherSpawn(command, args, { cwd }) {
+  open({ command, args, options: { cwd } });
+  const child = Object.assign(new EventEmitter(), { kill: () => {} });
+  setImmediate(() => child.emit('exit', 0));
+  return child;
+}
+
+/** What main.ts gets for `./server.ts`. A program that no test named is missing, never the real one. */
+export async function startServer(options) {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  const setup = pc && (await import('./pretend-pc.mjs')).pretendPc(pc);
+  // Made as on Windows, the server keeps logins in files, never in the macOS keychain.
+  if (logins === 'files') Object.defineProperty(process, 'platform', { value: 'win32' });
+  try {
+    return await start({
+      ...options,
+      launcherSpawn,
+      launcherPaseo: {
+        platform: platform.value,
+        cli: () =>
+          programs.paseo &&
+          ((args) => ({ program: process.execPath, args: [programs.paseo, ...args], env: {} })),
+        startDesktop: (_program, args) => open({ paseo: args }),
+      },
+      setupChecks: { platform: platform.value, ...setup?.checks },
+      setupInstall: setup?.install,
+      secretStore: programs.security && { platform: 'darwin', security: programs.security },
+      github: { gh: programs.gh ?? null, git: programs.git ?? null },
+      cloudflare: { program: programs.wrangler ?? null },
+      vercel: { program: programs.vercel ?? null },
+    });
+  } finally {
+    Object.defineProperty(process, 'platform', platform);
+  }
+}
+
+let replaced = false;
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL !== MAIN || specifier !== './server.ts') return next(specifier, context);
+    replaced = true;
+    return { url: import.meta.url, shortCircuit: true };
+  },
+});
+void import(MAIN).then(() => {
+  // Without its stand-ins the engine would use the real programs and addresses.
+  if (replaced) return;
+  console.error('main.ts did not take the stand-ins');
+  process.exit(1);
+});
