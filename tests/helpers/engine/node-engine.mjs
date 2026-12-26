@@ -1,6 +1,8 @@
 // The Node engine as the tests start it: the product's own start, src/server/main.ts, whose server
-// gets the stand-ins that start-engine.mjs wrote into the environment. Only this file reads them.
-// Nothing under src/ knows of it, so an installed engine has no such setting (engine-start.test.mjs).
+// gets the stand-ins that start-engine.mjs wrote into the environment. Only this file reads them,
+// and for the Rust engine src/engine/src/stand_ins.rs, which is in no build but that of the tests: an
+// installed engine has no such setting (engine-start.test.mjs).
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
@@ -16,6 +18,7 @@ const {
   pc,
   programs = {},
   setupCheck,
+  terminals = {},
 } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
 
 // The providers' addresses: { "https://api.anthropic.com": "http://127.0.0.1:<port>" }.
@@ -39,14 +42,35 @@ if (held) {
   syncBuiltinESMExports();
 }
 
-/** What would open a window is written down instead, one JSON line each. */
-const open = (what) => fs.appendFileSync(opened, JSON.stringify(what) + '\n');
-function launcherSpawn(command, args, { cwd }) {
-  open({ command, args, options: { cwd } });
+/** What would open a window is written down in `opened` instead, one JSON line each. */
+const open = (command, args, options) =>
+  fs.appendFileSync(opened, JSON.stringify({ command, args, options }) + '\n');
+/**
+ * `terminals` says by folder how the start of a terminal ends: with an exit code (0 when it says
+ * nothing), 'error', 'throw', or { output }: the real command line, whose terminal stays in the
+ * console of the hidden cmd and prints into that file.
+ */
+function launcherSpawn(command, args, options) {
+  open(command, args, options);
+  const ends = terminals[options.cwd] ?? 0;
+  if (ends === 'throw') throw new Error('bad argument');
+  if (ends.output) {
+    const quiet = args[0].replace('"start "', '"start /B "');
+    if (quiet === args[0]) throw new Error('this would open a window');
+    const output = fs.openSync(ends.output, 'w');
+    return spawn(command, [quiet], { ...options, stdio: ['ignore', output, output] });
+  }
   const child = Object.assign(new EventEmitter(), { kill: () => {} });
-  setImmediate(() => child.emit('exit', 0));
+  setImmediate(() =>
+    ends === 'error' ? child.emit('error', new Error('ENOENT')) : child.emit('exit', ends),
+  );
   return child;
 }
+const paseoCli = (args) => ({
+  program: process.execPath,
+  args: [programs.paseo, ...args],
+  env: { ELECTRON_RUN_AS_NODE: '1', PASEO_NODE_ENV: 'production' },
+});
 
 /** What main.ts gets for `./server.ts`. A program that no test named is missing, never the real one. */
 export async function startServer(options) {
@@ -60,10 +84,9 @@ export async function startServer(options) {
       launcherSpawn,
       launcherPaseo: {
         platform: platform.value,
-        cli: () =>
-          programs.paseo &&
-          ((args) => ({ program: process.execPath, args: [programs.paseo, ...args], env: {} })),
-        startDesktop: (_program, args) => open({ paseo: args }),
+        // Without a stand-in it is looked for as always, in the scratch home that is all there is.
+        ...(programs.paseo && { cli: () => paseoCli }),
+        startDesktop: (program, args, env) => open(program, args, { env }),
       },
       // A pretend PC is there only inside this process, so the checks stay in it too.
       setupCheckProgram: setupCheck ?? (pc ? undefined : options.setupCheckProgram),

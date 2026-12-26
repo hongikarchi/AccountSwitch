@@ -7,7 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { ENGINE_BUNDLE } from '../scripts/engine-bundle.mjs';
-import { engine, engineTests, RUST_ENGINE, startEngine } from './helpers/engine/start-engine.mjs';
+import {
+  engine,
+  engineTests,
+  RUST_ENGINE,
+  RUST_PRODUCT,
+  startEngine,
+} from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
 
@@ -93,9 +99,9 @@ test('the addresses that a test sets are nothing to an installed engine', async 
 
 test('nothing that is built knows of the settings of the tests', async () => {
   if (engine === 'rust') {
-    // Built as an installed one would be. The part that adds a cargo feature for stand-ins (ADR-052)
-    // has to look here at a build without it.
-    assert.equal(readFileSync(RUST_ENGINE).includes('ACCOUNTSWITCH_TEST'), false);
+    // Built as an installed one would be, without the cargo feature of the engine under test (ADR-052).
+    assert.equal(readFileSync(RUST_ENGINE).includes('ACCOUNTSWITCH_TEST'), true);
+    assert.equal(readFileSync(RUST_PRODUCT).includes('ACCOUNTSWITCH_TEST'), false);
     return;
   }
   const { metafile, outputFiles } = await build({ ...ENGINE_BUNDLE, write: false, metafile: true });

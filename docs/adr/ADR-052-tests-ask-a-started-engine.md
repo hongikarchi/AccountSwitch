@@ -12,7 +12,7 @@ A stand-in for an address is also a danger. An engine that sends logins to an ad
 
 - **A test starts a process** and talks to it over HTTP, as the PC program does: the start line, the session, the end of its input. What a test replaces is described in one environment variable, as data: programs, addresses, a pretend PC.
 - **The product never reads that variable.** For the Node engine the reader is a file of the tests, `tests/helpers/engine/node-engine.mjs`. It starts the product's own `src/server/main.ts` and takes the place of its import of `server.ts`, and of the one that sets the rights of the data folder, which `tests/folder-access.test.mjs` tries on its own. Nothing under `src/` changed for it, and the installed engine is bundled from `src/server/main.ts` alone.
-- **The Rust engine reads nothing of it either.** The first part that needs a stand-in there puts its reader behind a cargo feature that only `npm run test:rust` turns on, and lets the test below look at a build without it.
+- **The Rust engine reads it only in the build of the tests.** Its reader, `src/engine/src/stand_ins.rs` (#424), is behind the cargo feature `stand-ins`, which only `npm run test:rust` turns on. The test below looks at a build without it.
 - `tests/engine-start.test.mjs` holds both: the product's own start with a stand-in address set still goes to the real one (where the test refuses the connection), and what is built has no trace of the setting.
 - **Tests that ask a class or a function stay as they are.** They do not speak HTTP; their expectations move with the part they test.
 

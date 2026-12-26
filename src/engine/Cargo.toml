@@ -1,5 +1,5 @@
-# The coming engine (issue #389). So far only its start, who may ask, and the sign-in of the page:
-# it is in no installer, and the app still runs src/server.
+# The coming engine (issue #389). So far its start, who may ask, the sign-in of the page and the
+# launcher: it is in no installer, and the app still runs src/server.
 [package]
 name = "accountswitch-engine"
 version = "0.0.0"
@@ -11,8 +11,12 @@ getrandom = "0.3"
 httparse = "1"
 serde_json = "1"
 
+[features]
+# Lets a test replace windows and programs (ADR-052). Only `npm run test:rust` turns it on.
+stand-ins = []
+
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [profile.release]
 strip = true

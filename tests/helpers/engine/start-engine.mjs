@@ -15,9 +15,10 @@ const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const windows = process.platform === 'win32';
 
 export const engine = process.env.ACCOUNTSWITCH_TEST_ENGINE || 'node';
-export const RUST_ENGINE = here(
-  `../../../.build/engine-target/debug/accountswitch-engine${windows ? '.exe' : ''}`,
-);
+const RUST_BUILD = `../../../.build/engine-target/debug/accountswitch-engine${windows ? '.exe' : ''}`;
+/** Built with the stand-ins, and beside it as an installed one would be. */
+export const RUST_ENGINE = here(RUST_BUILD);
+export const RUST_PRODUCT = here(RUST_BUILD + '.product');
 const COMMANDS = {
   node: () => [process.execPath, here('node-engine.mjs')],
   rust: () => {
@@ -43,10 +44,16 @@ const PATH = windows
 // Nothing listens there, for a program that would go around the refusal of the network.
 const NOWHERE = 'http://127.0.0.1:9';
 
-function environment({ directory, home, standIns, env }) {
+function environment({ directory, home, standIns, env = {} }) {
   const missing = join(home, 'no-such-program');
+  // Windows knows one variable by several spellings, and of two the test's would not always win.
+  const given = new Set(Object.keys(env).map((name) => name.toLowerCase()));
   return {
-    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => KEPT.test(name))),
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([name]) => KEPT.test(name) && !given.has(name.toLowerCase()),
+      ),
+    ),
     PATH: PATH.join(delimiter),
     HOME: home,
     USERPROFILE: home,
@@ -61,11 +68,27 @@ function environment({ directory, home, standIns, env }) {
     ACCOUNTSWITCH_DATA: directory,
     ACCOUNTSWITCH_CLAUDE_PATH: missing,
     ACCOUNTSWITCH_CODEX_PATH: missing,
-    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify(standIns),
+    // `node` runs the stand-in programs, which are scripts.
+    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({ node: process.execPath, ...standIns }),
     // Under the test runner no real install starts (install-deps.ts).
     NODE_TEST_CONTEXT: 'child',
     ...env,
   };
+}
+
+/**
+ * What an environment that the engine gave to a program differs in from the engine's own: the new
+ * values by name in capitals, null for what is gone.
+ */
+export function changedFrom(app, given) {
+  const [own, got] = [app.environment, given].map((env) =>
+    Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toUpperCase(), value])),
+  );
+  // Node gives these to every program it starts on Windows, the engine too.
+  for (const name of ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'USERDOMAIN', 'USERNAME'])
+    delete got[name];
+  const names = Object.keys({ ...own, ...got }).filter((name) => own[name] !== got[name]);
+  return Object.fromEntries(names.map((name) => [name, got[name] ?? null]));
 }
 
 /** What a stand-in wrote down in `file` so far, one JSON line each. */
@@ -111,9 +134,10 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-engine-')));
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
+  const seen = environment({ directory, home, standIns, env });
   const child = spawn(program, [...args, '--desktop'], {
     cwd: cwd ?? tmpdir(), // not `scratch`: a program it leaves behind would hold that folder
-    env: environment({ directory, home, standIns, env }),
+    env: seen,
     windowsHide: true,
   });
   const ended = once(child, 'close');
@@ -136,6 +160,8 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
     launchUrl,
     url: new URL(launchUrl).origin,
     pid: child.pid,
+    /** The environment it was started with. */
+    environment: seen,
     /** Everything it wrote, on both of its outputs. */
     log: () => output + errors,
     /** The names of other computers it tried to reach. */
@@ -151,4 +177,19 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
         assert.deepEqual([...new Set(outside())], expectedOutside, 'it tried to leave this PC');
       })()),
   };
+}
+
+/** Signs in as the page does; what is asked then answers with its status and its JSON. */
+export async function openPage({ url, launchUrl }) {
+  const headers = { 'Content-Type': 'application/json', Origin: url };
+  const ask = async (method, path, data) => {
+    const body = data && JSON.stringify(data);
+    const response = await fetch(url + path, { method, headers, body });
+    headers.Cookie ??= response.headers.get('set-cookie')?.split(';')[0];
+    return [response.status, await response.json()];
+  };
+  const token = new URL(launchUrl).hash.slice(1);
+  const [status] = await ask('POST', '/api/v1/session', { token });
+  assert.equal(status, 200);
+  return ask;
 }

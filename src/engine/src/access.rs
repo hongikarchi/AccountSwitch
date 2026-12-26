@@ -5,6 +5,8 @@ use std::io::Read;
 
 use serde_json::{json, Value};
 
+use crate::routes;
+
 /// The largest body a request may have.
 pub const MOST_BODY: usize = 64 * 1024;
 
@@ -27,11 +29,11 @@ pub struct Reply {
 }
 
 /// Why a request gets no answer: the status and the code that the page knows.
-type Refused = (u16, &'static str);
+pub type Refused = (u16, &'static str);
 const FORBIDDEN: Refused = (403, "FORBIDDEN");
 const UNAUTHORIZED: Refused = (401, "UNAUTHORIZED");
-const NOT_FOUND: Refused = (404, "NOT_FOUND");
-const INVALID_INPUT: Refused = (400, "INVALID_INPUT");
+pub const NOT_FOUND: Refused = (404, "NOT_FOUND");
+pub const INVALID_INPUT: Refused = (400, "INVALID_INPUT");
 
 pub struct Access {
     authority: String,
@@ -93,7 +95,11 @@ impl Access {
         if !self.signed_in(request.cookie.unwrap_or_default()) {
             return Err(UNAUTHORIZED);
         }
-        Err(NOT_FOUND)
+        Ok(Reply {
+            status: 200,
+            cookie: None,
+            body: routes::answer(request, body)?,
+        })
     }
 
     fn sign_in(&self, input: &Value) -> Result<Reply, Refused> {
@@ -118,7 +124,8 @@ impl Access {
     }
 }
 
-fn json_body(request: &Request, body: &mut dyn Read) -> Result<Value, Refused> {
+/// What a request sends, as JSON.
+pub fn json_body(request: &Request, body: &mut dyn Read) -> Result<Value, Refused> {
     let kind = request.content_type.unwrap_or_default();
     if !kind.starts_with("application/json") {
         return Err((400, "JSON_REQUIRED"));

@@ -194,19 +194,25 @@ test('the page itself, with what it may load', { skip: !built && 'not built' }, 
   });
 });
 
+// startEngine names a program for each, so both are taken for installed, but nothing that starts: no
+// real CLI is asked.
+const BOTH = [
+  { id: 'claude-cli', installed: true },
+  { id: 'codex-cli', installed: true },
+];
+const providers = ({ ask, page }, query) =>
+  ask('GET', '/api/v1/providers' + query, page).then(({ text }) => JSON.parse(text));
+
+test('whether Claude Code and Codex CLI are there', async () => {
+  await withServer(async (server) => {
+    assert.deepEqual(await providers(server, '?installed=1'), BOTH);
+  });
+});
+
 test('whether Claude Code and Codex CLI are there, and signed in when that is asked too', async () => {
-  // startEngine names a program for each, so both are taken for installed, but nothing that starts:
-  // no real CLI is asked.
-  await withServer(async ({ ask, page }) => {
-    const answer = async (query) =>
-      JSON.parse((await ask('GET', '/api/v1/providers' + query, page)).text);
-    const quick = [
-      { id: 'claude-cli', installed: true },
-      { id: 'codex-cli', installed: true },
-    ];
-    assert.deepEqual(await answer('?installed=1'), quick);
-    const asked = quick.map((row) => ({ ...row, available: false, reason: 'CLI_UNAVAILABLE' }));
-    assert.deepEqual(await answer(''), asked);
-    assert.deepEqual(await answer('?installed=0'), asked);
+  await withServer(async (server) => {
+    const asked = BOTH.map((row) => ({ ...row, available: false, reason: 'CLI_UNAVAILABLE' }));
+    assert.deepEqual(await providers(server, ''), asked);
+    assert.deepEqual(await providers(server, '?installed=0'), asked);
   });
 });
