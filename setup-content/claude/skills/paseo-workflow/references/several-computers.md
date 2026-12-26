@@ -24,11 +24,15 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 | Check | How |
 |---|---|
 | It is online | `list_hosts` |
-| The project's checkout is there, and its path | `list_workspaces` with `serverId`, or ask the user |
+| The repository has a project there, and its checkout's path | `list_workspaces` with `serverId`; when it has none, below |
 | It does not sleep during long work | ask the user |
 | `gh` is signed in, Claude Code is current, the backup folder is set (`git config paseo-workflow.backupDir`, a per-PC value: `SKILL.md` section 1, step 3) | the first lines of the brief: the agent checks them there and reports what is missing |
 | No `ANTHROPIC_API_KEY` overrides the subscription login | below |
 | It has room for one more running agent, the hub too | below |
+
+**No project for the repository there.** Set it up once, so that every task tab stands under its project and none under "프로젝트 없음":
+1. When the user knows of a checkout there, take its path. Otherwise have it cloned, by a helper agent, because no file tool reaches another computer: `create_workspace` with `isolation: "managed"`, and a brief to clone the repository where that computer keeps its projects, not inside its own workspace, and to report the path. A private repository needs `gh` signed in there. Close the helper's workspace afterwards (section 5).
+2. Register the checkout: one `create_workspace` with `isolation: "local"` and its path.
 
 **"Credit balance is too low"** on a computer whose subscription login is fine means that `ANTHROPIC_API_KEY` is set there. Claude uses the key before the login, so signing in again does not help. Paseo takes the variable over when it starts and passes it to its agents. The agent cannot run there to look, so ask the user: in a terminal inside Paseo on that computer, `Test-Path env:ANTHROPIC_API_KEY` (PowerShell) says only whether it exists, never its value. The user removes the variable and restarts Paseo.
 
@@ -41,7 +45,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 
 `SKILL.md` section 2, with these differences:
 
-- `serverId` on `create_workspace` and `create_agent`, and on every later call about them (`send_agent_prompt`, `get_agent_status`, `get_agent_activity`, `subscribe_agent`). `path` is the checkout's path **on that computer**.
+- `serverId` on `create_workspace` and `create_agent`, and on every later call about them (`send_agent_prompt`, `get_agent_status`, `get_agent_activity`, `subscribe_agent`). `path` is the checkout's path **on that computer**; `projectId` in its place fails for a worktree on another host (2026-12-26). `isolation: "managed"` is only for work that belongs to no repository, and for the cloning helper of section 2.
 - `list_profiles` and `list_models` have no `serverId`: they describe the hub. The provider and model must exist on the other computer.
 - **Mode and model.** `auto` with a current model ran without permission prompts; an old small model stopped for one.
 - You cannot see that computer's files, so the brief gives the agent what you would do in the worktree:
@@ -57,12 +61,14 @@ You cannot answer for an agent on another computer. Paseo refuses: "target must 
 
 ## 5. Archive
 
-Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` takes an address or the secret link, never a saved label or `serverId` (docs). An agent cannot archive the workspace it works in: Paseo stops with "1 agent is still running", and `--force` is not used.
+Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 2). The archive itself must run on the other computer: `archive_workspace`, `archive_agent` and the terminal tools have no `serverId`, and `paseo --host` takes an address or the secret link, never a saved label or `serverId` (docs). `--force` is not used.
+
+**A managed workspace** can be archived by the agent that works in it, with `archive_workspace` and without `force` (2026-12-26, on Windows). The hub then hears only "was deleted", not the agent's last words: read its report with `get_agent_activity`, or ask for the report in one turn and for the archive in the next. Whether an agent can archive its own **worktree workspace** was not measured, so those go the way below.
 
 Where the plugin of `SKILL.md` section 3, step 4 is installed there too, the workspace goes by itself after the merge: `list_workspaces` with `serverId` no longer shows it. For what that step leaves, and for every other archive, use a **helper agent** there:
 
 1. The task agent must be idle.
-2. Create the helper with `serverId` in **another** workspace on that computer: the project's main checkout (`list_workspaces`; if it has none, `create_workspace` with `isolation: "local"` and the checkout's path).
+2. Create the helper with `serverId` in **another** workspace on that computer: the project's main checkout (section 2).
 3. Its brief: the workspace ID and worktree path to archive; follow `SKILL.md` section 3, step 3; no `force`; report `removedDirectory`; "you are a helper, not the coordinator: rename nothing, change no code".
 4. Reuse the same helper for the next archive. The user closes its tab when it is no longer needed.
 
