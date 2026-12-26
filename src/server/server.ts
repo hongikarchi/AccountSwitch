@@ -53,6 +53,8 @@ export interface Options {
   setupChecks?: Partial<CheckDeps>;
   /** Replaces the downloads and files of the installs; `setupChecks.run` starts their commands. */
   setupInstall?: InstallOverrides;
+  /** Runs a setup check in a process of its own (SPEC 3.4); without it, in this one. */
+  setupCheckProgram?: string[];
   /** Tests: another platform's protection, or stand-in programs for it (SPEC 8). */
   secretStore?: Omit<SecretStoreOptions, 'directory'>;
   /** Tests: a stand-in gh, so the real sign-in never runs (SPEC 8.6). */
@@ -69,6 +71,7 @@ export async function startServer({
   launcherPaseo,
   setupChecks,
   setupInstall,
+  setupCheckProgram,
   secretStore,
   github: githubOptions,
   cloudflare: cloudflareOptions,
@@ -100,6 +103,7 @@ export async function startServer({
     (task) => defaultLogin.exclusive('claude-cli', task),
     setupChecks,
     setupInstall,
+    setupCheckProgram,
   );
   const secrets = new SecretStore({ directory, ...secretStore });
   const github = new GitHubLogin(githubOptions);

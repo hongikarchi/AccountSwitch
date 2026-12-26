@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isSea } from 'node:sea';
 import { setTimeout } from 'node:timers/promises';
 import { restoreDefaultLogins } from '../core/accounts/restore.ts';
+import { answerCheck } from '../core/setup/check-process.ts';
 import { dataFolder } from './data-folder.ts';
 import { keepToUser } from './folder-access.ts';
 import { runningApp } from './running-app.ts';
@@ -28,6 +30,8 @@ function open(url: string) {
 
 // No top-level await: the installed executable runs this as one CommonJS script.
 async function main() {
+  // A running engine started this one for a setup check (SPEC 3.4).
+  if (process.argv.includes('--setup-check')) return answerCheck(directory);
   // The uninstaller: give the CLIs their original logins back, then stop.
   if (process.argv.includes('--restore-default-login')) {
     const result = await restoreDefaultLogins(join(directory, 'profiles'));
@@ -58,7 +62,11 @@ async function main() {
   // Not longer: a second start finds this one only once launch.json is written. Many files can take
   // minutes, and what is left is done while the app runs.
   await Promise.race([kept, setTimeout(3_000)]);
-  const app = await startServer({ directory, port: Number(process.env.ACCOUNTSWITCH_PORT) || 0 });
+  const app = await startServer({
+    directory,
+    port: Number(process.env.ACCOUNTSWITCH_PORT) || 0,
+    setupCheckProgram: [process.execPath, ...(isSea() ? [] : [process.argv[1]]), '--setup-check'],
+  });
   writeFileSync(launchFile, JSON.stringify({ url: app.launchUrl, pid: process.pid }), {
     mode: 0o600,
   });

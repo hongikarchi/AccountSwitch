@@ -1,6 +1,7 @@
 import { DomainError } from '../errors.ts';
 import { nodeThere } from './ai-settings-pc.ts';
 import { realCheckDeps, refreshEnginePath, refreshMacPath, type CheckDeps } from './check-deps.ts';
+import { checkInOwnProcess } from './check-process.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
 import { hooksOn, NEWS_CLAUDE, setHooks } from './hook-switch.ts';
 import {
@@ -33,23 +34,30 @@ export class SetupService {
   private deps: CheckDeps;
   private directory: string;
   private installOverrides: InstallOverrides;
+  private checkProgram: string[] | undefined;
   private installer: SetupRunner | undefined;
   private last: CheckReport | null = null;
   private running: Promise<CheckReport> | undefined;
+  /** Settled once the process of the last check is gone (SPEC 3.4). */
+  private checkEnded: Promise<void> | undefined;
   private pathReady: Promise<unknown> | undefined;
   private closing = false;
   private finder = new UpdateFinder();
-  private stopLookups = new AbortController();
+  /** Aborted when the engine closes: stops the lookups and the process of a check. */
+  private stopping = new AbortController();
 
+  /** `checkProgram` runs a check in a process of its own; without it, it runs in this one. */
   constructor(
     directory: string,
     exclusive: CheckDeps['exclusive'],
     overrides: Partial<CheckDeps> = {},
     installOverrides: InstallOverrides = {},
+    checkProgram?: string[],
   ) {
     this.directory = directory;
     this.deps = realCheckDeps({ exclusive, dataDirectory: directory, ...overrides });
     this.installOverrides = installOverrides;
+    this.checkProgram = checkProgram;
     // SPEC 3.12: from the start, so the account features find a `codex` that asks for `node`.
     if (this.deps.platform === 'darwin') refreshMacPath(this.deps);
     // One service per engine, and a second engine attaches before it gets here: a marker found now
@@ -153,10 +161,15 @@ export class SetupService {
     return this.setHooks(LOW_USAGE_NOTICE, on);
   }
 
-  /** The engine is closing: stop the run gently, and wait for it no longer than SPEC 3.4 allows. */
+  /** The engine is closing: a check's process goes with it, and a run is stopped gently. */
   async close() {
     this.closing = true;
-    this.stopLookups.abort();
+    this.stopping.abort();
+    await Promise.all([this.checkEnded, this.closeRun()]);
+  }
+
+  /** Waits for the run no longer than SPEC 3.4 allows. */
+  private async closeRun() {
     if (!this.installer) return;
     this.installer.stop();
     const grace = this.installOverrides.stopGraceMs ?? STOP_GRACE_MS;
@@ -197,13 +210,20 @@ export class SetupService {
     };
   }
 
+  private runCheck() {
+    if (!this.checkProgram) return runChecks(this.deps);
+    const { report, ended } = checkInOwnProcess(this.checkProgram, this.deps, this.stopping.signal);
+    this.checkEnded = ended;
+    return report;
+  }
+
   /**
    * Run every check; a second request while one runs gets the same answer. `record`: the user chose
    * 점검만, so the results go to setup-state.json. Only then does a check write anything, and only
    * that file, in AccountSwitch's own data folder.
    */
   async check({ record = false }: { record?: boolean } = {}) {
-    this.running ??= runChecks(this.deps).finally(() => {
+    this.running ??= this.runCheck().finally(() => {
       this.running = undefined;
     });
     const report = await this.running;
@@ -227,7 +247,7 @@ export class SetupService {
     const log = new SetupLog(files, this.directory, now);
     return this.finder.find(catalogFor(this.deps.platform).items, report, this.deps, {
       read: (url) =>
-        fetchBytes(url, { fetcher, cancel: this.stopLookups.signal, timeoutMs: LOOKUP_MS }),
+        fetchBytes(url, { fetcher, cancel: this.stopping.signal, timeoutMs: LOOKUP_MS }),
       now: () => now().getTime(),
       fresh,
       failed: (id, error) =>

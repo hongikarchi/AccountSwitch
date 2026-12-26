@@ -23,6 +23,16 @@ New module `src/core/setup/` (manifest, checks, runner) and endpoints:
 - That second check requires the command to succeed: `orFilesExist` (`git.exe` is there, `git --version` fails) does not count, so a broken install is not `done`. Once such an attempt was made, the check before a retry in the same engine session is held to the same bar. The plain check keeps `orFilesExist`, so an existing user's working state does not change because a version command is slow.
 - The page polls `GET /api/v1/setup/run` every second while a run is active, like sign-in polling today.
 
+A check has a process of its own (#420, ADR-052), so that the memory it takes goes back when it ends:
+
+- For `POST /api/v1/setup/check` the engine starts its own program again with `--setup-check` (from source: `node` and `main.ts`). That process runs all the checks, answers on its output and ends. It opens no port. Both sides are in `src/core/setup/check-process.ts`. Install runs check their items in the engine, and so does the switch for waiting questions (3.11).
+- **What stays in the engine**: the answer to the page, the last check, writing `setup-state.json`, and that a check asked for while one runs gets the same answer. A check during an install run is allowed.
+- **What it is given**: the engine's environment without API keys and account folders, as for the commands of a check. Nothing of accounts, sign-ins or keys.
+- **PATH**: it tells the engine the PATH it read from the registry at once, and the engine takes it over (3.5).
+- **The lock of 3.7** stays the engine's; the process asks for it and gives it back. The engine takes it back when the process ends, and after 30 s in any case, so a process that hangs holds up no account switch.
+- **When it goes wrong**: a process that does not start, ends without an answer, says something else, or has not answered after 5 minutes is a failed check: 500 `INTERNAL_ERROR`, the reason on the engine's error output, the last check as it was. The next check starts a new process.
+- **Quitting during a check**: the engine closes the process's input. The process kills the commands it runs (each one's own process tree) and ends; if it is still there after 3 s it is killed. The engine waits for that. An engine that is killed takes the process along: Windows ends it with the engine, on macOS its input closes.
+
 Quitting during a run:
 
 - **Marker.** While a run is active (`running` or `waiting`) the empty file `setup-running` exists in the data folder, so the shell knows even with the window hidden in the tray. The engine removes a leftover one when it starts. A failed marker write is logged and never stops a run.
