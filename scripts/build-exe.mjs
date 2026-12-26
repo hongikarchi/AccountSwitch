@@ -78,7 +78,9 @@ writeFileSync(
     main: join(work, 'main.cjs'),
     output: join(work, 'sea-prep.blob'),
     disableExperimentalSEAWarning: true,
-    useCodeCache: false,
+    // The script is compiled here, not at each start. With this `import()` of what is not in the
+    // bundle does not work, and the program runs only on the platform it is built on.
+    useCodeCache: true,
     useSnapshot: false,
     assets,
   }),

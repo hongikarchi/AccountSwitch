@@ -126,7 +126,7 @@ test('an expired login is renewed before its usage is looked up; a refused one w
       return 'refreshed';
     },
   });
-  await credentials(home, 'claude-old', Date.now() - 1000);
+  await credentials(home, 'claude-old', clock - 1000);
   const renewed = await service.get('claude-cli', 'default');
   assert.equal(renewed.state, 'ok');
   assert.equal(renewals, 1);
