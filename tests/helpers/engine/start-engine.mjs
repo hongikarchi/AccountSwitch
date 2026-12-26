@@ -27,12 +27,15 @@ const COMMANDS = {
   },
 };
 /** The product's own start, with nothing of the tests in it but the refusal of the network. */
-const PRODUCT = [
-  process.execPath,
-  '--import',
-  new URL('no-network.mjs', import.meta.url).href,
-  here('../../../src/server/main.ts'),
-];
+const PRODUCT = {
+  node: [
+    process.execPath,
+    '--import',
+    new URL('no-network.mjs', import.meta.url).href,
+    here('../../../src/server/main.ts'),
+  ],
+  rust: [RUST_PRODUCT],
+};
 
 /** What Windows and macOS themselves need, and what the stand-in programs read. */
 const KEPT =
@@ -126,21 +129,34 @@ export function engineTests({ filename }) {
  * An engine on the data folder `directory`. `standIns` is what it gets instead of real programs,
  * addresses and windows (node-engine.mjs), `env` what a test adds to its environment, `home` a
  * scratch home that the test prepared. `product` starts what is installed, for the tests of the
- * start itself. `close` ends it as the PC program does and fails when it tried to leave this
- * computer or did not end well.
+ * start itself, `options` is its command line, and `by` another engine than the one under test, to
+ * compare the two. `close` ends it as the PC program does, or with a signal, and fails when it tried
+ * to leave this computer or did not end well; one that showed a running app has ended by itself.
  */
-export async function startEngine({ directory, home, cwd, env, standIns = {}, product }) {
-  const [program, ...args] = product ? PRODUCT : COMMANDS[engine]();
+export async function startEngine({
+  directory,
+  home,
+  cwd,
+  env,
+  standIns = {},
+  product,
+  options = ['--desktop'],
+  by = engine,
+}) {
+  const [program, ...args] = product ? PRODUCT[by] : COMMANDS[by]();
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-engine-')));
+  const clean = () =>
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
   const seen = environment({ directory, home, standIns, env });
-  const child = spawn(program, [...args, '--desktop'], {
+  const child = spawn(program, [...args, ...options], {
     cwd: cwd ?? tmpdir(), // not `scratch`: a program it leaves behind would hold that folder
     env: seen,
     windowsHide: true,
   });
   const ended = once(child, 'close');
+  child.stdin.on('error', () => {}); // It has ended by itself.
   let output = '';
   let errors = '';
   child.stderr.setEncoding('utf8').on('data', (text) => (errors += text));
@@ -150,9 +166,12 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
       output += text;
       if (output.includes('\n')) resolve(output.slice(0, output.indexOf('\n')).trimEnd());
     });
-    ended.then(() => reject(new Error('The engine ended before its line: ' + errors)), reject);
+    ended.then(([code]) => {
+      clean();
+      reject(new Error(`The engine ended with ${code} before its line: ${errors}`));
+    }, reject);
   }).finally(() => clearTimeout(late));
-  const launchUrl = line.replace(/^AccountSwitch launch: /, '');
+  const launchUrl = line.replace(/^AccountSwitch( launch| attached| is already running)?: /, '');
   const outside = () => [...errors.matchAll(/^No network in a test: (.*)$/gm)].map(([, to]) => to);
   let closing;
   return {
@@ -166,14 +185,17 @@ export async function startEngine({ directory, home, cwd, env, standIns = {}, pr
     log: () => output + errors,
     /** The names of other computers it tried to reach. */
     outside,
-    close: (expectedOutside = []) =>
+    close: (expectedOutside = [], signal) =>
       (closing ??= (async () => {
-        child.stdin.end();
+        if (signal) child.kill(signal);
+        else child.stdin.end();
         const late = setTimeout(() => child.kill('SIGKILL'), 30_000);
-        const [code, signal] = await ended;
+        const end = await ended;
         clearTimeout(late);
-        rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-        assert.deepEqual([code, signal], [0, null], 'the engine did not end well: ' + errors);
+        clean();
+        // Windows ends a program at once for any signal.
+        const well = signal && windows ? [null, signal] : [0, null];
+        assert.deepEqual(end, well, 'the engine did not end well: ' + errors);
         assert.deepEqual([...new Set(outside())], expectedOutside, 'it tried to leave this PC');
       })()),
   };

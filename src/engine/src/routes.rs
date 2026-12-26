@@ -10,6 +10,20 @@ use crate::{
     programs::Provider,
 };
 
+/// Of the addresses that are not answered here yet, those with a body that
+/// `tests/server-routes.test.mjs` asks: a body is refused as by today's engine, and what passes is told
+/// that there is nothing. The part that brings an address takes it out.
+const LATER: [&str; 8] = [
+    "POST /api/v1/setup/check",
+    "POST /api/v1/setup/run",
+    "POST /api/v1/setup/run/skip",
+    "POST /api/v1/setup/run/retry",
+    "PUT /api/v1/setup/question-news",
+    "PUT /api/v1/setup/low-usage-notice",
+    "POST /api/v1/accounts/order",
+    "POST /api/v1/secrets/remove",
+];
+
 pub fn answer(request: &Request, body: &mut dyn Read) -> Result<Value, Refused> {
     let (path, query) = request
         .target
@@ -37,7 +51,12 @@ pub fn answer(request: &Request, body: &mut dyn Read) -> Result<Value, Refused> 
                 .map(|it| json!({ "id": it.id(), "installed": it.program().is_some() }));
             Ok(json!(each))
         }
-        _ => Err(NOT_FOUND),
+        (method, path) => {
+            if LATER.contains(&format!("{method} {path}").as_str()) {
+                json_body(request, body)?;
+            }
+            Err(NOT_FOUND)
+        }
     }
 }
 

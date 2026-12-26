@@ -1,5 +1,5 @@
-# The coming engine (issue #389). So far its start, who may ask, the sign-in of the page and the
-# launcher: it is in no installer, and the app still runs src/server.
+# The coming engine (issue #389). So far its start with the permissions of the data folder, the page
+# and its sign-in, and the launcher: it is in no installer, and the app still runs src/server.
 [package]
 name = "accountswitch-engine"
 version = "0.0.0"

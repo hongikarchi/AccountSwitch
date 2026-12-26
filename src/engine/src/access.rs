@@ -5,7 +5,10 @@ use std::io::Read;
 
 use serde_json::{json, Value};
 
-use crate::routes;
+use crate::{
+    page_files::{page_file, PageFile},
+    routes,
+};
 
 /// The largest body a request may have.
 pub const MOST_BODY: usize = 64 * 1024;
@@ -25,7 +28,24 @@ pub struct Request<'a> {
 pub struct Reply {
     pub status: u16,
     pub cookie: Option<String>,
-    pub body: Value,
+    pub body: Body,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Body {
+    Json(Value),
+    /// A file of the page.
+    File(PageFile),
+}
+
+impl Reply {
+    fn with(status: u16, body: Body) -> Self {
+        Self {
+            status,
+            cookie: None,
+            body,
+        }
+    }
 }
 
 /// Why a request gets no answer: the status and the code that the page knows.
@@ -62,12 +82,9 @@ impl Access {
 
     /// Reads `body` only for a request that it does not refuse without it.
     pub fn answer(&self, request: &Request, body: &mut dyn Read) -> Reply {
-        self.route(request, body)
-            .unwrap_or_else(|(status, code)| Reply {
-                status,
-                cookie: None,
-                body: json!({ "code": code }),
-            })
+        self.route(request, body).unwrap_or_else(|(status, code)| {
+            Reply::with(status, Body::Json(json!({ "code": code })))
+        })
     }
 
     fn route(&self, request: &Request, body: &mut dyn Read) -> Result<Reply, Refused> {
@@ -82,9 +99,10 @@ impl Access {
             return Err(FORBIDDEN);
         }
         let path = request.target.split('?').next().unwrap_or_default();
-        // The files of the page need no session. There are none here yet.
+        // The page's files hold nothing of the user, and it needs them before it can sign in.
         if !path.starts_with("/api/") {
-            return Err(NOT_FOUND);
+            let file = page_file(path).filter(|_| request.method == "GET");
+            return Ok(Reply::with(200, Body::File(file.ok_or(NOT_FOUND)?)));
         }
         if request.method != "GET" && own_page.is_none() {
             return Err(FORBIDDEN);
@@ -95,11 +113,7 @@ impl Access {
         if !self.signed_in(request.cookie.unwrap_or_default()) {
             return Err(UNAUTHORIZED);
         }
-        Ok(Reply {
-            status: 200,
-            cookie: None,
-            body: routes::answer(request, body)?,
-        })
+        Ok(Reply::with(200, Body::Json(routes::answer(request, body)?)))
     }
 
     fn sign_in(&self, input: &Value) -> Result<Reply, Refused> {
@@ -112,7 +126,7 @@ impl Access {
                 "{}={}; HttpOnly; SameSite=Strict; Path=/",
                 self.cookie_name, self.session
             )),
-            body: json!({ "authenticated": true }),
+            body: Body::Json(json!({ "authenticated": true })),
         })
     }
 
@@ -139,7 +153,7 @@ pub fn json_body(request: &Request, body: &mut dyn Read) -> Result<Value, Refuse
 }
 
 /// 43 characters of 6 random bits each, which a link and a cookie can hold as they are.
-fn token() -> String {
+pub fn token() -> String {
     const CHARACTERS: &[u8; 64] =
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut random = [0; 43];
@@ -180,10 +194,10 @@ mod tests {
     fn refused(access: &Access, request: &Request) -> (u16, String) {
         let reply = access.answer(request, &mut io::empty());
         assert_eq!(reply.cookie, None);
-        (
-            reply.status,
-            reply.body["code"].as_str().unwrap().to_owned(),
-        )
+        let Body::Json(body) = reply.body else {
+            panic!("not refused");
+        };
+        (reply.status, body["code"].as_str().unwrap().to_owned())
     }
 
     #[test]
@@ -214,7 +228,7 @@ mod tests {
         let reply = access.answer(&post, &mut body.as_bytes());
         assert_eq!(
             (reply.status, reply.body),
-            (200, json!({ "authenticated": true }))
+            (200, Body::Json(json!({ "authenticated": true })))
         );
         let set = reply.cookie.unwrap();
         let pair = set
@@ -295,7 +309,22 @@ mod tests {
                 UNAUTHORIZED,
             ),
             (GET, UNAUTHORIZED),
-            (Request { target: "/", ..GET }, NOT_FOUND),
+            (
+                Request {
+                    target: "/nothing.js",
+                    ..GET
+                },
+                NOT_FOUND,
+            ),
+            (
+                Request {
+                    method: "POST",
+                    target: "/",
+                    origin,
+                    ..GET
+                },
+                NOT_FOUND,
+            ),
         ] {
             assert_eq!(refused(&access, &request), (answer.0, answer.1.to_owned()));
         }

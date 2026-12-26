@@ -7,6 +7,7 @@ use std::{
     env,
     fs::File,
     io::{self, Write},
+    path::{Path, PathBuf},
     process::{Child, Command},
 };
 
@@ -31,6 +32,21 @@ pub fn paseo() -> Option<PaseoCli> {
         before: vec![script.into()],
         environment: PASEO_AS_NODE,
     })
+}
+
+/// A script that Node runs in place of a program that belongs to the system.
+pub fn of_system(program: &Path) -> Option<Command> {
+    let given = given();
+    let script = given["programs"][program.file_stem()?.to_str()?].as_str()?;
+    let mut command = hidden(given["node"].as_str()?);
+    command.arg(script);
+    Some(command)
+}
+
+/// The file that says that the permissions of the data folder are done, for a test that looks at
+/// them; without it they are left alone.
+pub fn permissions_done() -> Option<PathBuf> {
+    Some(given()["permissions"].as_str()?.into())
 }
 
 /// Writes down what would open a window, and starts something that ends as the test says.

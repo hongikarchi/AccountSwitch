@@ -2,6 +2,7 @@
 //! connections and nobody else gets an answer, so there is nothing for an async runtime to win.
 
 use std::{
+    borrow::Cow,
     io::{self, Read, Write},
     net::{TcpListener, TcpStream},
     sync::Arc,
@@ -9,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use crate::access::{Access, Reply, Request};
+use crate::access::{Access, Body, Reply, Request};
 
 /// The largest start of a request, its headers included.
 const MOST_HEAD: usize = 16 * 1024;
@@ -18,6 +19,8 @@ const QUIET: Duration = Duration::from_secs(10);
 /// Address space for every connection; only what one touches is really taken.
 /// The deepest JSON that serde reads takes about a third of it in a debug build.
 const STACK: usize = 1024 * 1024;
+const JSON_HEADERS: &str =
+    "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n";
 
 pub fn serve(listener: &TcpListener, access: Access) {
     let access = Arc::new(access);
@@ -114,10 +117,12 @@ fn only<'a>(headers: &[httparse::Header<'a>], name: &str) -> io::Result<Option<&
 }
 
 fn send(mut stream: &TcpStream, reply: &Reply, with_body: bool) -> io::Result<()> {
-    let body = reply.body.to_string();
+    let (headers, body): (&str, Cow<[u8]>) = match &reply.body {
+        Body::Json(value) => (JSON_HEADERS, value.to_string().into_bytes().into()),
+        Body::File(file) => (&file.headers, file.content.into()),
+    };
     let mut answer = format!(
-        "HTTP/1.1 {} \r\nContent-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\
-         Keep-Alive: timeout=5\r\nContent-Length: {}\r\n",
+        "HTTP/1.1 {} \r\n{headers}Keep-Alive: timeout=5\r\nContent-Length: {}\r\n",
         reply.status,
         body.len()
     );
@@ -125,10 +130,12 @@ fn send(mut stream: &TcpStream, reply: &Reply, with_body: bool) -> io::Result<()
         answer += &format!("Set-Cookie: {cookie}\r\n");
     }
     answer += "\r\n";
+    // The two in one, so that a short answer is one packet.
+    let mut answer = answer.into_bytes();
     if with_body {
-        answer += &body;
+        answer.extend_from_slice(&body);
     }
-    stream.write_all(answer.as_bytes())
+    stream.write_all(&answer)
 }
 
 #[cfg(test)]
@@ -172,8 +179,8 @@ mod tests {
                 "{post}{own}Content-Length: 2\r\n\r\n{{}}\
                  {post}{own}Content-Length: {}\r\n\r\n{large}\
                  GET /api/v1/accounts HTTP/1.1\r\nHost: elsewhere\r\n\r\n\
-                 HEAD / HTTP/1.1\r\n{own}\r\n\
-                 GET / HTTP/1.1\r\n{own}Connection: close\r\n\r\n",
+                 HEAD /nothing HTTP/1.1\r\n{own}\r\n\
+                 GET /nothing HTTP/1.1\r\n{own}Connection: close\r\n\r\n",
                 large.len()
             )
             .into_bytes()

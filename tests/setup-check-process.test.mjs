@@ -199,8 +199,10 @@ function computer(claudeDoes = () => version) {
     const script = join(directory, name + '.mjs');
     writeFileSync(script, text);
     const path = join(directory, windows ? name + '.cmd' : name);
-    const start = `"${process.execPath}" "${script}"`;
-    writeFileSync(path, windows ? `@${start}\r\n` : `#!/bin/sh\nexec ${start}\n`);
+    const node = `"${process.execPath}"`;
+    // cmd reads the file in the system's code page, not in UTF-8, so it holds no path of the test.
+    const shim = `@${node} "%~dp0${name}.mjs"\r\n`;
+    writeFileSync(path, windows ? shim : `#!/bin/sh\nexec ${node} "${script}"\n`);
     chmodSync(path, 0o755);
     return path;
   };
