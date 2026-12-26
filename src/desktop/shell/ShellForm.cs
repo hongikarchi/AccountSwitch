@@ -14,7 +14,7 @@ namespace AccountSwitch.Desktop
     internal sealed class ShellForm : Form
     {
         private readonly ShellContext context;
-        private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
+        private readonly PageView view = new PageView { Dock = DockStyle.Fill };
         private readonly Label problem = new Label
         {
             Dock = DockStyle.Fill,
@@ -104,6 +104,7 @@ namespace AccountSwitch.Desktop
             };
             core.WebMessageReceived += OnPageMessage;
             ready = true;
+            SetMemory();
             if (opened != null) Navigate(opened);
         }
 
@@ -230,7 +231,7 @@ namespace AccountSwitch.Desktop
         /// <summary>Show the page (first time: the launch link that signs the window in).</summary>
         public void Open(string url)
         {
-            if (opened != null && url == opened && view.Visible) return;
+            if (url == opened) return;
             opened = url;
             if (ready) Navigate(url);
         }
@@ -244,6 +245,33 @@ namespace AccountSwitch.Desktop
             // After the first sign-in the session cookie is enough; keep the current page.
             if (view.Source == null || !view.Source.AbsoluteUri.StartsWith(origin, StringComparison.Ordinal))
                 view.CoreWebView2.Navigate(url);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) SetMemory();
+        }
+
+        /// <summary>In the tray the page gives memory back, and goes on working (SPEC 2.5, ADR-049).</summary>
+        private void SetMemory()
+        {
+            if (!ready) return;
+            try
+            {
+                view.CoreWebView2.MemoryUsageTargetLevel =
+                    Visible ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+            }
+            catch (Exception)
+            {
+                // A WebView2 too old for it, or one whose process has ended: the window works without.
+            }
+        }
+
+        /// <summary>Windows Forms tells a control that its window shows, but not that it hides.</summary>
+        private sealed class PageView : WebView2
+        {
+            public void WindowHidden() => OnVisibleChanged(EventArgs.Empty);
         }
 
         /// <summary>No WebView2 runtime on this PC (SPEC 2.5).</summary>
@@ -282,6 +310,9 @@ namespace AccountSwitch.Desktop
                 case CloseAction.HideToTray:
                     e.Cancel = true;
                     Hide();
+                    // Only now: before, the window would stand empty for a moment.
+                    view.WindowHidden();
+                    SetMemory();
                     context.Hidden();
                     return;
                 case CloseAction.RequestQuit:
