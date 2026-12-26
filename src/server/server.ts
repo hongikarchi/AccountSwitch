@@ -13,6 +13,7 @@ import { providers } from '../core/providers.ts';
 import { executable, status } from '../core/cli.ts';
 import { DefaultLogin } from '../core/accounts/default-login.ts';
 import { AutoSwitch } from '../core/accounts/auto-switch.ts';
+import { LowUsage } from '../core/accounts/low-usage.ts';
 import { Launcher, type LauncherOptions } from '../core/launcher/launcher.ts';
 import { PaseoLauncher, type PaseoLauncherOptions } from '../core/launcher/launcher-paseo.ts';
 import { SecretStore, type SecretStoreOptions } from '../core/secret-store.ts';
@@ -177,7 +178,13 @@ export async function startServer({
         release();
       }
     });
-  const autoSwitch = new AutoSwitch({ usage: accountUsage, profiles, switchTo });
+  const autoSwitch = new AutoSwitch({
+    usage: accountUsage,
+    profiles,
+    switchTo,
+    checked: () => lowUsage.update(),
+  });
+  const lowUsage = new LowUsage({ directory, profiles, usage: accountUsage, autoSwitch });
   autoSwitch.start();
   /** An added account's own folder, to sign in or out; the active one's login is the default. */
   /**
@@ -283,9 +290,11 @@ export async function startServer({
       }
       // Per-account sign-in, usage and reset times; the usage settings.
       if (url.pathname === '/api/v1/accounts/usage' && request.method === 'GET') {
+        const accounts = await accountUsage.all(url.searchParams.get('refresh') === '1');
+        lowUsage.update();
         send(200, {
           settings: accountUsage.settings(),
-          accounts: await accountUsage.all(url.searchParams.get('refresh') === '1'),
+          accounts,
           autoSwitch: { last: autoSwitch.last, failure: autoSwitch.failure },
         });
         return;
@@ -299,6 +308,7 @@ export async function startServer({
           .strict()
           .parse(await body(request));
         const settings = accountUsage.setSettings(input);
+        lowUsage.update();
         // Turned on or retuned: check now instead of within the minute.
         if (settings.autoSwitch) void autoSwitch.tick().catch(() => {});
         send(200, { settings });
@@ -343,6 +353,7 @@ export async function startServer({
           .strict()
           .parse(await body(request));
         await switchTo(input.provider, input.id);
+        lowUsage.update();
         send(200, profiles.list());
         return;
       }
@@ -572,6 +583,18 @@ export async function startServer({
           .strict()
           .parse(await body(request));
         send(200, await setup.setQuestionNews(on));
+        return;
+      }
+      if (url.pathname === '/api/v1/setup/low-usage-notice' && request.method === 'GET') {
+        send(200, setup.lowUsageNotice());
+        return;
+      }
+      if (url.pathname === '/api/v1/setup/low-usage-notice' && request.method === 'PUT') {
+        const { on } = z
+          .object({ on: z.boolean() })
+          .strict()
+          .parse(await body(request));
+        send(200, setup.setLowUsageNotice(on));
         return;
       }
       if (url.pathname === '/api/v1/setup/log' && request.method === 'GET') {

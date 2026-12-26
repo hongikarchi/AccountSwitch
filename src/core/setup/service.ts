@@ -1,4 +1,5 @@
 import { DomainError } from '../errors.ts';
+import { nodeThere } from './ai-settings-pc.ts';
 import {
   realCheckDeps,
   refreshEnginePath,
@@ -7,6 +8,7 @@ import {
   type CheckDeps,
 } from './checks.ts';
 import { stuckClaudeUpdate } from './claude-update.ts';
+import { hooksOn, NEWS_CLAUDE, setHooks } from './hook-switch.ts';
 import {
   buildInstallDeps,
   realInstallFiles,
@@ -16,7 +18,7 @@ import {
 import { fetchBytes } from './install-download.ts';
 import { readLogTail, SetupLog } from './install-log.ts';
 import { catalog, catalogFor } from './manifest.ts';
-import { NEWS_CLAUDE, questionNewsOn, setQuestionNews } from './question-news.ts';
+import { LOW_USAGE_NOTICE, QUESTION_NEWS, type OwnHooks } from './own-hooks.ts';
 import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
@@ -118,15 +120,21 @@ export class SetupService {
     return readLogTail(files, this.directory, now?.() ?? new Date());
   }
 
-  private newsDeps() {
+  private hookDeps() {
     const { files = realInstallFiles, now = () => new Date() } = this.installOverrides;
     const { platform, home } = this.deps;
     return { files, now, platform, home, directory: this.directory };
   }
+  private setHooks(ours: OwnHooks, on: boolean) {
+    // A run may be writing the same files.
+    if (this.closing || this.installer?.active()) throw new DomainError('SETUP_RUN_ACTIVE');
+    setHooks(this.hookDeps(), ours, on);
+    return { on: hooksOn(this.hookDeps(), ours) };
+  }
 
   /** The switch for waiting questions (SPEC 3.11), as the file has it. */
   questionNews() {
-    return { on: questionNewsOn(this.newsDeps()) };
+    return { on: hooksOn(this.hookDeps(), QUESTION_NEWS) };
   }
 
   async setQuestionNews(on: boolean) {
@@ -136,10 +144,17 @@ export class SetupService {
       if (!found?.foundVersion || isNewer(NEWS_CLAUDE, found.foundVersion))
         throw new DomainError('QUESTION_NEWS_CLAUDE_OLD');
     }
-    // A run may be writing the same files.
-    if (this.closing || this.installer?.active()) throw new DomainError('SETUP_RUN_ACTIVE');
-    setQuestionNews(this.newsDeps(), on);
-    return this.questionNews();
+    return this.setHooks(QUESTION_NEWS, on);
+  }
+
+  /** The switch for the notice about a short account (SPEC 3.11), as the file has it. */
+  lowUsageNotice() {
+    return { on: hooksOn(this.hookDeps(), LOW_USAGE_NOTICE) };
+  }
+
+  setLowUsageNotice(on: boolean) {
+    if (on && !nodeThere(this.deps)) throw new DomainError('HOOKS_NODE_MISSING');
+    return this.setHooks(LOW_USAGE_NOTICE, on);
   }
 
   /** The engine is closing: stop the run gently, and wait for it no longer than SPEC 3.4 allows. */

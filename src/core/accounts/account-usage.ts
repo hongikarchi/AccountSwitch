@@ -53,6 +53,24 @@ const settingsSchema = z.object({
 });
 export type UsageSettings = z.infer<typeof settingsSchema>;
 
+/** The use that counts: the higher of the 5-hour and the 7-day one. */
+export const load = (usage: AccountUsage) =>
+  usage.limitReached ? Infinity : Math.max(usage.session?.percent ?? 0, usage.weekly?.percent ?? 0);
+/** Whether the numbers were read in the last ten minutes. */
+export const recent = (usage: AccountUsage, now: number) =>
+  Math.abs(now - Date.parse(usage.checkedAt ?? '')) < UNREAD_MS;
+/**
+ * Whether an account can take over at this threshold: signed in, its use known and not for long
+ * unread, and at least HYSTERESIS below (so two accounts near the line do not take turns).
+ */
+export const hasRoom = (usage: AccountUsage, threshold: number, now: number) =>
+  usage.signedIn &&
+  // A login the provider refused looks signed in but fails on first use.
+  usage.error !== 'LOGIN_EXPIRED' &&
+  !!(usage.session || usage.weekly) &&
+  (usage.state === 'ok' || recent(usage, now)) &&
+  load(usage) < threshold - HYSTERESIS;
+
 const readJson = (file: string): unknown => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
@@ -424,48 +442,37 @@ export class AccountUsageService {
       for (const id of accountIds(data, provider)) rows.push(await this.get(provider, id, force));
     return rows;
   }
-  private load(usage: AccountUsage) {
-    if (usage.limitReached) return Infinity;
-    return Math.max(usage.session?.percent ?? 0, usage.weekly?.percent ?? 0);
+  /** What was read last of a service's accounts, old or not. Asks nobody. */
+  cached(provider: Provider) {
+    return accountIds(this.options.profiles.list(), provider)
+      .map((id): AccountUsage | undefined => this.cache.get(this.key(provider, id)))
+      .filter((usage) => usage !== undefined);
   }
   /**
    * The account to use: the current one unless it is signed out, limited or at the threshold;
-   * then the signed-in account of the same service with the most headroom, among those whose
-   * usage is known, not for long unread, and at least HYSTERESIS below the threshold (so two
-   * accounts near the line do not take turns). `limited`: the current one cannot be used at all.
+   * then the account of the same service with the most headroom, among those with room (hasRoom).
+   * `limited`: the current one cannot be used at all.
    */
   async choose(provider: Provider, current: string) {
     const settings = this.settings();
     if (!settings.autoSwitch) return { id: current, switched: false };
     const now = await this.get(provider, current);
-    if (now.signedIn && this.load(now) < settings.threshold)
-      return { id: current, switched: false };
+    if (now.signedIn && load(now) < settings.threshold) return { id: current, switched: false };
     const data = this.options.profiles.list();
     const others = await Promise.all(
       accountIds(data, provider)
         .filter((id) => id !== current)
         .map((id) => this.get(provider, id)),
     );
-    const known = (usage: AccountUsage) => !!(usage.session || usage.weekly);
-    const age = (usage: AccountUsage) =>
-      Math.abs(this.options.now() - Date.parse(usage.checkedAt ?? ''));
     const best = others
-      .filter(
-        (usage) =>
-          usage.signedIn &&
-          // A login the provider refused looks signed in but fails on first use.
-          usage.error !== 'LOGIN_EXPIRED' &&
-          known(usage) &&
-          (usage.state === 'ok' || age(usage) < UNREAD_MS) &&
-          this.load(usage) < settings.threshold - HYSTERESIS,
-      )
-      .sort((a, b) => this.load(a) - this.load(b))[0];
+      .filter((usage) => hasRoom(usage, settings.threshold, this.options.now()))
+      .sort((a, b) => load(a) - load(b))[0];
     if (!best) return { id: current, switched: false };
     return {
       id: best.id,
       switched: true,
       from: current,
-      limited: !now.signedIn || this.load(now) >= 100,
+      limited: !now.signedIn || load(now) >= 100,
     };
   }
 }

@@ -8,6 +8,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -262,7 +263,7 @@ const login = (...args) => start(['login', ...args], { tty: terminal });
 // Accounts of both services; "공용" is in both. One is named after its mail address.
 signIn('claude-cli', 'firstperson');
 signIn('codex-cli', 'secondperson');
-usage.set('thirdperson', [83, 41]);
+usage.set('thirdperson', [93, 41]);
 const work = await account('claude-cli', '작업 계정', 'thirdperson', {
   refreshTokenExpiresAt: Date.parse('2099-03-04T12:00:00Z'),
 });
@@ -279,7 +280,7 @@ test('list shows every account, with mail addresses masked and control character
   assert.match(claude, /^Claude\n {2}기본 계정 \[사용 중\]\n {4}fi\*\*\*@example\.com · max\n/);
   assert.match(
     claude,
-    / {2}작업 계정\n {4}th\*\*\*@example\.com · max\n {4}5시간 83% \(.+에 초기화\)\n {4}7일 41%\n {4}로그인 끝나는 날: 2099\. 3\. [45]\.\n/,
+    / {2}작업 계정\n {4}th\*\*\*@example\.com · max\n {4}5시간 93% \(.+에 초기화\)\n {4}7일 41%\n {4}로그인 끝나는 날: 2099\. 3\. [45]\.\n/,
   );
   assert.match(claude, / {2}fo\*\*\*@example\.com\n/);
   assert.match(claude, / {2}공용\n(?: {4}.+\n)+? {4}로그인이 끝남\. 다시 로그인해야 함\n/);
@@ -305,6 +306,27 @@ test('use switches to the named account, and says so when it already is', async 
   await command(['use', '기본 계정', 'claude']);
   assert.equal((await command(['use', 'fourthperson@example.com'])).code, 0);
   assert.equal(await inUse('claude-cli'), mail);
+});
+
+test('while the account in use runs short, the hook has the AI say it (SPEC 3.11)', async () => {
+  const file = join(data, 'low-usage', 'account.json');
+  assert.equal(existsSync(file), false);
+  await command(['use', '작업 계정']);
+  // Not the one whose sign-in has ended, and not the one that is signed out.
+  const others = ['기본 계정', 'fourthperson@example.com'];
+  const low = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual([low.name, low.others.map(({ name }) => name)], ['작업 계정', others]);
+  const context = execFileSync(process.execPath, [join(script, '..', 'low-usage.mjs')], {
+    env: { ...process.env, ACCOUNTSWITCH_DATA: data },
+    input: JSON.stringify({ transcript_path: join(root, 'chat.jsonl') }),
+    encoding: 'utf8',
+  });
+  assert.match(
+    context,
+    /Claude 계정\(작업 계정\)은 5시간 한도의 93%를 .+ fo\*\*\*@example\.com\(20% 사용\)/,
+  );
+  await command(['use', 'fourthperson@example.com']);
+  assert.equal(existsSync(file), false);
 });
 
 test('a name in both services, an unknown one and a signed-out account are refused', async () => {
@@ -809,7 +831,7 @@ test('list --json of the app itself, and nothing on standard output when it fail
   assert.equal(typeof autoSwitch.on, 'boolean');
   assert.equal(accounts.length, 8);
   const spent = accounts.find((row) => row.name === '작업 계정');
-  assert.equal(spent.fiveHour.usedPercent, 83);
+  assert.equal(spent.fiveHour.usedPercent, 93);
   // Fresh, and still said when it was read.
   assert.ok(Math.abs(Date.now() - Date.parse(spent.checkedAt)) < 600_000);
   assert.equal(accounts.find((row) => row.name === '빈 계정').checkedAt, null);
