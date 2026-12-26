@@ -5,8 +5,8 @@ import { isObject } from './json.ts';
 import { hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
 import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 
-// SPEC 3.11: the plan of the AI work settings against this PC, and applying it. The plan only
-// reads; applying backs up what it replaces before writing it. There is one way to apply
+// SPEC 3.11: the plan of the AI work settings against this PC. It only reads: ai-settings-text.ts
+// words it for the screen, and ai-settings-apply.ts writes it. There is one way to apply
 // (ADR-024): rule files and shipped skills are always the shipped version, a changed one backed up
 // first; the two settings files only get the keys they lack.
 
@@ -14,7 +14,7 @@ import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 export type AiSettingsAction = 'add' | 'same' | 'fill' | 'update' | 'replace' | 'skip';
 
 /** One row of the plan: one target on this PC. */
-interface AiSettingsRow {
+export interface AiSettingsRow {
   /**
    * Stable: `rules:claude`, `rules:codex`, `settings`, `skill:<name>`, `agents-skill:<name>`, `paseo`,
    * `paseo-plugin`.
@@ -107,7 +107,7 @@ export interface AiReader {
 }
 
 /** A file of a skill folder that AccountSwitch wrote and the content no longer has. */
-interface StaleFile {
+export interface StaleFile {
   /** Relative to the skill folder, with `/`. */
   relative: string;
   /** The hashes AccountSwitch wrote it with: only a file that still has one is removed. */
@@ -183,7 +183,7 @@ export function leaves(
 const lookup = (value: unknown, path: string) =>
   path.split('.').reduce<unknown>((at, key) => (isObject(at) ? at[key] : undefined), value);
 
-const listed = (changed: string[]) =>
+export const listed = (changed: string[]) =>
   changed.length > 3
     ? `${changed.slice(0, 3).join(', ')} 외 ${changed.length - 3}개`
     : changed.join(', ');
@@ -470,7 +470,7 @@ function paseoRow(reader: AiReader, places: Places, content: string) {
 }
 
 /** The plugin that archives merged task workspaces (SPEC 3.11, ADR-046). */
-const PASEO_PLUGIN = 'accountswitch-archive-merged';
+export const PASEO_PLUGIN = 'accountswitch-archive-merged';
 
 function paseoPluginRow(reader: AiReader, places: Places, content: AiContent) {
   const folder = places.join(places.paseoFolder, 'accountswitch', PASEO_PLUGIN);
@@ -610,207 +610,3 @@ const SETTLED: AiSettingsAction[] = ['same', 'skip'];
 /** Rows a press of 설치 writes: everything that is not 같음 or 건너뜀. */
 export const pendingRows = (rows: PlannedRow[]) =>
   rows.filter((row) => !SETTLED.includes(row.action));
-
-/** What the check, the row's lines and the log call a row. */
-function rowLabel(row: Pick<AiSettingsRow, 'id'>) {
-  if (row.id === 'rules:claude') return '전체 규칙';
-  if (row.id === 'rules:codex') return 'Codex CLI 규칙';
-  if (row.id === 'settings') return 'Claude 설정';
-  if (row.id === 'paseo') return 'Paseo 설정';
-  if (row.id === 'paseo-plugin') return 'Paseo 플러그인';
-  if (row.id === 'agents-skills') return 'Codex CLI 스킬';
-  const [kind, name] = row.id.split(':');
-  return kind === 'agents-skill' ? `Codex CLI 스킬 ${name}` : `스킬 ${name}`;
-}
-
-/** Where the backups of every run go, as the page says it. */
-const BACKUP_PLACE = '~/.claude/backups/';
-
-const named = (rows: AiSettingsRow[]) => listed(rows.map(rowLabel));
-const counted = (word: string, rows: AiSettingsRow[], names = true) =>
-  rows.length ? `${word} ${rows.length}개${names ? `(${named(rows)})` : ''}` : undefined;
-const of = (rows: AiSettingsRow[], action: AiSettingsAction) =>
-  rows.filter((row) => row.action === action);
-/** What a press adds or updates, in the words of SPEC 3.11; a long list of new things has no names. */
-const doing = (rows: AiSettingsRow[], names = true) =>
-  [
-    counted('새로 넣기', of(rows, 'add'), false),
-    counted('채워 넣기', of(rows, 'fill'), names),
-    counted('새 버전', of(rows, 'update'), names),
-  ]
-    .filter(Boolean)
-    .join(' · ');
-const backsUp = (rows: AiSettingsRow[]) =>
-  rows.some((row) => ['fill', 'update', 'replace'].includes(row.action));
-/** The rows found changed, or not AccountSwitch's: the one thing to know before pressing. */
-const changedLine = (rows: AiSettingsRow[], verb: string) => {
-  const changed = of(rows, 'replace');
-  return changed.length
-    ? `고쳐져 있거나 따로 있던 ${changed.length}개(${named(changed)})는 백업한 뒤 새 버전으로 ${verb}.`
-    : undefined;
-};
-/** What the Paseo plugin does: it archives workspaces by itself, so the row says so. */
-const pluginLine = (rows: AiSettingsRow[]) => rows.find((row) => row.id === 'paseo-plugin')?.detail;
-const sentence = (text: string) => (text ? `${text}.` : undefined);
-
-/**
- * What the row says before 설치 is pressed (SPEC 3.11): what a press would do, and by name the files
- * it found changed and will back up and replace. Undefined with nothing to do.
- */
-export function planSummary(rows: AiSettingsRow[]) {
-  const pending = pendingRows(rows);
-  if (!pending.length) return undefined;
-  return [sentence(doing(pending, false)), changedLine(pending, '바꿉니다'), pluginLine(pending)]
-    .filter(Boolean)
-    .join(' ');
-}
-
-/** The tooltip of that line: where what it replaces is kept. */
-export function planDetail(rows: AiSettingsRow[]) {
-  return backsUp(pendingRows(rows))
-    ? `바꾸는 파일은 먼저 ${BACKUP_PLACE} 에 백업합니다.`
-    : undefined;
-}
-
-/** What the row says after the run: what was put in, what was found changed and replaced, where the backup is. */
-export function resultSummary(rows: AiSettingsRow[], done: string[], backup: string | undefined) {
-  const written = rows.filter((row) => done.includes(row.id));
-  return [
-    sentence(doing(written)),
-    changedLine(written, '바꿨습니다'),
-    pluginLine(written),
-    backup ? `백업은 ${backup} 에 있습니다.` : undefined,
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
-/** Where a target goes inside the backup folder: `claude/…`, `codex/…`, `agents/…`, `paseo/…`. */
-function backupName(home: string, path: string, { paseoFolder, join }: Places) {
-  if (path.startsWith(paseoFolder)) return join('paseo', path.slice(paseoFolder.length));
-  const inside = path.slice(home.length).replace(/^[\\/]+/, '');
-  const [first, ...rest] = inside.split(/[\\/]/);
-  return join(first.replace(/^\./, ''), ...rest);
-}
-
-export interface AiWriter {
-  read: (path: string) => Buffer | undefined;
-  write: (path: string, data: string) => void;
-  copy: (from: string, to: string) => void;
-  remove: (path: string) => void;
-  /** Removes a folder only when nothing is in it. */
-  removeEmptyFolder: (path: string) => void;
-  /** Every file under a folder, by its path relative to it with `/`. */
-  filesUnder: (folder: string) => string[];
-  /** Runs Paseo's CLI with these arguments; the exit code tells. */
-  paseo: (args: string[]) => Promise<{ code: number | null }>;
-  log: (line: string) => void;
-  backupFolder: string;
-}
-
-interface AiOutcome {
-  written: Record<string, string>;
-  done: string[];
-  failed: { id: string; message: string }[];
-  backedUp: boolean;
-}
-
-/** Removes what `staleFiles` found, then the folders that left empty, never the skill folder. */
-function removeStale(folder: string, stale: StaleFile[], writer: AiWriter, places: Places) {
-  for (const { relative, hashes } of stale) {
-    const parts = relative.split('/');
-    const path = places.join(folder, ...parts);
-    // Read again: the plan may be older than a change someone made meanwhile.
-    const bytes = writer.read(path);
-    if (!bytes || !hashes.includes(sha256Hex(bytes))) continue;
-    writer.remove(path);
-    writer.log(`지움: ${places.show(path)}`);
-    for (let depth = parts.length - 1; depth > 0; depth--)
-      writer.removeEmptyFolder(places.join(folder, ...parts.slice(0, depth)));
-  }
-}
-
-/** Back up, then write, every row still to do. A row whose backup fails writes nothing. */
-export async function applyAiSettings(
-  rows: PlannedRow[],
-  writer: AiWriter,
-  places: Places,
-  home: string,
-  previous: Record<string, string>,
-): Promise<AiOutcome> {
-  const outcome: AiOutcome = { written: { ...previous }, done: [], failed: [], backedUp: false };
-  const backup = (path: string) => {
-    const to = places.join(writer.backupFolder, backupName(home, path, places));
-    writer.copy(path, to);
-    outcome.backedUp = true;
-  };
-  const setPaseo = async (path: string, value: unknown) => {
-    const result = await writer.paseo(['daemon', 'config', 'set', path, JSON.stringify(value)]);
-    if (result.code !== 0) throw new Error(`paseo daemon config set ${path}`);
-  };
-  for (const row of pendingRows(rows)) {
-    const { apply } = row;
-    if (!apply) continue;
-    try {
-      if (apply.kind === 'file') {
-        if (writer.read(apply.path) !== undefined) backup(apply.path);
-        writer.write(apply.path, apply.text);
-        if (apply.hash) outcome.written[row.id] = apply.hash;
-      } else if (apply.kind === 'skill' || apply.kind === 'withdraw') {
-        // Every file found in the folder, the user's own included; none when it is not there.
-        for (const folder of [
-          apply.kind === 'skill' ? apply.folder : undefined,
-          apply.former?.folder,
-        ]) {
-          if (!folder) continue;
-          for (const relative of writer.filesUnder(folder))
-            backup(places.join(folder, ...relative.split('/')));
-        }
-        if (apply.kind === 'skill') {
-          const hashes: Record<string, string> = {};
-          for (const [relative, text] of apply.files) {
-            writer.write(places.join(apply.folder, ...relative.split('/')), text);
-            hashes[relative] = sha256Hex(text);
-          }
-          // Before the manifest, so one that fails is still named there and tried again.
-          removeStale(apply.folder, apply.stale, writer, places);
-          writer.write(
-            places.join(apply.folder, SKILL_MANIFEST),
-            JSON.stringify({ version: 1, files: hashes }, null, 2) + '\n',
-          );
-        }
-        if (apply.former) {
-          removeStale(apply.former.folder, apply.former.stale, writer, places);
-          writer.removeEmptyFolder(apply.former.folder);
-        }
-      } else if (apply.kind === 'paseo-plugin') {
-        for (const [relative, text] of apply.files) {
-          const path = places.join(apply.folder, relative);
-          if (writer.read(path) !== undefined) backup(path);
-          writer.write(path, text);
-        }
-        const told = await writer.paseo(
-          apply.register ? ['plugin', 'install', apply.folder] : ['plugin', 'reload', PASEO_PLUGIN],
-        );
-        // Paseo is closed, or its plugins are off: it reads the config and the files when it starts.
-        if (told.code !== 0) {
-          writer.log('Paseo 플러그인은 Paseo를 다음에 켤 때 적용됩니다.');
-          if (apply.register) await setPaseo('plugins', apply.register);
-        }
-      } else {
-        if (writer.read(places.paseoConfig) !== undefined) backup(places.paseoConfig);
-        for (const { path, value } of apply.sets) await setPaseo(path, value);
-        // A daemon that is not running reads the file when it starts; that is no failure.
-        const reloaded = await writer.paseo(['reload']);
-        if (reloaded.code !== 0) writer.log('Paseo가 켜져 있지 않아서 다음에 켤 때 적용됩니다.');
-      }
-      outcome.done.push(row.id);
-      writer.log(`${rowLabel(row)}: ${row.action} (${row.target})`);
-    } catch (error) {
-      const message = `${rowLabel(row)}을(를) 넣지 못했습니다.`;
-      writer.log(`${message} ${(error as Error).message}`);
-      outcome.failed.push({ id: row.id, message });
-    }
-  }
-  return outcome;
-}
