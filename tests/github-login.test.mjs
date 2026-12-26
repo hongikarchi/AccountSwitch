@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/connections/github-login.ts';
 import { incomplete, plan, readAccount, readValue } from '../src/core/connections/git-settings.ts';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
+
+const { test } = engineTests(import.meta);
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here.
 const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh.mjs', import.meta.url));
@@ -16,7 +19,7 @@ const TOKEN = 'gho_FAKEtokenFAKEtokenFAKEtokenFAKE0000';
 
 const scratches = [];
 // A program a test started can hold a file a moment longer on Windows.
-test.after(() =>
+after(() =>
   scratches.forEach((folder) =>
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
   ),
@@ -53,7 +56,8 @@ function fakeGh(state = {}, git) {
   };
 }
 
-const server = (options) => signedInServer({ github: { git: FAKE_GIT, ...options } });
+const server = ({ env, ...programs }) =>
+  signedInServer({ env, programs: { git: FAKE_GIT, ...programs } });
 
 /** How often gh and git were started so far: each start adds a line to a log. */
 const started = () =>
@@ -96,8 +100,7 @@ async function ended(app, state) {
 
 test('sign in: code shown, then connected by itself, and no token ever leaves the engine', async () => {
   const gh = fakeGh();
-  process.env.GH_TOKEN = 'gho_fromTheEnvironment';
-  const app = await server({ gh: FAKE_GH });
+  const app = await server({ gh: FAKE_GH, env: { GH_TOKEN: 'gho_fromTheEnvironment' } });
   try {
     assert.deepEqual((await app.call('/github')).body, { state: 'disconnected' });
     const started = await app.call('/github/login', {});
@@ -133,9 +136,10 @@ test('sign in: code shown, then connected by itself, and no token ever leaves th
     // Nothing of GitHub 연결 is written to the data folder: no 키 store, no file of its own.
     assert.deepEqual(readdirSync(app.directory), ['profiles']);
   } finally {
-    delete process.env.GH_TOKEN;
     await app.close();
   }
+  // Once more when it has ended: nothing it wrote is still on its way.
+  for (const text of app.logged) assert.ok(!text.includes('gho_'), text);
 });
 
 test('sign out names the active login, and is refused when not connected', async () => {
@@ -290,6 +294,8 @@ test('after a sign-in, git gets the account name and the noreply e-mail, only wh
   } finally {
     await app.close();
   }
+  // Once more when it has ended: nothing it wrote is still on its way.
+  for (const text of app.logged) assert.ok(!text.includes('gho_'), text);
 
   // A name already there stays; only the empty e-mail is filled, and gh's login is the name.
   const kept = fakeGh({}, { config: { 'user.name': 'Someone Else' } });
@@ -337,7 +343,10 @@ test('a connected PC with empty git settings is told so, and filled only on the 
   fakeGh({ login: 'octo-cat' });
   const noGit = await server({ gh: FAKE_GH, git: null });
   try {
-    assert.deepEqual((await noGit.call('/github')).body, { state: 'connected', login: 'octo-cat' });
+    assert.deepEqual((await noGit.call('/github')).body, {
+      state: 'connected',
+      login: 'octo-cat',
+    });
     assert.equal((await noGit.call('/github/git', {})).body.code, 'GIT_UNAVAILABLE');
   } finally {
     await noGit.close();

@@ -1,6 +1,6 @@
 # Working notes
 
-AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/desktop/shell/`) and macOS (Swift, `src/desktop/mac/`). Both run the same local Node server (`src/server/`, built into `AccountSwitch-engine.exe`) and the same React page (`src/ui/`). Today it manages several Claude Code and Codex CLI subscription accounts. Version 0.3 adds a setup wizard that prepares a fresh Windows PC for modeling with Claude Code, a launcher that opens Claude Code or Codex CLI in a folder, and a black-and-white redesign.
+AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/desktop/shell/`) and macOS (Swift, `src/desktop/mac/`). Both run the same local Node server (`src/server/`, built into `AccountSwitch-engine.exe`) and the same React page (`src/ui/`). A Rust engine that is to take the server's place grows in `src/engine/` (#389) and is in no installer yet. Today it manages several Claude Code and Codex CLI subscription accounts. Version 0.3 adds a setup wizard that prepares a fresh Windows PC for modeling with Claude Code, a launcher that opens Claude Code or Codex CLI in a folder, and a black-and-white redesign.
 
 `README.md` introduces the app to someone who meets it for the first time; a fact of behavior lives in SPEC, and README links to it. For the current work read only the document you need:
 
@@ -35,7 +35,7 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
   - Release when finished work has gathered, or at once for a fix people are waiting for; not for every merge, and not while a task that belongs to it is half done. The checks below have passed on what is released.
   - Ask first when the release changes account switching or stored logins and keys, removes something people use, starts something without a press, or holds a choice the user has not made.
   - Afterwards tell the user what changed and what to do, such as updating the app.
-- Before reporting work done: `npm test`, `npm run typecheck`, `npm run format:check`, `npm run check:structure` (folders and names: the `code-manager` skill's rules, this repository's exceptions in `structure.json`, each the user's decision); for shell changes also `npm run build:desktop`.
+- Before reporting work done: `npm test`, `npm run typecheck`, `npm run format:check`, `npm run check:structure` (folders and names: the `code-manager` skill's rules, this repository's exceptions in `structure.json`, each the user's decision); for shell changes also `npm run build:desktop`; for changes of `src/engine` its `check` commands in `structure.json`, and for those or of a test that starts an engine `npm run test:rust` (PLAN 2).
 
 ## Workspaces (Paseo)
 

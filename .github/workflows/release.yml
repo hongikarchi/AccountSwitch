@@ -65,6 +65,35 @@ jobs:
             --outputDir release/installer --publish --tag "${{ github.ref_name }}" `
             --releaseName "AccountSwitch $version"
 
+  # The coming engine in Rust (src/engine, #389), beside the other jobs: checked, and asked what the
+  # tests ask today's. Nothing of it is in an installer, so no job waits for it.
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.build/engine-target
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+      - run: cargo fmt --check
+        working-directory: src/engine
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: src/engine
+      - run: cargo test --locked
+        working-directory: src/engine
+      - run: npm run test:rust
+
   # macOS (Apple silicon): tests, including the real login keychain, the app server built, ad hoc
   # signed and started once, the menu bar app around it, and on a tag its files in the release.
   mac:

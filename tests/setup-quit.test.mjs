@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -12,8 +11,9 @@ import {
 import { runMarkerFile } from '../src/core/setup/run-marker.ts';
 import { CLOSE_WAIT_MS, SetupService } from '../src/core/setup/service.ts';
 import { readSetupState, setupStateFile } from '../src/core/setup/state.ts';
-import { startServer } from '../src/server/server.ts';
+import { engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
 import {
+  commandName,
   exit,
   fakePc,
   itemOf,
@@ -22,6 +22,8 @@ import {
   until,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
+
+const { test } = engineTests(import.meta);
 
 // Quitting during an install run (SPEC 3.4). Every command here is a fake; nothing real starts.
 
@@ -354,8 +356,10 @@ test('no run starts once the engine is closing', () =>
 
 test('a server closing during a run stops it gently, and the state reads right afterwards', () =>
   withFolder(async (directory) => {
-    const pc = fakePc({ on: hangingWinget, stopGraceMs: FOREVER });
-    const app = await startServer({ directory, setupChecks: pc.check, setupInstall: pc.overrides });
+    const calls = join(directory, 'calls');
+    const finish = join(directory, 'finish');
+    const pc = { installs: true, winget: 'hangs', stopGraceMs: FOREVER, calls, finish };
+    const app = await startEngine({ directory, standIns: { pc } });
     const origin = new URL(app.url).origin;
     const session = await fetch(origin + '/api/v1/session', {
       method: 'POST',
@@ -369,25 +373,26 @@ test('a server closing during a run stops it gently, and the state reads right a
       body: JSON.stringify(auto('git', 'uv')),
     });
     assert.equal(started.status, 200);
-    await until(() => pc.finishCommand, 'winget started');
+    const winget = () => written(calls).some((call) => commandName(call) === 'winget');
+    await until(winget, 'winget started');
     assert.equal(markerThere(directory), true);
 
     const closing = app.close();
+    const progress = async () =>
+      (await fetch(origin + '/api/v1/setup/run', { headers: { Cookie } })).json();
+    while (!(await progress()).run.cancelling);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(pc.named('winget')[0].signal.aborted, false);
-    pc.add(GIT);
-    pc.finishCommand();
+    const aborted = () => written(calls).some((call) => call.aborted);
+    assert.equal(aborted(), false);
+    await writeFile(finish, '');
     await closing;
+    assert.equal(aborted(), false);
 
     assert.equal(markerThere(directory), false);
     assert.equal(stateItems(directory).git.status, 'done');
     assert.equal(stateItems(directory).uv.status, 'cancelled');
 
-    const again = await startServer({
-      directory,
-      setupChecks: fakePc().check,
-      setupInstall: fakePc().overrides,
-    });
+    const again = await startEngine({ directory, standIns: { pc: { installs: true, calls } } });
     try {
       const nextOrigin = new URL(again.url).origin;
       const nextSession = await fetch(nextOrigin + '/api/v1/session', {
