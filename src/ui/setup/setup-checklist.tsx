@@ -12,7 +12,6 @@ import {
   actionFor,
   canStart,
   cardGroups,
-  checkSummary,
   groupItems,
   hasOwnRow,
   hasPrograms,
@@ -23,20 +22,23 @@ import {
   isOwnRowGroup,
   pluginRow,
   resultsById,
+  usingGroups,
+  newsById,
+  updatable,
+  type Confirmation,
+} from './setup-logic.ts';
+import {
+  checkSummary,
   runAnnouncement,
   runOutcome,
   runSummary,
   stepFromCheck,
   stepFromGroup,
   stepFromRun,
-  usingGroups,
   foldSettled,
   foldView,
   isSettled,
-  newsById,
-  updatable,
-  type Confirmation,
-} from './setup-logic.ts';
+} from './setup-sentences.ts';
 import { ConfirmPanel, GroupLabel, StepRow, SummaryBar } from './setup-stepper.tsx';
 import { IconButton } from '../shared/icon.tsx';
 import { HookSwitches } from './hook-switches.tsx';
@@ -365,7 +367,7 @@ export function checklist({
           모두 업데이트
         </button>
       ) : null}
-      {/* SPEC 3.2: one run of everything missing on the checklist. macOS has only the panel. */}
+      {/* SPEC 3.2: one run of everything missing on the checklist. */}
       {picks ? (
         <button
           type="button"

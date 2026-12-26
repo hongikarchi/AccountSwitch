@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { api } from '../shared/gateway.ts';
-import { autoOpens } from './setup-logic.ts';
+import { autoOpens } from './setup-answers.ts';
 
 // Into the 설치 tab from elsewhere on the page.
 
