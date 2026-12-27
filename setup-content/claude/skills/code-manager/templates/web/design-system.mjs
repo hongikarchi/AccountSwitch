@@ -6,7 +6,7 @@
 //                                                           [--replace <path or glob>]... [--dry-run]
 //   node code-manager.mjs design-system update [--from <source folder>] [--map <file>]
 //                                              [--project <folder>] [--replace <path or glob>]...
-//                                              [--remove-gone] [--dry-run]
+//                                              [--taken <file>]... [--remove-gone] [--dry-run]
 //
 // The source's layout is not assumed. A small mapping file says what goes where:
 //
@@ -39,6 +39,12 @@
 // stays. `--remove-gone` (on `update`) deletes those the project has not changed (the recorded
 // SHA-256), each backed up into the same folder first, and drops them from the record; a changed
 // one, or one already deleted here, stays listed. A folder left empty goes too, but not a place.
+//
+// A file changed here and in the source is merged by hand. `--taken` (on `update`, repeatable; the
+// file's path in the project) then records the source's current SHA-256 as its base and leaves the
+// file alone. It takes only a file this run finds changed on both sides, and only while the source
+// still has it as in the recorded commit, the version the last `update` listed: a newer or an
+// uncommitted one is told and not recorded. A name that recorded nothing makes the exit code 1.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -208,6 +214,8 @@ function writeManifest(project, manifest) {
 
 const REMOVE_GONE_HINT =
   'hint: to delete the ones this project has not changed, run again with --remove-gone; each is backed up first';
+const TAKEN_HINT =
+  "hint: after merging one by hand, run again with --taken <file>: the source's version is recorded as merged, and the file is listed here again only when the source changes it again";
 const REPLACE_HINT =
   "hint: to take the source's instead, run again with --replace '<path or glob>' (for example 'src/components/**'); each is backed up first";
 
@@ -217,18 +225,20 @@ function show(title, list) {
   for (const item of list) console.log(`  ${item}`);
 }
 
-/** Takes every `--replace <value>` out of argv; the shared parser keeps only one value. */
-function takeReplace(argv, Stop) {
+/** Takes every `<option> <value>` out of argv; the shared parser keeps only one value. */
+function takeAll(argv, option, value, Stop) {
   const rest = [];
-  const patterns = [];
+  const values = [];
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] !== '--replace') rest.push(argv[i]);
+    if (argv[i] !== option) rest.push(argv[i]);
     else if (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))
-      throw new Stop(2, '--replace needs a path or a glob');
-    else patterns.push(argv[(i += 1)]);
+      throw new Stop(2, `${option} needs ${value}`);
+    else values.push(argv[(i += 1)]);
   }
-  return { rest, patterns };
+  return [rest, values];
 }
+
+const takeReplace = (argv, Stop) => takeAll(argv, '--replace', 'a path or a glob', Stop);
 
 /** `*` and `?` stay inside a folder, `**` crosses folders. */
 function globToRegex(glob) {
@@ -352,7 +362,7 @@ function designLine(project) {
 }
 
 function add(argv, { Stop, parse }) {
-  const { rest, patterns } = takeReplace(argv, Stop);
+  const [rest, patterns] = takeReplace(argv, Stop);
   const args = parse(rest, { flags: ['dry-run'], values: ['map', 'project'] });
   const replace = replacer(patterns);
   const folder = backupFolder();
@@ -440,7 +450,9 @@ function add(argv, { Stop, parse }) {
 }
 
 function update(argv, { Stop, parse }) {
-  const { rest, patterns } = takeReplace(argv, Stop);
+  const [others, patterns] = takeReplace(argv, Stop);
+  const [rest, names] = takeAll(others, '--taken', 'the path of a file in the project', Stop);
+  const taken = new Set(names.map((name) => posixJoin(name.replace(/\\/g, '/'))));
   const args = parse(rest, {
     flags: ['dry-run', 'remove-gone'],
     values: ['from', 'map', 'project'],
@@ -462,6 +474,12 @@ function update(argv, { Stop, parse }) {
     throw new Stop(
       2,
       `Where the design system's checkout is on this PC is not known (${source ? `${source} is not there` : `git config ${CONFIG_KEY} is not set`}). Say it with --from <folder>: a checkout of the design system's repository (docs/DESIGN.md names it)${manifest.source?.commit ? ` that has commit ${manifest.source.commit.slice(0, 12)}, the one last brought` : ''}. It is then kept in git config ${CONFIG_KEY}, outside the repository.`,
+    );
+  const last = manifest.source?.commit;
+  if (taken.size && !last)
+    throw new Stop(
+      1,
+      `--taken needs the source's commit in ${MANIFEST}: run \`design-system update\` with a git checkout of the source first`,
     );
   const given = args.map && path.resolve(args.map);
   if (given && !fs.existsSync(given)) throw new Stop(2, `no mapping file: ${given}`);
@@ -489,6 +507,8 @@ function update(argv, { Stop, parse }) {
     same: [],
     changedHere: [],
     changedBoth: [],
+    taken: [],
+    notSeen: [],
     deletedHere: [],
     inTheWay: [],
     swapped: [],
@@ -524,9 +544,17 @@ function update(argv, { Stop, parse }) {
         lists.swapped.push(to);
       } else lists.inTheWay.push(to);
     } else if (!there) lists.deletedHere.push(to);
-    else if (sha(there) !== recorded.sha256)
-      (hash === recorded.sha256 ? lists.changedHere : lists.changedBoth).push(to);
-    else if (hash === recorded.sha256) lists.same.push(to);
+    else if (sha(there) !== recorded.sha256) {
+      if (hash === recorded.sha256) lists.changedHere.push(to);
+      else if (!taken.delete(to)) lists.changedBoth.push(to);
+      else if (git(source, 'diff', '--quiet', last, '--', from) === null) {
+        lists.changedBoth.push(to);
+        lists.notSeen.push(`${to} (git diff ${last.slice(0, 12)} -- ${from})`);
+      } else {
+        manifest.files[to] = { from, sha256: hash };
+        lists.taken.push(to);
+      }
+    } else if (hash === recorded.sha256) lists.same.push(to);
     else {
       write();
       lists.updated.push(to);
@@ -592,6 +620,18 @@ function update(argv, { Stop, parse }) {
     'changed in this project AND in the source, left as they are: bring these by hand',
     lists.changedBoth,
   );
+  if (lists.changedBoth.length) console.log(TAKEN_HINT);
+  show(
+    `${args['dry-run'] ? 'would record' : 'recorded'} as merged by hand with the source's version of commit ${last?.slice(0, 12)}, left as they are`,
+    lists.taken,
+  );
+  show(
+    '--taken not recorded: the source changed it after the last update, or has not committed it. See what is new there with the command beside it, merge that, then run again',
+    lists.notSeen,
+  );
+  show('--taken not recorded: this run did not find it changed in this project AND in the source', [
+    ...taken,
+  ]);
   show('deleted in this project, not brought back', lists.deletedHere);
   showReplace(lists.swapped, folder, args['dry-run'], replace.unused());
   show('in the way: new in the source, but the project has its own file there', lists.inTheWay);
@@ -605,7 +645,7 @@ function update(argv, { Stop, parse }) {
   show("removed the scaffold's empty placeholder", dropped);
   if (ignored)
     console.log(`${IGNORE}: the places the mapping fills, so Prettier leaves their form`);
-  return 0;
+  return taken.size || lists.notSeen.length ? 1 : 0;
 }
 
 export function run(argv, helpers) {

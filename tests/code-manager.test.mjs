@@ -1677,6 +1677,93 @@ test('design-system update --remove-gone deletes only the unchanged files the so
   assert.deepEqual(rulesOf(root), []);
 });
 
+test('design-system update --taken records a file merged by hand, and only in the version listed', (t) => {
+  const root = webProject(t);
+  const source = designSystem(t);
+  assert.equal(run(root, 'design-system', 'add', source).code, 0);
+  const css = 'src/components/button/Button.css';
+  const tsx = 'src/components/button/Button.tsx';
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+  const recorded = () => JSON.parse(read('design-system.json')).files;
+  const update = (...args) => run(root, 'design-system', 'update', ...args);
+  const both =
+    /in this project AND in the source, left as they are: bring these by hand \(1\):\n {2}/;
+  const here = /left as they are \(the source did not change them\) \(1\):\n {2}/;
+  const listed = (result, heading, file) =>
+    assert.match(result.out, new RegExp(heading.source + file.replaceAll('.', '\\.')));
+
+  write(root, css, '.button { color: red; }\n');
+  write(source, 'ui/Button/Button.css', '.button { padding: 0; }\n');
+  commit(source, 'design system 2');
+  const first = update();
+  listed(first, both, css);
+  assert.match(first.out, /Button\.css\nhint: after merging one by hand, run again with --taken/);
+  const merged = '.button { color: red; padding: 0; }\n';
+  write(root, css, merged);
+
+  // A dry run says what it would record and writes nothing.
+  const before = read('design-system.json');
+  const dry = update('--taken', css, '--dry-run');
+  assert.equal(dry.code, 0, dry.out + dry.err);
+  assert.match(dry.out, /would record as merged by hand/);
+  assert.equal(read('design-system.json'), before);
+
+  // A name that is not changed on both sides records nothing.
+  write(root, 'src/tokens/tokens.ts', 'export const tokens = {} as const;\n');
+  const wrong = ['src/components/button/Buton.css', tsx, 'src/tokens/tokens.ts', 'src/main.tsx'];
+  const refused = update(...wrong.flatMap((name) => ['--taken', name]));
+  assert.equal(refused.code, 1);
+  assert.ok(
+    refused.out.includes(
+      `did not find it changed in this project AND in the source (4):\n  ${wrong.join('\n  ')}\n`,
+    ),
+    refused.out,
+  );
+  assert.equal(read('design-system.json'), before);
+  assert.equal(update('--taken', '--dry-run').code, 2);
+
+  // The source has a newer version than the one listed, first uncommitted, then committed: told,
+  // not recorded. The other files are brought as always.
+  write(source, 'ui/Button/Button.css', '.button { padding: 0; margin: 0; }\n');
+  const uncommitted = update('--taken', css);
+  assert.equal(uncommitted.code, 1);
+  assert.match(uncommitted.out, /or has not committed it/);
+  write(source, 'ui/Button/Button.tsx', 'export const Button = () => 2;\n');
+  const seen = git(source, 'rev-parse', 'HEAD').trim().slice(0, 12);
+  commit(source, 'design system 3');
+  const base = recorded()[css];
+  const newer = update('--taken', css);
+  assert.equal(newer.code, 1);
+  listed(newer, both, css);
+  assert.ok(newer.out.includes(`${css} (git diff ${seen} -- ui/Button/Button.css)`), newer.out);
+  assert.deepEqual(recorded()[css], base);
+  assert.equal(read(tsx), 'export const Button = () => 2;\n');
+
+  // That run listed the newer version, so it can be recorded now. The file itself stays.
+  const taken = update('--taken', `./${css}`);
+  assert.equal(taken.code, 0, taken.out + taken.err);
+  const now = git(source, 'rev-parse', 'HEAD').trim().slice(0, 12);
+  assert.ok(taken.out.includes(`version of commit ${now}, left as they are (1):\n  ${css}\n`));
+  assert.equal(read(css), merged);
+  assert.equal(recorded()[css].sha256, checker.hashFile(path.join(source, 'ui/Button/Button.css')));
+
+  // From here it is this project's change only, until the source changes it again.
+  write(root, 'src/tokens/tokens.ts', fs.readFileSync(path.join(source, 'styles/tokens.ts')));
+  const after = update();
+  listed(after, here, css);
+  assert.doesNotMatch(after.out, both);
+  write(source, 'ui/Button/Button.css', '.button { padding: 1px; }\n');
+  commit(source, 'design system 4');
+  listed(update(), both, css);
+
+  // Without a recorded commit nothing says which version was listed: it stops before writing.
+  const manifest = JSON.parse(read('design-system.json'));
+  write(root, 'design-system.json', JSON.stringify({ ...manifest, source: { commit: null } }));
+  const unknown = update('--taken', css);
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.err, /--taken needs the source's commit in design-system\.json/);
+});
+
 /** A made-up design system that ships only values at first; its React components come later. */
 function valuesFirstDesignSystem(t) {
   const source = repo(path.join(scratch(t), 'design-system'));
