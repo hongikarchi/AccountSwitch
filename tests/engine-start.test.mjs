@@ -115,7 +115,8 @@ async function blockedPorts() {
     },
   };
   const blocked = [];
-  for (let port = 1024; port <= 65_535; port++) {
+  // The highest is 10080; to look at every port takes a busy PC 15 seconds.
+  for (let port = 1024; port < 20_000; port++) {
     const error = await fetch(`http://127.0.0.1:${port}`, { dispatcher }).catch((it) => it);
     if (error.cause?.message === 'bad port') blocked.push(port);
   }
