@@ -31,7 +31,7 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
 | `plan <folder>` | for an untidy repository: what would move where, what looks like a leftover, what the person must decide. It moves nothing |
 | `apply <plan.json>` | moves exactly the plan's `moves`, with `git mv` |
 | `design-system add <source folder>` | web template: brings a design system's tokens, components, modules, fonts and pictures into the project |
-| `design-system update` | web template: brings what changed in the source and what its mapping added since, only into files the project has not changed; `--replace` swaps chosen files of the project that are in the way; `--remove-gone` deletes the unchanged files the source no longer has |
+| `design-system update` | web template: brings what changed in the source and what its mapping added since, only into files the project has not changed; `--replace` swaps chosen files of the project that are in the way; `--taken` records a file merged by hand; `--remove-gone` deletes the unchanged files the source no longer has |
 
 ## Starting a project, or a part of one
 
@@ -93,6 +93,16 @@ node "<skill dir>/scripts/code-manager.mjs" <command> ...
   ```
 
   Each replaced file is copied first into `.scratch/design-system-backup/<time>/` under its own path (the output names the folder), then written and recorded. The project's other files beside it, such as its own test, stay. `--replace` never touches a file already recorded: one the project changed stays listed as changed, to bring by hand.
+- **Recording a file merged by hand.** A file changed in the project and in the source is listed on every `update`, also after its merge, until the merge is recorded. So: run `update`, merge the listed file by hand, then name it with `--taken <file>` (its path in the project, no glob; repeatable), first with `--dry-run`:
+
+  ```
+  node code-manager.mjs design-system update --taken src/components/button/Button.css --dry-run
+  node code-manager.mjs design-system update --taken src/components/button/Button.css
+  ```
+
+  Only the file's hash in `design-system.json` becomes that of the source's version; the file stays as it is. It is then listed as changed in this project only, and as changed on both sides again when the source changes it again. For every other file the run is a plain `update`: it brings what is new and lists the rest.
+  - A name this run does not find changed on both sides (misspelled, not recorded, changed on one side only, gone from the source) is told, keeps its record, and makes the exit code 1.
+  - So does a file the source changed after the last `update` that wrote, or has not committed: its newer part was never listed. The output names the `git diff` to run in the source. Merge that part too, then run again. Never run again without looking, because that run would record it.
 - **Removing what the source no longer has.** A recorded file the source's current mapping no longer produces (deleted in the source, or under a path dropped from the mapping) is listed "gone from the source, kept here" and stays. `update --remove-gone` deletes those the project has not changed since they came, each copied first into the same backup folder, and drops them from `design-system.json`; a changed one, or one already deleted here, stays listed. Look first with `--dry-run`:
 
   ```
