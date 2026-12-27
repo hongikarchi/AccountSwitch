@@ -7,6 +7,7 @@ import { restoreDefaultLogins } from '../core/accounts/restore.ts';
 import { answerCheck } from '../core/setup/check-process.ts';
 import { dataFolder } from './data-folder.ts';
 import { keepToUser } from './folder-access.ts';
+import { BLOCKED_PORTS } from './listen.ts';
 import { runningApp } from './running-app.ts';
 import { startServer } from './server.ts';
 
@@ -56,6 +57,14 @@ async function main() {
     process.exit(0);
   }
 
+  const port = Number(process.env.ACCOUNTSWITCH_PORT) || 0;
+  if (BLOCKED_PORTS.includes(port)) {
+    console.error(
+      `브라우저가 ${port}번 포트를 열지 않습니다. ACCOUNTSWITCH_PORT에 다른 번호를 넣으세요.`,
+    );
+    process.exit(1);
+  }
+
   const kept = keepToUser(directory, launchFile).catch((error) =>
     console.error('Permissions of the data folder:', error),
   );
@@ -64,7 +73,7 @@ async function main() {
   await Promise.race([kept, setTimeout(3_000)]);
   const app = await startServer({
     directory,
-    port: Number(process.env.ACCOUNTSWITCH_PORT) || 0,
+    port,
     setupCheckProgram: [process.execPath, ...(isSea() ? [] : [process.argv[1]]), '--setup-check'],
   });
   writeFileSync(launchFile, JSON.stringify({ url: app.launchUrl, pid: process.pid }), {

@@ -6,6 +6,7 @@ import childProcess from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import net from 'node:net';
 import { basename } from 'node:path';
 import { promisify } from 'node:util';
 import './no-network.mjs';
@@ -21,6 +22,7 @@ const {
   opened,
   pc,
   permissions,
+  ports = [],
   programs = {},
   setupCheck,
   terminals = {},
@@ -32,6 +34,12 @@ globalThis.fetch = (url, init) => {
   const { origin, href } = new URL(url);
   const standIn = addresses?.[origin];
   return fetch(standIn ? standIn + href.slice(origin.length) : url, init);
+};
+
+// The ports that the system gives first, one by one, when it is asked for a free one.
+const { listen } = net.Server.prototype;
+net.Server.prototype.listen = function (port, ...rest) {
+  return listen.call(this, port || (ports.shift() ?? 0), ...rest);
 };
 
 // As while another program holds a file open on Windows: it can be read but not replaced. `held`

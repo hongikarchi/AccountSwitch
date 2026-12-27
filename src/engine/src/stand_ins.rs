@@ -43,6 +43,15 @@ pub fn of_system(program: &Path) -> Option<Command> {
     Some(command)
 }
 
+/// The port to ask the system for: in place of any free one, the one that the test has it give next.
+pub fn port(port: u16, given_so_far: usize) -> u16 {
+    let next = given()["ports"][given_so_far].as_u64();
+    match next {
+        Some(next) if port == 0 => next as u16,
+        _ => port,
+    }
+}
+
 /// The file that says that the permissions of the data folder are done, for a test that looks at
 /// them; without it they are left alone.
 pub fn permissions_done() -> Option<PathBuf> {

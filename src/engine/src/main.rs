@@ -8,6 +8,7 @@ mod access;
 mod data_folder;
 mod folder_access;
 mod launcher;
+mod listen;
 mod native;
 mod page_files;
 mod paseo;
@@ -24,7 +25,6 @@ use std::{
     error::Error,
     fs,
     io::{self, Write},
-    net::TcpListener,
     path::{Path, PathBuf},
     process,
     sync::mpsc,
@@ -101,7 +101,7 @@ fn start() -> Result<(), Box<dyn Error>> {
     let port = programs::variable("ACCOUNTSWITCH_PORT")
         .and_then(|port| port.to_str()?.trim().parse::<i64>().ok())
         .unwrap_or(0);
-    let listener = TcpListener::bind(("127.0.0.1", u16::try_from(port)?))?;
+    let listener = listen::listen(u16::try_from(port)?)?;
     let port = listener.local_addr()?.port();
     let access = Access::new(port);
     let url = access.launch_url();

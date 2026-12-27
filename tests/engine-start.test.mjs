@@ -1,15 +1,16 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { ENGINE_BUNDLE } from '../scripts/engine-bundle.mjs';
+import { listen } from '../src/server/listen.ts';
 import {
   engine,
   engineTests,
+  openPage,
   RUST_ENGINE,
   RUST_PRODUCT,
   startEngine,
@@ -29,6 +30,17 @@ const signIn = (app, token) =>
     headers: { 'Content-Type': 'application/json', Origin: app.url },
     body: JSON.stringify({ token }),
   });
+const isFree = (port) =>
+  new Promise((resolve) => {
+    const server = createServer().once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
+async function freePort() {
+  const server = await listen(() => {});
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
 const tokenOf = (app) => new URL(app.launchUrl).hash.slice(1);
 
 test('each start says its own address in one line, and the end of its input ends it', async () => {
@@ -62,10 +74,7 @@ test('launch.json names the running engine before the line is out', async () => 
 
 test('without the PC program a start opens the browser, and a second one shows the same page', async () => {
   const [directory, opened] = [join(root, 'browser'), join(root, 'browser.jsonl')];
-  const free = createServer().listen(0, '127.0.0.1');
-  await once(free, 'listening');
-  const { port } = free.address();
-  await new Promise((resolve) => free.close(resolve));
+  const port = await freePort();
   const start = (...options) =>
     startEngine({
       directory,
@@ -97,6 +106,50 @@ test('without the PC program a start opens the browser, and a second one shows t
   }
 });
 
+/** The ports above 1023, which is all a system gives, that fetch refuses as a browser does. */
+async function blockedPorts() {
+  // Asks nobody: only what fetch lets through comes here.
+  const dispatcher = {
+    dispatch() {
+      throw new Error('let through');
+    },
+  };
+  const blocked = [];
+  for (let port = 1024; port <= 65_535; port++) {
+    const error = await fetch(`http://127.0.0.1:${port}`, { dispatcher }).catch((it) => it);
+    if (error.cause?.message === 'bad port') blocked.push(port);
+  }
+  return blocked;
+}
+
+test('a port that browsers refuse is not taken when the system gives it', async () => {
+  const ports = [];
+  // Without those that another program has.
+  for (const port of await blockedPorts()) if (await isFree(port)) ports.push(port);
+  assert.notEqual(ports.length, 0);
+  const free = await freePort();
+  const app = await startEngine({
+    directory: join(root, 'blocked'),
+    standIns: { ports: [...ports, free] },
+  });
+  try {
+    assert.equal(app.url, `http://127.0.0.1:${free}`);
+    await openPage(app);
+    for (const port of ports) assert.equal(await isFree(port), true, 'nobody holds it any more');
+  } finally {
+    await app.close();
+  }
+});
+
+test('a port that browsers refuse is not taken when ACCOUNTSWITCH_PORT names it', async () => {
+  const start = startEngine({
+    directory: join(root, 'chosen'),
+    env: { ACCOUNTSWITCH_PORT: '10080' },
+  });
+  // The window shows the last line.
+  await assert.rejects(start, /ended with 1 before its line: .*10080.*ACCOUNTSWITCH_PORT.*\s*$/);
+});
+
 test('without ACCOUNTSWITCH_DATA the data is in the folder for the apps of this user', async () => {
   const home = join(root, 'usual');
   const apps =
@@ -116,11 +169,10 @@ test('the addresses that a test sets are nothing to an installed engine', async 
   const login = { tokens: { access_token: 'x', account_id: 'x', id_token: 'x' } };
   writeFileSync(join(home, '.codex', 'auth.json'), JSON.stringify(login));
   let asked = 0;
-  const standIn = createServer((_request, response) => {
+  const standIn = await listen((_request, response) => {
     asked++;
     response.end('{}');
   });
-  await once(standIn.listen(0, '127.0.0.1'), 'listening');
   const addresses = { 'https://chatgpt.com': `http://127.0.0.1:${standIn.address().port}` };
   try {
     // The same environment both times; only the engine under test looks at it.

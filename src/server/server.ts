@@ -1,4 +1,5 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -22,6 +23,7 @@ import type { CheckDeps } from '../core/setup/check-deps.ts';
 import type { InstallOverrides } from '../core/setup/install-deps.ts';
 import { accessRoutes, checkAccess } from './access.ts';
 import { launcherRoutes } from './launcher-routes.ts';
+import { listen } from './listen.ts';
 import { isPageFile, sendPageFile } from './page-files.ts';
 import { programRoutes } from './program-routes.ts';
 import { body, routeOf, type Routes } from './routes.ts';
@@ -427,14 +429,8 @@ export async function startServer({
     }
   }
 
-  const server = createServer((request, response) => void handle(request, response));
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => resolve());
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('NO_ADDRESS');
-  authority = `127.0.0.1:${address.port}`;
+  const server = await listen((request, response) => void handle(request, response), port);
+  authority = `127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     url: `http://${authority}/`,
     /** The link that signs the page in; open it once. */
