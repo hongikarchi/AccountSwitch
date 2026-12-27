@@ -1,10 +1,9 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { listen } from '../src/server/listen.ts';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
@@ -20,7 +19,7 @@ test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }
   // Stands in for Anthropic: everything but the renewal is out of order.
   const renewal = Promise.withResolvers();
   const quitting = Promise.withResolvers();
-  const anthropic = createServer(async (request, response) => {
+  const anthropic = await listen(async (request, response) => {
     const body = (await request.toArray()).join('');
     if (request.url !== '/v1/oauth/token') return response.writeHead(503).end();
     renewal.resolve(JSON.parse(body).refresh_token);
@@ -28,9 +27,8 @@ test('quitting waits until a renewal already sent is saved', { timeout: 30_000 }
     await quitting.promise;
     await new Promise((resolve) => setTimeout(resolve, 300));
     response.end(JSON.stringify({ access_token: 'new', refresh_token: 'r2' }));
-  }).listen(0, '127.0.0.1');
+  });
   after(() => anthropic.close());
-  await once(anthropic, 'listening');
   const standIn = `http://127.0.0.1:${anthropic.address().port}`;
   const addresses = {
     'https://platform.claude.com': standIn,

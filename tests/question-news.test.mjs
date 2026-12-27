@@ -12,12 +12,12 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { SecretStore } from '../src/core/secret-store.ts';
+import { listen } from '../src/server/listen.ts';
 
 // The script that tells project-manager a question waits (SPEC 3.11, ADR-045), against a receiver
 // on this computer. Every key, name and address here is made up.
@@ -44,7 +44,7 @@ after(() => {
 async function receiver() {
   const calls = [];
   const answers = { now: undefined };
-  const server = createServer(async (request, response) => {
+  const server = await listen(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
     calls.push({
@@ -59,7 +59,6 @@ async function receiver() {
     else response.writeHead(204).end();
   });
   servers.push(server);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return { calls, answers, address: `http://127.0.0.1:${server.address().port}` };
 }
 

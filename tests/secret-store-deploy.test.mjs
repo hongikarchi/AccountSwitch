@@ -6,7 +6,6 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createServer } from 'node:http';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { createServer as createTcpServer } from 'node:net';
@@ -14,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
+import { listen } from '../src/server/listen.ts';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 import {
   cloudflareLabel,
@@ -95,7 +95,7 @@ const running = (directory) =>
 /** Cloudflare's account-token check, passing only `tokens[account]`, and the calls it got. */
 async function fakeCloudflare(tokens) {
   const calls = [];
-  const server = createServer((request, response) => {
+  const server = await listen((request, response) => {
     const account = /^\/client\/v4\/accounts\/([0-9a-f]{32})\/tokens\/verify$/.exec(
       request.url,
     )?.[1];
@@ -111,7 +111,6 @@ async function fakeCloudflare(tokens) {
       ),
     );
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const api = `http://127.0.0.1:${server.address().port}/client/v4`;
   return { api, calls, close: () => new Promise((resolve) => server.close(resolve)) };
 }

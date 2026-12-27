@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { SecretStore } from '../src/core/secret-store.ts';
+import { listen } from '../src/server/listen.ts';
 
 // Whatever the script of the waiting questions waits for, it ends, and leaves no process (SPEC
 // 3.11, ADR-045). A file of its own because one wait takes 30 seconds. All data is made up.
@@ -70,12 +70,11 @@ async function setUp(name, answer = (_request, response) => response.end()) {
   git('init', '-q');
   git('remote', 'add', 'origin', 'https://github.com/example-owner/example-repo.git');
   const calls = [];
-  const server = createServer((request, response) => {
+  const server = await listen((request, response) => {
     calls.push(request.method);
     answer(request, response);
   });
   servers.push(server);
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const keychain = join(home, 'keychain.json');
   process.env.FAKE_KEYCHAIN_FILE = keychain;
   await new SecretStore({ directory: data, platform: 'darwin', security: FAKE_SECURITY }).save({

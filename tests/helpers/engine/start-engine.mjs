@@ -171,6 +171,9 @@ export async function startEngine({
       reject(new Error(`The engine ended with ${code} before its line: ${errors}`));
     }, reject);
   }).finally(() => clearTimeout(late));
+  // A test that failed before its `close` leaves the engine: its file then ends all the same, and the
+  // engine with it, as its input closes.
+  for (const it of [child, ...child.stdio]) it.unref();
   const launchUrl = line.replace(/^AccountSwitch( launch| attached| is already running)?: /, '');
   const outside = () => [...errors.matchAll(/^No network in a test: (.*)$/gm)].map(([, to]) => to);
   let closing;
