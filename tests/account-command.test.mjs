@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { LOW_USAGE_NOTICE, withHooks } from '../src/core/setup/own-hooks.ts';
+import { listen } from '../src/server/listen.ts';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test, before } = engineTests(import.meta);
@@ -133,7 +134,7 @@ writeFileSync(
 // Stands in for the providers' usage addresses. Any other host is noted by the engine under test,
 // which fails the last test.
 const usage = new Map(); // token → percent of the 5-hour and the 7-day limit
-const providers = createServer((request, response) => {
+const answerUsage = (request, response) => {
   const [short, long] = usage.get(request.headers.authorization?.slice(7)) ?? [10, 20];
   const at = Date.now() + 3600_000;
   const answers = {
@@ -150,15 +151,16 @@ const providers = createServer((request, response) => {
   const answer = answers[request.url];
   response.writeHead(answer ? 200 : 404, { 'Content-Type': 'application/json' });
   response.end(JSON.stringify(answer ?? {}));
-});
+};
 
 const data = join(root, 'data');
+let providers;
 let app;
 let origin;
 let port;
 let token;
 before(async () => {
-  await once(providers.listen(0, '127.0.0.1'), 'listening');
+  providers = await listen(answerUsage);
   const standIn = `http://127.0.0.1:${providers.address().port}`;
   app = await startEngine({
     directory: data,
@@ -189,7 +191,7 @@ const children = new Set();
 after(async () => {
   for (const child of children) child.kill('SIGKILL');
   await app?.close();
-  providers.close();
+  providers?.close();
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
