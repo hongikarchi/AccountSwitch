@@ -133,13 +133,14 @@ writeFileSync(
 
 // Stands in for the providers' usage addresses. Any other host is noted by the engine under test,
 // which fails the last test.
-const usage = new Map(); // token → percent of the 5-hour and the 7-day limit
+const usage = new Map(); // token → percent of the 5-hour (null: it has none) and the 7-day limit
 const answerUsage = (request, response) => {
   const [short, long] = usage.get(request.headers.authorization?.slice(7)) ?? [10, 20];
   const at = Date.now() + 3600_000;
   const answers = {
     '/api/oauth/usage': {
-      five_hour: { utilization: short, resets_at: new Date(at).toISOString() },
+      five_hour:
+        short === null ? null : { utilization: short, resets_at: new Date(at).toISOString() },
       seven_day: { utilization: long, resets_at: null },
     },
     '/backend-api/wham/usage': {
@@ -274,6 +275,7 @@ async function prepareAccounts() {
   signIn('claude-cli', 'firstperson');
   signIn('codex-cli', 'secondperson');
   usage.set('thirdperson', [93, 41]);
+  usage.set('fourthperson', [null, 20]);
   work = await account('claude-cli', '작업 계정', 'thirdperson', {
     refreshTokenExpiresAt: Date.parse('2099-03-04T12:00:00Z'),
   });
@@ -293,7 +295,8 @@ test('list shows every account, with mail addresses masked and control character
     claude,
     / {2}작업 계정\n {4}th\*\*\*@example\.com · max\n {4}5시간 93% \(\d+\. \d+\. (?:오전|오후) \d+:\d\d에 초기화\)\n {4}7일 41%\n {4}로그인 끝나는 날: 2099\. 3\. [45]\.\n/,
   );
-  assert.match(claude, / {2}fo\*\*\*@example\.com\n/);
+  // Claude reports only its 7-day limit here.
+  assert.match(claude, / {2}fo\*\*\*@example\.com\n {4}fo\*\*\*@example\.com · max\n {4}7일 20%\n/);
   assert.match(claude, / {2}공용\n(?: {4}.+\n)+? {4}로그인이 끝남\. 다시 로그인해야 함\n/);
   assert.match(claude, / {2}빈 계정\n {4}로그인되어 있지 않음\n/);
   // ChatGPT reports only its 7-day limit here.
@@ -729,6 +732,7 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
             { provider: 'claude-cli', id: 'b', label: '오래된 값' },
             { provider: 'claude-cli', id: 'c', label: '빈 계정' },
             { provider: 'claude-cli', id: 'd', label: '방금 지운 계정' },
+            { provider: 'claude-cli', id: 'f', label: '답이 없던 계정' },
             { provider: 'codex-cli', id: 'e', label: '세 시간 😀' },
           ],
           active: { 'claude-cli': id, 'codex-cli': 'default' },
@@ -757,6 +761,7 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
               session: { percent: 104.2, resetsAt: past },
             },
             { provider: 'claude-cli', id: 'c', signedIn: false, state: 'signed-out' },
+            { ...claude, id: 'f', state: 'error', error: 'HTTP_500', checkedAt: undefined },
             {
               ...codex,
               id: 'default',
@@ -814,6 +819,16 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
         signInEndsAt: null,
       },
       {
+        name: '답이 없던 계정',
+        service: 'claude',
+        active: false,
+        needsSignIn: false,
+        checkedAt: null,
+        fiveHour: null,
+        sevenDay: null,
+        signInEndsAt: null,
+      },
+      {
         name: '기본 계정',
         service: 'codex',
         active: true,
@@ -840,12 +855,14 @@ test('list --json holds exactly the keys that other programs read', async (t) =>
 
   // For a person, the time of the numbers is there only when they are old.
   const text = (await command(['list'], { env })).out;
-  const [fresh, old, empty, short, failed] = text.split(/\n {2}(?! )/).slice(1);
-  for (const part of [fresh, empty, short]) assert.doesNotMatch(part, /마지막으로/);
+  const [fresh, old, empty, unread, short, failed] = text.split(/\n {2}(?! )/).slice(1);
+  for (const part of [fresh, empty, unread, short]) assert.doesNotMatch(part, /마지막으로/);
   assert.match(
     old,
     /104%.+\n.+\n {4}마지막으로 확인한 값 \(2\. [123]\. (?:오전|오후) \d+:\d\d\)\n {4}로그인이 끝남/,
   );
+  // No answer yet, so nothing says that it has no 5-hour limit.
+  assert.match(unread, /\n {4}5시간 알 수 없음\n {4}7일 알 수 없음\n/);
   assert.match(failed, /3시간 9%.+\n.+\n {4}사용량 확인 실패\n {4}마지막으로 확인한 값 \(/);
 });
 
@@ -858,6 +875,9 @@ test('list --json of the app itself, and nothing on standard output when it fail
   assert.equal(accounts.length, 8);
   const spent = accounts.find((row) => row.name === '작업 계정');
   assert.equal(spent.fiveHour.usedPercent, 93);
+  const weekly = accounts.find((row) => row.name === 'fo***@example.com');
+  assert.equal(weekly.fiveHour, null);
+  assert.equal(weekly.sevenDay.usedPercent, 20);
   // Fresh, and still said when it was read.
   assert.ok(Math.abs(Date.now() - Date.parse(spent.checkedAt)) < 600_000);
   assert.equal(accounts.find((row) => row.name === '빈 계정').checkedAt, null);

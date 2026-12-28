@@ -88,13 +88,14 @@ test('a usage line is named by the length the service reports', () => {
   assert.equal(windowLabel(undefined), '한도');
 });
 
-test('ChatGPT with only a weekly window has no empty line above it', () => {
-  const shows = (provider, session, weekly) => showsSession({ provider, session, weekly });
-  assert.equal(shows('codex-cli', undefined, { percent: 75 }), false);
-  assert.equal(shows('codex-cli', { percent: 8 }, { percent: 75 }), true);
-  // No answer yet, so nothing says the window does not exist.
-  assert.equal(shows('codex-cli', undefined, undefined), true);
-  assert.equal(shows('claude-cli', undefined, { percent: 75 }), true);
+test('an account with only a weekly window has no empty line above it', () => {
+  for (const provider of ['claude-cli', 'codex-cli']) {
+    const shows = (session, weekly) => showsSession({ provider, session, weekly });
+    assert.equal(shows(undefined, { percent: 75 }), false);
+    assert.equal(shows({ percent: 8 }, { percent: 75 }), true);
+    // No answer yet, so nothing says the window does not exist.
+    assert.equal(shows(undefined, undefined), true);
+  }
 });
 
 test('Paseo 열기 shows only when Paseo is found (SPEC 4.1)', () => {

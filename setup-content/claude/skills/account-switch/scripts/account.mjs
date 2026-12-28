@@ -278,9 +278,9 @@ function describe({ provider, label, active, now }) {
   if (!now.signedIn) return [...lines, '    로그인되어 있지 않음'];
   const who = [now.email, now.plan].filter(Boolean).map(shown).join(' · ');
   if (who) lines.push('    ' + who);
-  // ChatGPT can report a 7-day window alone.
+  // Both services can report a 7-day window alone.
   if (now.session) lines.push(useLine(`${hours(now.session)}시간`, now.session));
-  else if (provider === 'claude-cli') lines.push(useLine('5시간'));
+  else if (provider === 'claude-cli' && !now.weekly) lines.push(useLine('5시간'));
   lines.push(useLine('7일', now.weekly));
   if (now.state === 'error') lines.push('    사용량 확인 실패');
   if (now.state !== 'ok' && now.checkedAt)
