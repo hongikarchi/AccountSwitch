@@ -20,7 +20,7 @@ With Codex CLI the script is at `~/.agents/skills/app-icons/scripts/app-icons.mj
 | `<logo.svg>` | the logo, any size and shape: the longer side fills the icon and the shorter is centered on a clear square |
 | `--out` | the folder to write into; files of the same name are replaced. Never the skill's own folder |
 | `--tray` | a separate SVG for the tray and menu bar icons. Only its shape counts (where it is drawn), not its colors |
-| `--mac-padding` | the clear margin of the macOS icon in px of 1024. Default 100, Apple's grid (the shape takes 824 px, like other apps in the Dock); `0` when the SVG already has its margin |
+| `--mac-padding` | the clear margin of the macOS icon in px of 1024. Default 100, Apple's grid (the shape takes 824 px, like other apps in the Dock); `0` when the SVG already has its margin. At each size it is rounded to whole pixels |
 
 ## What it writes
 
