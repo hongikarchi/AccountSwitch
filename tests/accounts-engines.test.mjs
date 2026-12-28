@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   CLAUDE,
@@ -20,8 +19,9 @@ import {
   until,
 } from './helpers/accounts.mjs';
 import { compareEngines } from './helpers/engine/both-engines.mjs';
-import { engine, openPage, startEngine } from './helpers/engine/start-engine.mjs';
+import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
+const { test } = engineTests(import.meta);
 const compared = { skip: engine === 'node' && 'asks the Rust engine too' };
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
