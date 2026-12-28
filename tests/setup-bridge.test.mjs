@@ -25,7 +25,8 @@ import {
 } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
-const windows = process.platform === 'win32';
+const { platform } = process;
+const windows = platform === 'win32';
 const FAKE_CHECK = fileURLToPath(new URL('./helpers/fake-setup-check.mjs', import.meta.url));
 const FAILED = [500, { code: 'INTERNAL_ERROR' }];
 const GIT_RUN = { items: ['git'], mode: 'auto' };
@@ -310,7 +311,7 @@ describe('the setup process of the Rust engine', options, () => {
       },
       // On a pretend PC the Rust engine does not read PATH itself, so the calls are not compared.
       options: ({ home }) => ({
-        standIns: { pc: { platform: 'win32', home, realFiles: true, calls: join(root, 'calls') } },
+        standIns: { pc: { platform, home, realFiles: true, calls: join(root, 'calls') } },
       }),
       work: async ({ ask }) => {
         const answers = [];
@@ -349,7 +350,7 @@ describe('the setup process of the Rust engine', options, () => {
     const settings = join(home, '.claude', 'settings.json');
     mkdirSync(join(home, '.claude'), { recursive: true });
     writeFileSync(settings, JSON.stringify({ hooks: switchOf(LOW_USAGE_NOTICE, home) }));
-    const { setup } = await rustEngine(t, { pc: { platform: 'win32', home, realFiles: true } });
+    const { setup } = await rustEngine(t, { pc: { platform, home, realFiles: true } });
     assert.deepEqual(await setup('GET', '/low-usage-notice'), [200, { on: true }]);
     assert.deepEqual(await setup('PUT', '/low-usage-notice', { on: false }), [200, { on: false }]);
     assert.deepEqual(await setup('GET', '/low-usage-notice'), [200, { on: false }]);
