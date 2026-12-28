@@ -134,6 +134,7 @@ async function run({ home, directory }, env, by = RUST_PRODUCT) {
       ...process.env,
       HOME: home,
       USERPROFILE: home,
+      USER: 'accountswitch-test', // Under this name a keychain has no login.
       TEMP: temporary,
       TMP: temporary,
       TMPDIR: temporary,
@@ -153,6 +154,7 @@ async function run({ home, directory }, env, by = RUST_PRODUCT) {
     lines: printed
       .trim()
       .split('\n')
+      .filter((line) => !line.startsWith('security: ')) // Apple's tool, when it finds no login.
       .map((line) => line.trim().split(/\s{2,}/)),
   };
 }
