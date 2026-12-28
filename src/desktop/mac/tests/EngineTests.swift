@@ -4,10 +4,13 @@ import Testing
 @testable import AccountSwitch
 
 // The rule of SPEC 2.5 which app server runs, with shell scripts in place of the two engines: no real
-// one is started here, so no login is ever seen.
+// one is started here, so no login is ever seen. One test after the other (`npm run test:mac`): they
+// share the main thread, and some hold it until an engine has ended.
 
 /// Gives its address, and ends when its input closes.
 private let works = "echo \"AccountSwitch launch: http://127.0.0.1:1/#$NAME-token\"; cat > /dev/null"
+/// Never gives its address, and ends when its input closes.
+private let silent = "cat > /dev/null"
 private let endsBefore = "echo 'one'; echo '왜 안 되는지' >&2; exit 3"
 private let endsAfter = "echo \"AccountSwitch launch: http://127.0.0.1:1/#$NAME-token\"; exit 4"
 
@@ -20,7 +23,7 @@ private final class Trial {
 
     /// The scripts of the two engines; without one its file is missing. Each writes down when it starts
     /// and when it ends.
-    init(rust: String?, node: String? = works, patience: TimeInterval = 15) throws {
+    init(rust: String?, node: String? = works, patience: TimeInterval = 15, limit: TimeInterval = 30) throws {
         let folder = folder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, script) in [("Rust", rust), ("Node", node)] {
@@ -39,7 +42,7 @@ private final class Trial {
         }
         engine = Engine(
             program: { folder.appendingPathComponent($0.rawValue) }, data: folder,
-            environment: { ["PATH": "/usr/bin:/bin"] }, patience: patience)
+            environment: { ["PATH": "/usr/bin:/bin"] }, patience: patience, addressLimit: limit)
         engine.opened = { [unowned self] in self.opened.append($0.fragment ?? "") }
         engine.failed = { [unowned self] in self.failures.append($0) }
     }
@@ -193,6 +196,68 @@ func theNodeEngineTakesThePlaceOfOneThatDoesNotComeUp(rust: String?) async throw
     #expect(kill(pid, 0) == -1, "it is gone before the other one starts")
     try await trial.until { trial.opened.count == 2 }
     #expect(trial.opened.last == "Node-token")
+}
+
+@MainActor @Test(arguments: [silent, "\(silent); \(works)"])
+func theNodeEngineTakesThePlaceOfOneThatGivesNoAddressInTime(rust: String) async throws {
+    let trial = try Trial(rust: rust, limit: 0.3)
+    trial.engine.start()
+    try await trial.until { !trial.opened.isEmpty }
+    #expect(trial.opened == ["Node-token"], "an address that comes too late is not taken")
+    #expect(trial.failures.isEmpty)
+    #expect(trial.runs == ["Rust starts", "Rust ends", "Node starts"])
+    #expect(trial.log.contains("[shell] The Rust engine gave no address within 0.3 seconds"))
+    #expect(trial.log.contains("before it gave its address. The Node engine runs in its place"))
+}
+
+@MainActor @Test func oneThatIgnoresItsClosedInputIsKilledWhileTheWindowGoesOn() async throws {
+    let trial = try Trial(rust: "exec sleep 60", patience: 3, limit: 0.3)
+    trial.engine.start()
+    var (last, longest) = (Date(), 0.0)
+    try await trial.until {
+        (last, longest) = (Date(), max(longest, Date().timeIntervalSince(last)))
+        return !trial.opened.isEmpty
+    }
+    #expect(trial.opened == ["Node-token"])
+    #expect(trial.log.contains("within 0.3 seconds and was told to end: signal 9"))
+    #expect(longest < 2, "the main thread waited for its end")
+}
+
+@MainActor @Test func quittingWhileItIsBeingEndedStartsNothing() async throws {
+    let trial = try Trial(rust: "\(silent); echo > \"${0%/*}/closed\"; exec sleep 60", patience: 2, limit: 0.3)
+    trial.engine.start()
+    try await trial.until { FileManager.default.fileExists(atPath: trial.folder.appendingPathComponent("closed").path) }
+    let pid = try #require(Int32(trial.lines(of: "pid")[0]))
+    trial.engine.stop()
+    #expect(kill(pid, 0) == -1)
+    // Longer than the end of a server may take to be noticed.
+    try await Task.sleep(nanoseconds: 500_000_000)
+    #expect(trial.runs == ["Rust starts"])
+    #expect(trial.opened.isEmpty && trial.log == "")
+}
+
+@MainActor @Test func anAddressInTimeQuittingAndTheMenuTakeTheLimitAway() async throws {
+    let answers = try Trial(rust: works, limit: 1)
+    let quits = try Trial(rust: silent, limit: 1)
+    let changes = try Trial(rust: silent, limit: 1)
+    for trial in [answers, quits, changes] { trial.engine.start() }
+    try await answers.until { !answers.opened.isEmpty && !quits.runs.isEmpty && !changes.runs.isEmpty }
+    quits.engine.stop()
+    try changes.engine.chooseEarlier(true)
+    try await Task.sleep(nanoseconds: 1_500_000_000)
+    #expect(answers.runs == ["Rust starts"])
+    #expect(quits.runs == ["Rust starts", "Rust ends"])
+    #expect(changes.runs == ["Rust starts", "Rust ends", "Node starts"])
+    #expect(changes.opened == ["Node-token"])
+    for trial in [answers, quits, changes] { #expect(trial.log == "") }
+}
+
+@MainActor @Test func theNodeEngineHasNoLimit() async throws {
+    let trial = try Trial(rust: nil, node: "sleep 1; \(works)", limit: 0.3)
+    trial.engine.start()
+    try await trial.until { !trial.opened.isEmpty }
+    #expect(trial.runs == ["Node starts"])
+    #expect(!trial.log.contains("within"))
 }
 
 @MainActor @Test func theOriginalLoginsAreRestoredByWhicheverEngineRuns() throws {
