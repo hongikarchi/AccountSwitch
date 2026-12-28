@@ -68,7 +68,10 @@ static class Probe {
             return 1;
         }
         if (does[0] == "code") return int.Parse(does[1]);
-        output.WriteLine("AccountSwitch " + (does[0] == "attached" ? "attached" : "launch") + ": http://127.0.0.1:1/#" + name);
+        if (does[0] == "deaf") Thread.Sleep(Timeout.Infinite);
+        if (does[0] == "silent" || does[0] == "late") Console.OpenStandardInput().CopyTo(Stream.Null);
+        if (does[0] == "tardy") Thread.Sleep(1500);
+        if (does[0] != "silent") output.WriteLine("AccountSwitch " + (does[0] == "attached" ? "attached" : "launch") + ": http://127.0.0.1:1/#" + name);
         if (does[0] == "attached") return 0;
         if (does[0] == "dies") return 7;
         Console.OpenStandardInput().CopyTo(Stream.Null);
@@ -83,7 +86,10 @@ static class Probe {
         var output = Utf8(Console.OpenStandardOutput());
         var said = new List<string>();
         void Say(string line) { lock (said) { said.Add(line); output.WriteLine(line); } }
-        var engine = new Engine();
+        // How long an engine may take to give its address and to end, when a test says so.
+        var limits = Environment.GetEnvironmentVariable("LIMITS");
+        var spans = limits?.Split(' ').Select(it => TimeSpan.FromMilliseconds(int.Parse(it))).ToArray();
+        var engine = spans == null ? new Engine() : new Engine(spans[0], spans[1]);
         engine.Opened += url => Say("opened " + url.Split('#')[1]);
         engine.Restarting += () => Say("restarting");
         engine.Failed += text => Say("failed " + text);
@@ -101,6 +107,7 @@ static class Probe {
                     break;
                 case "stop": engine.Stop(); break;
                 case "restore": Engine.RestoreDefaultLogin(); break;
+                case "later": Thread.Sleep(2500); break;
                 case "it ends while another holds the gate":
                     // .NET calls Exited with the process locked, and Stop waits for that lock with the gate held.
                     object Of(string field) => typeof(Engine).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(engine);
@@ -154,7 +161,7 @@ let count = 0;
  * Lets the program do `steps` with engines that do `rust` and `node`, one line for each start;
  * undefined for a file that is not there. What it said, which engines ran, and its error log.
  */
-async function drive({ rust, node, chosen }, ...steps) {
+async function drive({ rust, node, chosen, limits }, ...steps) {
   const place = join(root, 'case' + ++count);
   const data = join(place, 'data');
   const engines = join(place, 'engine');
@@ -174,6 +181,7 @@ async function drive({ rust, node, chosen }, ...steps) {
       ...process.env,
       ACCOUNTSWITCH_DATA: data,
       ACCOUNTSWITCH_ENGINE: join(engines, RUST + '.exe'),
+      ...(limits ? { LIMITS: limits.join(' ') } : {}),
     },
     windowsHide: true,
     timeout: 60_000,
@@ -323,6 +331,65 @@ test('which engine the Windows program runs', { skip: !windows, concurrency: 4 }
           ...['start', '=opened', 'it ends while another holds the gate', '=opened', 'stop'],
         );
         assert.deepEqual(it.said.slice(0, 2), ['opened ' + RUST, 'free']);
+      },
+    ],
+    [
+      'a Rust engine that gives no address in time makes room for the other one, which may take longer',
+      async () => {
+        const plans = { rust: ['silent'], node: ['tardy'], limits: [700, 15_000] };
+        const it = await drive(plans, 'start', '=opened', 'later', 'running?', 'stop');
+        assert.deepEqual(it.said, ['opened ' + NODE, 'runs']);
+        assert.deepEqual(it.ran, [desktop(RUST), RUST + ' ended', desktop(NODE), NODE + ' ended']);
+        assert.match(
+          it.log,
+          /The Rust engine gave no address within 0\.7 seconds and was told to end: exit code 0, before it gave its address\. The Node engine runs/,
+        );
+        assert.equal(it.log.match(/\[shell\]/g).length, 1);
+      },
+    ],
+    [
+      'an address that comes after it was told to end is not taken',
+      async () => {
+        const plans = { rust: ['late'], node: ['runs'], limits: [700, 15_000] };
+        const it = await drive(plans, 'start', '=opened', 'later', 'stop');
+        assert.deepEqual(it.said, ['opened ' + NODE]);
+        assert.deepEqual(it.ran, [desktop(RUST), RUST + ' ended', desktop(NODE), NODE + ' ended']);
+      },
+    ],
+    [
+      'one that does not end either is ended by force first',
+      async () => {
+        const plans = { rust: ['deaf'], node: ['runs'], limits: [700, 700] };
+        const it = await drive(plans, 'start', '=opened', 'stop');
+        assert.deepEqual(it.said, ['opened ' + NODE]);
+        assert.deepEqual(it.ran, [desktop(RUST), desktop(NODE), NODE + ' ended']);
+      },
+    ],
+    [
+      'an address in time, the user’s change and the end of the program take the limit away',
+      async () => {
+        const limits = [2000, 15_000];
+        const [inTime, changed, quit] = await Promise.all([
+          drive({ rust: ['runs'], limits }, 'start', '=opened', 'later', 'running?', 'stop'),
+          drive(
+            { rust: ['silent'], node: ['runs'], limits },
+            ...['start', 'earlier', '=opened', 'later', 'running?', 'stop'],
+          ),
+          drive({ rust: ['silent'], node: ['runs'], limits }, 'start', 'stop', 'later'),
+        ]);
+        assert.deepEqual(inTime.said, ['opened ' + RUST, 'runs']);
+        assert.deepEqual(changed.said, ['restarting', 'opened ' + NODE, 'runs']);
+        assert.deepEqual(quit.said, []);
+        for (const it of [inTime, changed, quit]) assert.equal(it.log, '');
+        assert.ok(!quit.ran.includes(desktop(NODE)));
+      },
+    ],
+    [
+      'nothing follows one that is being ended when the program quits',
+      async () => {
+        const plans = { rust: ['deaf'], node: ['runs'], limits: [500, 4000] };
+        const it = await drive(plans, 'start', 'later', 'stop', 'later');
+        assert.deepEqual([it.said, it.ran, it.log], [[], [desktop(RUST)], '']);
       },
     ],
     [

@@ -15,6 +15,12 @@ namespace AccountSwitch.Desktop
     /// </summary>
     internal sealed class Engine
     {
+        private const string DoesNotEnd = "AccountSwitch 서버가 끝나지 않아 새로 켜지 못했습니다. 컴퓨터를 다시 시작하세요.";
+
+        /// <summary>How long the Rust engine may take to give its address.</summary>
+        private readonly TimeSpan startLimit;
+        /// <summary>How long an engine may take to end.</summary>
+        private readonly TimeSpan endLimit;
         /// <summary>Held while an engine is started or ended, so that there are never two.</summary>
         private readonly object gate = new object();
         private EngineChoice choice = new EngineChoice(false);
@@ -31,6 +37,15 @@ namespace AccountSwitch.Desktop
         public event Action Restarting;
         /// <summary>Neither engine runs. The text says why.</summary>
         public event Action<string> Failed;
+
+        public Engine() : this(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(15)) { }
+
+        /// <summary>With other limits, for the tests.</summary>
+        public Engine(TimeSpan startLimit, TimeSpan endLimit)
+        {
+            this.startLimit = startLimit;
+            this.endLimit = endLimit;
+        }
 
         /// <summary>The user wants the Node engine while this file is there. The Mac app knows the same one.</summary>
         private static string EarlierFile => Path.Combine(Paths.Data, "use-earlier-engine");
@@ -74,7 +89,7 @@ namespace AccountSwitch.Desktop
                 Restarting?.Invoke();
                 if (!End())
                 {
-                    Failed?.Invoke("AccountSwitch 서버가 끝나지 않아 바꾸지 못했습니다. 컴퓨터를 다시 시작하세요.");
+                    Failed?.Invoke(DoesNotEnd);
                     return;
                 }
                 choice = new EngineChoice(earlier);
@@ -154,7 +169,8 @@ namespace AccountSwitch.Desktop
                     // ended is written here.
                     GoOn(
                         "ended by itself: exit code " + code + " (0x" + code.ToString("X8") + "), pid " + SafePid(own) +
-                            ", " + (long)(DateTime.UtcNow - startedAt).TotalSeconds + " s after its start",
+                            ", " + (long)(DateTime.UtcNow - startedAt).TotalSeconds + " s after its start, " +
+                            (Url != null ? "after" : "before") + " it gave its address",
                         lastError ?? "종료 코드 " + code,
                         code);
                 }
@@ -166,12 +182,39 @@ namespace AccountSwitch.Desktop
             catch (Exception error)
             {
                 // Missing, or kept from starting, as by a virus scanner.
-                GoOn("did not start: " + error.Message, error.Message, 0);
+                GoOn("did not start: " + error.Message + ", before it gave its address", error.Message, 0);
                 return;
             }
             process = own;
             own.BeginOutputReadLine();
             own.BeginErrorReadLine();
+            // Not on this thread, which can be the window's.
+            if (choice.Kind == EngineKind.Rust)
+                Task.Delay(startLimit).ContinueWith(_ => EndSilent(own), TaskScheduler.Default);
+        }
+
+        /// <summary>The Rust engine hangs when it has given no address by now: the Node engine takes its place.</summary>
+        private void EndSilent(Process own)
+        {
+            lock (gate)
+            {
+                // It gave one, or it has ended, is being ended or was followed by another.
+                if (!ReferenceEquals(own, process) || Url != null || own.HasExited) return;
+                // From here on an address of it is not taken any more.
+                bool ended = End();
+                if (quitting) return;
+                string what = "gave no address within " + startLimit.TotalSeconds + " seconds";
+                if (ended)
+                {
+                    int code = SafeExitCode(own);
+                    GoOn(what + " and was told to end: exit code " + code + ", before it gave its address", what, code);
+                }
+                else
+                {
+                    Log.Write(Log.EngineErrors, "[shell] The Rust engine " + what + " and does not end.");
+                    Failed?.Invoke(DoesNotEnd);
+                }
+            }
         }
 
         /// <summary>The engine ended by itself, or did not start: the choice says what comes now.</summary>
@@ -181,8 +224,7 @@ namespace AccountSwitch.Desktop
             bool answered = Url != null;
             Url = null;
             bool another = choice.Next(answered);
-            Log.Write(Log.EngineErrors, "[shell] The " + before + " engine " + what + ", " +
-                (answered ? "after" : "before") + " it gave its address." +
+            Log.Write(Log.EngineErrors, "[shell] The " + before + " engine " + what + "." +
                 (choice.Kind == before ? "" : " The Node engine runs in its place until the app is opened again."));
             if (!another)
             {
@@ -211,7 +253,7 @@ namespace AccountSwitch.Desktop
                 if (current.HasExited) return true;
                 // The engine's own wait for an install run must stay below this (SPEC 3.4).
                 current.StandardInput.Close();
-                if (current.WaitForExit(15000)) return true;
+                if (current.WaitForExit((int)endLimit.TotalMilliseconds)) return true;
                 try { current.Kill(); }
                 catch (Win32Exception) { /* It is ending. */ }
                 return current.WaitForExit(5000);
