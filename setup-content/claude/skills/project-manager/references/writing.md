@@ -17,7 +17,7 @@ Rules
 - **The answers answer the question.** Each can be picked without reading the body. "네" and "아니요" are labels only when the effect says what follows.
 - **Say where and who.** "로그인하기" is not enough: on which PC, in which site or tab. "답하기": to whom, about what.
 - **"아래 다섯 가지"** is no question. Name the two or three that matter most in it, and list all in the body.
-- **Never invent a reason.** If the sources give none, say what happens after the deadline, or leave `why` out.
+- **Never invent a reason.** If the sources give none, say what happens after the deadline, or leave `why` out. An effect they do not give is `null`, or something anybody would agree on.
 - **Few at a time.** Only what truly needs an answer by a day gets a due date; the rest waits without one. More than about five dated items in a project: join, drop or postpone before adding.
 - **An effect is a result, not praise.** "2주 더 걸립니다", not "더 좋은 방법입니다".
 - **Decisions**: status `review`, them in `reviewers`, "AI" in `assignees`, a due date if there is one. **To-dos**: them in `assignees`, no question and no choices.
