@@ -79,7 +79,9 @@ test('a sign-in counts until its CLI has ended and says who is signed in; its ou
       prompt: { needsCode: provider === CLAUDE },
     });
     assert.match(job, /^[0-9a-f-]{36}$/);
-    assert.equal(Date.parse(expiresAt) - Date.parse(startedAt), 10 * 60_000);
+    // The engine reads the clock once for each.
+    const lasts = Date.parse(expiresAt) - Date.parse(startedAt);
+    assert.ok(lasts >= 10 * 60_000 && lasts < 10 * 60_000 + 1000, `${lasts} ms`);
     await pc.refused('/login', { provider, id }, 'PROFILE_IN_USE');
   }
 

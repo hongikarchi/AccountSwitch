@@ -83,7 +83,8 @@ jobs:
         shell: pwsh
         run: |
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          "Defender's list: $((Get-MpComputerStatus).AntivirusSignatureLastUpdated)"
+          $state = Get-MpComputerStatus
+          "Defender's list: $($state.AntivirusSignatureVersion) of $($state.AntivirusSignatureLastUpdated)"
           foreach ($file in Get-Item release\engine\*.exe, release\installer\*Setup.exe) {
             & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
             "$($file.Name): exit code $LASTEXITCODE (0: nothing found)"
