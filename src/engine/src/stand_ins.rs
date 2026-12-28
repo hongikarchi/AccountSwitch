@@ -1,11 +1,12 @@
 //! What a test hands to the engine in place of windows and of the real Paseo (ADR-052). Only
 //! `npm run test:rust` builds this, with the cargo feature `stand-ins`; what there is, is described
-//! in `tests/helpers/engine/node-engine.mjs`.
+//! in `tests/helpers/engine/node-engine.mjs`. What only one part needs is in a `stand_ins.rs` of its
+//! own, which reads `given` too.
 
 use std::{
     collections::BTreeMap,
     env,
-    fs::File,
+    fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
     process::{Child, Command},
@@ -18,7 +19,7 @@ use crate::{
     running::hidden,
 };
 
-fn given() -> Value {
+pub fn given() -> Value {
     let given = env::var("ACCOUNTSWITCH_TEST_STAND_INS").unwrap_or_default();
     serde_json::from_str(&given).unwrap_or_default()
 }
@@ -56,6 +57,27 @@ pub fn port(port: u16, given_so_far: usize) -> u16 {
 /// them; without it they are left alone.
 pub fn permissions_done() -> Option<PathBuf> {
     Some(given()["permissions"].as_str()?.into())
+}
+
+/// Where a question for a service goes. One that the test names no address for is refused and written
+/// down, as `no-network.mjs` does for today's engine.
+#[allow(dead_code)] // Until the first part asks one (docs/PLAN.md section 5).
+pub fn address(url: &str) -> io::Result<String> {
+    let host = url.split('/').nth(2).unwrap_or_default();
+    let given = given();
+    if let Some(address) = given["addresses"][format!("https://{host}")].as_str() {
+        return Ok(url.replacen(&format!("https://{host}"), address, 1));
+    }
+    eprintln!("No network in a test: {host}");
+    Err(io::Error::other("No network in a test"))
+}
+
+/// Whether the test holds this file, as another program does on Windows: it cannot be replaced.
+#[allow(dead_code)] // As above.
+pub fn held(file: &Path) -> bool {
+    let named = given()["held"].as_str().map(fs::read_to_string);
+    let named = named.and_then(|named| fs::canonicalize(named.ok()?).ok());
+    named.is_some() && fs::canonicalize(file).ok() == named
 }
 
 /// Writes down what would open a window, and starts something that ends as the test says.

@@ -4,12 +4,16 @@
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io::{self, Read},
+    io::{self, Read, Write},
     mem,
     path::Path,
     process::{Child, Command, ExitStatus, Stdio},
-    sync::{Arc, Mutex},
-    thread,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::Receiver,
+        Arc, Mutex,
+    },
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -20,9 +24,9 @@ const MOST_OUTPUT: usize = 3 * 256 * 1024;
 const AFTER_END: Duration = Duration::from_secs(1);
 /// How long ending a program may take.
 const END_LIMIT: Duration = Duration::from_secs(5);
-const LOOK_AGAIN: Duration = Duration::from_millis(20);
+pub const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
-/// The process ids of what `output_of` waits for.
+/// The process ids of what `Run` waits for.
 static RUNNING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// A program of which nothing is seen. Its output goes nowhere unless the caller says otherwise.
@@ -87,48 +91,179 @@ pub fn output_of(command: &mut Command, limit: Duration) -> String {
     run(command, limit, MOST_OUTPUT).map_or_else(|_| String::new(), |ended| ended.output)
 }
 
-pub struct Ended {
-    pub output: String,
-    /// `None` when it was ended, such as when the time was up.
-    pub code: Option<i32>,
-}
-
 /// As `output_of`, for a caller that has to know how it ended. Output beyond `most` bytes is dropped.
 pub fn run(command: &mut Command, limit: Duration, most: usize) -> io::Result<Ended> {
-    let mut running = RUNNING.lock().unwrap();
-    let mut child = command.stdout(Stdio::piped()).spawn()?;
-    running.push(child.id());
-    drop(running);
-    let mut pipe = child.stdout.take().expect("piped above");
-    let output = Arc::new(Mutex::new(Vec::new()));
-    let reader = thread::spawn({
-        let output = output.clone();
-        move || {
-            let mut part = [0; 8 * 1024];
-            while let Ok(count @ 1..) = pipe.read(&mut part) {
-                let mut output = output.lock().unwrap();
-                if output.len() < most {
-                    output.extend_from_slice(&part[..count]);
+    let run = Run {
+        most,
+        ..Run::within(limit)
+    };
+    run.of(command)
+}
+
+#[derive(Default)]
+pub struct Ended {
+    pub output: String,
+    /// What it printed on its other stream, standard error.
+    #[allow(dead_code)] // Until the first part reads it (docs/PLAN.md section 5).
+    pub errors: String,
+    /// `None` when it was ended, such as when the time was up.
+    pub code: Option<i32>,
+    #[allow(dead_code)] // As above.
+    pub timed_out: bool,
+}
+
+/// Tells what is waited for from another thread that it is not wanted any more.
+#[derive(Clone, Default)]
+pub struct Cancel(Arc<AtomicBool>);
+
+#[allow(dead_code)] // As above.
+impl Cancel {
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// Is told what came by output and by standard error.
+type Watch<'a> = dyn FnMut(&[u8], &[u8]) + 'a;
+
+/// How a program that `hidden` made is run to its end. `Run::within` gives what a caller leaves out.
+/// It is ended, with everything it started, when the time is up, when it is cancelled, and when the
+/// engine ends. A `.cmd` file needs nothing of its own: Rust starts it with cmd.exe, and refuses what
+/// cannot be handed to one safely.
+pub struct Run<'a> {
+    pub limit: Duration,
+    /// Output of a stream beyond so many bytes is dropped.
+    pub most: usize,
+    /// What the program reads, part by part. It reads the end once the sender is gone; without this,
+    /// at once.
+    pub input: Option<Receiver<Vec<u8>>>,
+    /// One that was cancelled before is not started.
+    pub cancel: Cancel,
+    /// Is shown both streams from their beginning, each time that there is more, while it runs.
+    pub watch: Option<&'a mut Watch<'a>>,
+}
+
+impl Run<'_> {
+    pub fn within(limit: Duration) -> Self {
+        Self {
+            limit,
+            most: MOST_OUTPUT,
+            input: None,
+            cancel: Cancel::default(),
+            watch: None,
+        }
+    }
+
+    /// Fails only when the program cannot be started.
+    pub fn of(mut self, command: &mut Command) -> io::Result<Ended> {
+        if self.cancel.is_cancelled() {
+            return Ok(Ended::default());
+        }
+        if self.input.is_some() {
+            command.stdin(Stdio::piped());
+        }
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut running = RUNNING.lock().unwrap();
+        let mut started = Started(command.spawn()?);
+        let child = &mut started.0;
+        running.push(child.id());
+        drop(running);
+        if let (Some(input), Some(mut pipe)) = (self.input.take(), child.stdin.take()) {
+            // One that ended without reading it all has said how it ended.
+            thread::spawn(move || input.iter().try_for_each(|part| pipe.write_all(&part)));
+        }
+        let output = Printed::by(child.stdout.take().expect("piped above"), self.most);
+        let errors = Printed::by(child.stderr.take().expect("piped above"), self.most);
+
+        let until = Instant::now() + self.limit;
+        let mut seen = 0;
+        let (status, timed_out) = loop {
+            let status = child.try_wait().ok().flatten();
+            if let Some(watch) = &mut self.watch {
+                let length = output.length() + errors.length();
+                if length > seen {
+                    seen = length;
+                    watch(&output.so_far(), &errors.so_far());
                 }
             }
+            let timed_out = Instant::now() >= until;
+            if status.is_some() || timed_out || self.cancel.is_cancelled() {
+                break (status, status.is_none() && timed_out);
+            }
+            thread::sleep(LOOK_AGAIN);
+        };
+        drop(started);
+        // A program that it left running can hold the output open for as long as it likes.
+        let until = Instant::now() + AFTER_END;
+        while !(output.reader.is_finished() && errors.reader.is_finished())
+            && Instant::now() < until
+        {
+            thread::sleep(LOOK_AGAIN);
         }
-    });
-    let status = wait(&mut child, limit);
-    if status.is_none() {
-        end_all(&[child.id()]);
-        wait(&mut child, AFTER_END);
+        let [output, errors] =
+            [output, errors].map(|it| String::from_utf8_lossy(&it.so_far()).into_owned());
+        Ok(Ended {
+            output,
+            errors,
+            code: status.and_then(|status| status.code()),
+            timed_out,
+        })
     }
-    RUNNING.lock().unwrap().retain(|id| *id != child.id());
-    // A program that it left running can hold the output open for as long as it likes.
-    let until = Instant::now() + AFTER_END;
-    while !reader.is_finished() && Instant::now() < until {
-        thread::sleep(LOOK_AGAIN);
+}
+
+/// A program that `Run` started. When this goes, also because `watch` failed, the program has ended.
+struct Started(Child);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let Self(child) = self;
+        if !matches!(child.try_wait(), Ok(Some(_))) {
+            end_all(&[child.id()]);
+            // On macOS it was only asked to. Whoever holds the login's lock for it counts on its end.
+            if wait(child, END_LIMIT).is_none() {
+                let _ = child.kill();
+                wait(child, AFTER_END);
+            }
+        }
+        RUNNING.lock().unwrap().retain(|id| *id != child.id());
     }
-    let output = output.lock().unwrap();
-    Ok(Ended {
-        output: String::from_utf8_lossy(&output).into_owned(),
-        code: status.and_then(|status| status.code()),
-    })
+}
+
+/// One of the two streams, read by a thread of its own so that the program can go on.
+struct Printed {
+    bytes: Arc<Mutex<Vec<u8>>>,
+    reader: JoinHandle<()>,
+}
+
+impl Printed {
+    fn by(mut pipe: impl Read + Send + 'static, most: usize) -> Self {
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let reader = thread::spawn({
+            let bytes = bytes.clone();
+            move || {
+                let mut part = [0; 8 * 1024];
+                while let Ok(count @ 1..) = pipe.read(&mut part) {
+                    let mut bytes = bytes.lock().unwrap();
+                    if bytes.len() < most {
+                        bytes.extend_from_slice(&part[..count]);
+                    }
+                }
+            }
+        });
+        Self { bytes, reader }
+    }
+
+    fn length(&self) -> usize {
+        self.bytes.lock().unwrap().len()
+    }
+
+    fn so_far(&self) -> Vec<u8> {
+        self.bytes.lock().unwrap().clone()
+    }
 }
 
 /// How the program ended, or `None` when it still runs after this time.
@@ -145,7 +280,7 @@ pub fn wait(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     }
 }
 
-/// Ends what `output_of` still waits for, when the engine is about to end itself. The lock is never
+/// Ends what `Run` still waits for, when the engine is about to end itself. The lock is never
 /// given back: whoever waited for one of them stops there, and starts nothing in its place.
 pub fn end_running() {
     let running = RUNNING.lock().unwrap();
@@ -179,7 +314,7 @@ fn end_all(ids: &[u32]) {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, process::id};
+    use std::{fs, process::id, sync::mpsc};
 
     use super::*;
 
@@ -203,6 +338,141 @@ mod tests {
         let output = output_of(&mut shell(line, "echo printed; exit 3"), LONG);
         assert_eq!(output.trim_end(), "printed");
         assert_eq!(output_of(&mut hidden("no-such-program"), LONG), "");
+    }
+
+    #[test]
+    fn both_streams_and_the_code_are_told_apart() {
+        let mut command = shell(
+            "echo printed& echo wrong>&2& exit 3",
+            "echo printed; echo wrong >&2; exit 3",
+        );
+        let ended = Run::within(LONG).of(&mut command).unwrap();
+        let printed = [&ended.output, &ended.errors].map(|it| it.trim_end());
+        assert_eq!(printed, ["printed", "wrong"]);
+        assert_eq!((ended.code, ended.timed_out), (Some(3), false));
+        assert!(Run::within(LONG)
+            .of(&mut hidden("no-such-program"))
+            .is_err());
+    }
+
+    #[test]
+    fn a_program_reads_what_is_sent_while_it_runs_until_the_sender_is_gone() {
+        let (send, input) = mpsc::channel();
+        send.send(b"first\n".to_vec()).unwrap();
+        let mut send = Some(send);
+        let mut command = hidden("node");
+        command.args(["-e", "process.stdin.pipe(process.stdout)"]);
+        let run = Run {
+            input: Some(input),
+            watch: Some(&mut |output, _| {
+                // As a sign-in: the answer to what it printed. Then there is no more.
+                if output.starts_with(b"first") {
+                    if let Some(send) = send.take() {
+                        send.send(b"second\n".to_vec()).unwrap();
+                    }
+                }
+            }),
+            ..Run::within(LONG)
+        };
+        let ended = run.of(&mut command).unwrap();
+        let lines: Vec<_> = ended.output.lines().collect();
+        assert_eq!((lines, ended.code), (vec!["first", "second"], Some(0)));
+    }
+
+    #[test]
+    fn one_that_is_cancelled_ends_at_once_and_is_not_started_after() {
+        let cancel = Cancel::default();
+        let waits = || {
+            shell(
+                "echo begun& ping.exe -n 20 127.0.0.1 >nul",
+                "echo begun; sleep 20",
+            )
+        };
+        let started = Instant::now();
+        let run = Run {
+            cancel: cancel.clone(),
+            watch: Some(&mut |_, _| cancel.cancel()),
+            ..Run::within(LONG)
+        };
+        let ended = run.of(&mut waits()).unwrap();
+        assert_eq!((ended.output.trim_end(), ended.code), ("begun", None));
+        assert!(!ended.timed_out);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        let run = Run {
+            cancel,
+            ..Run::within(LONG)
+        };
+        assert_eq!(run.of(&mut waits()).unwrap().output, "");
+    }
+
+    /// Whether there is still a program with this id, which it printed itself.
+    fn is_there(id: &str) -> bool {
+        let look = format!("process.kill({}, 0)", id.trim());
+        let mut look_for = hidden("node");
+        let looked = Run::within(LONG).of(look_for.args(["-e", &look]));
+        looked.unwrap().code == Some(0)
+    }
+
+    #[test]
+    fn a_program_ends_also_when_the_one_who_watches_it_fails() {
+        let mut command = hidden("node");
+        command.args([
+            "-e",
+            "console.log(process.pid); setInterval(() => {}, 1000)",
+        ]);
+        let (say, said) = mpsc::channel();
+        let failed = thread::spawn(move || {
+            let run = Run {
+                watch: Some(&mut |output, _| {
+                    let id = String::from_utf8(output.to_vec()).unwrap();
+                    say.send((is_there(&id), id)).unwrap();
+                    std::panic::resume_unwind(Box::new("as a bug would"));
+                }),
+                ..Run::within(LONG)
+            };
+            run.of(&mut command).is_ok()
+        });
+        assert!(failed.join().is_err());
+        let (was_there, id) = said.recv().unwrap();
+        assert!(was_there);
+        assert!(!is_there(&id));
+        let id = id.trim().parse().unwrap();
+        assert!(!RUNNING.lock().unwrap().contains(&id));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn one_that_does_not_listen_ends_too() {
+        let mut command = shell("", "trap '' TERM; echo $$; while :; do sleep 1; done");
+        let ended = Run::within(Duration::from_secs(1))
+            .of(&mut command)
+            .unwrap();
+        assert!(ended.timed_out);
+        assert!(!is_there(&ended.output));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_cmd_file_gets_its_arguments_as_they_are_and_none_that_is_not_safe() {
+        let folder = env::temp_dir().join(format!("accountswitch cmd 한글-{}", id()));
+        fs::create_dir(&folder).unwrap();
+        let script = folder.join("a tool.cmd");
+        fs::write(
+            &script,
+            "@echo off\r\necho \"%~1\" \"%~2\" \"%~3\"\r\nexit /b 4\r\n",
+        )
+        .unwrap();
+        let mut command = hidden(&script);
+        command.args(["a b", "%USERNAME%", "x&echo y"]);
+        let ended = Run::within(LONG).of(&mut command);
+        let mut unsafe_one = hidden(&script);
+        unsafe_one.arg("two\r\nlines");
+        let refused = Run::within(LONG).of(&mut unsafe_one);
+        fs::remove_dir_all(&folder).unwrap();
+        let ended = ended.unwrap();
+        assert_eq!(ended.output.trim_end(), r#""a b" "%USERNAME%" "x&echo y""#);
+        assert_eq!(ended.code, Some(4));
+        assert!(refused.is_err());
     }
 
     #[test]

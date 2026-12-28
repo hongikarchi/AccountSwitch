@@ -1,0 +1,5 @@
+# With the order of keys kept, these put the last key of a file into the gap (ADR-055).
+disallowed-methods = [
+  { path = "serde_json::Map::remove", replacement = "serde_json::Map::shift_remove" },
+  { path = "serde_json::Map::remove_entry", replacement = "serde_json::Map::shift_remove_entry" },
+]

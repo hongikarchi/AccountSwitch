@@ -113,7 +113,8 @@ impl Access {
         if !self.signed_in(request.cookie.unwrap_or_default()) {
             return Err(UNAUTHORIZED);
         }
-        Ok(Reply::with(200, Body::Json(routes::answer(request, body)?)))
+        let (status, answer) = routes::answer(request, body)?;
+        Ok(Reply::with(status, Body::Json(answer)))
     }
 
     fn sign_in(&self, input: &Value) -> Result<Reply, Refused> {

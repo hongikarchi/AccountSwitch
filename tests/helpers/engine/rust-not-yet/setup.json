@@ -1,32 +1,5 @@
 {
-  "account-command.test.mjs": "*",
-  "deploy-login.test.mjs": [
-    "Cloudflare: one press, the browser address, then connected by itself; no token leaves",
-    "Vercel: the code from the device page, connected by itself, and no token leaves",
-    "the engine closing stops a running sign-in and what it started",
-    "failures: missing CLI, busy port, time limit, expired login"
-  ],
-  "engine-start.test.mjs": ["the addresses that a test sets are nothing to an installed engine"],
-  "github-login.test.mjs": [
-    "sign in: code shown, then connected by itself, and no token ever leaves the engine",
-    "sign out names the active login, and is refused when not connected",
-    "gh missing points to the 설치 tab; cancel stops a sign-in; a failed one says so",
-    "after a sign-in, git gets the account name and the noreply e-mail, only where empty",
-    "a connected PC with empty git settings is told so, and filled only on the button",
-    "a failed account answer leaves the sign-in done and git untouched"
-  ],
-  "quit-during-refresh.test.mjs": "*",
-  "secret-store-deploy.test.mjs": [
-    "set and remove go through the running engine",
-    "set sends only to the process that launch.json names, straight to 127.0.0.1",
-    "ego-save moves the one value the page script hands over into the store, unseen"
-  ],
-  "secret-store.test.mjs": ["the routes take values and never answer one, and nothing is logged"],
-  "server-routes.test.mjs": [
-    "whether Claude Code and Codex CLI are there, and signed in when that is asked too"
-  ],
   "server.test.mjs": [
-    "the API needs the launch token session, this origin for writes, and this address",
     "the 계정 tab hears when Claude Code is missing only because its update stopped (SPEC 3.10)",
     "the AI work settings: no plan and no choices to save, only the check and a run (SPEC 3.11)",
     "the switch for waiting questions: read, turned, and nothing else in the body (SPEC 3.11)",
@@ -53,6 +26,5 @@
   ],
   "setup-quit.test.mjs": [
     "a server closing during a run stops it gently, and the state reads right afterwards"
-  ],
-  "sign-in-again.test.mjs": "*"
+  ]
 }

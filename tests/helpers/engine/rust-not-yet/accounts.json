@@ -1,0 +1,12 @@
+{
+  "account-command.test.mjs": "*",
+  "engine-start.test.mjs": ["the addresses that a test sets are nothing to an installed engine"],
+  "quit-during-refresh.test.mjs": "*",
+  "server-routes.test.mjs": [
+    "whether Claude Code and Codex CLI are there, and signed in when that is asked too"
+  ],
+  "server.test.mjs": [
+    "the API needs the launch token session, this origin for writes, and this address"
+  ],
+  "sign-in-again.test.mjs": "*"
+}

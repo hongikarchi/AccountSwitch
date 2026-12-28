@@ -1,0 +1,219 @@
+[
+  {
+    "form": "~/.claude.json, as Claude Code writes it",
+    "read": [
+      "{",
+      "  \"numStartups\": 412,",
+      "  \"tipsHistory\": {},",
+      "  \"firstStartTime\": \"2026-01-02T03:04:05.678Z\",",
+      "  \"lastSeenAt\": 1767323045678,",
+      "  \"oauthAccount\": {",
+      "    \"accountUuid\": \"00000000-0000-4000-8000-000000000001\",",
+      "    \"emailAddress\": \"someone@example.com\",",
+      "    \"organizationName\": \"예시 회사 😀\",",
+      "    \"somethingNew\": null",
+      "  },",
+      "  \"projects\": {",
+      "    \"C:/work/첫 번째\": {",
+      "      \"allowedTools\": [],",
+      "      \"history\": [",
+      "        {",
+      "          \"display\": \"a \\\"quoted\\\" line\\nand C:\\\\work\\\\it\\tdone\",",
+      "          \"pastedContents\": {}",
+      "        }",
+      "      ],",
+      "      \"mcpServers\": {},",
+      "      \"lastCost\": 0.30000000000000004,",
+      "      \"lastShare\": 1e-7,",
+      "      \"hasTrustDialogAccepted\": true",
+      "    }",
+      "  },",
+      "  \"somethingUnknown\": [",
+      "    [],",
+      "    [",
+      "      -1.5,",
+      "      false",
+      "    ]",
+      "  ]",
+      "}"
+    ],
+    "compact": "{\"numStartups\":412,\"tipsHistory\":{},\"firstStartTime\":\"2026-01-02T03:04:05.678Z\",\"lastSeenAt\":1767323045678,\"oauthAccount\":{\"accountUuid\":\"00000000-0000-4000-8000-000000000001\",\"emailAddress\":\"someone@example.com\",\"organizationName\":\"예시 회사 😀\",\"somethingNew\":null},\"projects\":{\"C:/work/첫 번째\":{\"allowedTools\":[],\"history\":[{\"display\":\"a \\\"quoted\\\" line\\nand C:\\\\work\\\\it\\tdone\",\"pastedContents\":{}}],\"mcpServers\":{},\"lastCost\":0.30000000000000004,\"lastShare\":1e-7,\"hasTrustDialogAccepted\":true}},\"somethingUnknown\":[[],[-1.5,false]]}",
+    "pretty": [
+      "{",
+      "  \"numStartups\": 412,",
+      "  \"tipsHistory\": {},",
+      "  \"firstStartTime\": \"2026-01-02T03:04:05.678Z\",",
+      "  \"lastSeenAt\": 1767323045678,",
+      "  \"oauthAccount\": {",
+      "    \"accountUuid\": \"00000000-0000-4000-8000-000000000001\",",
+      "    \"emailAddress\": \"someone@example.com\",",
+      "    \"organizationName\": \"예시 회사 😀\",",
+      "    \"somethingNew\": null",
+      "  },",
+      "  \"projects\": {",
+      "    \"C:/work/첫 번째\": {",
+      "      \"allowedTools\": [],",
+      "      \"history\": [",
+      "        {",
+      "          \"display\": \"a \\\"quoted\\\" line\\nand C:\\\\work\\\\it\\tdone\",",
+      "          \"pastedContents\": {}",
+      "        }",
+      "      ],",
+      "      \"mcpServers\": {},",
+      "      \"lastCost\": 0.30000000000000004,",
+      "      \"lastShare\": 1e-7,",
+      "      \"hasTrustDialogAccepted\": true",
+      "    }",
+      "  },",
+      "  \"somethingUnknown\": [",
+      "    [],",
+      "    [",
+      "      -1.5,",
+      "      false",
+      "    ]",
+      "  ]",
+      "}"
+    ]
+  },
+  {
+    "form": ".credentials.json of Claude Code, in one line",
+    "read": "{\"claudeAiOauth\":{\"accessToken\":\"invented-access\",\"refreshToken\":\"invented-refresh\",\"expiresAt\":1893456000000,\"scopes\":[\"user:inference\",\"user:profile\"],\"subscriptionType\":\"max\",\"rateLimitTier\":null},\"mcpOAuth\":{\"a server|0123abcd\":{\"serverUrl\":\"https://service.example/mcp\",\"expiresAt\":0}},\"somethingUnknown\":{}}",
+    "compact": "{\"claudeAiOauth\":{\"accessToken\":\"invented-access\",\"refreshToken\":\"invented-refresh\",\"expiresAt\":1893456000000,\"scopes\":[\"user:inference\",\"user:profile\"],\"subscriptionType\":\"max\",\"rateLimitTier\":null},\"mcpOAuth\":{\"a server|0123abcd\":{\"serverUrl\":\"https://service.example/mcp\",\"expiresAt\":0}},\"somethingUnknown\":{}}"
+  },
+  {
+    "form": "auth.json of Codex CLI",
+    "read": [
+      "{",
+      "  \"auth_mode\": \"chatgpt\",",
+      "  \"OPENAI_API_KEY\": null,",
+      "  \"tokens\": {",
+      "    \"id_token\": \"invented.id.token-_\",",
+      "    \"access_token\": \"invented.access.token-_\",",
+      "    \"refresh_token\": \"invented_refresh+/=\",",
+      "    \"account_id\": \"00000000-0000-4000-8000-000000000002\"",
+      "  },",
+      "  \"last_refresh\": \"2026-01-02T03:04:05.123456700Z\"",
+      "}"
+    ],
+    "compact": "{\"auth_mode\":\"chatgpt\",\"OPENAI_API_KEY\":null,\"tokens\":{\"id_token\":\"invented.id.token-_\",\"access_token\":\"invented.access.token-_\",\"refresh_token\":\"invented_refresh+/=\",\"account_id\":\"00000000-0000-4000-8000-000000000002\"},\"last_refresh\":\"2026-01-02T03:04:05.123456700Z\"}",
+    "pretty": [
+      "{",
+      "  \"auth_mode\": \"chatgpt\",",
+      "  \"OPENAI_API_KEY\": null,",
+      "  \"tokens\": {",
+      "    \"id_token\": \"invented.id.token-_\",",
+      "    \"access_token\": \"invented.access.token-_\",",
+      "    \"refresh_token\": \"invented_refresh+/=\",",
+      "    \"account_id\": \"00000000-0000-4000-8000-000000000002\"",
+      "  },",
+      "  \"last_refresh\": \"2026-01-02T03:04:05.123456700Z\"",
+      "}"
+    ]
+  },
+  {
+    "form": "other white space, and a line end at the end",
+    "read": "\t{ \"b\" : [ 1 ,\r\n2 ] , \"a\" : { } }\r\n",
+    "compact": "{\"b\":[1,2],\"a\":{}}",
+    "pretty": ["{", "  \"b\": [", "    1,", "    2", "  ],", "  \"a\": {}", "}"]
+  },
+  {
+    "form": "nothing but one value",
+    "read": "\"text\"",
+    "compact": "\"text\"",
+    "pretty": "\"text\""
+  },
+  { "form": "nothing but an empty object", "read": "{}", "compact": "{}", "pretty": "{}" },
+  {
+    "form": "escapes that are not needed, and those that are",
+    "read": "[\"\\u0041\\/\\u00e9\\uD55C\",\"\\b\\f\\n\\r\\t\\\"\\\\\",\"\\u0008\\u0000\\u001F\\u007f\"]",
+    "compact": "[\"A/é한\",\"\\b\\f\\n\\r\\t\\\"\\\\\",\"\\b\\u0000\\u001f\u007f\"]"
+  },
+  {
+    "form": "the line ends of Unicode",
+    "read": "[\"\u2028\u2029\",\"\\u2028\\u2029\"]",
+    "compact": "[\"\u2028\u2029\",\"\u2028\u2029\"]"
+  },
+  {
+    "form": "both halves of a character",
+    "read": "[\"\\ud83d\\ude00\",\"\\uD83D\\uDE00\",\"😀\"]",
+    "compact": "[\"😀\",\"😀\",\"😀\"]"
+  },
+  {
+    "form": "half a character, as JavaScript writes one",
+    "read": "{\"cut\\ud83d\":\"글\\ud83d\",\"rest\":\"\\ude00 end\",\"turned\":\"\\ude00\\ud83d\"}",
+    "compact": "{\"cut\\ud83d\":\"글\\ud83d\",\"rest\":\"\\ude00 end\",\"turned\":\"\\ude00\\ud83d\"}",
+    "pretty": [
+      "{",
+      "  \"cut\\ud83d\": \"글\\ud83d\",",
+      "  \"rest\": \"\\ude00 end\",",
+      "  \"turned\": \"\\ude00\\ud83d\"",
+      "}"
+    ]
+  },
+  {
+    "form": "half a character in other places",
+    "read": "[\"\\uD83D\",\"\\ud83d\\ud83d\\ude00\",\"\\ud83d\\n\",\"\\ud83dde00\",\"\\\\ud83d\",\"\\\\\\ud83d\",\"\\ud83d\\\\ude00\"]",
+    "compact": "[\"\\ud83d\",\"\\ud83d😀\",\"\\ud83d\\n\",\"\\ud83dde00\",\"\\\\ud83d\",\"\\\\\\ud83d\",\"\\ud83d\\\\ude00\"]"
+  },
+  {
+    "form": "the sign that stands for half a character here",
+    "read": "[\"\ufdd0\",\"\\ufdd0\",\"\\uFDD0d83d\",\"\ufdd0d83d\",\"\ufdd0fdd0\",\"\ufdd0\\ud83d\"]",
+    "compact": "[\"\ufdd0\",\"\ufdd0\",\"\ufdd0d83d\",\"\ufdd0d83d\",\"\ufdd0fdd0\",\"\ufdd0\\ud83d\"]"
+  },
+  {
+    "form": "a key that is there twice",
+    "read": "{\"a\":1,\"b\":2,\"a\":{\"c\":3}}",
+    "compact": "{\"a\":{\"c\":3},\"b\":2}"
+  },
+  {
+    "form": "keys that mean something in JavaScript",
+    "read": "{\"constructor\":1,\"__proto__\":{\"a\":1},\"\":2,\"toJSON\":3}",
+    "compact": "{\"constructor\":1,\"__proto__\":{\"a\":1},\"\":2,\"toJSON\":3}"
+  },
+  {
+    "form": "numbers, as JavaScript writes them",
+    "read": "[0,-1,1.5,9007199254740991,100000000000000000000,1e+21,1e-7,0.000001,5e-324,1.7976931348623157e+308]",
+    "compact": "[0,-1,1.5,9007199254740991,100000000000000000000,1e+21,1e-7,0.000001,5e-324,1.7976931348623157e+308]"
+  },
+  {
+    "form": "bytes that are no UTF-8",
+    "readHex": "5b2261ff62222c22ed959c222c22e295225d",
+    "compact": "[\"a\ufffdb\",\"한\",\"\ufffd\"]"
+  },
+  {
+    "form": "DIFFERENT: numbers that JavaScript writes in another way stay as they were, but for `e+`",
+    "read": "[1.0,1e3,1E+3,-0,-0.0,1e21,0.10,1e-3]",
+    "compact": "[1,1000,1000,0,0,1e+21,0.1,0.001]",
+    "rust": "[1.0,1e+3,1e+3,-0,-0.0,1e+21,0.10,1e-3]"
+  },
+  {
+    "form": "DIFFERENT: numbers that JavaScript cannot hold stay as they were",
+    "read": "[12345678901234567890,9007199254740993,0.1234567890123456789,1e+400]",
+    "compact": "[12345678901234567000,9007199254740992,0.12345678901234568,null]",
+    "rust": "[12345678901234567890,9007199254740993,0.1234567890123456789,1e+400]"
+  },
+  {
+    "form": "DIFFERENT: keys that are whole numbers stay in their place",
+    "read": "{\"b\":1,\"10\":2,\"9\":3,\"09\":4,\"-1\":5}",
+    "compact": "{\"9\":3,\"10\":2,\"b\":1,\"09\":4,\"-1\":5}",
+    "rust": "{\"b\":1,\"10\":2,\"9\":3,\"09\":4,\"-1\":5}"
+  },
+  {
+    "form": "DIFFERENT: the name that serde_json uses for its own numbers",
+    "read": "{\"$serde_json::private::Number\":\"1\"}",
+    "compact": "{\"$serde_json::private::Number\":\"1\"}",
+    "rust": "1"
+  },
+  { "form": "refused: nothing", "read": "" },
+  { "form": "refused: one that was cut", "read": "{\"claudeAiOauth\":{\"accessToken\":\"inv" },
+  { "form": "refused: a comma too many", "read": "{\"a\":1,}" },
+  { "form": "refused: something after the end", "read": "{}{}" },
+  { "form": "refused: the mark of a file's byte order", "read": "\ufeff{}" },
+  { "form": "refused: a line end inside a text", "read": "[\"a\nb\"]" },
+  { "form": "refused: an escape that is none", "read": "[\"\\x41\"]" },
+  { "form": "refused: an escape that was cut", "read": "[\"\\ud83\"]" },
+  { "form": "refused: a cut escape after half a character", "read": "[\"\\ud83d\\u12\"]" },
+  { "form": "refused: a number with a zero before it", "read": "[01]" },
+  { "form": "refused: what is no number", "read": "[NaN]" },
+  { "form": "refused: a remark", "read": "{} // done" }
+]
