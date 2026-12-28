@@ -5,14 +5,13 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SecretStore } from '../src/core/secret-store.ts';
+import { FAKE_SECURITY, writeStore } from './helpers/key-store.mjs';
 import { listen } from '../src/server/listen.ts';
 
 // Whatever the script of the waiting questions waits for, it ends, and leaves no process (SPEC
 // 3.11, ADR-045). A file of its own because one wait takes 30 seconds. All data is made up.
 
 const SKILLS = fileURLToPath(new URL('../setup-content/claude/skills/', import.meta.url));
-const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-news-limits-')));
 const servers = [];
@@ -76,12 +75,8 @@ async function setUp(name, answer = (_request, response) => response.end()) {
   });
   servers.push(server);
   const keychain = join(home, 'keychain.json');
-  process.env.FAKE_KEYCHAIN_FILE = keychain;
-  await new SecretStore({ directory: data, platform: 'darwin', security: FAKE_SECURITY }).save({
-    name: 'PROJECT_MANAGER_NEWS',
-    kind: 'key',
-    value: `http://127.0.0.1:${server.address().port}/#news_${'a'.repeat(43)}`,
-  });
+  const value = `http://127.0.0.1:${server.address().port}/#news_${'a'.repeat(43)}`;
+  writeStore(data, keychain, [{ name: 'PROJECT_MANAGER_NEWS', kind: 'key', value }]);
   const env = {
     ...process.env,
     ACCOUNTSWITCH_DATA: data,
