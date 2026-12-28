@@ -182,6 +182,27 @@ test('gh missing points to the 설치 tab; cancel stops a sign-in; a failed one 
   }
 });
 
+test('a cancel that comes after the approval leaves the sign-in done', async () => {
+  const gh = fakeGh({ slowSetup: true });
+  const app = await server({ gh: FAKE_GH });
+  try {
+    await app.call('/github/login', {});
+    gh.approve();
+    await until(() => gh.calls().some((item) => item.args[1] === 'setup-git'));
+    const cancelled = app.call('/github/cancel', {});
+    // The cancel is there first: until it is, nothing else can end the sign-in.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    writeFileSync(join(gh.folder, 'set-up'), '');
+    assert.deepEqual((await cancelled).body, {
+      state: 'connected',
+      login: 'octo-cat',
+      job: { state: 'cancelled' },
+    });
+  } finally {
+    await app.close();
+  }
+});
+
 test('an old gh is reported as too old, not as signed out', async () => {
   fakeGh({ old: true, login: 'octo-cat' });
   const app = await server({ gh: FAKE_GH });
@@ -190,7 +211,7 @@ test('an old gh is reported as too old, not as signed out', async () => {
     assert.deepEqual(body, { state: 'unknown', reason: 'GH_TOO_OLD' });
     await app.call('/github/login', {});
     const failed = await ended(app, 'failed');
-    assert.equal(failed.job.reason, 'GH_TOO_OLD');
+    assert.deepEqual(failed.job, { state: 'failed', reason: 'GH_TOO_OLD' });
   } finally {
     await app.close();
   }

@@ -2,10 +2,10 @@
 //! only where they are empty, and long paths on Windows. Of git's answers only these values are read,
 //! and none is written down.
 
-use std::{env, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use super::{
-    find::{program_but, program_files, Launch},
+    find::{program_but, program_files, temporary_folder, Launch},
     service::Code,
     text::{is_github_login, length, trimmed},
 };
@@ -128,7 +128,7 @@ fn run(git: &Launch, arguments: &[&str]) -> Ended {
     command
         .args(arguments)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .current_dir(env::temp_dir());
+        .current_dir(temporary_folder());
     Run::within(LIMIT).of(&mut command).unwrap_or_default()
 }
 
@@ -159,7 +159,7 @@ fn find() -> Option<Launch> {
 
 fn of_developer_tools() -> Option<PathBuf> {
     let mut tools = hidden("/usr/bin/xcode-select");
-    tools.arg("-p").current_dir(env::temp_dir());
+    tools.arg("-p").current_dir(temporary_folder());
     let ended = Run::within(Duration::from_secs(5)).of(&mut tools).ok()?;
     let folder = trimmed(&ended.output);
     let git = PathBuf::from(folder).join("usr/bin/git");

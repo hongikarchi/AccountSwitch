@@ -65,14 +65,12 @@ const alive = (pid) => {
   }
 };
 
-/** Starts a sign-in and answers how it ended, without the time left. */
-async function ended(app, service) {
-  await app.call(`/${service}/login`, {});
-  return until(async () => {
+/** Waits for the sign-in to end and answers how it did. */
+const ended = (app, service) =>
+  until(async () => {
     const { body } = await app.call(`/${service}`);
     return body.job.state === 'running' ? undefined : body;
   });
-}
 
 test('Cloudflare: one press, the browser address, then connected by itself; no token leaves', async () => {
   const cf = fake();
@@ -188,6 +186,25 @@ test('cancel stops the sign-in and the program it started, so a late approval ch
   }
 });
 
+test('of two sign-ins at once one is refused, and two cancels wait for the same end', async () => {
+  const vc = fake();
+  const app = await signedInServer({ programs: { vercel: FAKE.vercel } });
+  const twice = (path) => Promise.all([app.call(path, {}), app.call(path, {})]);
+  try {
+    const started = await twice('/vercel/login');
+    assert.deepEqual(started.map(({ status }) => status).sort(), [202, 409]);
+    await until(async () => (await app.call('/vercel')).body.job?.code);
+    for (const { body } of await twice('/vercel/cancel'))
+      assert.deepEqual(body.job, { state: 'cancelled' });
+    assert.deepEqual(
+      vc.calls().map(({ args }) => args),
+      [['login']],
+    );
+  } finally {
+    await app.close();
+  }
+});
+
 test('the engine closing stops a running sign-in and what it started', async () => {
   const vc = fake();
   const app = await signedInServer({ programs: { vercel: FAKE.vercel } });
@@ -202,6 +219,8 @@ test('a CLI that hangs after saving the login is stopped, and the state decides'
   const vc = fake({ hangAfter: true });
   const app = await signedInServer({ programs: { vercel: FAKE.vercel } });
   try {
+    await app.call('/vercel/login', {});
+    await until(async () => (await app.call('/vercel')).body.job?.code);
     vc.approve();
     assert.deepEqual(await ended(app, 'vercel'), {
       state: 'connected',
@@ -230,6 +249,7 @@ test('failures: missing CLI, busy port, time limit, expired login', async () => 
     fake(state);
     const app = await signedInServer({ programs: { wrangler: FAKE.cloudflare }, loginLimitMs });
     try {
+      await app.call('/cloudflare/login', {});
       assert.deepEqual(await ended(app, 'cloudflare'), {
         state: 'disconnected',
         job: { state: 'failed', reason },
@@ -285,9 +305,13 @@ test('wrangler and vercel run without token variables, redirects or CI, and outs
   const cli = fake();
   const app = await signedInServer({
     programs: { wrangler: FAKE.cloudflare, vercel: FAKE.vercel },
-    env: Object.fromEntries(
-      Object.values(DROPPED).flatMap((names) => names.map((it) => [it, '1'])),
-    ),
+    // Of the variables for the temporary folder, the one that Node does not take first.
+    env: {
+      TMP: cli.folder,
+      ...Object.fromEntries(
+        Object.values(DROPPED).flatMap((names) => names.map((it) => [it, '1'])),
+      ),
+    },
     cwd: cli.folder,
   });
   try {

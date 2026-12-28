@@ -172,39 +172,3 @@ fn one_time_code(line: &str) -> Option<&str> {
     })?;
     line.get(at..at + LENGTH)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_code_is_taken_once_and_only_where_it_stands_alone() {
-        let read = |seen: &str| {
-            let mut job = Map::new();
-            read_login(seen, &mut job);
-            Value::Object(job).to_string()
-        };
-        let copied = "\n! One-time code (AB12-CD34) copied to clipboard\r\nOpen this URL";
-        assert_eq!(read(copied), r#"{"code":"AB12-CD34","copied":true}"#);
-        assert_eq!(
-            read("AB12-CD34\nfirst copy your one-time CODE: EF56-GH78"),
-            r#"{"code":"EF56-GH78","copied":false}"#
-        );
-        for none in [
-            "one-time code: XAB12-CD34",
-            "one-time code: AB12-CD345",
-            "one-time code: _AB12-CD34",
-            "one-time code: ab12-cd34",
-            "one-time code: AB12-CD3",
-            "AB12-CD34",
-            "",
-        ] {
-            assert_eq!(read(none), "{}", "{none}");
-        }
-        // One that is known stays.
-        let mut job = Map::new();
-        read_login("code AB12-CD34", &mut job);
-        read_login("code EF56-GH78", &mut job);
-        assert_eq!(job["code"], "AB12-CD34");
-    }
-}

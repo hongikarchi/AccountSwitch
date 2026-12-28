@@ -3,7 +3,6 @@
 //! its state is told. No token is kept, written, logged or answered.
 
 use std::{
-    env,
     process::Command,
     sync::{Condvar, Mutex, MutexGuard},
     thread,
@@ -13,7 +12,7 @@ use std::{
 use serde_json::{json, Map, Value};
 
 use super::{
-    find::Launch,
+    find::{temporary_folder, Launch},
     git_settings::{self, read_account},
 };
 use crate::running::{environment_without, run, Cancel, Ended, Run};
@@ -279,7 +278,7 @@ impl Connection {
             .envs(self.service.with.iter().copied())
             .args(arguments);
         if self.service.in_temporary_folder {
-            command.current_dir(env::temp_dir());
+            command.current_dir(temporary_folder());
         }
         command
     }
@@ -595,16 +594,20 @@ mod tests {
             },
             read_state: |_, _, _| panic!("asked for the state"),
             read_login: |_, _| panic!("signed in"),
+            // Should it ask for them after all, it must not come to the real settings of git.
+            git_account: None,
             logout_names_login: false,
             ..super::super::github::GITHUB
         });
+        ENDED.now().last = Status::of(State::Connected);
         ENDED.end();
         ENDED.wait_for_end();
         let busy = Some("GITHUB_BUSY");
         assert_eq!(ENDED.log_in().err(), busy);
         assert_eq!(ENDED.log_out().err(), busy);
-        assert_eq!(ENDED.cancel().answer(), json!({ "state": "unknown" }));
-        assert_eq!(ENDED.status().answer(), json!({ "state": "unknown" }));
-        assert!(ENDED.fill_git().is_err());
+        assert_eq!(ENDED.fill_git().err(), busy);
+        let connected = json!({ "state": "connected" });
+        assert_eq!(ENDED.cancel().answer(), connected);
+        assert_eq!(ENDED.status().answer(), connected);
     }
 }

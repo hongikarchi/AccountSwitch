@@ -78,12 +78,12 @@ pub fn answer(asked: &mut Asked) -> Answered {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{json, Value};
+    use serde_json::{json, Map, Value};
 
     use super::{
         cloudflare,
         git_settings::{read_account, read_setting, Account, Setting, Settings},
-        github, vercel,
+        github, text, vercel,
     };
 
     /// `tests/connection-answers.test.mjs` shows that today's engine takes the same from it.
@@ -133,6 +133,30 @@ mod tests {
                 Setting::Broken => json!({ "kind": "broken" }),
             })
         });
+    }
+
+    #[test]
+    fn what_a_sign_in_prints_is_read_as_today() {
+        for row in table()["signIn"].as_array().unwrap() {
+            let service = match row["service"].as_str() {
+                Some("github") => github::GITHUB,
+                Some("cloudflare") => cloudflare::CLOUDFLARE,
+                _ => vercel::VERCEL,
+            };
+            let seen = row["seen"].as_str().unwrap();
+            let mut job = Map::new();
+            for seen in [seen, row["then"].as_str().unwrap_or(seen)] {
+                (service.read_login)(seen, &mut job);
+            }
+            assert_eq!(Value::Object(job), row["shows"], "{row}");
+            assert_eq!(
+                (service.login_failure)(seen),
+                row["failure"].as_str(),
+                "{row}"
+            );
+            let saved = text::contains(seen, service.saved);
+            assert_eq!(saved, row["saved"] == true, "{row}");
+        }
     }
 
     #[test]

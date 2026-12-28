@@ -18,7 +18,8 @@ const programs = Object.fromEntries(
 /**
  * Both engines with these stand-ins in this state. `work` gets `step`, which asks and keeps the
  * answer for the comparison, `until`, which asks for the state until it is so and keeps that one,
- * `set`, which changes a file of the stand-ins, and `approve`, the approval in the browser.
+ * `set`, which changes a file of the stand-ins, `forget`, which takes one away, and `approve`, the
+ * approval in the browser.
  */
 const compare = ({ state = {}, git = {}, loginLimitMs, work }) =>
   compareEngines({
@@ -70,7 +71,7 @@ const compare = ({ state = {}, git = {}, loginLimitMs, work }) =>
           );
         },
         approve: () => writeFileSync(join(home, 'approve'), ''),
-        approveNoMore: () => rmSync(join(home, 'approve')),
+        forget: (name) => rmSync(join(home, name), { force: true }),
       });
       return answers;
     },
@@ -80,7 +81,7 @@ const COMPARED = {
   'GitHub: cancelled, connected, disconnected, and git set up': {
     state: { name: '  김 "Octo" \\ $HOME  ' },
     git: { config: { 'user.email': '  ' } },
-    async work({ step, waits, ended, approve, approveNoMore }) {
+    async work({ step, waits, ended, approve, forget }) {
       await step('GET', '/github');
       await step('POST', '/github/cancel');
       await step('POST', '/github/logout');
@@ -99,7 +100,7 @@ const COMPARED = {
       await step('POST', '/github/cancel');
       await step('POST', '/github/logout');
       await step('GET', '/github');
-      approveNoMore();
+      forget('approve');
       await step('POST', '/github/login');
       await waits('/github');
       // The engine is ended while this one runs.
@@ -174,9 +175,9 @@ const COMPARED = {
     },
   },
 
-  'a sign-in that takes too long is stopped, and what is asked wrongly refused': {
+  'a sign-in that takes too long fails, and what is asked wrongly is refused': {
     loginLimitMs: 300,
-    async work({ step, ended }) {
+    async work({ step, ended, forget }) {
       for (const service of ['/github', '/cloudflare', '/vercel']) {
         await step('POST', service + '/login');
         await ended(service);
@@ -192,6 +193,8 @@ const COMPARED = {
       await step('POST', '/vercel/git');
       await step('GET', '/github/git');
       await step('GET', '/githubs');
+      // How far the programs came in so short a time is not the same twice.
+      for (const name of ['calls.log', 'seen.log', 'grandchild.pid']) forget(name);
     },
   },
 };

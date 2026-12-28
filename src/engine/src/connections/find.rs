@@ -66,6 +66,22 @@ pub fn mac_folders(own: &str) -> [PathBuf; 3] {
     ]
 }
 
+/// The folder for temporary files, by the same variables as in today's engine: Windows itself takes
+/// `TMP` first.
+pub fn temporary_folder() -> PathBuf {
+    let names = if cfg!(windows) {
+        ["TEMP", "TMP"].as_slice()
+    } else {
+        &["TMPDIR", "TMP", "TEMP"]
+    };
+    let named = names.iter().find_map(|name| variable(name));
+    match named {
+        Some(folder) => folder.into(),
+        None if cfg!(windows) => env::temp_dir(),
+        None => "/tmp".into(),
+    }
+}
+
 /// Node, where the setup wizard installs it (SPEC 3.3, 3.12), then PATH.
 fn node() -> Option<PathBuf> {
     if cfg!(windows) {

@@ -1,5 +1,6 @@
 // Where the engine finds gh, git, wrangler and vercel (SPEC 8.6, 8.7), with stand-ins in those places of
-// a scratch home and of PATH, never the real programs of this computer.
+// a scratch home and of PATH, never the real programs of this computer. On a Mac the places of Homebrew
+// and of Apple's developer tools are real, so the way to them and to git is not tried there.
 import assert from 'node:assert/strict';
 import {
   chmodSync,
@@ -145,19 +146,21 @@ test(
     inHome(async (home) => {
       const own = join(home, '.local', 'bin');
       const node = join(home, '.local', 'node', 'bin', 'node');
-      for (const folder of [own, dirname(node)]) mkdirSync(folder, { recursive: true });
+      const onPath = join(home, 'on-path');
+      for (const folder of [own, dirname(node), onPath]) mkdirSync(folder, { recursive: true });
       const script = (file, line) => {
         writeFileSync(file, `#!/bin/sh\n${line} "$@"\n`);
         chmodSync(file, 0o755);
       };
       // Each says which one it is: behind the script it is always the same Node.
       const run = (file) => `FAKE_BY="${file}" exec "${process.execPath}"`;
-      script(join(own, 'gh'), `${run(join(own, 'gh'))} "${fileURLToPath(helper('fake-gh'))}"`);
-      script(node, run(node));
+      for (const gh of [join(own, 'gh'), join(onPath, 'gh')])
+        script(gh, `${run(gh)} "${fileURLToPath(helper('fake-gh'))}"`);
+      for (const it of [node, join(onPath, 'node')]) script(it, run(it));
       for (const name of Object.keys(SCRIPTS))
         symlinkSync(npmScript(join(home, '.local', 'lib'), name), join(own, name));
 
-      const { git: _, ...seen } = await ran(home, {});
+      const { git: _, ...seen } = await ran(home, { PATH: `${onPath}:/usr/bin:/bin` });
       assert.deepEqual(seen, {
         gh: { by: '.local/bin/gh', script: undefined },
         wrangler: {

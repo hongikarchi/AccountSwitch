@@ -1,5 +1,5 @@
 // A stand-in for the GitHub CLI, for tests of GitHub 연결 (SPEC 8.6). It never talks to GitHub.
-// FAKE_GH_DIR holds `state.json` ({ login?, name?, state?, old?, failLogin?, failApi? }), `calls.log` (one JSON
+// FAKE_GH_DIR holds `state.json` ({ login?, name?, state?, old?, failLogin?, failApi?, slowSetup? }), `calls.log` (one JSON
 // array of arguments per run, with whether token variables reached it) and, for a sign-in,
 // `approve`: the sign-in waits until that file exists, as gh waits for the browser approval.
 // `seen.log` is what seen-by.mjs writes down.
@@ -70,7 +70,12 @@ if (command === 'status') {
     process.exit(0);
   }, 20);
 } else if (command === 'setup-git') {
-  process.exit(0);
+  // Goes on once `set-up` is there.
+  const timer = setInterval(() => {
+    if (state.slowSetup && !existsSync(join(folder, 'set-up'))) return;
+    clearInterval(timer);
+    process.exit(0);
+  }, 20);
 } else if (command === 'logout') {
   if (!state.login) process.exit(1);
   writeFileSync(file, JSON.stringify({ ...state, login: undefined }));
