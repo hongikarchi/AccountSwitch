@@ -8,6 +8,7 @@ version = "0.0.0"
 dependencies = [
  "getrandom",
  "httparse",
+ "percent-encoding",
  "serde_json",
  "ureq",
 ]

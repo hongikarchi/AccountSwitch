@@ -1,0 +1,385 @@
+{
+  "github": [
+    {
+      "code": 0,
+      "json": {
+        "hosts": {
+          "github.com": [
+            { "state": "success", "active": false, "login": "other", "token": "gho_FAKE" },
+            { "state": "success", "active": true, "login": "octo-cat", "token": "gho_FAKE" }
+          ]
+        }
+      },
+      "says": { "state": "connected", "login": "octo-cat" }
+    },
+    {
+      "code": 0,
+      "json": {
+        "hosts": { "github.com": [{ "state": "error", "active": true, "login": "octo-cat" }] }
+      },
+      "says": { "state": "expired", "login": "octo-cat" }
+    },
+    {
+      "code": 0,
+      "json": { "hosts": { "github.com": [{ "state": "timeout", "active": true, "login": "a" }] } },
+      "says": { "state": "unknown", "login": "a", "reason": "GITHUB_STATUS_FAILED" }
+    },
+    {
+      "code": 0,
+      "json": {
+        "hosts": { "github.com": [{ "state": "success", "active": false, "login": "a" }] }
+      },
+      "says": { "state": "disconnected" }
+    },
+    {
+      "code": 0,
+      "json": {
+        "hosts": { "ghe.example.com": [{ "state": "success", "active": true, "login": "a" }] }
+      },
+      "says": { "state": "disconnected" }
+    },
+    {
+      "code": 0,
+      "output": "{\"hosts\":{}}",
+      "errors": "not logged in",
+      "says": { "state": "disconnected" }
+    },
+    {
+      "code": 0,
+      "output": "garbage",
+      "says": { "state": "unknown", "reason": "GITHUB_STATUS_FAILED" }
+    },
+    {
+      "code": 0,
+      "output": "{}",
+      "says": { "state": "unknown", "reason": "GITHUB_STATUS_FAILED" }
+    },
+    {
+      "code": 1,
+      "output": "{\"hosts\":{}}",
+      "says": { "state": "unknown", "reason": "GITHUB_STATUS_FAILED" }
+    },
+    {
+      "code": null,
+      "output": "{\"hosts\":{}}",
+      "says": { "state": "unknown", "reason": "GITHUB_STATUS_FAILED" }
+    },
+    {
+      "code": 1,
+      "output": "",
+      "errors": "Unknown flag: --json",
+      "says": { "state": "unknown", "reason": "GH_TOO_OLD" }
+    },
+    {
+      "code": 0,
+      "json": {
+        "hosts": { "github.com": [{ "state": "success", "active": true, "login": "<script>" }] }
+      },
+      "says": { "state": "unknown", "reason": "GITHUB_STATUS_FAILED" }
+    },
+    {
+      "why": "one account on any host that is not in the known form",
+      "code": 0,
+      "json": {
+        "hosts": {
+          "github.com": [{ "state": "success", "active": true, "login": "octo-cat" }],
+          "ghe.example.com": [{ "state": "success", "active": "yes", "login": "a" }]
+        }
+      },
+      "says": { "state": "unknown", "reason": "GITHUB_STATUS_FAILED" }
+    }
+  ],
+  "cloudflare": [
+    {
+      "code": 0,
+      "json": { "loggedIn": true, "email": "a@b.co", "accounts": [{ "name": "T", "id": "x" }] },
+      "says": { "state": "connected", "login": "a@b.co" }
+    },
+    {
+      "code": 0,
+      "json": { "loggedIn": true, "accounts": [{ "name": "Team 한글" }, { "name": "Second" }] },
+      "says": { "state": "connected", "login": "Team 한글" }
+    },
+    {
+      "why": "a name that could be markup is left out, and the next one taken",
+      "code": 0,
+      "json": { "loggedIn": true, "email": "<b>@b.co", "accounts": [{ "name": "Team" }] },
+      "says": { "state": "connected", "login": "Team" }
+    },
+    {
+      "code": 0,
+      "json": { "loggedIn": true, "email": "", "accounts": [] },
+      "says": { "state": "connected" }
+    },
+    {
+      "why": "white space around it",
+      "code": 0,
+      "output": "\ufeff\n{\"loggedIn\":true,\"email\":\"a@b.co\"}\n",
+      "says": { "state": "connected", "login": "a@b.co" }
+    },
+    { "code": 1, "output": "{\"loggedIn\":false}", "says": { "state": "disconnected" } },
+    { "code": 0, "output": "{\"loggedIn\":false}", "says": { "state": "disconnected" } },
+    { "code": null, "output": "{\"loggedIn\":false}", "says": { "state": "disconnected" } },
+    {
+      "code": 1,
+      "output": "",
+      "errors": "Your auth token HAS EXPIRED and could not be refreshed",
+      "says": { "state": "expired" }
+    },
+    {
+      "why": "signed in, and yet it failed",
+      "code": 1,
+      "output": "{\"loggedIn\":true}",
+      "errors": "the token could not be refreshed",
+      "says": { "state": "expired" }
+    },
+    {
+      "code": 0,
+      "output": "",
+      "errors": "has expired",
+      "says": { "state": "unknown", "reason": "CLOUDFLARE_STATUS_FAILED" }
+    },
+    {
+      "code": null,
+      "output": "",
+      "errors": "has expired",
+      "says": { "state": "unknown", "reason": "CLOUDFLARE_STATUS_FAILED" }
+    },
+    {
+      "code": 1,
+      "output": "",
+      "errors": "fetch failed",
+      "says": { "state": "unknown", "reason": "CLOUDFLARE_STATUS_FAILED" }
+    },
+    {
+      "why": "null is not the same as nothing",
+      "code": 0,
+      "json": { "loggedIn": true, "email": null },
+      "says": { "state": "unknown", "reason": "CLOUDFLARE_STATUS_FAILED" }
+    },
+    {
+      "code": 0,
+      "json": { "loggedIn": true, "accounts": [{ "name": "Team" }, { "id": "no name" }] },
+      "says": { "state": "unknown", "reason": "CLOUDFLARE_STATUS_FAILED" }
+    }
+  ],
+  "vercel": [
+    {
+      "code": 0,
+      "output": "octo-cat\n",
+      "says": { "state": "connected", "login": "octo-cat" }
+    },
+    {
+      "code": 0,
+      "json": { "username": "octo-cat", "email": "x" },
+      "says": { "state": "connected", "login": "octo-cat" }
+    },
+    {
+      "why": "a name of digits is JSON too",
+      "code": 0,
+      "output": "12345\n",
+      "says": { "state": "connected", "login": "12345" }
+    },
+    { "code": 1, "output": "", "errors": "> Logged out.\n", "says": { "state": "disconnected" } },
+    {
+      "code": 1,
+      "json": { "status": "error", "reason": "login_required" },
+      "says": { "state": "expired" }
+    },
+    {
+      "code": null,
+      "output": "",
+      "errors": "The saved login is Not valid or has expired",
+      "says": { "state": "expired" }
+    },
+    {
+      "code": null,
+      "output": "",
+      "errors": "Logged out",
+      "says": { "state": "unknown", "reason": "VERCEL_STATUS_FAILED" }
+    },
+    {
+      "code": 0,
+      "output": "<script>\n",
+      "says": { "state": "unknown", "reason": "VERCEL_STATUS_FAILED" }
+    },
+    {
+      "code": 0,
+      "output": "-octo\n",
+      "says": { "state": "unknown", "reason": "VERCEL_STATUS_FAILED" }
+    },
+    {
+      "code": 0,
+      "output": "",
+      "errors": "login_required",
+      "says": { "state": "unknown", "reason": "VERCEL_STATUS_FAILED" }
+    },
+    {
+      "code": 1,
+      "output": "octo-cat",
+      "errors": "fetch failed",
+      "says": { "state": "unknown", "reason": "VERCEL_STATUS_FAILED" }
+    }
+  ],
+  "cloudflareAddress": [
+    {
+      "seen": "Opening a link in your default browser: https://dash.cloudflare.com/oauth2/auth?response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&state=x\n",
+      "says": "https://dash.cloudflare.com/oauth2/auth?response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&state=x"
+    },
+    {
+      "why": "written as a browser writes it",
+      "seen": "https://dash.cloudflare.com/oauth2/auth?a='한\"&redirect_uri=http://localhost:8976#'`<",
+      "says": "https://dash.cloudflare.com/oauth2/auth?a=%27%ED%95%9C%22&redirect_uri=http://localhost:8976#'%60%3C"
+    },
+    {
+      "why": "the first one with something after it counts",
+      "seen": "https://dash.cloudflare.com/oauth2/auth? https://dash.cloudflare.com/oauth2/auth?redirect%5Furi=http://localhost:8976/&redirect_uri=x",
+      "says": "https://dash.cloudflare.com/oauth2/auth?redirect%5Furi=http://localhost:8976/&redirect_uri=x"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?state=x https://dash.cloudflare.com/oauth2/auth?redirect_uri=http://localhost:8976/"
+    },
+    { "seen": "https://dash.cloudflare.com/oauth2/auth?#redirect_uri=http://localhost:8976/" },
+    {
+      "seen": "https://dash.cloudflare.com.evil.test/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8976%2F"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?redirect_uri=https%3A%2F%2Fevil.test%2F"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?redirect_uri=https%3A%2F%2Flocalhost%3A8976%2F"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A9999%2F"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A89765%2F"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost.evil.test%3A8976%2F"
+    },
+    {
+      "seen": "https://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8976%40evil.test%2F"
+    },
+    {
+      "seen": "http://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8976%2F"
+    },
+    { "seen": "" }
+  ],
+  "vercelCode": [
+    { "seen": "Visit https://vercel.com/oauth/device?user_code=GFZL-BMFS", "says": "GFZL-BMFS" },
+    { "seen": "https://vercel.com/oauth/device?user_code=ABCD1234&x=y", "says": "ABCD1234" },
+    {
+      "why": "one that is too short is passed over",
+      "seen": "https://vercel.com/oauth/device?user_code=AB https://vercel.com/oauth/device?user_code=ABCD",
+      "says": "ABCD"
+    },
+    { "seen": "https://vercel.com/oauth/device?user_code=abcd-efgh" },
+    { "seen": "https://vercel.com/oauth/device?user_code=ABCD-EF" },
+    { "seen": "https://vercel.com/oauth/device?user_code=ABCD-EFGH-IJKL" },
+    { "seen": "https://vercel.com/oauth/device?user_code=ABCDEFGHIJKLMNOPQRSTUVWXYZ" },
+    { "seen": "Visit https://vercel.com.evil.test/oauth/device?user_code=ABCD" },
+    { "seen": "https://evil.test/?u=https://vercel.com/oauth/device" }
+  ],
+  "gitAccount": [
+    {
+      "code": 0,
+      "json": { "id": 7, "login": "octo-cat", "name": null },
+      "says": { "id": 7, "login": "octo-cat", "name": "octo-cat" }
+    },
+    {
+      "code": 0,
+      "json": { "id": 7, "login": "octo-cat" },
+      "says": { "id": 7, "login": "octo-cat", "name": "octo-cat" }
+    },
+    {
+      "code": 0,
+      "json": { "id": 7, "login": "octo-cat", "name": "a\nb" },
+      "says": { "id": 7, "login": "octo-cat", "name": "octo-cat" }
+    },
+    {
+      "code": 0,
+      "json": { "id": 7, "login": "octo-cat", "name": "  김 Octo  " },
+      "says": { "id": 7, "login": "octo-cat", "name": "김 Octo" }
+    },
+    {
+      "code": 0,
+      "output": "{\"id\":7.0,\"login\":\"octo-cat\",\"name\":\"  \"}\n",
+      "says": { "id": 7, "login": "octo-cat", "name": "octo-cat" }
+    },
+    { "code": 0, "json": { "id": -1, "login": "octo-cat" } },
+    { "code": 0, "json": { "id": 0, "login": "octo-cat" } },
+    { "code": 0, "json": { "id": 7.5, "login": "octo-cat" } },
+    { "code": 0, "json": { "id": 9007199254740992, "login": "octo-cat" } },
+    { "code": 0, "json": { "id": "7", "login": "octo-cat" } },
+    { "code": 0, "json": { "id": 7, "login": "octo-cat", "name": 5 } },
+    { "code": 0, "json": { "id": 7, "login": "<script>" } },
+    { "code": 1, "json": { "id": 7, "login": "octo-cat" } },
+    { "code": null, "json": { "id": 7, "login": "octo-cat" } },
+    { "code": 0, "output": "garbage" }
+  ],
+  "gitSetting": [
+    { "code": 0, "output": "x\n", "says": { "kind": "set", "value": "x" } },
+    { "code": 0, "output": "  \n", "says": { "kind": "unset" } },
+    { "code": 1, "output": "", "says": { "kind": "unset" } },
+    { "code": 1, "output": "x", "says": { "kind": "unset" } },
+    { "code": 3, "output": "", "says": { "kind": "broken" } },
+    { "code": null, "output": "", "says": { "kind": "broken" } }
+  ],
+  "gitMissing": [
+    {
+      "settings": [null, null, null],
+      "account": true,
+      "windows": [
+        ["user.name", "Octo Cat"],
+        ["user.email", "7+octo-cat@users.noreply.github.com"],
+        ["core.longpaths", "true"]
+      ],
+      "mac": [
+        ["user.name", "Octo Cat"],
+        ["user.email", "7+octo-cat@users.noreply.github.com"]
+      ],
+      "incomplete": [true, true]
+    },
+    {
+      "settings": ["A", null, "true"],
+      "account": true,
+      "windows": [["user.email", "7+octo-cat@users.noreply.github.com"]],
+      "mac": [["user.email", "7+octo-cat@users.noreply.github.com"]],
+      "incomplete": [true, true]
+    },
+    {
+      "settings": ["A", null, null],
+      "account": false,
+      "windows": [["core.longpaths", "true"]],
+      "mac": [],
+      "incomplete": [true, true]
+    },
+    {
+      "settings": ["A", "a@b", "false"],
+      "account": true,
+      "windows": [["core.longpaths", "true"]],
+      "mac": [],
+      "incomplete": [true, false]
+    },
+    {
+      "settings": ["A", "a@b", null],
+      "account": true,
+      "windows": [["core.longpaths", "true"]],
+      "mac": [],
+      "incomplete": [true, false]
+    },
+    {
+      "settings": ["A", "a@b", "TRUE"],
+      "account": true,
+      "windows": [],
+      "mac": [],
+      "incomplete": [false, false]
+    },
+    {
+      "settings": [null, false, null],
+      "account": true,
+      "incomplete": [false, false]
+    }
+  ]
+}
