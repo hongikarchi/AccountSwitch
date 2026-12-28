@@ -50,6 +50,41 @@ const pixel = ({ width, rgba }, x, y) => [
   ...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4),
 ];
 
+/** The entries of an ICNS, as [type, decoded PNG]. */
+function readIcns(bytes) {
+  assert.equal(bytes.toString('latin1', 0, 4), 'icns');
+  assert.equal(bytes.readUInt32BE(4), bytes.length);
+  const entries = [];
+  for (let offset = 8; offset < bytes.length; offset += bytes.readUInt32BE(offset + 4)) {
+    const type = bytes.toString('latin1', offset, offset + 4);
+    entries.push([
+      type,
+      readPng(bytes.subarray(offset + 8, offset + bytes.readUInt32BE(offset + 4))),
+    ]);
+  }
+  return entries;
+}
+
+/** Clear margins of a filled rectangle's icon, and the lowest alpha in its outermost lines. */
+function edges(png) {
+  const { width: size } = png;
+  let [left, top, right, bottom] = [size, size, -1, -1];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      if (pixel(png, x, y)[3] === 0) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  let alpha = 255;
+  for (let x = left; x <= right; x++)
+    alpha = Math.min(alpha, pixel(png, x, top)[3], pixel(png, x, bottom)[3]);
+  for (let y = top; y <= bottom; y++)
+    alpha = Math.min(alpha, pixel(png, left, y)[3], pixel(png, right, y)[3]);
+  return { left, top, right: size - 1 - right, bottom: size - 1 - bottom, alpha };
+}
+
 function icoSizes(bytes) {
   assert.deepEqual([...bytes.subarray(0, 4)], [0, 0, 1, 0]);
   const count = bytes.readUInt16LE(4);
@@ -96,18 +131,38 @@ test('the Windows icons are ICO files with every size', () => {
 });
 
 test('the macOS icon is an ICNS whose entries are PNGs of the right size', () => {
-  const icns = files['mac/app.icns'];
-  assert.equal(icns.toString('latin1', 0, 4), 'icns');
-  assert.equal(icns.readUInt32BE(4), icns.length);
-  const seen = [];
-  for (let offset = 8; offset < icns.length; offset += icns.readUInt32BE(offset + 4)) {
-    const type = icns.toString('latin1', offset, offset + 4);
-    const png = readPng(icns.subarray(offset + 8, offset + icns.readUInt32BE(offset + 4)));
+  const seen = readIcns(files['mac/app.icns']).map(([type, png]) => {
     assert.equal(png.width, png.height);
-    seen.push([type, png.width]);
-  }
+    return [type, png.width];
+  });
   assert.deepEqual(seen, ICNS_TYPES);
 });
+
+// 77.7 is a fraction even at 1024 px.
+for (const macPadding of [undefined, 77.7])
+  test(`the macOS icon is whole at every size, --mac-padding ${macPadding ?? 'default'}`, () => {
+    const icons = (width, height) => {
+      const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">
+        <rect width="${width}" height="${height}"/></svg>`;
+      return readIcns(buildIconSet(Resvg, { logo, macPadding })['mac/app.icns']);
+    };
+    const marginAt = (size) => Math.round(((macPadding ?? 100) * size) / 1024);
+    for (const [type, png] of icons(24, 24)) {
+      const margin = marginAt(png.width);
+      assert.deepEqual(
+        edges(png),
+        { left: margin, top: margin, right: margin, bottom: margin, alpha: 255 },
+        `square, ${type}`,
+      );
+    }
+    for (const [type, png] of icons(30, 24)) {
+      const { left, top, right, bottom, alpha } = edges(png);
+      const margin = marginAt(png.width);
+      assert.deepEqual([left, right, alpha], [margin, margin, 255], `wide, ${type}`);
+      // An odd height cannot be centered on whole pixels, so one pixel of difference is right.
+      assert.ok(top > margin && Math.abs(top - bottom) <= 1, `wide, ${type}: ${top}, ${bottom}`);
+    }
+  });
 
 test('the PNGs have their sizes, and the logo is centered on a clear square', () => {
   for (const size of PNG_SIZES) {

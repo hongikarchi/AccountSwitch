@@ -139,11 +139,12 @@ export function encodeIcns(entries) {
 // --- Drawing
 
 /**
- * Rasterize an SVG onto a transparent square of `size` px, `padding` px clear on every side. The
+ * Rasterize an SVG onto a transparent square of `size` px, `padding` px clear on every side, rounded
+ * to whole pixels: resvg ignores a `fitTo` that is not whole and draws at the SVG's own size. The
  * longer side of the drawing fills the rest and the shorter is centered. Returns straight-alpha RGBA.
  */
 export function draw(Resvg, svg, size, padding = 0) {
-  const inner = Math.max(1, size - padding * 2);
+  const inner = Math.max(1, size - Math.round(padding) * 2);
   // Reading the PC's fonts takes about a third of a second, so only an SVG with text pays for it.
   const font = { loadSystemFonts: /<text[\s>]/.test(svg) };
   const probe = new Resvg(svg, { font });
