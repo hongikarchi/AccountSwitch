@@ -34,10 +34,17 @@ namespace AccountSwitch.Desktop
             ? Path.GetFullPath(custom)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AccountSwitch");
 
-        /// <summary>The app server: bundled engine\, or ACCOUNTSWITCH_ENGINE in development.</summary>
-        public static string Engine => Environment.GetEnvironmentVariable("ACCOUNTSWITCH_ENGINE") is string engine && engine.Length > 0
-            ? engine
-            : Path.Combine(Root, "engine", "AccountSwitch-engine.exe");
+        /// <summary>
+        /// The two app servers, side by side in engine\ (SPEC 2.7). In development ACCOUNTSWITCH_ENGINE
+        /// names the first one.
+        /// </summary>
+        public static string Engine(EngineKind kind)
+        {
+            string rust = Environment.GetEnvironmentVariable("ACCOUNTSWITCH_ENGINE") is string engine && engine.Length > 0
+                ? Path.GetFullPath(engine)
+                : Path.Combine(Root, "engine", "AccountSwitch-engine.exe");
+            return kind == EngineKind.Rust ? rust : Path.Combine(Path.GetDirectoryName(rust), "AccountSwitch-setup.exe");
+        }
 
         public static string Version
         {

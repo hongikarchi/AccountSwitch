@@ -21,6 +21,8 @@ const usageSchema = z.object({
       failure: z.object({ provider: z.string(), code: z.string(), at: z.string() }).optional(),
     })
     .optional(),
+  /** Accounts that are signed out, while there are more than before the last large update. */
+  signedOut: z.object({ before: z.number(), after: z.number() }).optional(),
   accounts: z.array(
     z.object({
       provider: z.enum(['claude-cli', 'codex-cli']),
@@ -214,6 +216,12 @@ export function UsageToolbar({
       </div>
       {/* Its own line under the buttons, there only with something to say (DESIGN 5.3). */}
       <div className="toolbar-notes">
+        {usage?.signedOut ? (
+          <small className="remote-error">
+            업데이트 뒤 로그아웃된 계정이 {usage.signedOut.before}개에서 {usage.signedOut.after}개로
+            늘었습니다. 로그인이 풀린 계정에서 다시 로그인하세요.
+          </small>
+        ) : null}
         {settings?.autoSwitch && last ? (
           <small>
             자동 전환 · {service(last.provider)} → {lastTo?.email ?? '다른 계정'} ({when(last.at)})

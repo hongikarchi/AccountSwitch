@@ -72,6 +72,32 @@ pub struct Row {
 }
 
 impl Row {
+    /// What the files of the CLI say, without asking the service or renewing anything.
+    pub fn by_files(profiles: &Profiles, provider: Provider, id: &str) -> Result<Self, Failed> {
+        let login = Login::of(profiles, provider, id)?;
+        let mut row = Self::of(provider, id, &login)?;
+        if row.signed_in {
+            row.state = match login.ended_before(now()) {
+                true => "token-expired",
+                false => "signed-in",
+            };
+        }
+        Ok(row)
+    }
+
+    /// Whether the user has to sign in again.
+    pub fn is_signed_out(&self, now: i64) -> bool {
+        let ends_at = self.login_ends_at.as_deref().and_then(parse_date);
+        !self.signed_in
+            || self.error.as_deref() == Some(LOGIN_EXPIRED)
+            || ends_at.is_some_and(|it| it < now)
+    }
+
+    /// Whether the login has to be renewed, and the service has not said yet whether it is.
+    pub fn is_undecided(&self) -> bool {
+        self.state == "token-expired" && self.error.as_deref() != Some(LOGIN_EXPIRED)
+    }
+
     fn of(provider: Provider, id: &str, login: &Login) -> Result<Self, Failed> {
         let ends = login
             .ends_at

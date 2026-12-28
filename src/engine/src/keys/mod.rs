@@ -9,6 +9,8 @@ mod store;
 
 use std::{error::Error, path::Path, sync::OnceLock};
 
+use serde_json::Value;
+
 use crate::{
     access::{INVALID_INPUT, NOT_FOUND},
     routes::{texts, Answered, Asked},
@@ -31,6 +33,11 @@ pub fn end() {
     if let Some(store) = STORE.get() {
         store.end();
     }
+}
+
+/// `--show-keys`: the rows of the tab.
+pub fn shown(data_folder: &Path) -> Result<Value, Box<dyn Error>> {
+    Ok(Store::new(data_folder.to_owned(), Keeper::of_this_computer()).list())
 }
 
 /// Names and states only: a value goes in and never comes out again.

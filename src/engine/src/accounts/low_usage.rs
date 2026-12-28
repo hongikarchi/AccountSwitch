@@ -76,7 +76,7 @@ impl Accounts {
         };
         let mut low_usage = self.told();
         // Auto switch reads by itself, and no reading for a prompt may be what it goes by.
-        if is_near(low_usage.read_at) || auto_switch || !is_on() {
+        if is_near(low_usage.read_at) || auto_switch || !setup::low_usage_notice() {
             return Ok(());
         }
         low_usage.read_at = Some(now);
@@ -87,7 +87,7 @@ impl Accounts {
     /// Writes the file, or takes it away. Never fails: a notice is not worth an error elsewhere.
     pub fn update_low_usage(&self) {
         let mut low_usage = self.told();
-        let is_on = is_on();
+        let is_on = setup::low_usage_notice();
         let state = self.state();
         if state.ended {
             return;
@@ -105,14 +105,6 @@ impl Accounts {
             low_usage.written = Some(text);
         }
     }
-}
-
-fn is_on() -> bool {
-    #[cfg(feature = "stand-ins")]
-    if let Some(given) = super::stand_ins::notice() {
-        return given;
-    }
-    setup::low_usage_notice()
 }
 
 fn write(folder: &Path, text: &str) -> io::Result<()> {

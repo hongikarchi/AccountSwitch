@@ -61,7 +61,6 @@ pub fn permissions_done() -> Option<PathBuf> {
 
 /// Where a question for a service goes. One that the test names no address for is refused and written
 /// down, as `no-network.mjs` does for today's engine.
-#[allow(dead_code)] // Until the first part asks one (docs/PLAN.md section 5).
 pub fn address(url: &str) -> io::Result<String> {
     let host = url.split('/').nth(2).unwrap_or_default();
     let given = given();
@@ -81,7 +80,6 @@ pub fn clock() -> i64 {
 }
 
 /// Whether the test holds this file, as another program does on Windows: it cannot be replaced.
-#[allow(dead_code)] // As above.
 pub fn held(file: &Path) -> bool {
     let named = given()["held"].as_str().map(fs::read_to_string);
     let named = named.and_then(|named| fs::canonicalize(named.ok()?).ok());

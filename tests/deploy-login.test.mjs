@@ -1,13 +1,6 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,7 +71,7 @@ test('Cloudflare: one press, the browser address, then connected by itself; no t
     programs: { wrangler: FAKE.cloudflare },
     env: { CLOUDFLARE_API_TOKEN: 'cfat_fromTheEnvironment', CI: '1' },
   });
-  const kept = readdirSync(app.directory);
+  const kept = app.files();
   try {
     assert.deepEqual((await app.call('/cloudflare')).body, { state: 'disconnected' });
     const started = await app.call('/cloudflare/login', {});
@@ -114,7 +107,7 @@ test('Cloudflare: one press, the browser address, then connected by itself; no t
     );
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('cfat_'), text);
     // Nothing of the connection is written to the data folder: no 키 store, no file of its own.
-    assert.deepEqual(readdirSync(app.directory), kept);
+    assert.deepEqual(app.files(), kept);
 
     const out = await app.call('/cloudflare/logout', {});
     assert.deepEqual(out.body, { state: 'disconnected', job: { state: 'succeeded' } });
@@ -132,7 +125,7 @@ test('Vercel: the code from the device page, connected by itself, and no token l
     programs: { vercel: FAKE.vercel },
     env: { VERCEL_TOKEN: 'vca_fromTheEnvironment' },
   });
-  const kept = readdirSync(app.directory);
+  const kept = app.files();
   try {
     assert.deepEqual((await app.call('/vercel')).body, { state: 'disconnected' });
     const started = await app.call('/vercel/login', {});
@@ -156,7 +149,7 @@ test('Vercel: the code from the device page, connected by itself, and no token l
     });
     assert.ok(vc.calls().every((item) => !item.tokenEnv));
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('vca_'), text);
-    assert.deepEqual(readdirSync(app.directory), kept);
+    assert.deepEqual(app.files(), kept);
     assert.equal((await app.call('/vercel/logout', {})).body.state, 'disconnected');
     assert.deepEqual(vc.calls().find((item) => item.args[0] === 'logout').args, ['logout']);
   } finally {

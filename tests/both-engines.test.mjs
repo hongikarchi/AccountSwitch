@@ -1,5 +1,5 @@
-// The comparison of the two engines itself (tests/helpers/engine/both-engines.mjs), with what the
-// coming one can do so far: it leaves the files of Claude Code and Codex CLI alone.
+// The comparison of the two engines itself (tests/helpers/engine/both-engines.mjs): a start leaves the
+// files of Claude Code and Codex CLI alone.
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,6 @@ const { test } = engineTests(import.meta);
 const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
 
 const prepare = ({ directory, home }) => {
-  mkdirSync(join(directory, 'profiles')); // The coming engine makes it once it has the accounts.
   for (const folder of ['.claude', '.codex', 'work']) mkdirSync(join(home, folder));
   const config = { numStartups: 3, projects: { [home]: { history: ['반쪽 \ud83d'] } }, odd: {} };
   writeFileSync(join(home, '.claude.json'), JSON.stringify(config, null, 2));

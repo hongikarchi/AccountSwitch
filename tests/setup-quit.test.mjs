@@ -415,7 +415,7 @@ test('the waits fit inside what the PC program allows', () => {
   assert.equal(CLOSE_WAIT_MS, 12 * 1000);
   assert.ok(STOP_GRACE_MS < CANCEL_GRACE_MS);
   const engine = readFileSync(new URL('../src/desktop/shell/Engine.cs', import.meta.url), 'utf8');
-  const allowed = Number(/WaitForExit\((\d+)\)/.exec(engine)[1]);
+  const allowed = 1000 * Number(/Engine\(\) : this\(.+, .+Seconds\((\d+)\)\)/.exec(engine)[1]);
   assert.equal(allowed, 15000);
   assert.ok(CLOSE_WAIT_MS < allowed);
   // The same for the setup process of the Rust engine, inside what that engine gives its parts.

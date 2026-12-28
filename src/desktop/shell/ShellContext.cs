@@ -16,13 +16,13 @@ namespace AccountSwitch.Desktop
         private readonly ToolStripMenuItem updateItem;
         private readonly ToolStripMenuItem autostartItem;
         private readonly ToolStripMenuItem backgroundItem;
+        private readonly ToolStripMenuItem earlierEngineItem;
         private readonly Engine engine = new Engine();
         private readonly EventWaitHandle showSignal;
         private readonly EventWaitHandle quitSignal;
         private readonly SynchronizationContext ui;
         private readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer();
         private ShellForm form;
-        private int restarts;
         private bool askingToQuit;
         private bool restarting;
         // The tray icon this object owns; null while the shared AppIcon stands in for it.
@@ -55,6 +55,9 @@ namespace AccountSwitch.Desktop
             backgroundItem = new ToolStripMenuItem("창을 닫아도 트레이에서 실행", null, (s, e) => SetOption(background: !Settings.Background));
             menu.Items.Add(autostartItem);
             menu.Items.Add(backgroundItem);
+            earlierEngineItem = new ToolStripMenuItem("이전 엔진으로 실행", null, (s, e) => ToggleEarlierEngine());
+            menu.Items.Add(earlierEngineItem);
+            menu.Opening += (s, e) => earlierEngineItem.Checked = Engine.EarlierChosen;
             menu.Items.Add(new ToolStripSeparator());
             updateItem = new ToolStripMenuItem("업데이트 확인", null, (s, e) => OnUpdateClick());
             menu.Items.Add(updateItem);
@@ -83,10 +86,12 @@ namespace AccountSwitch.Desktop
                 if (quitSignal.WaitOne() && !Quitting) ui.Post(_ => Quit(), null);
             }) { IsBackground = true }.Start();
 
-            engine.Exited += code => ui.Post(_ => OnEngineExited(code), null);
+            engine.Opened += url => ui.Post(_ => { if (!Quitting) form.Open(url); }, null);
+            engine.Restarting += () => ui.Post(_ => { if (!Quitting) form.ShowProblem("AccountSwitch 서버 다시 켜는 중…"); }, null);
+            engine.Failed += text => ui.Post(_ => { if (!Quitting) form.ShowProblem(text); }, null);
             form = new ShellForm(this);
             if (!background) ShowWindow();
-            _ = StartEngine();
+            engine.Start();
             // The first tick covers a background start. Window shows share the same throttle.
             updateTimer.Interval = 60_000;
             updateTimer.Tick += (s, e) =>
@@ -104,32 +109,6 @@ namespace AccountSwitch.Desktop
             ShortcutIcons.Refresh();
             Settings.IconVersion = Paths.Version;
             try { Settings.Save(); } catch { /* Then the next start does it again. */ }
-        }
-
-        private async Task StartEngine()
-        {
-            try
-            {
-                string url = await engine.Start();
-                form.Open(url);
-            }
-            catch (Exception error)
-            {
-                form.ShowProblem("AccountSwitch 서버를 시작하지 못했습니다: " + error.Message);
-            }
-        }
-
-        private void OnEngineExited(int code)
-        {
-            if (Quitting) return;
-            // Restart a crashed server a few times; accounts and settings are on disk.
-            if (++restarts <= 3)
-            {
-                form.ShowProblem("AccountSwitch 서버 다시 켜는 중…");
-                _ = StartEngine();
-                return;
-            }
-            form.ShowProblem("AccountSwitch 서버가 계속 꺼집니다(코드 " + code + "). 프로그램을 다시 실행하세요.");
         }
 
         public void ShowWindow()
@@ -174,6 +153,24 @@ namespace AccountSwitch.Desktop
             backgroundItem.Checked = Settings.Background;
         }
 
+        /// <summary>The way back while the Rust engine is new (SPEC 2.7): the Node engine in its place.</summary>
+        private async void ToggleEarlierEngine()
+        {
+            if (Quitting || askingToQuit || !MayStopEngine(QuitGuard.EngineQuestion)) return;
+            bool earlier = !Engine.EarlierChosen;
+            earlierEngineItem.Enabled = false;
+            try
+            {
+                // Not on this thread: the engine before may take a while to end.
+                await Task.Run(() => engine.ChooseEarlier(earlier));
+            }
+            catch (Exception error)
+            {
+                tray.ShowBalloonTip(5000, "AccountSwitch", "엔진을 바꾸지 못했습니다: " + error.Message, ToolTipIcon.Warning);
+            }
+            earlierEngineItem.Enabled = true;
+        }
+
         /// <summary>
         /// The user asked to quit: while an install run is active, ask first (SPEC 3.4). The quit
         /// signal (uninstaller, updater hooks) goes straight to Quit, since nobody may be there to answer.
@@ -181,30 +178,32 @@ namespace AccountSwitch.Desktop
         public void RequestQuit(bool applyUpdate = false)
         {
             if (Quitting || askingToQuit) return;
-            if (QuitGuard.ShouldAsk(File.Exists(QuitGuard.MarkerFile(Paths.Data)), engine.RunningOwn))
+            if (MayStopEngine(applyUpdate ? QuitGuard.UpdateQuestion : QuitGuard.QuitQuestion)) Quit(applyUpdate);
+        }
+
+        /// <summary>While an install run is active the user is asked before the engine stops.</summary>
+        private bool MayStopEngine(string question)
+        {
+            if (!QuitGuard.ShouldAsk(File.Exists(QuitGuard.MarkerFile(Paths.Data)), engine.RunningOwn)) return true;
+            askingToQuit = true;
+            try
             {
-                DialogResult answer;
-                askingToQuit = true;
-                try
-                {
-                    // Over the window when it shows; from the tray the window stays hidden.
-                    var owner = form != null && !form.IsDisposed && form.Visible ? form : null;
-                    answer = MessageBox.Show(
-                        owner,
-                        applyUpdate ? QuitGuard.UpdateQuestion : QuitGuard.QuitQuestion,
-                        "AccountSwitch",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Warning,
-                        MessageBoxDefaultButton.Button2);
-                }
-                finally
-                {
-                    askingToQuit = false;
-                }
+                // Over the window when it shows; from the tray the window stays hidden.
+                var owner = form != null && !form.IsDisposed && form.Visible ? form : null;
+                var answer = MessageBox.Show(
+                    owner,
+                    question,
+                    "AccountSwitch",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2);
                 // The quit signal may have ended the program while the question was open.
-                if (Quitting || answer != DialogResult.Yes) return;
+                return !Quitting && answer == DialogResult.Yes;
             }
-            Quit(applyUpdate);
+            finally
+            {
+                askingToQuit = false;
+            }
         }
 
         public void Quit(bool applyUpdate = false)
@@ -215,7 +214,7 @@ namespace AccountSwitch.Desktop
             updateTimer.Stop();
             tray.Visible = false;
             try { form?.Close(); } catch { /* Closing anyway. */ }
-            if (!engine.Attached) engine.Stop();
+            engine.Stop();
             showSignal.Set();
             if (applyUpdate) Updater.ApplyAndRestart();
             else Updater.ApplyAtExit();

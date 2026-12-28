@@ -283,7 +283,8 @@ test('a sign-in of the account in use, of another one, and as somebody else', co
   ),
 );
 
-const access = (seconds) => jwt({ exp: Math.floor(Date.now() / 1000) + seconds });
+/** For an hour from now. One for both engines: they are asked one after the other. */
+const RENEWED = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
 /** Answers to a renewal, by what is odd about them. */
 const RENEWALS = {
   whole: [200, { access_token: 'n', refresh_token: 'n+', expires_in: 3600, scope: ' a  b\tc ' }],
@@ -315,7 +316,7 @@ for (const provider of [CLAUDE, CODEX])
           questions.push([body, headers['content-type']]);
           // The old access token stands beside a new refresh token, and is over still.
           const [status, answer] = RENEWALS[body.refresh_token] ?? [503, {}];
-          const token = provider === CODEX && answer.access_token && access(3600);
+          const token = provider === CODEX && answer.access_token && RENEWED;
           return [status, token ? { ...answer, access_token: token, id_token: jwt({}) } : answer];
         };
         const { rows } = await pc.usage();
@@ -537,7 +538,7 @@ for (const [first, second] of [
     // Slowly, so that whoever else would ask does it meanwhile.
     pc.answers['claude renewal'] = () => sleep(1000, RENEWALS.whole);
     pc.answers['codex renewal'] = () =>
-      sleep(1000, [200, { access_token: access(3600), refresh_token: 'n+' }]);
+      sleep(1000, [200, { access_token: RENEWED, refresh_token: 'n+' }]);
     const renewals = (service) => pc.asked.filter(({ what }) => what === `${service} renewal`);
     return { pc, renewals };
   };

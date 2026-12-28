@@ -10,7 +10,10 @@ use std::{
     time::Duration,
 };
 
-use crate::access::{Access, Body, Reply, Request};
+use crate::{
+    access::{Access, Body, Reply, Request},
+    json,
+};
 
 /// The largest start of a request, its headers included.
 const MOST_HEAD: usize = 16 * 1024;
@@ -118,7 +121,7 @@ fn only<'a>(headers: &[httparse::Header<'a>], name: &str) -> io::Result<Option<&
 
 fn send(mut stream: &TcpStream, reply: &Reply, with_body: bool) -> io::Result<()> {
     let (headers, body): (&str, Cow<[u8]>) = match &reply.body {
-        Body::Json(value) => (JSON_HEADERS, value.to_string().into_bytes().into()),
+        Body::Json(value) => (JSON_HEADERS, json::compact(value).into_bytes().into()),
         Body::File(file) => (&file.headers, file.content.into()),
     };
     let mut answer = format!(
@@ -191,6 +194,23 @@ mod tests {
             1,
             "HEAD has no body"
         );
+    }
+
+    /// Such as from a file of the CLIs, where JavaScript cut a name in the middle.
+    #[test]
+    fn half_a_character_goes_out_as_it_came_in() {
+        let text = r#"{"name":"\ud83d","number":1.0}"#;
+        let reply = Reply {
+            status: 200,
+            cookie: None,
+            body: Body::Json(json::parse(text.as_bytes()).unwrap()),
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        send(&listener.accept().unwrap().0, &reply, true).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        assert!(answer.ends_with(text), "{answer}");
     }
 
     #[test]

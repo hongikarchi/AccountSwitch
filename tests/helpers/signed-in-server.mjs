@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ import { startEngine } from './engine/start-engine.mjs';
 export async function signedInServer({ programs, loginLimitMs, ...options }) {
   const directory = mkdtempSync(join(tmpdir(), 'accountswitch-data-'));
   const app = await startEngine({ directory, ...options, standIns: { programs, loginLimitMs } });
-  // Written by every start; the tests look at what else comes into the folder.
+  // Written by every start; the tests look at what else comes into the folder (`files`).
   rmSync(join(directory, 'launch.json'), { force: true });
   const origin = new URL(app.url).origin;
   const token = new URL(app.launchUrl).hash.slice(1);
@@ -40,6 +40,8 @@ export async function signedInServer({ programs, loginLimitMs, ...options }) {
     environment: app.environment,
     call,
     texts,
+    /** What is in the data folder, but for the count that the Rust engine makes beside its start (SPEC 2.7). */
+    files: () => readdirSync(directory).filter((name) => !name.startsWith('signed-out.json')),
     get logged() {
       return [app.log()];
     },

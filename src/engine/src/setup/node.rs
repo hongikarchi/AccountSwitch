@@ -32,6 +32,10 @@ const IDLE: Duration = Duration::from_secs(60);
 /// How long the process has to end when the engine does. It takes up to 8 seconds with a run
 /// (`STOP_GRACE_MS` in `setup-process.ts`), and the engine waits 9.
 const STOP_LIMIT: Duration = Duration::from_millis(8500);
+/// How often a process that has the login is asked for a sign of life, and how often in a row it may
+/// owe one. Counted, not timed, so that a computer that slept takes nobody for hanging.
+const SIGN_OF_LIFE: Duration = Duration::from_secs(20);
+const MOST_OWED: u32 = 3;
 /// How long it may still be there once its output has ended.
 const END_LIMIT: Duration = Duration::from_secs(5);
 /// How long the page's last answers may take to reach it once the process is gone.
@@ -73,6 +77,8 @@ struct Node {
     lock: Option<LoginLock>,
     /// The process that waits for the lock is gone.
     gone: Cancel,
+    /// How many lines it said.
+    said: u64,
 }
 
 struct Question {
@@ -163,6 +169,7 @@ impl Setup {
             waiting: BTreeMap::new(),
             lock: None,
             gone: Cancel::default(),
+            said: 0,
         };
         node.tell(&json!({ "start": self.memory }));
         self.node = Some(node);
@@ -198,6 +205,7 @@ impl Setup {
     /// Takes in a line that the process said.
     fn hear(&mut self, id: u32, mut line: Value) {
         let Some(node) = self.current(id) else { return };
+        node.said += 1;
         if let Some(path) = line["path"].as_str() {
             // As today's engine takes it over from a check or a run: what they installed is found.
             env::set_var("PATH", path);
@@ -241,7 +249,8 @@ impl Setup {
         }
     }
 
-    /// Nobody asked for a while. What the process answers decides whether it goes.
+    /// Asks what is to outlive the process, which it answers at once. When nobody asked for a while,
+    /// the answer decides whether it goes.
     fn rest(&mut self, id: u32) {
         self.came += 1;
         let number = self.came;
@@ -305,7 +314,34 @@ fn lend(id: u32, gone: Cancel) {
             node.lock = lock;
             node.tell(&json!({ "locked": true }));
         }
+        end_hanging(id);
     });
+}
+
+/// Ends the process when it hangs while it has the login, which nothing else would give back. The
+/// commands it waits for do not keep it from answering, and have time limits of their own.
+fn end_hanging(id: u32) {
+    let pause = SIGN_OF_LIFE;
+    #[cfg(feature = "stand-ins")]
+    let pause = super::stand_ins::sign_of_life().unwrap_or(pause);
+    let mut owed = 0;
+    while owed < MOST_OWED {
+        let said = |setup: &mut Setup| {
+            let node = setup.current(id).filter(|node| node.lock.is_some());
+            node.map(|node| node.said)
+        };
+        let Some(before) = said(&mut setup()) else {
+            return;
+        };
+        setup().rest(id);
+        thread::sleep(pause);
+        let Some(now) = said(&mut setup()) else {
+            return;
+        };
+        owed = if now == before { owed + 1 } else { 0 };
+    }
+    eprintln!("The setup process hangs while it has the login of Claude Code, and is ended");
+    end_all(&[id]);
 }
 
 /// The process has ended, or is about to: as it was told, or it failed. Then what waits for it is

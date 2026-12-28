@@ -73,7 +73,15 @@ export async function startServer({
   const launcher = new Launcher({ spawnProcess: launcherSpawn });
   const paseoLauncher = new PaseoLauncher(launcherPaseo);
   const accountLogin = new AccountLogin();
-  const profiles = new AccountProfiles(join(directory, 'profiles'), (p) => accountLogin.busy(p));
+  let profiles: AccountProfiles;
+  try {
+    profiles = new AccountProfiles(join(directory, 'profiles'), (p) => accountLogin.busy(p));
+  } catch (cause) {
+    throw new Error(
+      '계정 목록 파일(profiles.json)이 망가졌거나 열리지 않습니다. 파일은 그대로 두었습니다.',
+      { cause },
+    );
+  }
   const defaultLogin = new DefaultLogin({ root: join(directory, 'profiles') });
   const accountUsage = new AccountUsageService({
     profiles,

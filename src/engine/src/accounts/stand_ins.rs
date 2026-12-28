@@ -18,12 +18,6 @@ pub fn minutes(count: u32) -> Option<Duration> {
     minute.map(|it| it * count)
 }
 
-/// Whether the notice about a short account is on: while the file `notice` is there. Only until the
-/// setup has the switch.
-pub fn notice() -> Option<bool> {
-    Some(Path::new(given()["notice"].as_str()?).exists())
-}
-
 /// Before a login or the list of accounts is written, which `writes.done` counts: the engine ends here,
 /// or the write fails, when the file `writes.plan` says so of this one, by its number or its path.
 pub fn next_write(file: &Path) -> io::Result<()> {

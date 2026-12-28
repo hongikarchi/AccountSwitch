@@ -9,7 +9,7 @@
     {
       "root": "src/engine",
       "language": "rust",
-      "why": "The coming engine (#389): it runs all day beside the user's work, so it must hold little memory.",
+      "why": "The engine (#389): it runs all day beside the user's work, so it must hold little memory.",
       "check": [
         "cargo fmt --check",
         "cargo clippy --locked --all-targets -- -D warnings",

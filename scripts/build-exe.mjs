@@ -1,7 +1,11 @@
-// Build release/engine/AccountSwitch-engine(.exe) (the app server the PC program runs; alone it
-// opens the page in the browser): the server bundled into one CommonJS script, the built page
-// (dist/ui) embedded as assets, injected into a copy of the Node runtime running this script
-// (Node single executable application). Run `npm run build:web` first (`npm run build:exe` does).
+// Build the two app servers into release/engine, as they lie side by side in the installed app:
+// - AccountSwitch-engine(.exe): the Rust engine (src/engine), which the PC program starts first.
+// - AccountSwitch-setup(.exe): the Node engine (src/server). The Rust engine starts it for the setup
+//   (ADR-059), and the PC program starts it in place of a Rust engine that does not run.
+// Either opens the page in the browser when it is started alone. The Node engine is the server
+// bundled into one CommonJS script, the built page (dist/ui) embedded as assets, injected into a copy
+// of the Node runtime running this script (Node single executable application). Run
+// `npm run build:web` first (`npm run build:exe` does).
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
@@ -9,12 +13,15 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { cargoBuild } from './cargo.mjs';
 import { ENGINE_BUNDLE } from './engine-bundle.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -34,9 +41,13 @@ if (process.platform !== 'win32' && !mac) {
 
 const out = join(root, 'release', 'engine');
 const work = join(out, 'build');
-const exe = join(out, mac ? 'AccountSwitch-engine' : 'AccountSwitch-engine.exe');
+const suffix = mac ? '' : '.exe';
+const rustExe = join(out, 'AccountSwitch-engine' + suffix);
+const exe = join(out, 'AccountSwitch-setup' + suffix);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
+
+buildRustEngine();
 
 await build({ ...ENGINE_BUNDLE, outfile: join(work, 'main.cjs') });
 
@@ -111,7 +122,31 @@ if (mac) {
   chmodSync(exe, 0o755);
 }
 rmSync(work, { recursive: true, force: true });
-console.log('Built ' + relative(root, exe));
+for (const file of [rustExe, exe])
+  console.log(`Built ${relative(root, file)}, ${(statSync(file).size / 1e6).toFixed(1)} MB`);
+
+function buildRustEngine() {
+  const target = join('.build', 'engine-target');
+  // Never with the feature `stand-ins`, which is for the tests (ADR-052).
+  cargoBuild(
+    'src/engine',
+    target,
+    '--release',
+    // With the C runtime inside: a fresh Windows PC does not have vcruntime140.dll.
+    '--config',
+    "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-feature=+crt-static']",
+  );
+  copyFileSync(join(root, target, 'release', 'accountswitch-engine' + suffix), rustExe);
+  const built = readFileSync(rustExe);
+  for (const [trace, why] of [
+    ['ACCOUNTSWITCH_TEST', 'it reads what only the tests may set (ADR-052)'],
+    ['VCRUNTIME140', 'it needs vcruntime140.dll, which a fresh Windows PC does not have'],
+  ])
+    if (built.includes(trace)) {
+      console.error(`The Rust engine is not fit to be installed: ${why}.`);
+      process.exit(1);
+    }
+}
 
 /** signtool.exe: SIGNTOOL, PATH, or the newest x64 one of the Windows 10/11 SDK. */
 function findSigntool() {

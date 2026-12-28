@@ -113,11 +113,9 @@ pub fn run(command: &mut Command, limit: Duration, most: usize) -> io::Result<En
 pub struct Ended {
     pub output: String,
     /// What it printed on its other stream, standard error.
-    #[allow(dead_code)] // Until the first part reads it (docs/PLAN.md section 5).
     pub errors: String,
     /// `None` when it was ended, such as when the time was up.
     pub code: Option<i32>,
-    #[allow(dead_code)] // As above.
     pub timed_out: bool,
 }
 
@@ -125,7 +123,6 @@ pub struct Ended {
 #[derive(Clone, Default)]
 pub struct Cancel(Arc<AtomicBool>);
 
-#[allow(dead_code)] // As above.
 impl Cancel {
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
