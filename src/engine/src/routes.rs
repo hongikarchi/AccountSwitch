@@ -27,6 +27,14 @@ impl Asked<'_> {
         json_body(self.request, self.body)
     }
 
+    /// The same where the page may leave the body out, and its `Content-Type` with it.
+    pub fn json_if_sent(&mut self) -> Result<Option<Value>, Refused> {
+        match self.request.content_type.unwrap_or_default() {
+            "" => Ok(None),
+            _ => self.json().map(Some),
+        }
+    }
+
     /// The value of a name in the query, as it is written there.
     pub fn in_query(&self, name: &str) -> Option<&str> {
         let mut pairs = self.query.split('&').filter_map(|it| it.split_once('='));

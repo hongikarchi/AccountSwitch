@@ -2,7 +2,6 @@
 //! only picks the folder (ADR-037).
 
 use std::{
-    env,
     ffi::OsStr,
     fs, io,
     path::Path,
@@ -27,14 +26,9 @@ const COMMAND_LINE: &str = r#"/D /S /V:OFF /C "start "%ACCOUNTSWITCH_LAUNCH_TITL
 
 /// What the page needs for its buttons.
 pub fn status() -> Value {
-    let platform = match env::consts::OS {
-        "windows" => "win32",
-        "macos" => "darwin",
-        other => other,
-    };
     let installed = |provider: Provider| provider.program().is_some();
     json!({
-        "platform": platform,
+        "platform": programs::platform(),
         "installed": {
             Provider::Claude.id(): installed(Provider::Claude),
             Provider::Codex.id(): installed(Provider::Codex),

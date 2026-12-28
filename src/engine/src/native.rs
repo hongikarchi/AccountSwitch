@@ -28,6 +28,79 @@ pub fn keep_own_streams() {
     }
 }
 
+/// Has Windows end a program as soon as this engine is gone, also when that was killed or crashed.
+/// What the program starts itself is left alone, such as an app that an installer opens. Node does
+/// the same with what it starts, with these four marks.
+#[cfg(windows)]
+pub fn end_with_this_engine(program: &std::process::Child) {
+    use std::{
+        ffi::c_void,
+        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle},
+        ptr,
+        sync::OnceLock,
+    };
+
+    /// `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`, of which only the marks are used.
+    #[derive(Default)]
+    #[repr(C)]
+    struct Limits {
+        times: [i64; 2],
+        marks: u32,
+        working_set: [usize; 2],
+        processes: u32,
+        affinity: usize,
+        classes: [u32; 2],
+        input_output: [u64; 6],
+        memory: [usize; 4],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateJobObjectW(security: *const c_void, name: *const u16) -> RawHandle;
+        fn SetInformationJobObject(
+            job: RawHandle,
+            what: i32,
+            limits: *const Limits,
+            length: u32,
+        ) -> i32;
+        fn AssignProcessToJobObject(job: RawHandle, process: RawHandle) -> i32;
+    }
+    const EXTENDED_LIMITS: i32 = 9;
+    const DIE_ON_UNHANDLED_EXCEPTION: u32 = 0x0400;
+    const BREAKAWAY_OK: u32 = 0x0800;
+    const SILENT_BREAKAWAY_OK: u32 = 0x1000;
+    const KILL_ON_JOB_CLOSE: u32 = 0x2000;
+    /// Never closed here, so that Windows closes it when this process ends.
+    static JOB: OnceLock<Option<OwnedHandle>> = OnceLock::new();
+    let job = JOB.get_or_init(|| {
+        let limits = Limits {
+            marks: DIE_ON_UNHANDLED_EXCEPTION
+                | BREAKAWAY_OK
+                | SILENT_BREAKAWAY_OK
+                | KILL_ON_JOB_CLOSE,
+            ..Limits::default()
+        };
+        // SAFETY: a job without a name, and with a handle that no other program inherits, needs no
+        // more than two nulls. The handle is this function's own from here on. The limits have the
+        // form and the length that Windows expects, and are only read.
+        unsafe {
+            let job = CreateJobObjectW(ptr::null(), ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            let job = OwnedHandle::from_raw_handle(job);
+            let length = size_of::<Limits>() as u32;
+            let set =
+                SetInformationJobObject(job.as_raw_handle(), EXTENDED_LIMITS, &limits, length);
+            (set != 0).then_some(job)
+        }
+    });
+    if let Some(job) = job {
+        // SAFETY: it takes two handles that are open, as both are borrowed here. For a program that
+        // has ended already it only answers that it failed.
+        unsafe { AssignProcessToJobObject(job.as_raw_handle(), program.as_raw_handle()) };
+    }
+}
+
 /// Whether this process runs and this user may end it, as `process.kill(id, 0)` of Node asks:
 /// another user's process refuses.
 #[cfg(windows)]

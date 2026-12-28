@@ -17,7 +17,12 @@ import { realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { checkInOwnProcess } from '../src/core/setup/check-process.ts';
 import { catalogFor } from '../src/core/setup/manifest.ts';
 import { SetupService } from '../src/core/setup/service.ts';
-import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import {
+  engine as tested,
+  engineTests,
+  RUST_ENGINE,
+  startEngine,
+} from './helpers/engine/start-engine.mjs';
 
 const { test: engineTest } = engineTests(import.meta);
 
@@ -157,6 +162,31 @@ engineTest('the page gets the answer of a failed check, and the app goes on', as
   }
 });
 
+engineTest('a program that a check finds in a new PATH is found by the engine too', async () => {
+  const directory = scratch();
+  const folder = join(directory, '새 폴더');
+  mkdirSync(folder);
+  writeFileSync(join(folder, process.platform === 'win32' ? 'codex.exe' : 'codex'), '');
+  const app = await startEngine({
+    directory,
+    env: {
+      ACCOUNTSWITCH_CODEX_PATH: '',
+      FAKE_CHECK_FILE: join(directory, 'check.json'),
+      FAKE_CHECK_PATH: folder,
+    },
+    standIns: { setupCheck: [process.execPath, FAKE, 'answers'] },
+  });
+  try {
+    const ask = await page(app);
+    const isThere = async () => (await ask('GET', '/launcher')).body.installed['codex-cli'];
+    assert.equal(await isThere(), false);
+    assert.equal((await ask('POST', '/setup/check')).status, 200);
+    assert.equal(await isThere(), true);
+  } finally {
+    await app.close();
+  }
+});
+
 for (const [does, limit, why] of [
   ['hangs', { checkMs: 100 }, /did not answer/],
   ['hangs with the lock', { lockMs: 100 }, /kept the lock/],
@@ -217,7 +247,7 @@ const hangs = (file) => `import { writeFileSync } from 'node:fs';
   writeFileSync(${JSON.stringify(file)}, JSON.stringify([process.pid, process.ppid]));
   setInterval(() => {}, 1000);`;
 
-test("the engine's program checks everything and ends", real, async () => {
+engineTest("the engine's program checks everything and ends", real, async () => {
   const { directory, home, env: programs } = computer();
   const env = {
     ...process.env,
@@ -229,8 +259,11 @@ test("the engine's program checks everything and ends", real, async () => {
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     CODEX_HOME: join(home, 'codex'),
     ACCOUNTSWITCH_DATA: directory,
+    // The Rust engine hands it on to the one beside it (ADR-059).
+    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({ node: process.execPath, nodeEngine: MAIN }),
   };
-  const program = [process.execPath, MAIN, '--setup-check'];
+  const program = tested === 'rust' ? [RUST_ENGINE] : [process.execPath, MAIN];
+  program.push('--setup-check');
   const service = new SetupService(directory, queue(), { env, home }, {}, program);
   const { results } = await service.check();
   assert.deepEqual(

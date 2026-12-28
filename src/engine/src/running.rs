@@ -71,6 +71,15 @@ fn alone(program: &OsStr, windows_flags: u32) -> Command {
     command
 }
 
+/// Starts a program that is not to outlive this engine. On Windows it ends also when the engine is
+/// killed or crashes; macOS has nothing like it, for today's engine neither.
+pub fn start_ours(command: &mut Command) -> io::Result<Child> {
+    let program = command.spawn()?;
+    #[cfg(windows)]
+    crate::native::end_with_this_engine(&program);
+    Ok(program)
+}
+
 /// Gives the program this engine's environment without `names`, in any letter case. A name that ends
 /// with `_` stands for all that begin with it.
 pub fn environment_without<'a>(command: &'a mut Command, names: &[&str]) -> &'a mut Command {
@@ -168,7 +177,7 @@ impl Run<'_> {
         }
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut running = RUNNING.lock().unwrap();
-        let mut started = Started(command.spawn()?);
+        let mut started = Started(start_ours(command)?);
         let child = &mut started.0;
         running.push(child.id());
         drop(running);
@@ -240,7 +249,7 @@ impl Drop for Started {
 
 /// Waits until nothing of a group of processes is left, and ends it by force when this time comes.
 #[cfg(unix)]
-fn end_group(id: u32, until: Instant) {
+pub fn end_group(id: u32, until: Instant) {
     let is_told = |signal| {
         let mut kill = hidden("/bin/kill");
         kill.args([signal, "--", &format!("-{id}")]);
@@ -314,7 +323,7 @@ pub fn end_running() {
 
 /// Ends programs that `hidden` made, and everything they started, by their process ids, all at once.
 /// The systems' own commands do that, as in `killOwnedProcess` of `src/core/cli.ts`.
-fn end_all(ids: &[u32]) {
+pub fn end_all(ids: &[u32]) {
     let mut end = if cfg!(windows) {
         let mut end = hidden("taskkill.exe");
         end.args(["/T", "/F"]);

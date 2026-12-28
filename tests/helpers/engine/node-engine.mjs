@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import './no-network.mjs';
 import { keepToUser as setPermissions } from '../../../src/server/folder-access.ts';
 import { startServer as start } from '../../../src/server/server.ts';
+import { answerSetup as answer } from '../../../src/server/setup-process.ts';
 
 const MAIN = new URL('../../../src/server/main.ts', import.meta.url).href;
 const {
@@ -26,8 +27,16 @@ const {
   ports = [],
   programs = {},
   setupCheck,
+  started,
   terminals = {},
 } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
+
+// Each start of this program goes into the file `started`: for the setup, how often and until when
+// the Rust engine has it (ADR-059).
+if (started) {
+  const line = JSON.stringify({ pid: process.pid, options: process.argv.slice(2) });
+  fs.appendFileSync(started, line + '\n');
+}
 
 // The providers' addresses: { "https://api.anthropic.com": "http://127.0.0.1:<port>" }.
 const { fetch } = globalThis;
@@ -109,6 +118,22 @@ const paseoCli = (args) => ({
   env: { ELECTRON_RUN_AS_NODE: '1', PASEO_NODE_ENV: 'production' },
 });
 
+/** Of the setup, for the server and for the process of it alone (ADR-059). */
+async function setupOptions({ setupCheckProgram }) {
+  const setup = pc && (await import('./pretend-pc.mjs')).pretendPc(pc);
+  return {
+    // A pretend PC is there only inside this process, so the checks stay in it too.
+    setupCheckProgram: setupCheck ?? (pc ? undefined : setupCheckProgram),
+    setupChecks: { platform: process.platform, ...setup?.checks },
+    setupInstall: setup?.install,
+  };
+}
+
+/** What main.ts gets for `./setup-process.ts`. */
+export async function answerSetup(options) {
+  answer({ ...options, ...(await setupOptions(options)) });
+}
+
 /** One that no test named is missing, never the real one; 'installed' is looked for as always. */
 const connection = (name) =>
   programs[name] === 'installed' ? undefined : (programs[name] ?? null);
@@ -116,12 +141,13 @@ const connection = (name) =>
 /** What main.ts gets for `./server.ts`. A sign-in to a service may take `loginLimitMs`. */
 export async function startServer(options) {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
-  const setup = pc && (await import('./pretend-pc.mjs')).pretendPc(pc);
+  const setup = await setupOptions(options);
   // Made as on Windows, the server keeps logins in files, never in the macOS keychain.
   if (logins === 'files') Object.defineProperty(process, 'platform', { value: 'win32' });
   try {
     return await start({
       ...options,
+      ...setup,
       launcherSpawn,
       launcherPaseo: {
         platform: platform.value,
@@ -129,10 +155,6 @@ export async function startServer(options) {
         ...(programs.paseo && { cli: () => paseoCli }),
         startDesktop: (program, args, env) => open(program, args, { env }),
       },
-      // A pretend PC is there only inside this process, so the checks stay in it too.
-      setupCheckProgram: setupCheck ?? (pc ? undefined : options.setupCheckProgram),
-      setupChecks: { platform: platform.value, ...setup?.checks },
-      setupInstall: setup?.install,
       secretStore: programs.security && { platform: 'darwin', security: programs.security },
       github: { gh: connection('gh'), git: connection('git'), timeoutMs: loginLimitMs },
       cloudflare: { program: connection('wrangler'), timeoutMs: loginLimitMs },
@@ -157,7 +179,7 @@ export async function keepToUser(...where) {
   }
 }
 
-const REPLACED = ['./server.ts', './folder-access.ts'];
+const REPLACED = ['./server.ts', './folder-access.ts', './setup-process.ts'];
 const replaced = new Set();
 registerHooks({
   resolve(specifier, context, next) {

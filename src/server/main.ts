@@ -10,6 +10,7 @@ import { keepToUser } from './folder-access.ts';
 import { BLOCKED_PORTS } from './listen.ts';
 import { runningApp } from './running-app.ts';
 import { startServer } from './server.ts';
+import { answerSetup } from './setup-process.ts';
 
 // Start the local app and open it in the default browser. A second start opens the running one.
 // --desktop: run under the PC program (src/desktop/shell), which shows the page in its own window:
@@ -19,6 +20,12 @@ mkdirSync(directory, { recursive: true });
 const launchFile = join(directory, 'launch.json');
 const desktop = process.argv.includes('--desktop');
 const noOpen = desktop || process.argv.includes('--no-open');
+/** This program again (SPEC 3.4). */
+const setupCheckProgram = [
+  process.execPath,
+  ...(isSea() ? [] : [process.argv[1]]),
+  '--setup-check',
+];
 
 function open(url: string) {
   if (noOpen) return;
@@ -33,6 +40,8 @@ function open(url: string) {
 async function main() {
   // A running engine started this one for a setup check (SPEC 3.4).
   if (process.argv.includes('--setup-check')) return answerCheck(directory);
+  // The Rust engine started this one for the setup (ADR-059).
+  if (process.argv.includes('--setup')) return answerSetup({ directory, setupCheckProgram });
   // The uninstaller: give the CLIs their original logins back, then stop.
   if (process.argv.includes('--restore-default-login')) {
     const result = await restoreDefaultLogins(join(directory, 'profiles'));
@@ -74,7 +83,7 @@ async function main() {
   const app = await startServer({
     directory,
     port,
-    setupCheckProgram: [process.execPath, ...(isSea() ? [] : [process.argv[1]]), '--setup-check'],
+    setupCheckProgram,
   });
   writeFileSync(launchFile, JSON.stringify({ url: app.launchUrl, pid: process.pid }), {
     mode: 0o600,

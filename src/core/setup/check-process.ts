@@ -110,7 +110,10 @@ export function checkInOwnProcess(
   createInterface({ input: child.stdout }).on('line', (line) => {
     try {
       const { path, lock, report } = said.parse(JSON.parse(line));
-      if (path !== undefined) setEnginePath(deps.env, path);
+      if (path !== undefined) {
+        setEnginePath(deps.env, path);
+        deps.pathRebuilt?.(path);
+      }
       if (lock) void deps.exclusive(lend);
       if (lock === false) giveBack();
       if (!report) return;
@@ -123,13 +126,14 @@ export function checkInOwnProcess(
   return { report, ended };
 }
 
+/** One line for the engine that started this process. `readline` ends one at these two as well. */
+export const say = (line: object) =>
+  process.stdout.write(
+    JSON.stringify(line).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029') + '\n',
+  );
+
 /** What the engine's program does when it was started with `--setup-check`. */
 export async function answerCheck(dataDirectory: string) {
-  // `readline` ends a line at these two as well.
-  const say = (line: object) =>
-    process.stdout.write(
-      JSON.stringify(line).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029') + '\n',
-    );
   process.stdout.on('error', () => {}); // The engine is gone, and so the input closes too.
   const stop = new AbortController();
   const waiting: (() => void)[] = [];

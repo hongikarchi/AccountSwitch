@@ -195,6 +195,15 @@ pub fn of_windows(program: &str) -> PathBuf {
     PathBuf::from(windows).join("System32").join(program)
 }
 
+/// This system as Node names it.
+pub fn platform() -> &'static str {
+    match env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        other => other,
+    }
+}
+
 /// The folders of PATH, in its order.
 pub fn path_folders() -> Vec<PathBuf> {
     let path = variable("PATH").unwrap_or_default();
