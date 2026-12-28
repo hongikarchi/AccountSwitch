@@ -280,8 +280,10 @@ test('Claude: its address is shown, no other one, and the pasted code goes to it
 
 test('a code for a CLI that closed its input and still runs does not end the app', async (t) => {
   const pc = await computer(t);
+  // Its output is opened first: on macOS Node ends when it opens a pipe while the number 0 is free.
   pc.cli({
-    claude: `require('node:fs').closeSync(0);
+    claude: `process.stdout;
+      require('node:fs').closeSync(0);
       console.log('https://claude.ai/oauth/authorize?state=invented');
       ${FOREVER}`,
   });
