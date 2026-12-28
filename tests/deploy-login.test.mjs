@@ -1,25 +1,23 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  CloudflareLogin,
-  VercelLogin,
-  cloudflareEnvironment,
-  cloudflareUrl,
-  readCloudflare,
-  readVercel,
-  vercelDevice,
-  vercelEnvironment,
-} from '../src/core/connections/deploy-login.ts';
-import { engineTests } from './helpers/engine/start-engine.mjs';
+import { changedFrom, engineTests, written } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
 
 const { test } = engineTests(import.meta);
 
-// Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here.
+// Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here. What is taken
+// from the texts that wrangler and vercel print is in connection-answers.test.mjs.
 const FAKE = {
   cloudflare: fileURLToPath(new URL('./helpers/fake-wrangler.mjs', import.meta.url)),
   vercel: fileURLToPath(new URL('./helpers/fake-vercel.mjs', import.meta.url)),
@@ -43,13 +41,8 @@ function fake(state = {}) {
     approve: () => writeFileSync(join(folder, 'approve'), ''),
     state: () => JSON.parse(readFileSync(join(folder, 'state.json'), 'utf8')),
     grandchild: () => Number(readFileSync(join(folder, 'grandchild.pid'), 'utf8')),
-    calls: () =>
-      existsSync(join(folder, 'calls.log'))
-        ? readFileSync(join(folder, 'calls.log'), 'utf8')
-            .trim()
-            .split('\n')
-            .map((line) => JSON.parse(line))
-        : [],
+    calls: () => written(join(folder, 'calls.log')),
+    seen: () => written(join(folder, 'seen.log')),
   };
 }
 
@@ -72,12 +65,22 @@ const alive = (pid) => {
   }
 };
 
+/** Starts a sign-in and answers how it ended, without the time left. */
+async function ended(app, service) {
+  await app.call(`/${service}/login`, {});
+  return until(async () => {
+    const { body } = await app.call(`/${service}`);
+    return body.job.state === 'running' ? undefined : body;
+  });
+}
+
 test('Cloudflare: one press, the browser address, then connected by itself; no token leaves', async () => {
   const cf = fake();
   const app = await signedInServer({
     programs: { wrangler: FAKE.cloudflare },
     env: { CLOUDFLARE_API_TOKEN: 'cfat_fromTheEnvironment', CI: '1' },
   });
+  const kept = readdirSync(app.directory);
   try {
     assert.deepEqual((await app.call('/cloudflare')).body, { state: 'disconnected' });
     const started = await app.call('/cloudflare/login', {});
@@ -113,7 +116,7 @@ test('Cloudflare: one press, the browser address, then connected by itself; no t
     );
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('cfat_'), text);
     // Nothing of the connection is written to the data folder: no 키 store, no file of its own.
-    assert.deepEqual(readdirSync(app.directory), ['profiles']);
+    assert.deepEqual(readdirSync(app.directory), kept);
 
     const out = await app.call('/cloudflare/logout', {});
     assert.deepEqual(out.body, { state: 'disconnected', job: { state: 'succeeded' } });
@@ -131,6 +134,7 @@ test('Vercel: the code from the device page, connected by itself, and no token l
     programs: { vercel: FAKE.vercel },
     env: { VERCEL_TOKEN: 'vca_fromTheEnvironment' },
   });
+  const kept = readdirSync(app.directory);
   try {
     assert.deepEqual((await app.call('/vercel')).body, { state: 'disconnected' });
     const started = await app.call('/vercel/login', {});
@@ -154,7 +158,7 @@ test('Vercel: the code from the device page, connected by itself, and no token l
     });
     assert.ok(vc.calls().every((item) => !item.tokenEnv));
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('vca_'), text);
-    assert.deepEqual(readdirSync(app.directory), ['profiles']);
+    assert.deepEqual(readdirSync(app.directory), kept);
     assert.equal((await app.call('/vercel/logout', {})).body.state, 'disconnected');
     assert.deepEqual(vc.calls().find((item) => item.args[0] === 'logout').args, ['logout']);
   } finally {
@@ -166,18 +170,22 @@ test('Vercel: the code from the device page, connected by itself, and no token l
 
 test('cancel stops the sign-in and the program it started, so a late approval changes nothing', async () => {
   const vc = fake();
-  const vercel = new VercelLogin({ program: FAKE.vercel });
-  await vercel.start();
-  await until(async () => (await vercel.status()).job?.code);
-  const pid = vc.grandchild();
-  assert.ok(alive(pid));
-  const cancelled = await vercel.cancel();
-  assert.equal(cancelled.job.state, 'cancelled');
-  assert.equal(cancelled.job.code, undefined);
-  await until(() => !alive(pid), 5000);
-  vc.approve();
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(vc.state().login, undefined);
+  const app = await signedInServer({ programs: { vercel: FAKE.vercel } });
+  try {
+    await app.call('/vercel/login', {});
+    await until(async () => (await app.call('/vercel')).body.job?.code);
+    const pid = vc.grandchild();
+    assert.ok(alive(pid));
+    const cancelled = await app.call('/vercel/cancel', {});
+    assert.equal(cancelled.status, 200);
+    assert.deepEqual(cancelled.body.job, { state: 'cancelled' });
+    await until(() => !alive(pid), 5000);
+    vc.approve();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(vc.state().login, undefined);
+  } finally {
+    await app.close();
+  }
 });
 
 test('the engine closing stops a running sign-in and what it started', async () => {
@@ -191,16 +199,19 @@ test('the engine closing stops a running sign-in and what it started', async () 
 });
 
 test('a CLI that hangs after saving the login is stopped, and the state decides', async () => {
-  fake({ hangAfter: true });
-  const vercel = new VercelLogin({ program: FAKE.vercel });
-  await vercel.start();
-  await until(async () => (await vercel.status()).job?.code);
-  writeFileSync(join(process.env.FAKE_DEPLOY_DIR, 'approve'), '');
-  const status = await until(async () => {
-    const now = await vercel.status();
-    return now.job?.state === 'running' ? undefined : now;
-  }, 15_000);
-  assert.deepEqual(status, { state: 'connected', login: 'octo-cat', job: { state: 'succeeded' } });
+  const vc = fake({ hangAfter: true });
+  const app = await signedInServer({ programs: { vercel: FAKE.vercel } });
+  try {
+    vc.approve();
+    assert.deepEqual(await ended(app, 'vercel'), {
+      state: 'connected',
+      login: 'octo-cat',
+      job: { state: 'succeeded' },
+    });
+    await until(() => !alive(vc.grandchild()), 5000);
+  } finally {
+    await app.close();
+  }
 });
 
 test('failures: missing CLI, busy port, time limit, expired login', async () => {
@@ -215,121 +226,90 @@ test('failures: missing CLI, busy port, time limit, expired login', async () => 
     await missing.close();
   }
 
-  fake({ portBusy: true });
-  const busy = new CloudflareLogin({ program: FAKE.cloudflare });
-  await busy.start();
-  const failed = await until(async () => {
-    const now = await busy.status();
-    return now.job?.state === 'running' ? undefined : now;
-  });
-  assert.deepEqual(failed, {
-    state: 'disconnected',
-    job: { state: 'failed', reason: 'CLOUDFLARE_PORT_BUSY' },
-  });
+  const cloudflare = async (state, reason, loginLimitMs) => {
+    fake(state);
+    const app = await signedInServer({ programs: { wrangler: FAKE.cloudflare }, loginLimitMs });
+    try {
+      assert.deepEqual(await ended(app, 'cloudflare'), {
+        state: 'disconnected',
+        job: { state: 'failed', reason },
+      });
+    } finally {
+      await app.close();
+    }
+  };
+  await cloudflare({ portBusy: true }, 'CLOUDFLARE_PORT_BUSY');
+  await cloudflare({ ownTimeout: true }, 'CLOUDFLARE_LOGIN_TIMEOUT');
+  await cloudflare({}, 'CLOUDFLARE_LOGIN_TIMEOUT', 300);
 
-  fake({ ownTimeout: true });
-  const ended = new CloudflareLogin({ program: FAKE.cloudflare });
-  await ended.start();
-  const own = await until(async () => {
-    const now = await ended.status();
-    return now.job?.state === 'running' ? undefined : now;
-  });
-  assert.deepEqual(own.job, { state: 'failed', reason: 'CLOUDFLARE_LOGIN_TIMEOUT' });
-
-  fake();
-  const slow = new CloudflareLogin({ program: FAKE.cloudflare, timeoutMs: 300 });
-  await slow.start();
-  const late = await until(async () => {
-    const now = await slow.status();
-    return now.job?.state === 'running' ? undefined : now;
-  });
-  assert.deepEqual(late.job, { state: 'failed', reason: 'CLOUDFLARE_LOGIN_TIMEOUT' });
-
-  fake({ login: 'octo@example.com', expired: true });
-  assert.deepEqual(await new CloudflareLogin({ program: FAKE.cloudflare }).status(), {
-    state: 'expired',
-  });
   fake({ login: 'octo-cat', expired: true });
-  assert.deepEqual(await new VercelLogin({ program: FAKE.vercel }).status(), { state: 'expired' });
+  const programs = { wrangler: FAKE.cloudflare, vercel: FAKE.vercel };
+  const expired = await signedInServer({ programs });
+  try {
+    assert.deepEqual((await expired.call('/cloudflare')).body, { state: 'expired' });
+    assert.deepEqual((await expired.call('/vercel')).body, { state: 'expired' });
+  } finally {
+    await expired.close();
+  }
 });
 
-test('readCloudflare and readVercel keep only the state and an account name', () => {
-  const json = (value) => JSON.stringify(value);
+test('wrangler and vercel run without token variables, redirects or CI, and outside any project', async () => {
+  const DROPPED = {
+    wrangler: [
+      'CLOUDFLARE_API_TOKEN',
+      'CF_API_TOKEN',
+      'CLOUDFLARE_API_KEY',
+      'cf_api_key',
+      'CLOUDFLARE_EMAIL',
+      'CF_EMAIL',
+      'WRANGLER_AUTH_DOMAIN',
+      'WRANGLER_AUTH_URL',
+      'WRANGLER_CLIENT_ID',
+      'WRANGLER_TOKEN_URL',
+      'WRANGLER_REVOKE_URL',
+      'CLOUDFLARE_COMPLIANCE_REGION',
+      'CI',
+    ],
+    vercel: [
+      'VERCEL_TOKEN',
+      'VERCEL_AUTH_TOKEN',
+      'VERCEL_OIDC_TOKEN',
+      'VERCEL_OIDC_TOKEN_FILE',
+      'CI',
+    ],
+  };
+  const ADDED = {
+    wrangler: { WRANGLER_HIDE_BANNER: 'true', WRANGLER_SEND_METRICS: 'false' },
+    vercel: { VERCEL_TELEMETRY_DISABLED: '1' },
+  };
+  const cli = fake();
+  const app = await signedInServer({
+    programs: { wrangler: FAKE.cloudflare, vercel: FAKE.vercel },
+    env: Object.fromEntries(
+      Object.values(DROPPED).flatMap((names) => names.map((it) => [it, '1'])),
+    ),
+    cwd: cli.folder,
+  });
+  try {
+    await app.call('/cloudflare');
+    await app.call('/vercel');
+  } finally {
+    await app.close();
+  }
+  const seen = cli.seen();
   assert.deepEqual(
-    readCloudflare(0, json({ loggedIn: true, email: 'a@b.co', accounts: [{ name: 'T' }] }), ''),
-    { state: 'connected', login: 'a@b.co' },
+    seen.map(({ name }) => name),
+    ['wrangler', 'vercel'],
   );
-  assert.deepEqual(readCloudflare(0, json({ loggedIn: true, accounts: [{ name: 'Team' }] }), ''), {
-    state: 'connected',
-    login: 'Team',
-  });
-  assert.deepEqual(readCloudflare(1, '{"loggedIn":false}', ''), { state: 'disconnected' });
-  assert.equal(readCloudflare(1, '', 'fetch failed').state, 'unknown');
-  assert.equal(readCloudflare(null, '', '').state, 'unknown');
-  assert.deepEqual(readVercel(0, 'octo-cat\n', ''), { state: 'connected', login: 'octo-cat' });
-  assert.deepEqual(readVercel(0, json({ username: 'octo-cat', email: 'x' }), ''), {
-    state: 'connected',
-    login: 'octo-cat',
-  });
-  assert.deepEqual(readVercel(1, '', '> Logged out.\n'), { state: 'disconnected' });
-  assert.deepEqual(readVercel(1, json({ status: 'error', reason: 'login_required' }), ''), {
-    state: 'expired',
-  });
-  assert.equal(readVercel(0, '<script>\n', '').state, 'unknown');
-  assert.equal(readVercel(1, '', 'fetch failed').state, 'unknown');
-});
-
-test('a sign-in address is taken only from the service itself', () => {
-  const good =
-    'https://dash.cloudflare.com/oauth2/auth?response_type=code&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&state=x';
-  assert.equal(cloudflareUrl(`Opening a link in your default browser: ${good}\n`), good);
-  for (const bad of [
-    'https://dash.cloudflare.com.evil.test/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8976%2F',
-    'https://dash.cloudflare.com/oauth2/auth?redirect_uri=https%3A%2F%2Fevil.test%2F',
-    'https://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A9999%2F',
-    'http://dash.cloudflare.com/oauth2/auth?redirect_uri=http%3A%2F%2Flocalhost%3A8976%2F',
-  ])
-    assert.equal(cloudflareUrl(bad), undefined, bad);
-  assert.deepEqual(vercelDevice('Visit https://vercel.com/oauth/device?user_code=GFZL-BMFS'), {
-    code: 'GFZL-BMFS',
-    url: 'https://vercel.com/oauth/device?user_code=GFZL-BMFS',
-  });
-  assert.equal(
-    vercelDevice('Visit https://vercel.com.evil.test/oauth/device?user_code=AB'),
-    undefined,
-  );
-  assert.equal(vercelDevice('https://evil.test/?u=https://vercel.com/oauth/device'), undefined);
-});
-
-test('wrangler and vercel run without token variables, redirects or CI', () => {
-  const env = cloudflareEnvironment({
-    PATH: '/bin',
-    CLOUDFLARE_API_TOKEN: 'x',
-    cf_api_key: 'y',
-    WRANGLER_AUTH_URL: 'https://evil.test',
-    CLOUDFLARE_COMPLIANCE_REGION: 'fedramp_high',
-    CI: '1',
-  });
-  for (const key of [
-    'CLOUDFLARE_API_TOKEN',
-    'cf_api_key',
-    'WRANGLER_AUTH_URL',
-    'CLOUDFLARE_COMPLIANCE_REGION',
-    'CI',
-  ])
-    assert.equal(env[key], undefined, key);
-  assert.equal(env.PATH, '/bin');
-  assert.equal(env.WRANGLER_HIDE_BANNER, 'true');
-  const vc = vercelEnvironment({
-    VERCEL_TOKEN: 'x',
-    VERCEL_OIDC_TOKEN: 'y',
-    CI: 'true',
-    HOME: '/h',
-  });
-  assert.deepEqual(
-    [vc.VERCEL_TOKEN, vc.VERCEL_OIDC_TOKEN, vc.CI, vc.HOME],
-    [undefined, undefined, undefined, '/h'],
-  );
+  for (const { name, cwd, env } of seen) {
+    assert.deepEqual(changedFrom(app, env), {
+      ...Object.fromEntries(DROPPED[name].map((it) => [it.toUpperCase(), null])),
+      NO_COLOR: '1',
+      FORCE_COLOR: '0',
+      ...ADDED[name],
+    });
+    assert.equal(realpathSync(cwd), realpathSync(tmpdir()));
+  }
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {

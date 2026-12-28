@@ -2,9 +2,11 @@
 // FAKE_GH_DIR holds `state.json` ({ login?, name?, state?, old?, failLogin?, failApi? }), `calls.log` (one JSON
 // array of arguments per run, with whether token variables reached it) and, for a sign-in,
 // `approve`: the sign-in waits until that file exists, as gh waits for the browser approval.
+// `seen.log` is what seen-by.mjs writes down.
 // It prints a token-shaped string on purpose, so tests can check that none ever leaves the engine.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { seenBy } from './seen-by.mjs';
 
 const folder = process.env.FAKE_GH_DIR;
 const file = join(folder, 'state.json');
@@ -15,6 +17,7 @@ appendFileSync(
   join(folder, 'calls.log'),
   JSON.stringify({ args, tokenEnv: !!(process.env.GH_TOKEN || process.env.GITHUB_TOKEN) }) + '\n',
 );
+seenBy('gh', folder);
 const has = (flag) => args.includes(flag);
 
 if (state.old && args.some((arg) => arg === '--json' || arg === '--clipboard')) {

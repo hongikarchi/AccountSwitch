@@ -1,0 +1,202 @@
+// The connections of the 키 tab (SPEC 8.6, 8.7) in today's engine and in the coming one: asked the same,
+// both start the same programs with the same arguments, answer the same and leave the same files,
+// git's settings among them. The programs are stand-ins and keep their files in the scratch home.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { compareEngines } from './helpers/engine/both-engines.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
+const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
+const fake = (name) => fileURLToPath(new URL(`./helpers/fake-${name}.mjs`, import.meta.url));
+const programs = Object.fromEntries(
+  ['gh', 'git', 'wrangler', 'vercel'].map((name) => [name, fake(name)]),
+);
+
+/**
+ * Both engines with these stand-ins in this state. `work` gets `step`, which asks and keeps the
+ * answer for the comparison, `until`, which asks for the state until it is so and keeps that one,
+ * `set`, which changes a file of the stand-ins, and `approve`, the approval in the browser.
+ */
+const compare = ({ state = {}, git = {}, loginLimitMs, work }) =>
+  compareEngines({
+    prepare({ directory, home }) {
+      mkdirSync(join(directory, 'profiles')); // The coming engine makes it once it has the accounts.
+      writeFileSync(join(home, 'state.json'), JSON.stringify(state));
+      writeFileSync(join(home, 'git.json'), JSON.stringify(git));
+    },
+    options: ({ home }) => ({
+      env: { FAKE_GH_DIR: home, FAKE_DEPLOY_DIR: home },
+      standIns: { programs, loginLimitMs },
+    }),
+    // The environment has what start-engine.mjs gives only one of them, and a process has its number.
+    alike(text, name) {
+      if (name.endsWith('/grandchild.pid')) return '';
+      if (!name.endsWith('/seen.log')) return text;
+      const seen = text.trim().split('\n').filter(Boolean);
+      return JSON.stringify(seen.map((line) => ({ ...JSON.parse(line), env: undefined })));
+    },
+    async work({ ask, app, home }) {
+      const answers = [];
+      const keep = (asked, [status, body]) => {
+        const { expiresAt, ...job } = body.job ?? {};
+        if (expiresAt) assert.match(expiresAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+        const told = { ...body, ...(body.job && { job: { ...job, hasLimit: !!expiresAt } }) };
+        answers.push({ asked, status, ...told });
+        return body;
+      };
+      const step = async (method, path, data = method === 'POST' ? {} : undefined) =>
+        keep(`${method} ${path}`, await ask(method, '/api/v1' + path, data));
+      const until = async (path, so) => {
+        for (const end = Date.now() + 30_000; Date.now() < end; ) {
+          const answer = await ask('GET', '/api/v1' + path);
+          if (so(answer[1].job ?? {})) return keep(`until ${path}`, answer);
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        throw new Error(`${path} did not come so far: ${JSON.stringify(answers)}`);
+      };
+      await work({
+        app,
+        step,
+        waits: (path) => until(path, (job) => job.code || job.url),
+        ended: (path) => until(path, (job) => job.state !== 'running'),
+        set(name, change) {
+          const file = join(home, name);
+          writeFileSync(
+            file,
+            JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...change }),
+          );
+        },
+        approve: () => writeFileSync(join(home, 'approve'), ''),
+        approveNoMore: () => rmSync(join(home, 'approve')),
+      });
+      return answers;
+    },
+  });
+
+const COMPARED = {
+  'GitHub: cancelled, connected, disconnected, and git set up': {
+    state: { name: '  김 "Octo" \\ $HOME  ' },
+    git: { config: { 'user.email': '  ' } },
+    async work({ step, waits, ended, approve, approveNoMore }) {
+      await step('GET', '/github');
+      await step('POST', '/github/cancel');
+      await step('POST', '/github/logout');
+      await step('POST', '/github/git');
+      await step('POST', '/github/login');
+      await waits('/github');
+      for (const what of ['login', 'logout', 'git', 'cancel'])
+        await step('POST', '/github/' + what);
+      await step('GET', '/github');
+      await step('POST', '/github/login');
+      await waits('/github');
+      approve();
+      await ended('/github');
+      await step('GET', '/github');
+      await step('POST', '/github/git');
+      await step('POST', '/github/cancel');
+      await step('POST', '/github/logout');
+      await step('GET', '/github');
+      approveNoMore();
+      await step('POST', '/github/login');
+      await waits('/github');
+      // The engine is ended while this one runs.
+    },
+  },
+
+  'GitHub: what fails halfway is left as far as it came': {
+    git: { failWrite: 'user.email' },
+    async work({ step, ended, set, approve }) {
+      approve();
+      await step('POST', '/github/login');
+      await ended('/github');
+      await step('POST', '/github/git');
+      set('git.json', { failWrite: undefined });
+      set('state.json', { failApi: true });
+      await step('POST', '/github/git');
+      set('git.json', { broken: true });
+      await step('GET', '/github');
+      await step('POST', '/github/git');
+      set('git.json', { broken: false });
+      set('state.json', { failApi: false });
+      await step('POST', '/github/git');
+      set('state.json', { state: 'error' });
+      await step('GET', '/github');
+      await step('POST', '/github/git');
+      // The name stays when the state cannot be told any more.
+      set('state.json', { old: true });
+      await step('GET', '/github');
+      await step('POST', '/github/logout');
+      set('state.json', { old: false, failLogin: true });
+      await step('POST', '/github/login');
+      await ended('/github');
+    },
+  },
+
+  'Cloudflare: cancelled, connected, expired, disconnected and failed': {
+    async work({ step, waits, ended, set, approve }) {
+      await step('GET', '/cloudflare');
+      await step('POST', '/cloudflare/logout');
+      await step('POST', '/cloudflare/login');
+      await waits('/cloudflare');
+      for (const what of ['login', 'logout', 'cancel']) await step('POST', '/cloudflare/' + what);
+      await step('POST', '/cloudflare/login');
+      await waits('/cloudflare');
+      approve();
+      await ended('/cloudflare');
+      set('state.json', { expired: true });
+      await step('GET', '/cloudflare');
+      await step('POST', '/cloudflare/logout');
+      for (const why of ['portBusy', 'ownTimeout']) {
+        set('state.json', { [why]: true });
+        await step('POST', '/cloudflare/login');
+        await ended('/cloudflare');
+        set('state.json', { [why]: false });
+      }
+    },
+  },
+
+  'Vercel: cancelled, connected though it hangs, and disconnected': {
+    state: { hangAfter: true },
+    async work({ step, waits, ended, approve }) {
+      await step('GET', '/vercel');
+      await step('POST', '/vercel/login');
+      await waits('/vercel');
+      await step('POST', '/vercel/cancel');
+      await step('POST', '/vercel/login');
+      await waits('/vercel');
+      approve();
+      await ended('/vercel');
+      await step('POST', '/vercel/logout');
+      await step('POST', '/vercel/logout');
+    },
+  },
+
+  'a sign-in that takes too long is stopped, and what is asked wrongly refused': {
+    loginLimitMs: 300,
+    async work({ step, ended }) {
+      for (const service of ['/github', '/cloudflare', '/vercel']) {
+        await step('POST', service + '/login');
+        await ended(service);
+        await step('GET', service + '/');
+        await step('GET', service + '/login');
+        await step('GET', service + '/nothing');
+        await step('POST', service);
+        await step('POST', service + '/login/');
+        for (const body of [{ more: 1 }, [], 'text', 1])
+          await step('POST', service + '/cancel', body);
+      }
+      await step('POST', '/cloudflare/git');
+      await step('POST', '/vercel/git');
+      await step('GET', '/github/git');
+      await step('GET', '/githubs');
+    },
+  },
+};
+
+// Each has engines and folders of its own; three at once, so that the others are not slowed down.
+test('the connections in both engines', { ...needsBoth, concurrency: 3 }, (t) =>
+  Promise.all(Object.entries(COMPARED).map(([name, it]) => t.test(name, () => compare(it)))),
+);
