@@ -21,7 +21,7 @@ jobs:
       - name: Start to update Defender
         continue-on-error: true
         shell: pwsh
-        run: Start-Process "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate -WindowStyle Hidden
+        run: Start-Process "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ArgumentList "-SignatureUpdate" -WindowStyle Hidden
 
       - uses: actions/checkout@v5
 
