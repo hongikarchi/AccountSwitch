@@ -6,7 +6,15 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +55,7 @@ const PATH = windows
 // Nothing listens there, for a program that would go around the refusal of the network.
 const NOWHERE = 'http://127.0.0.1:9';
 
-function environment({ directory, home, standIns, env = {} }) {
+function environment({ directory, home, standIns, env = {}, by }) {
   const missing = join(home, 'no-such-program');
   // Windows knows one variable by several spellings, and of two the test's would not always win.
   const given = new Set(Object.keys(env).map((name) => name.toLowerCase()));
@@ -68,6 +76,8 @@ function environment({ directory, home, standIns, env = {} }) {
     HTTP_PROXY: NOWHERE,
     HTTPS_PROXY: NOWHERE,
     NO_PROXY: '127.0.0.1,localhost',
+    // The Rust engine as a product has no other refusal of the network than that proxy.
+    ...(by === 'rust' ? { NODE_USE_ENV_PROXY: '1' } : {}),
     ACCOUNTSWITCH_DATA: directory,
     ACCOUNTSWITCH_CLAUDE_PATH: missing,
     ACCOUNTSWITCH_CODEX_PATH: missing,
@@ -103,25 +113,29 @@ export const written = (file) =>
         .map((line) => JSON.parse(line))
     : [];
 
-const notYet = JSON.parse(readFileSync(here('rust-not-yet.json'), 'utf8'));
+/** A list for each part of the engine (docs/PLAN.md section 5), so that each takes out its own. */
+const notYet = readdirSync(here('rust-not-yet')).map((part) =>
+  JSON.parse(readFileSync(here(`rust-not-yet/${part}`), 'utf8')),
+);
 
 /**
  * `test` and `before` for the tests that ask an engine. With the Rust one, those that
- * rust-not-yet.json lists for their file ("*": all of them) are skipped; a name there that no test
- * has any more fails the file, so that the list stays true.
+ * a list in rust-not-yet/ has for their file ("*": all of them) are skipped; a name there that no
+ * test has any more fails the file, so that the lists stay true.
  */
 export function engineTests({ filename }) {
   if (engine === 'node') return { test, before };
-  const listed = notYet[basename(filename)] ?? [];
-  const left = new Set(listed === '*' ? [] : listed);
-  after(() => assert.deepEqual([...left], [], 'in rust-not-yet.json, but no test has this name'));
+  const lists = notYet.map((part) => part[basename(filename)] ?? []);
+  const all = lists.includes('*');
+  const left = new Set(all ? [] : lists.flat());
+  after(() => assert.deepEqual([...left], [], 'in rust-not-yet/, but no test has this name'));
   const skip = 'not yet in the Rust engine';
   return {
     test(name, options, work = options) {
-      const wait = left.delete(name) || listed === '*';
+      const wait = left.delete(name) || all;
       return test(name, { ...(work === options ? {} : options), ...(wait ? { skip } : {}) }, work);
     },
-    before: (work) => (listed === '*' ? undefined : before(work)),
+    before: (work) => (all ? undefined : before(work)),
   };
 }
 
@@ -149,7 +163,7 @@ export async function startEngine({
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
-  const seen = environment({ directory, home, standIns, env });
+  const seen = environment({ directory, home, standIns, env, by });
   const child = spawn(program, [...args, ...options], {
     cwd: cwd ?? tmpdir(), // not `scratch`: a program it leaves behind would hold that folder
     env: seen,

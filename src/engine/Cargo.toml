@@ -9,7 +9,19 @@ publish = false
 [dependencies]
 getrandom = "0.3"
 httparse = "1"
-serde_json = "1"
+# Files of other programs come back as they were: the order of their keys and the digits of their
+# numbers (ADR-055).
+serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+# HTTPS with the system's own TLS and certificates; none of its defaults (ADR-055).
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+
+# What only the accounts need (#441):
+
+# What only the connections need (#439):
+
+# What only the keys need (#440):
+
+# What only the setup needs (#438):
 
 [features]
 # Lets a test replace windows and programs (ADR-052). Only `npm run test:rust` turns it on.

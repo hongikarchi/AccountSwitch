@@ -1,6 +1,6 @@
 // `npm run test:rust`: builds the coming engine (src/engine) and asks it what the tests ask
 // today's. Only the files that start an engine run; the others do not depend on which one it is.
-// What it does not answer yet is in tests/helpers/engine/rust-not-yet.json and is skipped.
+// What it does not answer yet is in tests/helpers/engine/rust-not-yet/ and is skipped.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

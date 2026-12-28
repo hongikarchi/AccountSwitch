@@ -5,10 +5,19 @@
 //! `npm run test:rust` builds with (ADR-052).
 
 mod access;
+mod accounts;
+mod connections;
 mod data_folder;
 mod folder_access;
+#[allow(dead_code)] // The parts to come use it (docs/PLAN.md section 5), as the others marked so.
+mod https;
+#[allow(dead_code)]
+mod json;
+mod keys;
 mod launcher;
 mod listen;
+#[allow(dead_code)]
+mod login_lock;
 mod native;
 mod page_files;
 mod paseo;
@@ -17,8 +26,11 @@ mod routes;
 mod running;
 mod running_app;
 mod server;
+mod setup;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
+#[allow(dead_code)]
+mod whole_file;
 
 use std::{
     env,
@@ -27,9 +39,9 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process,
-    sync::mpsc,
+    sync::{mpsc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use access::Access;
@@ -47,8 +59,25 @@ fn main() {
     end(ended.is_err().into())
 }
 
-/// Ends the engine, and first what it still waits for.
+/// How long the parts may take to end. The PC program ends the engine after 15 seconds, and what still
+/// runs then can take 5 of them.
+const PARTS_END: Duration = Duration::from_secs(9);
+
+/// Held while the parts start, and for good once the engine ends: the PC program and the system can
+/// both tell it to, and no part starts after its end.
+static TURNING: Mutex<()> = Mutex::new(());
+
+/// Ends the engine: first the parts, all at once, then what it still waits for.
 fn end(code: i32) -> ! {
+    let _turning = TURNING.lock();
+    let until = Instant::now() + PARTS_END;
+    let parts = [accounts::end, connections::end, keys::end, setup::end];
+    for part in parts.map(thread::spawn) {
+        // One that fails or hangs does not keep the others, or the programs, from their end.
+        while !part.is_finished() && Instant::now() < until {
+            thread::sleep(running::LOOK_AGAIN);
+        }
+    }
     running::end_running();
     process::exit(code)
 }
@@ -62,10 +91,11 @@ fn start() -> Result<(), Box<dyn Error>> {
     native::keep_own_streams();
     let given = |option: &str| env::args_os().skip(1).any(|it| it == option);
     // What asks for these waits for an answer, not for an app that starts.
-    for option in ["--setup-check", "--restore-default-login"] {
-        if given(option) {
-            return Err(format!("{option} is not in this engine yet").into());
-        }
+    if given("--setup-check") {
+        return setup::answer_check();
+    }
+    if given("--restore-default-login") {
+        return accounts::restore_default_login();
     }
     let desktop = given("--desktop");
     let show = |url: &str| {
@@ -112,6 +142,13 @@ fn start() -> Result<(), Box<dyn Error>> {
         .open(&launch_file)?
         .write_all(launch.as_bytes())?;
     native::when_told_to_end(|| end(0));
+    // Only now: from here on a second start finds this one, and the parts are told of the end.
+    let turning = TURNING.lock();
+    accounts::start(&directory)?;
+    connections::start(&directory)?;
+    keys::start(&directory)?;
+    setup::start(&directory)?;
+    drop(turning);
     if desktop {
         println!("AccountSwitch launch: {url}");
         thread::spawn(move || server::serve(&listener, access));
