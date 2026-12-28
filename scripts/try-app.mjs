@@ -133,6 +133,7 @@ try {
     assert.match(errorLog(), /\[shell\] .*engine/, 'the log says why the Node engine runs');
 } catch (error) {
   console.error('Running:', running(), '\nThe error log:\n' + errorLog());
+  if (what !== 'server') takePicture();
   throw error;
 } finally {
   if (existsSync(away)) renameSync(away, join(engines, RUST));

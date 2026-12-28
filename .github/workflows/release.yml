@@ -17,6 +17,12 @@ jobs:
     env:
       REPO_URL: https://github.com/${{ github.repository }}
     steps:
+      # Takes a minute, so it runs beside the others. For the scan below.
+      - name: Start to update Defender
+        continue-on-error: true
+        shell: pwsh
+        run: Start-Process "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -SignatureUpdate -WindowStyle Hidden
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5
@@ -77,7 +83,7 @@ jobs:
         shell: pwsh
         run: |
           $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          & $scanner -SignatureUpdate
+          "Defender's list: $((Get-MpComputerStatus).AntivirusSignatureLastUpdated)"
           foreach ($file in Get-Item release\engine\*.exe, release\installer\*Setup.exe) {
             & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
             "$($file.Name): exit code $LASTEXITCODE (0: nothing found)"

@@ -1144,11 +1144,19 @@ test('the Mac window asks before quitting during a run, and not when macOS itsel
   const delegate = read('AppDelegate.swift');
   assert.match(delegate, /func applicationShouldTerminate/);
   assert.match(delegate, /QuitGuard\.shouldAsk\(/);
-  assert.match(delegate, /return \.terminateCancel/);
+  assert.match(
+    delegate,
+    /quitting = mayStopEngine\(QuitGuard\.question, QuitGuard\.quit, systemQuit/,
+  );
+  assert.match(delegate, /return quitting \? \.terminateNow : \.terminateCancel/);
+  // So does changing the engine, which stops it too.
+  const asks =
+    'guard mayStopEngine(QuitGuard.engineQuestion, QuitGuard.changeEngine) else { return }';
+  assert.ok(delegate.includes(asks));
   // Staying is the default button: it is added first.
   assert.ok(
     delegate.indexOf('addButton(withTitle: QuitGuard.stay)') <
-      delegate.indexOf('addButton(withTitle: QuitGuard.quit)'),
+      delegate.indexOf('addButton(withTitle: goOn)'),
   );
   assert.match(read('Engine.swift'), /var runningOwn: Bool \{ !attached && /);
   // The developer folder is only read here, by the test's own fake.
