@@ -332,7 +332,9 @@ fn checked_row(row: &Value) -> Option<Value> {
 
 fn checked_label(label: &str) -> Option<&str> {
     let label = trim(label);
-    (1..=MOST_LABEL).contains(&characters(label)).then_some(label)
+    (1..=MOST_LABEL)
+        .contains(&characters(label))
+        .then_some(label)
 }
 
 fn of_each(value: &Value, both: bool, check: impl Fn(&Value) -> Option<Value>) -> Option<Value> {

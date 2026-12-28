@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   CLAUDE,
   CODEX,
@@ -19,7 +20,7 @@ import {
   until,
 } from './helpers/accounts.mjs';
 import { compareEngines } from './helpers/engine/both-engines.mjs';
-import { engine } from './helpers/engine/start-engine.mjs';
+import { engine, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
 const compared = { skip: engine === 'node' && 'asks the Rust engine too' };
 const A = '11111111-1111-4111-8111-111111111111';
@@ -521,3 +522,60 @@ for (const provider of [CLAUDE, CODEX])
       },
     );
   });
+
+for (const [first, second] of [
+  ['node', 'rust'],
+  ['rust', 'node'],
+  ['rust', 'rust'],
+]) {
+  /** The first engine, with a login of each service that is over. */
+  const running = async (t) => {
+    const pc = await computer(t, { prepare: (pc) => void (pc.engine.by = first) });
+    const over = { expiresAt: 1700000000000, refreshToken: 'r' };
+    pc.signIn(CLAUDE, 'a', await pc.add(CLAUDE, 'A'), over);
+    pc.signIn(CODEX, 'b', await pc.add(CODEX, 'B'), { exp: 1700000000, refresh: 'r' });
+    // Slowly, so that whoever else would ask does it meanwhile.
+    pc.answers['claude renewal'] = () => sleep(1000, RENEWALS.whole);
+    pc.answers['codex renewal'] = () =>
+      sleep(1000, [200, { access_token: access(3600), refresh_token: 'n+' }]);
+    const renewals = (service) => pc.asked.filter(({ what }) => what === `${service} renewal`);
+    return { pc, renewals };
+  };
+
+  test(
+    `${first} runs: a start of ${second} takes it, and nothing is renewed twice`,
+    compared,
+    async (t) => {
+      const { pc, renewals } = await running(t);
+      const other = await startEngine({ ...pc.engine, by: second });
+      assert.equal(other.line, `AccountSwitch attached: ${pc.app.launchUrl}`);
+      const ask = await openPage(other);
+      await other.close();
+      await Promise.all([ask('GET', '/api/v1/accounts/usage'), pc.usage()]);
+      assert.deepEqual([renewals('claude').length, renewals('codex').length], [1, 1]);
+    },
+  );
+
+  // As when both begin in the same moment. Codex CLI has no lock that could keep them apart.
+  test(
+    `${first} and ${second} at once: Claude Code's lock lets one of them renew`,
+    compared,
+    async (t) => {
+      const { pc, renewals } = await running(t);
+      rmSync(join(pc.directory, 'launch.json'));
+      const other = await startEngine({ ...pc.engine, by: second });
+      try {
+        const ask = await openPage(other);
+        await Promise.all([ask('GET', '/api/v1/accounts/usage'), pc.usage()]);
+      } finally {
+        await other.close();
+      }
+      assert.deepEqual(
+        renewals('claude').map(({ body }) => body.refresh_token),
+        ['r'],
+      );
+      const [id] = (await pc.ok('')).profiles.map((profile) => profile.id);
+      assert.equal(pc.login(CLAUDE, id)[0], 'n');
+    },
+  );
+}
