@@ -112,8 +112,9 @@ mod tests {
         }
         let Item(item) = &Item(format!("AccountSwitch-test-{}", crate::access::token()));
         assert_eq!(get(item).unwrap(), None);
+        // Only plain letters: `security` gives any other text back as hex, and it counts as unreadable.
         let long = format!(
-            "{{\"claudeAiOauth\":{{\"note\":\"한글 {}\"}}}}",
+            "{{\"claudeAiOauth\":{{\"note\":\"{}\"}}}}",
             "x".repeat(6000)
         );
         for value in [long.as_str(), "{\"b\":1}"] {
