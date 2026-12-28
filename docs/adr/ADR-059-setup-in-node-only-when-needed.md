@@ -28,12 +28,13 @@ The Rust engine replaces today's to hold little memory. The setup is the largest
 
 ### The lock of SPEC 3.7
 
-The process asks for it with a line, waits for a line, and gives it back with a line. The engine holds `login_lock::hold(Claude)` for it meanwhile. When the process ends in whatever way, the lock is given back, and only once its commands are gone: on Windows they end with it, on macOS the engine ends its group of processes first. Closed input means that the engine is gone, and its lock too: every command is killed then and no other starts.
+The process asks for it with a line, waits for a line, and gives it back with a line. The engine holds `login_lock::hold(Claude)` for it meanwhile. When the process ends in whatever way, the lock is given back, and only once its commands are gone: on Windows they end with it, on macOS the engine ends its group of processes first. On Windows a program that such a command started can go on, as after a crash of today's engine: `claude.exe install` below the PowerShell of an installer. Closed input means that the engine is gone, and its lock too: every command is killed then and no other starts.
 
 ### When it goes wrong
 
 - It cannot be started, or dies: the questions that wait get 500 `INTERNAL_ERROR`, and the reason goes to the engine's error output. The next question starts a new one. **No run is started again.** The engine removes the marker `setup-running` and answers `{ run: null }`, which the page takes as today when the engine itself was gone: the 계정 tab says that the repair failed, the 설치 tab checks what is there.
-- The engine is killed: the process sees its input close, kills its commands and ends.
+- The engine is killed: on Windows the process ends with it, and its commands with the process, as those of today's engine do. `start_ours` of `running.rs` sees to that for every program that the engine starts and that is not to outlive it. On macOS, where a killed engine leaves what it started, the process sees its input close, ends its commands and then itself.
+- It hangs and does not die: what was asked waits, as with today's engine, and a login that it holds stays held. Ending the app ends it.
 
 ### Quitting
 
@@ -48,4 +49,4 @@ Beside the Rust engine, as `AccountSwitch-setup.exe`, on macOS `AccountSwitch-se
 - **A port with a secret.** The page's checks would have to be made a second time, and any program of the computer could knock.
 - **Rust starts `--setup-check` itself.** It would hold a second copy of the protocol of ADR-053 for a tenth of a second.
 - **A copy of the catalog in `src/engine`.** Pinned versions would be in two places.
-- **A job object that ends everything with the engine.** An installer can open the program it installed, such as Paseo; ending the setup process would close it.
+- **A job object that also holds what the commands start.** An installer can open the program it installed, such as Paseo; the end of the engine would close it. So the job of `start_ours` holds only what the engine starts itself, as Node's does.

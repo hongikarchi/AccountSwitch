@@ -15,6 +15,7 @@ use crate::{
     access::NOT_FOUND,
     accounts,
     routes::{Answered, Asked},
+    running::start_ours,
 };
 
 /// Called once, before the first question. An error ends the engine. What takes long goes into a
@@ -35,12 +36,13 @@ pub fn end() {
 /// `--setup-check`: what today's engine starts itself with (SPEC 3.4). The Node engine does it, on
 /// the streams of this one.
 pub fn answer_check() -> Result<(), Box<dyn Error>> {
-    let status = computer::node_engine()
+    let mut command = computer::node_engine();
+    command
         .arg("--setup-check")
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .status()?;
+        .stderr(Stdio::inherit());
+    let status = start_ours(&mut command)?.wait()?;
     process::exit(status.code().unwrap_or(1))
 }
 

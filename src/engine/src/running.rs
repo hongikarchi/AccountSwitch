@@ -71,6 +71,15 @@ fn alone(program: &OsStr, windows_flags: u32) -> Command {
     command
 }
 
+/// Starts a program that is not to outlive this engine. On Windows it ends also when the engine is
+/// killed or crashes; macOS has nothing like it, for today's engine neither.
+pub fn start_ours(command: &mut Command) -> io::Result<Child> {
+    let program = command.spawn()?;
+    #[cfg(windows)]
+    crate::native::end_with_this_engine(&program);
+    Ok(program)
+}
+
 /// Gives the program this engine's environment without `names`, in any letter case. A name that ends
 /// with `_` stands for all that begin with it.
 pub fn environment_without<'a>(command: &'a mut Command, names: &[&str]) -> &'a mut Command {
@@ -168,7 +177,7 @@ impl Run<'_> {
         }
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut running = RUNNING.lock().unwrap();
-        let mut started = Started(command.spawn()?);
+        let mut started = Started(start_ours(command)?);
         let child = &mut started.0;
         running.push(child.id());
         drop(running);

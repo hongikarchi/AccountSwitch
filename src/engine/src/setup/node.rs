@@ -24,7 +24,7 @@ use crate::{
     login_lock::{hold_unless, LoginLock},
     programs::Provider,
     routes::{conflict, Answered},
-    running::{end_all, wait, Cancel, LOOK_AGAIN},
+    running::{end_all, start_ours, wait, Cancel, LOOK_AGAIN},
 };
 
 /// How long nothing is asked before the process may go.
@@ -149,7 +149,7 @@ impl Setup {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
-        let mut process = command.spawn().map_err(|error| {
+        let mut process = start_ours(&mut command).map_err(|error| {
             eprintln!("The setup process did not start: {error}");
             FAILED
         })?;
@@ -216,7 +216,7 @@ impl Setup {
             let status = line["status"].as_u64().unwrap_or_default() as u16;
             let body = line["body"].take();
             if let Some(run) = body.get("run") {
-                self.run = run.clone();
+                self.keep(run.clone());
             }
             if is_check && status == 200 {
                 self.memory["last"] = body.clone();
@@ -225,11 +225,19 @@ impl Setup {
             let _ = answer.send((status, body));
         } else {
             // The answer to `rest`.
-            self.run = line["run"].take();
+            let is_free = node.lock.is_none();
+            self.keep(line["run"].take());
             self.memory = line["memory"].take();
-            if !is_asked && number == self.came && !is_active(&self.run) {
+            if is_free && !is_asked && number == self.came && !is_active(&self.run) {
                 self.node = None;
             }
+        }
+    }
+
+    /// A process that had no run yet says null, which is not how the last one ended.
+    fn keep(&mut self, run: Value) {
+        if !run.is_null() {
+            self.run = run;
         }
     }
 

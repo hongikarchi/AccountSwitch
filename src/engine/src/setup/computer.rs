@@ -27,8 +27,9 @@ const FACTS: &str = include_str!(concat!(env!("OUT_DIR"), "/setup_facts.json"));
 /// PATH as Windows has it now. In UTF-8: the console's own characters break a Korean user name.
 const REGISTRY_PATH: &str = "$ErrorActionPreference='Stop';\
     [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false);\
-    [Console]::Write([Environment]::GetEnvironmentVariable('Path','Machine')+';'+\
-    [Environment]::GetEnvironmentVariable('Path','User'))";
+    [Console]::Write([Environment]::ExpandEnvironmentVariables(\
+    [Environment]::GetEnvironmentVariable('Path','Machine')+';'+\
+    [Environment]::GetEnvironmentVariable('Path','User')))";
 const REGISTRY_LIMIT: Duration = Duration::from_secs(15);
 
 static DATA_FOLDER: OnceLock<PathBuf> = OnceLock::new();
@@ -208,7 +209,7 @@ pub fn is_on(switch: &str) -> bool {
     });
     let ours = facts()["switches"][switch].take();
     let script = ours["script"].as_str().unwrap_or_default();
-    let script = format!("{}/.claude/skills/{script}", home.display());
+    let script = format!("{}/{script}", home.join(".claude/skills").display());
     settings.is_some_and(|settings| has_handler(&settings, &ours["events"], &script))
 }
 

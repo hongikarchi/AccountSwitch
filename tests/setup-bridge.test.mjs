@@ -147,6 +147,12 @@ describe('the setup process of the Rust engine', options, () => {
     const [, overview] = await setup('GET', '');
     assert.deepEqual([overview.runActive, overview.state.items.git.status], [false, 'done']);
     assert.equal(starts().length, 1);
+
+    // The next process had no run, which changes nothing about how that one ended.
+    await setup('POST', '/check', {});
+    assert.deepEqual(await setup('GET', '/run'), [200, { run }]);
+    await until(() => !alive(starts()[1].pid), 'the second process is gone');
+    assert.deepEqual(await setup('GET', '/run'), [200, { run }]);
   });
 
   test('its commands on the login of Claude Code and a switch wait for each other', async (t) => {
@@ -236,7 +242,8 @@ describe('the setup process of the Rust engine', options, () => {
       if (does === 'a check') pids.push(JSON.parse(readFileSync(file('check'), 'utf8')).pid);
       process.kill(app.pid, 'SIGKILL');
       await until(() => !pids.some(alive), 'everything is gone');
-      if (does === 'a run') assert.deepEqual(calls().at(-1), { aborted: 'winget' });
+      // Windows ends the process itself; on a Mac it sees its input close, and ends its commands.
+      if (does === 'a run' && !windows) assert.deepEqual(calls().at(-1), { aborted: 'winget' });
     });
 
   test('one that does not end with the engine is ended', async (t) => {
