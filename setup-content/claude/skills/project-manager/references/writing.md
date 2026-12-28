@@ -1,8 +1,6 @@
 # Writing an item for your person
 
-Your person reads an item on a phone, between other things, without your conversation in mind. Each part has its own place. The server refuses what is over a limit and says which.
-
-If `create_task` has no `question` yet, the tool is an older one: the question is the title, and why, the answers and their effects are the first lines of the body. The recommendation is the last of these lines, unless `create_task` has a `recommendation` field: then it goes there.
+Your person reads an item on a phone, between other things, without your conversation in mind. Each part has its own place, the same in `create_task` and in a task of `save_proposal`. The server refuses what is over a limit and says which.
 
 | Place | What goes there | At most |
 |---|---|---|
@@ -11,7 +9,7 @@ If `create_task` has no `question` yet, the tool is an older one: the question i
 | `why` | Why it is asked now: what waits, what it costs to wait. One line. | 120 |
 | `choices` | 2 to 4 answers. `label`: what they would say. `effect`: what happens then (time, money, what they get or lose). | 30 and 120 |
 | `recommendation` | The label of the answer you would take, letter for letter. Leave it out if you have none. | |
-| `body` | Everything else: background, numbers, links, how you found out. | |
+| `body` | Everything else: background, numbers, links, how you found out. Empty (`""`) when there is nothing else; never the question or the answers again. | |
 
 Rules
 - **One item, one decision.** Several questions are several items, even when they came up together.
