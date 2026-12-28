@@ -20,7 +20,11 @@ ureq = { version = "3", default-features = false, features = ["native-tls-no-def
 # What only the connections need (#439):
 percent-encoding = "2" # It is there for ureq already.
 
-# What only the keys need (#440):
+# What only the keys need (#440). Why these: ADR-057.
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }
+base64 = "0.23"
+url = "2"
+zeroize = "1"
 
 # What only the setup needs (#438):
 
