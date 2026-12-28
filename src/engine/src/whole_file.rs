@@ -62,6 +62,27 @@ fn is_in_use(error: &io::Error) -> bool {
         && (error.kind() == io::ErrorKind::PermissionDenied || busy.contains(&error.raw_os_error()))
 }
 
+/// Whether there is no such file, as Node means it. Rust says the same of a network folder that is
+/// away for a moment: taken for an empty file, it would be written over when it is back.
+pub fn is_missing(error: &io::Error) -> bool {
+    const ERROR_BAD_NETPATH: i32 = 53;
+    const ERROR_BAD_NET_NAME: i32 = 67;
+    let away = [ERROR_BAD_NETPATH, ERROR_BAD_NET_NAME].map(Some);
+    let away = cfg!(windows) && away.contains(&error.raw_os_error());
+    error.kind() == io::ErrorKind::NotFound && !away
+}
+
+/// Whether there is such a file or folder. An error where that cannot be told, for whoever writes a
+/// new one when there is none.
+pub fn is_there(path: &Path) -> io::Result<bool> {
+    match fs::metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if is_missing(&error) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotADirectory => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{env, path::PathBuf, process::id};
@@ -111,6 +132,24 @@ mod tests {
         assert!(write_whole(&folder.join("missing").join("login.json"), "new").is_err());
         assert_eq!(fs::read_to_string(&file).unwrap(), "old");
         assert_eq!(names(&folder).len(), 2);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_network_folder_that_is_away_is_not_missing() {
+        for (code, missing) in [(2, true), (3, true), (15, true), (53, false), (67, false)] {
+            let error = io::Error::from_raw_os_error(code);
+            assert_eq!(is_missing(&error), missing, "{error}");
+        }
+    }
+
+    #[test]
+    fn a_file_is_there_or_not() {
+        let (folder, file) = folder("there");
+        assert!(is_there(&folder).unwrap() && is_there(&file).unwrap());
+        assert!(!is_there(&folder.join("other")).unwrap());
+        assert!(!is_there(&file.join("other")).unwrap());
         fs::remove_dir_all(&folder).unwrap();
     }
 

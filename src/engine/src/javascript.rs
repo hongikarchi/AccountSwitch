@@ -16,7 +16,7 @@ pub fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = since.unwrap_or_default().as_millis() as i64;
     #[cfg(feature = "stand-ins")]
-    let now = now + super::stand_ins::clock();
+    let now = now + crate::stand_ins::clock();
     now
 }
 
@@ -147,4 +147,57 @@ pub fn length(text: &str) -> usize {
 /// The lines as `^` and `$` see them in a regular expression with the flag `m`.
 pub fn lines(text: &str) -> impl Iterator<Item = &str> {
     text.split(['\n', '\r', '\u{2028}', '\u{2029}'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_is_written_and_read_as_javascript_does() {
+        for (milliseconds, text) in [
+            (0, "1970-01-01T00:00:00.000Z"),
+            (-1, "1969-12-31T23:59:59.999Z"),
+            (951_782_399_999, "2000-02-28T23:59:59.999Z"),
+            (951_782_400_000, "2000-02-29T00:00:00.000Z"),
+            (1_709_251_199_050, "2024-02-29T23:59:59.050Z"),
+            (1_798_675_200_000, "2026-12-31T00:00:00.000Z"),
+            (4_107_542_400_000, "2100-03-01T00:00:00.000Z"),
+        ] {
+            assert_eq!(iso(milliseconds as f64).unwrap(), text);
+            assert_eq!(parse_date(text), Some(milliseconds));
+        }
+        assert_eq!(iso(8.64e15).unwrap(), "+275760-09-13T00:00:00.000Z");
+        assert_eq!(iso(-8.64e15).unwrap(), "-271821-04-20T00:00:00.000Z");
+        assert!([8.65e15, f64::NAN, f64::INFINITY]
+            .map(iso)
+            .iter()
+            .all(Option::is_none));
+    }
+
+    #[test]
+    fn a_time_of_a_service_is_read() {
+        let time = Some(1_767_225_600_000);
+        for text in [
+            "2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00.0004567+00:00",
+            "2026-01-01T09:00:00+09:00",
+            "2025-12-31T19:30-04:30",
+            "2026-01-01",
+            "Thu, 01 Jan 2026 00:00:00 GMT",
+        ] {
+            assert_eq!(parse_date(text), time, "{text}");
+        }
+        for text in [
+            "",
+            "soon",
+            "2026-02-30",
+            "2026-13-01",
+            "2026-01-01T24:01:00Z",
+            "1",
+            "-5",
+        ] {
+            assert_eq!(parse_date(text), None, "{text}");
+        }
+    }
 }

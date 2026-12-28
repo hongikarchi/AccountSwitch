@@ -14,12 +14,18 @@ use std::{
 use serde_json::{json, Value};
 
 use super::{
-    javascript::{now, number, parse_date},
     usage::{Row, LOGIN_EXPIRED},
     usage_answers::Window,
     Accounts, Failed, State,
 };
-use crate::{folder_access::private_file, json, programs::Provider, setup};
+use crate::{
+    folder_access::private_file,
+    javascript::{now, number, parse_date},
+    json,
+    programs::Provider,
+    setup,
+    whole_file::is_missing,
+};
 
 /// Percent of the 5-hour or the 7-day limit from which an account runs short.
 const LOW: f64 = 90.0;
@@ -113,7 +119,7 @@ fn write(folder: &Path, text: &str) -> io::Result<()> {
     let file = folder.join("account.json");
     if text.is_empty() {
         return match fs::remove_file(&file) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            Err(error) if !is_missing(&error) => Err(error),
             _ => Ok(()),
         };
     }

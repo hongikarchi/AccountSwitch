@@ -8,12 +8,13 @@ use std::{
 
 use serde_json::{json, Map, Value};
 
-use super::{
-    at, fields,
+use super::{at, fields, write, Failed};
+use crate::{
     javascript::{length, trim},
-    write, Failed,
+    json,
+    programs::Provider,
+    whole_file::is_there,
 };
-use crate::{json, programs::Provider};
 
 /// The account that was there before the app: the CLI's own login.
 pub const DEFAULT: &str = "default";
@@ -39,7 +40,7 @@ impl Profiles {
         }
         let root = real_path(root)?;
         let file = root.join("profiles.json");
-        if !file.exists() {
+        if !is_there(&file).map_err(at(&file))? {
             let data = json!({
                 // 1: `active` was only a choice inside the app. 2: it is the login in use.
                 "version": 2,

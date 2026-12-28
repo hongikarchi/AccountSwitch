@@ -7,7 +7,6 @@ use serde_json::{json, Value};
 
 use super::{
     at,
-    javascript::{iso, now, number, parse_date},
     login_files::{claims_of, claude_login, CODEX_CLAIMS},
     profiles::Profiles,
     renewal::Renewed,
@@ -16,6 +15,7 @@ use super::{
 };
 use crate::{
     https::ask,
+    javascript::{iso, now, number, parse_date},
     json,
     programs::{home, Provider},
     whole_file::write_whole,

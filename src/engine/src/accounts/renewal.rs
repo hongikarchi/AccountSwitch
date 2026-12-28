@@ -8,11 +8,16 @@ use serde_json::{json, Value};
 
 use super::{
     cli_locks::CliLocks,
-    javascript::{is_space, iso, now, number, to_number},
     login_files::{expires_at, Fields, Part, CLAUDE_LOGIN},
     Accounts, Failed,
 };
-use crate::{https::ask, json, login_lock, programs::Provider, whole_file::write_whole};
+use crate::{
+    https::ask,
+    javascript::{is_space, iso, now, number, to_number},
+    json, login_lock,
+    programs::Provider,
+    whole_file::write_whole,
+};
 
 const CLAUDE_TOKENS: &str = "https://platform.claude.com/v1/oauth/token";
 const CLAUDE_CLIENT: &str = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";

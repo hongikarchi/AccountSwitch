@@ -7,13 +7,12 @@ use std::{fs, path::Path};
 use super::{
     at,
     cli_locks::CliLocks,
-    javascript,
     login_files::{check_kept_in_file, member, owner, read_login, Login, Part},
     profiles::Profiles,
     status::{status, Status},
     Accounts, Failed,
 };
-use crate::{login_lock, programs::Provider};
+use crate::{javascript, login_lock, programs::Provider};
 
 impl Accounts {
     /// Also while the CLI runs, see `cli_locks`.

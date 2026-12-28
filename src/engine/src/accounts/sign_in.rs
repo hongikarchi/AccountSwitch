@@ -10,7 +10,6 @@ use std::{
 use serde_json::{json, Value};
 
 use super::{
-    javascript::{is_space, iso, now, trim},
     minutes,
     profiles::new_id,
     status::{for_account, status, Status, CODEX_IN_FILE, LOGIN_REQUIRED},
@@ -18,6 +17,7 @@ use super::{
     Accounts, Failed, State,
 };
 use crate::{
+    javascript::{is_space, iso, now, trim},
     programs::{of_windows, Provider},
     running::{hidden, Cancel, Run},
 };

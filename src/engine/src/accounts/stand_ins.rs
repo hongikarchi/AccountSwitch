@@ -12,14 +12,6 @@ use serde_json::Value;
 
 use crate::stand_ins::given;
 
-/// How far the clock is ahead, in milliseconds: what the file `clock` says, which a test changes
-/// while the engine runs.
-pub fn clock() -> i64 {
-    let ahead = given()["clock"].as_str().map(fs::read_to_string);
-    let ahead = ahead.and_then(|it| it.ok()?.trim().parse().ok());
-    ahead.unwrap_or(0)
-}
-
 /// How long the test has so many minutes take.
 pub fn minutes(count: u32) -> Option<Duration> {
     let minute = given()["minute"].as_u64().map(Duration::from_millis);

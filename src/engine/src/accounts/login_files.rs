@@ -8,14 +8,12 @@ use std::{
 
 use serde_json::{Map, Value};
 
-use super::{
-    at,
-    javascript::{is_space, lines},
-    keychain, write, Failed,
-};
+use super::{at, keychain, write, Failed};
 use crate::{
+    javascript::{is_space, lines},
     json,
     programs::{home, Provider},
+    whole_file::{is_missing, is_there},
 };
 
 const MOST_FILE: u64 = 16 * 1024 * 1024;
@@ -132,11 +130,15 @@ impl Part {
                 Some(next) => keychain::set(&item, &json::compact(&next.into())),
                 None => keychain::delete(&item),
             },
-            (Place::File(file), None) if file.exists() => fs::remove_file(&file).map_err(at(&file)),
-            (Place::File(_), None) => Ok(()),
-            // Nothing to keep and no file yet: none is made.
-            (Place::File(file), Some(next)) if next.is_empty() && !file.exists() => Ok(()),
+            (Place::File(file), None) => match fs::remove_file(&file) {
+                Err(error) if !is_missing(&error) => Err(at(&file)(error)),
+                _ => Ok(()),
+            },
             (Place::File(file), Some(next)) => {
+                // Nothing to keep and no file yet: none is made.
+                if next.is_empty() && !is_there(&file).map_err(at(&file))? {
+                    return Ok(());
+                }
                 let folder = file.parent().unwrap_or(&file);
                 fs::create_dir_all(folder).map_err(at(folder))?;
                 write(&file, &json::pretty(&next.into()))
@@ -162,8 +164,10 @@ fn load(place: &Place) -> Result<Option<Fields>, Failed> {
             Some(text) => text.into_bytes(),
             None => return Ok(None),
         },
-        Place::File(file) if !file.exists() => return Ok(None),
         Place::File(file) => {
+            if !is_there(file).map_err(|_| UNREADABLE)? {
+                return Ok(None);
+            }
             let about = fs::symlink_metadata(file).map_err(at(file))?;
             if about.is_symlink() || about.len() > MOST_FILE {
                 return Err(UNREADABLE);
@@ -269,7 +273,7 @@ pub fn claude_login(folder: Option<&Path>) -> Result<Option<Value>, Failed> {
 /// Refuses a switch that cannot be done with files: Codex CLI can be told to keep its login elsewhere.
 pub fn check_kept_in_file(provider: Provider) -> Result<(), Failed> {
     let config = home().join(".codex").join("config.toml");
-    if provider == Provider::Claude || !config.exists() {
+    if provider == Provider::Claude || !is_there(&config).map_err(at(&config))? {
         return Ok(());
     }
     let text = fs::read(&config).map_err(at(&config))?;

@@ -4,8 +4,8 @@ use std::{path::Path, process::Command, time::Duration};
 
 use serde_json::{json, Value};
 
-use super::javascript::lines;
 use crate::{
+    javascript::lines,
     json,
     programs::Provider,
     running::{environment_without, hidden, Cancel, Run},

@@ -3,7 +3,6 @@
 
 mod auto_switch;
 mod cli_locks;
-mod javascript;
 mod keychain;
 mod login_files;
 mod low_usage;
@@ -32,15 +31,15 @@ use serde_json::{json, Map, Value};
 use crate::{
     access::{Refused, INVALID_INPUT, NOT_FOUND},
     data_folder::data_folder,
+    javascript::length,
     programs::Provider,
     routes::{conflict, Answered, Asked},
     setup,
-    whole_file::write_whole,
+    whole_file::{is_there, write_whole},
 };
 
 use auto_switch::AutoSwitch;
 use cli_locks::CliLocks;
-use javascript::length;
 use low_usage::LowUsage;
 use profiles::{is_id, Profiles, DEFAULT};
 use sign_in::{SignIn, Way};
@@ -251,7 +250,7 @@ pub fn restore_default_login() -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(&folder)?;
     let root = folder.join("profiles");
     let (mut restored, mut failed) = (Vec::new(), Vec::new());
-    if root.join("profiles.json").exists() {
+    if is_there(&root.join("profiles.json"))? {
         let mut profiles = Profiles::open(&root)?;
         for provider in Provider::ALL {
             // One that the user removed is gone: the account in use stays.

@@ -1,8 +1,1 @@
-{
-  "secret-store-deploy.test.mjs": [
-    "set and remove go through the running engine",
-    "set sends only to the process that launch.json names, straight to 127.0.0.1",
-    "ego-save moves the one value the page script hands over into the store, unseen"
-  ],
-  "secret-store.test.mjs": ["the routes take values and never answer one, and nothing is logged"]
-}
+{}
