@@ -1,4 +1,7 @@
 {
+  "account-command.test.mjs": [
+    "while the account in use runs short, the hook has the AI say it (SPEC 3.11)"
+  ],
   "server.test.mjs": [
     "the 계정 tab hears when Claude Code is missing only because its update stopped (SPEC 3.10)",
     "the AI work settings: no plan and no choices to save, only the check and a run (SPEC 3.11)",
