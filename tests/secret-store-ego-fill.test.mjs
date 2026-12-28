@@ -87,6 +87,41 @@ test('the sign-in host must be the stored site or under its registrable domain',
   assert.equal(hostAllowed('other.co.uk', 'www.co.uk'), false);
   assert.equal(hostAllowed('example.org', 'www.example.com'), false);
   assert.equal(hostAllowed('ngii.go.kr.example.com', 'map.ngii.go.kr'), false);
+  assert.equal(hostAllowed('www.school.hs.kr', 'map.school.hs.kr'), true);
+  assert.equal(hostAllowed('other.hs.kr', 'school.hs.kr'), false);
+});
+
+test('under a shared address only the stored host and hosts under it', () => {
+  for (const shared of [
+    'synology.me',
+    'myqnapcloud.com',
+    'iptime.org',
+    'ipdisk.co.kr',
+    'ddns.net',
+    'cafe24.com',
+    'imweb.me',
+    'tistory.com',
+    'github.io',
+    'up.railway.app',
+    'koreacentral-01.azurewebsites.net',
+    'koreacentral.cloudapp.azure.com',
+    's3.ap-northeast-2.amazonaws.com',
+  ]) {
+    const site = `office.${shared}`;
+    assert.equal(hostAllowed(site, site), true, site);
+    assert.equal(hostAllowed(`nas.${site}`, site), true, site);
+    assert.equal(hostAllowed(`other.${shared}`, site), false, site);
+    assert.equal(hostAllowed(shared, site), false, site);
+    // A stored host deeper under it, and one with a port.
+    assert.equal(hostAllowed(`www.${site}`, `nas.${site}`), false, site);
+    assert.equal(hostAllowed(`other.${shared}`, `nas.${site}`), false, site);
+    assert.equal(hostAllowed(`other.${shared}:5001`, `${site}:5001`), false, site);
+  }
+  // The shared address itself, and a site that has one under its own domain.
+  assert.equal(hostAllowed('tistory.com', 'tistory.com'), true);
+  assert.equal(hostAllowed('other.tistory.com', 'tistory.com'), false);
+  assert.equal(hostAllowed('login.azure.com', 'portal.azure.com'), true);
+  assert.equal(hostAllowed('other.westus.cloudapp.azure.com', 'portal.azure.com'), false);
 });
 
 test('the values reach ego on standard input, and every printed line is masked', async () => {
@@ -161,12 +196,13 @@ async function signIn({
   meddle = (_f, _r, v) => v,
   form,
   url = 'https://www.ngii.go.kr/login',
+  later = url,
 } = {}) {
   const fields = { '#id': '', '#pw': '' };
   const said = [];
   const did = { fills: 0, presses: 0 };
   const page = {
-    url: async () => url,
+    url: async () => (did.fills ? later : url),
     waitForLoadState: async () => {
       throw new Error('never at rest');
     },
@@ -230,10 +266,17 @@ test('a field that keeps changing is never sent, and the reason names it', async
   }
 });
 
-test('egoFill refuses another host, a field that is not there, and a form without fields', async () => {
+test('egoFill refuses another host, a page without https, a field that is not there, and a form without fields', async () => {
   const elsewhere = await signIn({ url: 'https://example.com/login' });
   assert.match(elsewhere.error, /the page is on example\.com/);
   assert.deepEqual([elsewhere.fills, elsewhere.presses], [0, 0]);
+  const plain = 'http://www.ngii.go.kr/login';
+  const before = await signIn({ url: plain });
+  assert.match(before.error, /the page is not https/);
+  assert.deepEqual([before.fills, before.presses], [0, 0]);
+  const after = await signIn({ later: plain });
+  assert.match(after.error, /the page is not https/);
+  assert.deepEqual([after.fills, after.presses], [2, 0]);
   const missing = await signIn({ form: { id: '#nothing', password: '#pw', press: '#go' } });
   assert.equal(missing.presses, 0);
   assert.match(missing.error, /the id field was not found/);
