@@ -16,6 +16,7 @@ let package = Package(
             path: "Sources/AccountSwitch",
             // Sparkle.framework is copied into Contents/Frameworks by scripts/build-mac.mjs.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
-        )
+        ),
+        .testTarget(name: "AccountSwitchTests", dependencies: ["AccountSwitch"], path: "tests"),
     ]
 )

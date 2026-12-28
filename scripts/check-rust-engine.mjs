@@ -1,14 +1,14 @@
-// `npm run test:rust`: builds the coming engine (src/engine) and asks it what the tests ask
-// today's. Only the files that start an engine run; the others do not depend on which one it is.
+// `npm run test:rust`: builds the Rust engine (src/engine) and asks it what the tests ask the Node
+// engine. Only the files that start an engine run; the others do not depend on which one it is.
 // What it does not answer yet is in tests/helpers/engine/rust-not-yet/ and is skipped.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RUST_ENGINE, RUST_PRODUCT } from '../tests/helpers/engine/start-engine.mjs';
+import { cargoBuild } from './cargo.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const userCargo = join(process.env.USERPROFILE ?? '', '.cargo', 'bin', 'cargo.exe');
 const run = (program, args, env) => {
   const { status, error } = spawnSync(program, args, {
     cwd: root,
@@ -20,16 +20,7 @@ const run = (program, args, env) => {
   if (error) process.exit(1);
 };
 
-const build = (...options) =>
-  run(existsSync(userCargo) ? userCargo : 'cargo', [
-    'build',
-    '--locked',
-    '--manifest-path',
-    'src/engine/Cargo.toml',
-    '--target-dir',
-    '.build/engine-target',
-    ...options,
-  ]);
+const build = (...options) => cargoBuild('src/engine', '.build/engine-target', ...options);
 
 // The page goes into the program (src/engine/build.rs).
 run(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), 'build']);

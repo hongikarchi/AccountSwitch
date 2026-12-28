@@ -45,9 +45,45 @@ jobs:
         continue-on-error: true
         run: dotnet vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ github.token }} --outputDir release/installer
 
-      # Engine (removes Node's signature with the Windows SDK's signtool first), window/tray
-      # shell and Velopack packages in release/installer.
+      # The Rust engine, the Node engine (removes Node's signature with the Windows SDK's signtool
+      # first), window/tray shell and Velopack packages in release/installer.
       - run: npm run build:installer
+
+      # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
+      - name: Start the app server once
+        run: node scripts/try-app.mjs server
+
+      # The installed program needs both engines beside each other. Always on a tag, so that no release
+      # goes out without the way back.
+      - name: Open the app once
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('release/app/engine/AccountSwitch-setup.exe') != ''
+        run: node scripts/try-app.mjs app
+
+      # As after a virus scanner took it: the Node engine comes up in its place.
+      - name: Open the app once without the Rust engine
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('release/app/engine/AccountSwitch-setup.exe') != ''
+        run: node scripts/try-app.mjs app-without-rust
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-window
+          path: ${{ runner.temp }}/window-*.png
+          if-no-files-found: ignore
+
+      # The exact files that get installed. To be read: what Defender says stops nothing here.
+      - name: Scan with Defender
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $scanner -SignatureUpdate
+          foreach ($file in Get-Item release\engine\*.exe, release\installer\*Setup.exe) {
+            & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
+            "$($file.Name): exit code $LASTEXITCODE (0: nothing found)"
+            if ($LASTEXITCODE) { "::warning::Defender on $($file.Name): exit code $LASTEXITCODE" }
+          }
+          exit 0
 
       - uses: actions/upload-artifact@v4
         with:
@@ -65,8 +101,8 @@ jobs:
             --outputDir release/installer --publish --tag "${{ github.ref_name }}" `
             --releaseName "AccountSwitch $version"
 
-  # The coming engine in Rust (src/engine, #389), beside the other jobs: checked, and asked what the
-  # tests ask today's. Nothing of it is in an installer, so no job waits for it.
+  # The Rust engine (src/engine, #389), beside the other jobs: checked, and asked what the tests ask
+  # the Node engine. The installers hold it, but no job waits for this one: read it before a tag.
   engine:
     strategy:
       fail-fast: false
@@ -96,8 +132,8 @@ jobs:
         working-directory: src/engine
       - run: npm run test:rust
 
-  # macOS (Apple silicon): tests, including the real login keychain, the app server built, ad hoc
-  # signed and started once, the menu bar app around it, and on a tag its files in the release.
+  # macOS (Apple silicon): tests, including the real login keychain, both engines built, ad hoc
+  # signed and started once, the menu bar app around them, and on a tag its files in the release.
   mac:
     runs-on: macos-latest
     # On a tag the Windows job creates the release; this one adds the macOS files to it.
@@ -115,42 +151,29 @@ jobs:
       - run: npm test
       - run: npm run build:exe
 
-      - name: Start the app server once
-        run: |
-          export ACCOUNTSWITCH_DATA="$RUNNER_TEMP/data" ACCOUNTSWITCH_PORT=47931
-          release/engine/AccountSwitch-engine --no-open &
-          pid=$!
-          for i in $(seq 30); do curl -sf -o /dev/null http://127.0.0.1:47931/ && break; sleep 1; done
-          page=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47931/)
-          api=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47931/api/v1/accounts)
-          kill $pid
-          echo "page $page, api $api"
-          test "$page" = 200 && test "$api" = 401
-
-      # The menu bar app with the server inside, signed ad hoc; zipped with ditto so the bundle
+      # The menu bar app with both engines inside, signed ad hoc; zipped with ditto so the bundle
       # keeps its links and permissions.
       - run: node scripts/build-mac.mjs
+      - run: npm run test:mac
 
-      # Open the app as Finder would: the server starts and answers, the window shows the page,
-      # and quitting stops the server.
+      # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
+      - name: Start the app server once
+        run: node scripts/try-app.mjs server
+
+      # Open the app as Finder would: the Rust engine starts and answers, the window shows the page,
+      # and quitting stops it and the setup part.
       - name: Open the app once
-        run: |
-          open release/mac/AccountSwitch.app
-          for i in $(seq 30); do
-            test -f "$HOME/Library/Application Support/AccountSwitch/launch.json" && break; sleep 1
-          done
-          sleep 5
-          pgrep -fl AccountSwitch-engine
-          screencapture -x "$RUNNER_TEMP/window.png"
-          osascript -e 'tell application "AccountSwitch" to quit'
-          sleep 5
-          if pgrep -fl AccountSwitch-engine; then echo "server still running"; exit 1; fi
+        run: node scripts/try-app.mjs app
+
+      # As after a virus scanner took it: the Node engine comes up in its place.
+      - name: Open the app once without the Rust engine
+        run: node scripts/try-app.mjs app-without-rust
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: macos-window
-          path: ${{ runner.temp }}/window.png
+          path: ${{ runner.temp }}/window-*.png
 
       # The update feed, signed with the key installed copies trust (the secret).
       - run: node scripts/appcast.mjs

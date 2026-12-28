@@ -1,32 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, copyFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cargoBuild } from './cargo.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 export function buildControl() {
   const source = join(root, 'src', 'control');
   const out = join(root, '.build', 'control');
   mkdirSync(out, { recursive: true });
-  const userCargo = join(process.env.USERPROFILE ?? '', '.cargo', 'bin', 'cargo.exe');
-  const cargo = existsSync(userCargo) ? userCargo : 'cargo';
-  const options = { stdio: 'inherit', windowsHide: true, cwd: source };
-  execFileSync(
-    cargo,
-    [
-      'build',
-      '--locked',
-      '--release',
-      '--manifest-path',
-      'sender/Cargo.toml',
-      '--target-dir',
-      join(out, 'cargo'),
-    ],
-    options,
-  );
+  cargoBuild('src/control/sender', '.build/control/cargo', '--release');
   execFileSync(
     'dotnet',
     ['build', 'rhino/control.csproj', '-c', 'Release', '-o', join(out, 'rhino')],
-    options,
+    { stdio: 'inherit', windowsHide: true, cwd: source },
   );
   const files = {
     'control.exe': join(out, 'cargo', 'release', 'control.exe'),

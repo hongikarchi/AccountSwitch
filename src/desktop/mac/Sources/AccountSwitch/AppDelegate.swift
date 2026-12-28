@@ -12,11 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
     private var shell: ShellWindow!
     private var settings = Settings.load()
-    private var restarts = 0
     private var quitting = false
     private let loginItem = NSMenuItem(title: "로그인 시 실행", action: #selector(toggleLoginItem), keyEquivalent: "")
     private let backgroundItem = NSMenuItem(
         title: "창을 닫아도 메뉴 막대에 남기", action: #selector(toggleBackground), keyEquivalent: "")
+    private let earlierEngineItem = NSMenuItem(
+        title: "이전 엔진으로 실행", action: #selector(toggleEarlierEngine), keyEquivalent: "")
 
     override init() {
         super.init()
@@ -53,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(loginItem)
         menu.addItem(backgroundItem)
+        menu.addItem(earlierEngineItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(
             title: "원래 로그인으로 되돌리기…", action: #selector(restoreDefaultLogin), keyEquivalent: ""))
@@ -64,12 +66,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items { item.target = self }
         statusItem.menu = menu
 
-        engine.exited = { [unowned self] code in self.engineExited(code) }
+        engine.opened = { [unowned self] url in self.shell.open(url) }
+        engine.restarting = { [unowned self] in self.shell.showProblem("AccountSwitch 서버 다시 켜는 중…") }
+        engine.failed = { [unowned self] text in
+            self.shell.showProblem(text)
+            self.shell.show()
+        }
         // Opened at login: stay in the menu bar; opened by the user: show the window.
         let atLogin = (NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(
             forKeyword: keyAELaunchedAsLogInItem))?.booleanValue ?? false
         if !atLogin { shell.show() }
-        startEngine()
+        engine.start()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -80,25 +87,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Every quit comes through here: the menus, ⌘Q, an update that restarts the app, and macOS
     /// logging out. While an install run is active the user is asked first (SPEC 3.4, 3.12).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        quitting = mayStopEngine(QuitGuard.question, QuitGuard.quit, systemQuit: QuitGuard.systemQuit())
+        return quitting ? .terminateNow : .terminateCancel
+    }
+
+    /// While an install run is active the user is asked before the server stops.
+    private func mayStopEngine(_ question: String, _ goOn: String, systemQuit: Bool = false) -> Bool {
         let marker = FileManager.default.fileExists(atPath: QuitGuard.markerFile(Paths.data).path)
-        if QuitGuard.shouldAsk(
-            markerExists: marker, ownEngineRunning: engine.runningOwn, systemQuit: QuitGuard.systemQuit())
-        {
-            NSApp.activate(ignoringOtherApps: true)
-            let ask = NSAlert()
-            ask.alertStyle = .warning
-            ask.messageText = QuitGuard.title
-            ask.informativeText = QuitGuard.question
-            // The first button is the default one: staying.
-            ask.addButton(withTitle: QuitGuard.stay)
-            ask.addButton(withTitle: QuitGuard.quit)
-            if ask.runModal() != .alertSecondButtonReturn {
-                quitting = false
-                return .terminateCancel
-            }
-        }
-        quitting = true
-        return .terminateNow
+        guard QuitGuard.shouldAsk(
+            markerExists: marker, ownEngineRunning: engine.runningOwn, systemQuit: systemQuit)
+        else { return true }
+        NSApp.activate(ignoringOtherApps: true)
+        let ask = NSAlert()
+        ask.alertStyle = .warning
+        ask.messageText = QuitGuard.title
+        ask.informativeText = question
+        // The first button is the default one: staying.
+        ask.addButton(withTitle: QuitGuard.stay)
+        ask.addButton(withTitle: goOn)
+        return ask.runModal() == .alertSecondButtonReturn
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -109,31 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         backgroundItem.state = settings.background ? .on : .off
-    }
-
-    private func startEngine() {
-        engine.start { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success(let url): self.shell.open(url)
-            case .failure(let error):
-                self.shell.showProblem("AccountSwitch 서버를 시작하지 못했습니다: \(error.message)")
-                self.shell.show()
-            }
-        }
-    }
-
-    private func engineExited(_ code: Int32) {
-        guard !quitting else { return }
-        // Restart a crashed server a few times; accounts and settings are on disk.
-        restarts += 1
-        if restarts <= 3 {
-            shell.showProblem("AccountSwitch 서버 다시 켜는 중…")
-            startEngine()
-        } else {
-            shell.showProblem("AccountSwitch 서버가 계속 꺼집니다(코드 \(code)). 프로그램을 다시 실행하세요.")
-            shell.show()
-        }
+        earlierEngineItem.state = engine.isEarlierChosen ? .on : .off
     }
 
     @objc private func showWindow() {
@@ -158,6 +141,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings.save()
     }
 
+    /// The way back while the Rust engine is new: the Node engine in its place.
+    @objc private func toggleEarlierEngine() {
+        guard mayStopEngine(QuitGuard.engineQuestion, QuitGuard.changeEngine) else { return }
+        do {
+            try engine.chooseEarlier(!engine.isEarlierChosen)
+        } catch {
+            alert("엔진을 바꾸지 못했습니다.", error.localizedDescription)
+        }
+    }
+
     /// No uninstaller on macOS: this gives the CLIs their original logins back before the app is
     /// moved to the Trash. The server is stopped meanwhile so it does not keep a stale choice.
     @objc private func restoreDefaultLogin() {
@@ -170,8 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
         let wasAttached = engine.attached
         if !wasAttached { engine.stop() }
-        let result = Engine.restoreDefaultLogin()
-        if !wasAttached { startEngine() }
+        let result = engine.restoreDefaultLogin()
+        if !wasAttached { engine.start() }
         if result.ok {
             alert("되돌림", result.output.contains("restored: none") ? "되돌릴 로그인이 없었습니다." : "")
         } else {
