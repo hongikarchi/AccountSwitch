@@ -194,7 +194,8 @@ export async function startEngine({
   return {
     line,
     launchUrl,
-    url: new URL(launchUrl).origin,
+    /** Undefined for a start that only does something, such as --restore-default-login. */
+    url: URL.parse(launchUrl)?.origin,
     pid: child.pid,
     /** The environment it was started with. */
     environment: seen,

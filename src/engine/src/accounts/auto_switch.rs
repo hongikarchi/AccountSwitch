@@ -10,11 +10,10 @@ use serde_json::{json, Value};
 
 use super::{
     javascript::{iso, now},
-    Accounts, Failed,
+    minutes, Accounts, Failed,
 };
 use crate::programs::Provider;
 
-const INTERVAL: Duration = Duration::from_secs(60);
 /// No second switch of a service for so long, unless its account in use cannot be used at all. In
 /// milliseconds.
 const REST: i64 = 10 * 60_000;
@@ -44,13 +43,9 @@ impl AutoSwitch {
 impl Accounts {
     /// Every minute for as long as the engine runs, the first time after a minute.
     pub fn check_again_and_again(&self) {
-        #[cfg(feature = "stand-ins")]
-        let interval = super::stand_ins::interval().unwrap_or(INTERVAL);
-        #[cfg(not(feature = "stand-ins"))]
-        let interval = INTERVAL;
         let mut took = Duration::ZERO;
         loop {
-            thread::sleep(interval.saturating_sub(took));
+            thread::sleep(minutes(1).saturating_sub(took));
             let began = Instant::now();
             self.check();
             took = began.elapsed();

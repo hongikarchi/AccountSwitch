@@ -16,8 +16,10 @@ import { startServer as start } from '../../../src/server/server.ts';
 const MAIN = new URL('../../../src/server/main.ts', import.meta.url).href;
 const {
   addresses,
+  clock,
   held,
   logins,
+  minute,
   node,
   opened,
   pc,
@@ -26,6 +28,7 @@ const {
   programs = {},
   setupCheck,
   terminals = {},
+  writes,
 } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
 
 // The providers' addresses: { "https://api.anthropic.com": "http://127.0.0.1:<port>" }.
@@ -46,10 +49,48 @@ net.Server.prototype.listen = function (port, ...rest) {
 // is a file that names it, for as long as it is there.
 if (held) {
   const { renameSync } = fs;
+  const isHeld = (file) => {
+    try {
+      return fs.realpathSync(file) === fs.readFileSync(held, 'utf8');
+    } catch {
+      return false; // Let go, perhaps between two looks.
+    }
+  };
   fs.renameSync = (from, to) => {
-    if (fs.existsSync(held) && fs.existsSync(to))
-      if (fs.realpathSync(to) === fs.readFileSync(held, 'utf8'))
-        throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    if (isHeld(to)) throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    renameSync(from, to);
+  };
+}
+
+// The accounts' own (src/engine/src/accounts/stand_ins.rs). `clock` is a file with how many
+// milliseconds the clock is ahead, read at each look at it. `minute` is how many a minute takes: the
+// one between two looks of auto switch, and the ten that a sign-in may take.
+if (clock) {
+  const { now } = Date;
+  Date.now = () => now() + (fs.existsSync(clock) ? Number(fs.readFileSync(clock, 'utf8')) : 0);
+}
+if (minute) {
+  const { setInterval, setTimeout } = globalThis;
+  const taking = (ms) => (ms >= 60_000 ? (ms / 60_000) * minute : ms);
+  globalThis.setInterval = (work, ms, ...rest) => setInterval(work, taking(ms), ...rest);
+  globalThis.setTimeout = (work, ms, ...rest) => setTimeout(work, taking(ms), ...rest);
+}
+// Before a login or the list of accounts is written, its path goes into the file `writes.done`. What
+// the file `writes.plan` says of it happens then, { "end": 2 }: the engine ends there, or
+// { "refused": [3, "<path>"] }: the write fails, as on a full disk. A number counts from 0.
+if (writes) {
+  const { renameSync } = fs;
+  const LOGINS = ['.credentials.json', '.claude.json', 'auth.json', 'profiles.json'];
+  fs.renameSync = (from, to) => {
+    if (LOGINS.includes(basename(to)) && fs.existsSync(writes.plan)) {
+      const { end, refused = [] } = JSON.parse(fs.readFileSync(writes.plan, 'utf8'));
+      const done = fs.existsSync(writes.done) ? fs.readFileSync(writes.done, 'utf8') : '';
+      const number = done.split('\n').length - 1;
+      fs.appendFileSync(writes.done, to + '\n');
+      if (end === number) process.exit(1);
+      if (refused.includes(number) || refused.includes(to))
+        throw Object.assign(new Error('ENOSPC: ' + to), { code: 'ENOSPC' });
+    }
     renameSync(from, to);
   };
 }
@@ -59,14 +100,14 @@ const open = (command, args, options) =>
   fs.appendFileSync(opened, JSON.stringify({ command, args, options }) + '\n');
 
 // The browser that a start without the PC program opens.
-const { execFile, spawn } = childProcess;
+const { execFile, execFileSync, spawn } = childProcess;
 childProcess.spawn = (program, args, options) => {
   if (!['rundll32.exe', 'open', 'xdg-open'].includes(program)) return spawn(program, args, options);
   open(program, args, options);
   return { unref() {} };
 };
 // `programs` can name a script for these programs of the system too; without one they are the real ones.
-const SYSTEM = ['icacls', 'lsof', 'netstat', 'whoami'];
+const SYSTEM = ['icacls', 'lsof', 'netstat', 'security', 'whoami'];
 const orScript = (program, args) => {
   const name = basename(program, '.exe');
   const script = SYSTEM.includes(name) && programs[name];
@@ -79,6 +120,8 @@ childProcess.execFile = Object.assign(
       execFile[promisify.custom](...orScript(program, args), ...rest),
   },
 );
+childProcess.execFileSync = (program, args, ...rest) =>
+  execFileSync(...orScript(program, args), ...rest);
 syncBuiltinESMExports();
 
 /**
@@ -108,12 +151,18 @@ const paseoCli = (args) => ({
   env: { ELECTRON_RUN_AS_NODE: '1', PASEO_NODE_ENV: 'production' },
 });
 
+// The server keeps logins in files when it is made as on Windows, and in the keychain when it is made
+// as on macOS: there `programs.security` stands in for Apple's program, on any computer.
+const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+const LOGINS_AS = { files: { value: 'win32' }, keychain: { value: 'darwin' } };
+// The uninstaller's start makes no server.
+if (LOGINS_AS[logins] && process.argv.includes('--restore-default-login'))
+  Object.defineProperty(process, 'platform', LOGINS_AS[logins]);
+
 /** What main.ts gets for `./server.ts`. A program that no test named is missing, never the real one. */
 export async function startServer(options) {
-  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   const setup = pc && (await import('./pretend-pc.mjs')).pretendPc(pc);
-  // Made as on Windows, the server keeps logins in files, never in the macOS keychain.
-  if (logins === 'files') Object.defineProperty(process, 'platform', { value: 'win32' });
+  if (LOGINS_AS[logins]) Object.defineProperty(process, 'platform', LOGINS_AS[logins]);
   try {
     return await start({
       ...options,

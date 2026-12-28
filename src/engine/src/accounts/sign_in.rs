@@ -5,13 +5,13 @@ use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::Duration,
 };
 
 use serde_json::{json, Value};
 
 use super::{
     javascript::{is_space, iso, now, trim},
+    minutes,
     profiles::new_id,
     status::{for_account, status, Status, CODEX_IN_FILE, LOGIN_REQUIRED},
     switching::adopt,
@@ -23,7 +23,7 @@ use crate::{
 };
 
 /// Signing in can wait for a link in a mail.
-const LIMIT: Duration = Duration::from_secs(10 * 60);
+const MINUTES: u32 = 10;
 /// So much of what the CLI prints is looked at.
 const MOST_OUTPUT: usize = 16 * 1024;
 /// The only addresses that the app shows.
@@ -245,7 +245,7 @@ impl Accounts {
             way,
             state: "running",
             started_at: iso(started as f64),
-            expires_at: iso(started as f64 + LIMIT.as_millis() as f64),
+            expires_at: iso(started as f64 + minutes(MINUTES).as_millis() as f64),
             prompt: (way != Way::Logout).then(|| Prompt {
                 needs_code: input.is_some(),
                 ..Prompt::default()
@@ -287,7 +287,7 @@ impl Accounts {
             input,
             cancel,
             watch: Some(&mut look),
-            ..Run::within(LIMIT)
+            ..Run::within(minutes(MINUTES))
         };
         let ended = run.of(command).ok()?;
         if let Some(own) = self.state().sign_in(provider) {

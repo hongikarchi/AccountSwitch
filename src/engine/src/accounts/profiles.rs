@@ -11,9 +11,9 @@ use serde_json::{json, Map, Value};
 use super::{
     at, fields,
     javascript::{length, trim},
-    Failed,
+    write, Failed,
 };
-use crate::{json, programs::Provider, whole_file::write_whole};
+use crate::{json, programs::Provider};
 
 /// The account that was there before the app: the CLI's own login.
 pub const DEFAULT: &str = "default";
@@ -260,7 +260,7 @@ impl Profiles {
     fn save(&mut self, data: Map<String, Value>) -> Result<(), Failed> {
         let file = self.root.join("profiles.json");
         let data = Value::Object(data);
-        write_whole(&file, &json::compact(&data)).map_err(at(&file))?;
+        write(&file, &json::compact(&data)).map_err(at(&file))?;
         if let Value::Object(data) = data {
             self.data = data;
         }

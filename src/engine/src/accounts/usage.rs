@@ -386,7 +386,9 @@ impl Accounts {
                     return Ok(state.usage.keep(&key, row));
                 }
             }
-            let Some(turn) = self.turn(state, format!("ask about {key}")) else {
+            // One question for a login at a time; somebody else who signed in meanwhile does not wait.
+            let login_ = login.token.as_deref().unwrap_or_default();
+            let Some(turn) = self.turn(state, format!("ask about {key} {login_}")) else {
                 continue;
             };
             let checked_at = iso(now() as f64);

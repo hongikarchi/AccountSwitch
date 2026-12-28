@@ -24,6 +24,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Condvar, Mutex, MutexGuard, OnceLock},
     thread,
+    time::Duration,
 };
 
 use serde_json::{json, Map, Value};
@@ -34,6 +35,7 @@ use crate::{
     programs::Provider,
     routes::{conflict, Answered, Asked},
     setup,
+    whole_file::write_whole,
 };
 
 use auto_switch::AutoSwitch;
@@ -94,6 +96,22 @@ impl From<Failed> for Refused {
 /// Says which file it was.
 fn at(path: &Path) -> impl Fn(io::Error) -> Failed + '_ {
     move |error| Failed::Other(format!("{}: {error}", path.display()))
+}
+
+/// Writes a login or the list of accounts.
+fn write(file: &Path, content: &str) -> io::Result<()> {
+    #[cfg(feature = "stand-ins")]
+    stand_ins::next_write(file)?;
+    write_whole(file, content)
+}
+
+/// How long so many minutes take.
+fn minutes(count: u32) -> Duration {
+    #[cfg(feature = "stand-ins")]
+    if let Some(given) = stand_ins::minutes(count) {
+        return given;
+    }
+    Duration::from_secs(60) * count
 }
 
 /// The one of this engine, once it has started.

@@ -11,12 +11,11 @@ use serde_json::{Map, Value};
 use super::{
     at,
     javascript::{is_space, lines},
-    keychain, Failed,
+    keychain, write, Failed,
 };
 use crate::{
     json,
     programs::{home, Provider},
-    whole_file::write_whole,
 };
 
 const MOST_FILE: u64 = 16 * 1024 * 1024;
@@ -140,7 +139,7 @@ impl Part {
             (Place::File(file), Some(next)) => {
                 let folder = file.parent().unwrap_or(&file);
                 fs::create_dir_all(folder).map_err(at(folder))?;
-                write_whole(&file, &json::pretty(&next.into()))
+                write(&file, &json::pretty(&next.into()))
                     .map_err(|_| Failed::Known("DEFAULT_LOGIN_LOCKED"))
             }
         }
