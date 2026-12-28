@@ -9,6 +9,8 @@ final class Engine {
     private let environment: () -> [String: String]
     /// How long a server may take to end.
     private let patience: TimeInterval
+    /// How long the Rust engine may take to give its address.
+    private let addressLimit: TimeInterval
     private var choice = EngineChoice(earlier: false)
     private var process: Process?
     private var input: Pipe?
@@ -28,12 +30,14 @@ final class Engine {
         program: @escaping (EngineChoice.Kind) -> URL = Paths.program,
         data: URL = Paths.data,
         environment: @escaping () -> [String: String] = Environment.forEngine,
-        patience: TimeInterval = 15
+        patience: TimeInterval = 15,
+        addressLimit: TimeInterval = 30
     ) {
         self.program = program
         self.data = data
         self.environment = environment
         self.patience = patience
+        self.addressLimit = addressLimit
     }
 
     /// The user wants the Node engine while this file is there. The Windows program knows the same one.
@@ -71,9 +75,11 @@ final class Engine {
         process.standardError = errors
 
         var lastError: String?
+        // It gave no address in time and was told to end: one that comes now is not taken any more.
+        var late = false
         let streams = DispatchGroup()
         eachLine(of: output, streams) { [weak self] line in
-            guard let self, self.process === process else { return }
+            guard let self, self.process === process, !late else { return }
             for (prefix, attached) in [("AccountSwitch launch: ", false), ("AccountSwitch attached: ", true)]
             where line.hasPrefix(prefix) {
                 guard let url = URL(string: String(line.dropFirst(prefix.count))), url.host == "127.0.0.1"
@@ -100,7 +106,9 @@ final class Engine {
                 let signal = finished.terminationReason == .uncaughtSignal
                 // Once it ran, its last line can be old and about something else.
                 let why = self.url == nil ? lastError : nil
-                self.goOn("ended by itself: \(signal ? "signal" : "exit code") \(code)", why ?? "종료 코드 \(code)")
+                let limit = String(format: "%g", self.addressLimit)
+                let how = late ? "gave no address within \(limit) seconds and was told to end" : "ended by itself"
+                self.goOn("\(how): \(signal ? "signal" : "exit code") \(code)", why ?? "종료 코드 \(code)")
             }
         }
         do {
@@ -110,6 +118,17 @@ final class Engine {
         }
         self.process = process
         self.input = input
+        guard choice.engine == .rust else { return }
+        // This clock stands still while the computer sleeps. Nothing waits here: that the engine is
+        // gone arrives above, as every end does.
+        DispatchQueue.main.asyncAfter(deadline: .now() + addressLimit) { [weak self] in
+            guard let self, self.process === process, process.isRunning, self.url == nil else { return }
+            late = true
+            try? input.fileHandleForWriting.close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + self.patience) {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+        }
     }
 
     /// The server ended by itself, or did not start: the choice says what comes now.
