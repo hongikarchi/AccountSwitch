@@ -139,9 +139,15 @@ pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
 }
 
-/// `text.length`. The half of a character that `json::parse` left as a sign and four digits is one.
+/// `text.length`: an emoji is two. The half of a character that `json::parse` left as a sign and four
+/// digits is one, here and in `characters`.
 pub fn length(text: &str) -> usize {
     text.encode_utf16().count() - 4 * text.matches('\u{fdd0}').count()
+}
+
+/// As the limits of zod (`z.string().max(…)`) count: an emoji is one.
+pub fn characters(text: &str) -> usize {
+    text.chars().count() - 4 * text.matches('\u{fdd0}').count()
 }
 
 /// The lines as `^` and `$` see them in a regular expression with the flag `m`.

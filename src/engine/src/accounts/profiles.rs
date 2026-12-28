@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 
 use super::{at, fields, write, Failed};
 use crate::{
-    javascript::{length, trim},
+    javascript::{characters, length, trim},
     json,
     programs::Provider,
     whole_file::is_there,
@@ -332,7 +332,7 @@ fn checked_row(row: &Value) -> Option<Value> {
 
 fn checked_label(label: &str) -> Option<&str> {
     let label = trim(label);
-    (1..=MOST_LABEL).contains(&length(label)).then_some(label)
+    (1..=MOST_LABEL).contains(&characters(label)).then_some(label)
 }
 
 fn of_each(value: &Value, both: bool, check: impl Fn(&Value) -> Option<Value>) -> Option<Value> {

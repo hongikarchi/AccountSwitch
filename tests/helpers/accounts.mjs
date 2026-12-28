@@ -88,17 +88,19 @@ const program = (root) => `
 /**
  * `logins` is where Claude Code keeps its login: 'files' as on Windows, or 'keychain' as on macOS.
  * `minute` is how many milliseconds a minute of the engine takes, `notice` whether the notice about a
- * short account is on. Everything is gone after the test `t`.
+ * short account is on. Everything is gone after the test `t`. In the folder `at`, which somebody else
+ * takes away, no engine is started: `use` takes one.
  */
 export async function computer(
   t,
-  { logins = 'files', data = 'data', minute, env, prepare = () => {} } = {},
+  { logins = 'files', data = 'data', minute, env, prepare = () => {}, at: given } = {},
 ) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-accounts-')));
+  const root = given ?? realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-accounts-')));
   const at = (name) => join(root, name);
   const home = at('home');
   const directory = at(data);
-  for (const folder of ['home', data, 'home/.claude', 'home/.codex']) mkdirSync(at(folder));
+  for (const folder of ['home', data, 'home/.claude', 'home/.codex'])
+    mkdirSync(at(folder), { recursive: true });
   for (const name of ['auth', 'login', 'logout']) writeFileSync(at(name), program(root));
   put(at('cli.json'), {});
 
@@ -126,7 +128,7 @@ export async function computer(
     } finally {
       service.closeAllConnections();
       service.close();
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      if (!given) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   });
   const engine = {
@@ -177,11 +179,15 @@ export async function computer(
     answers,
     engine,
     /** Starts the engine, or starts it again after `close`, a stop or an end of its own. */
-    async start(by) {
-      app = await startEngine({ ...engine, by });
-      pc.app = app;
-      pc.ask = await openPage(app);
-      return pc;
+    async start(by = engine.by) {
+      const started = await startEngine({ ...engine, by });
+      return pc.use(started, await openPage(started), by);
+    },
+    /** Asks this engine from now on, which runs with `engine`. */
+    use(started, ask, by) {
+      app = started;
+      engine.by = by;
+      return Object.assign(pc, { app, ask });
     },
     /** Ends the engine and starts another: it knows what is saved. */
     async restart() {
@@ -235,6 +241,8 @@ export async function computer(
       const { claudeAiOauth } = logins === 'keychain' ? pc.getItem(place) : get(credentials);
       return [claudeAiOauth.accessToken, get(config).oauthAccount.accountUuid];
     },
+    /** The name of the keychain item of a folder. */
+    item,
     setItem: (place, value) =>
       put(at('keychain.json'), { ...items(), [item(place)]: JSON.stringify(value) }),
     getItem: (place) => {
@@ -327,7 +335,7 @@ export async function computer(
     names: (folder = profiles) => readdirSync(folder).sort(),
   };
   await prepare(pc);
-  return pc.start();
+  return given ? pc : pc.start();
 }
 
 const SERVICES = [

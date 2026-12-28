@@ -31,7 +31,7 @@ use serde_json::{json, Map, Value};
 use crate::{
     access::{Refused, INVALID_INPUT, NOT_FOUND},
     data_folder::data_folder,
-    javascript::length,
+    javascript::characters,
     programs::Provider,
     routes::{conflict, Answered, Asked},
     setup,
@@ -394,7 +394,7 @@ impl Accounts {
             }
             "/rename" => {
                 let (id, label) = (text("id")?, text("label")?);
-                if length(label) > 80 {
+                if characters(label) > 80 {
                     return Err(INVALID_INPUT);
                 }
                 let mut state = self.change()?;
@@ -415,7 +415,7 @@ impl Accounts {
             }
             "/login/code" => {
                 let code = text("code")?;
-                if length(code) > 2048 {
+                if characters(code) > 2048 {
                     return Err(INVALID_INPUT);
                 }
                 Ok((200, self.state().submit_code(provider, code)?))

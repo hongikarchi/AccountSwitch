@@ -4,7 +4,7 @@
 use serde_json::{json, Value};
 
 use crate::{
-    javascript::{iso, length, number, parse_date},
+    javascript::{characters, iso, number, parse_date},
     json,
 };
 
@@ -115,7 +115,7 @@ fn model(limit: &Value) -> Option<(&str, f64, Option<&Value>)> {
         .as_str()?;
     let resets_at = there(limit, "resets_at");
     let is_time = resets_at.is_none_or(|it| it.is_string() || it.is_number());
-    let is_known = is_time && (1..=MOST_MODEL_NAME).contains(&length(name));
+    let is_known = is_time && (1..=MOST_MODEL_NAME).contains(&characters(name));
     is_known.then_some((name, float(limit, "percent")?, resets_at))
 }
 
