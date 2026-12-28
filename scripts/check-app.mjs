@@ -77,16 +77,28 @@ function start() {
   return () => execFileSync(app, ['--quit']);
 }
 
+/** A picture of the screen. On Windows it says whether the window, in the middle, shows its page yet. */
 function takePicture() {
   const file = join(process.env.RUNNER_TEMP, `window-${what}.png`);
-  if (mac) return execFileSync('screencapture', ['-x', file]);
+  if (mac) {
+    execFileSync('screencapture', ['-x', file]);
+    return true;
+  }
   const script = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $screen = [Windows.Forms.SystemInformation]::VirtualScreen
     $picture = New-Object Drawing.Bitmap $screen.Width, $screen.Height
     [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-    $picture.Save($env:PICTURE)`;
+    $picture.Save($env:PICTURE)
+    $empty = [Drawing.Color]::FromArgb(32, 33, 36) # ShellForm.cs: the window before its page is drawn.
+    $seen = foreach ($x in -8..8) { foreach ($y in -8..8) {
+      $picture.GetPixel($screen.Width / 2 + 15 * $x, $screen.Height / 2 + 15 * $y) } }
+    [int](@($seen | Where-Object { $_ -eq $empty }).Count -lt $seen.Count / 2)`;
   const env = { ...process.env, PICTURE: file };
-  execFileSync('powershell', ['-NoProfile', '-Command', script], { env, stdio: 'inherit' });
+  const said = execFileSync('powershell', ['-NoProfile', '-Command', script], {
+    env,
+    encoding: 'utf8',
+  });
+  return said.trim() === '1';
 }
 
 function errorLog() {
@@ -122,8 +134,11 @@ try {
   assert.equal(names.includes(NODE), true, 'the Node engine does the setup');
   assert.equal(names.includes(RUST), expected === RUST);
   if (what !== 'server') {
+    const from = Date.now();
     await setTimeout(4000); // The window draws the page.
-    takePicture();
+    // The first WebView2 of a computer takes longer.
+    await until(takePicture, 60, 'The window stays empty.');
+    console.log(`The window shows a page, seen after ${Math.round((Date.now() - from) / 1000)} s.`);
   }
 
   quit();

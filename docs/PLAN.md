@@ -106,7 +106,7 @@ Who releases, when, and what is asked first: CLAUDE.md, "Merging and releasing".
    | `publish` | waits for all of them, puts the files of both systems into a draft, which nobody else sees, compares every file with the one that was built, and only then publishes |
 
    The first three run side by side; when one fails, nothing is released. When `publish` fails halfway it leaves the draft: delete it with `gh release delete <tag>`, and run that job again.
-5. Wait for the run. `windows` and `mac` open the app once as it is and once without the Rust engine, and keep a picture of the screen each time (artifacts `windows-window` and `macos-window`): look at them. `windows` also has Defender scan both engines and the installer with today's list. That stops nothing: read what it says in the step "Scan with Defender". All of this can be done before the tag by running the workflow by hand, on a branch too, which builds the same files and releases nothing.
+5. Wait for the run. `windows` and `mac` open the app once as it is and once without the Rust engine, and keep a picture of the screen each time (artifacts `windows-window` and `macos-window`): look at them. On Windows the step fails when the window is still empty after a minute. `windows` also has Defender scan both engines and the installer with today's list. That stops nothing: read what it says in the step "Scan with Defender". All of this can be done before the tag by running the workflow by hand, on a branch too, which builds the same files and releases nothing.
 6. Installed copies update by themselves within about six hours (SPEC 2.4), so a faulty release reaches everyone: a fix is a new version, never a moved tag.
 7. Tell the user what changed and what to do.
 
