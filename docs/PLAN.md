@@ -13,12 +13,24 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
 ## 2. How to test without harming this PC
 
 - A test that asks the engine over HTTP starts one as the PC program does, with `startEngine` of [`tests/helpers/engine/start-engine.mjs`](../tests/helpers/engine/start-engine.mjs) (reasons: [ADR-052](adr/ADR-052-tests-ask-a-started-engine.md)).
-  - The engine sees a scratch home, a short `PATH` and only the variables named there. A connection of today's engine to another computer is refused before it is made, and `close()` fails the test for it. The programs an engine starts, and the Rust one, only get the address of a proxy that is not there.
+  - The engine sees a scratch home, a short `PATH` and only the variables named there. A connection of the Node engine to another computer is refused before it is made, and `close()` fails the test for it. The programs an engine starts, and the Rust one, only get the address of a proxy that is not there.
   - Real programs, addresses and windows are replaced by `standIns`; [`node-engine.mjs`](../tests/helpers/engine/node-engine.mjs) says which there are. A program that no test names is missing, but the setup checks look at the real PC unless a test gives a pretend one (`pc`), and what the start asks of the system (`icacls`, `whoami`, `netstat`, `lsof`) is real unless a test names a script. The permissions of the data folder are left alone unless a test asks for them (`permissions`). The Rust engine reads those that its parts need so far in `src/engine/src/stand_ins.rs` and in the parts' own `stand_ins.rs`, and only when it is built with the cargo feature `stand-ins`. The product reads none of this: `tests/engine-start.test.mjs` fails when it does.
-  - Take `test` and `before` from `engineTests(import.meta)`. `ACCOUNTSWITCH_TEST_ENGINE=rust` then starts the coming engine of `src/engine` (#389) instead of today's; without it nothing needs Rust.
-  - `npm run test:rust` builds the page and that engine, once as a product and once with `stand-ins`, and runs the files that ask one. Building it needs Node, because `build.rs` takes facts of the setup from the TypeScript (ADR-059). What it does not answer yet is listed in `tests/helpers/engine/rust-not-yet/`, in a file for each part (§5), by test file and name (`"*"`: all in the file), and is skipped. A part that is ported takes its names out.
+  - Take `test` and `before` from `engineTests(import.meta)`. `ACCOUNTSWITCH_TEST_ENGINE=rust` then starts the Rust engine (`src/engine`) instead of the Node engine; without it nothing needs Rust.
+  - `npm run test:rust` builds the page and that engine, once as a product and once with `stand-ins`, and runs the files that ask one. Building it needs Node, because `build.rs` takes facts of the setup from the TypeScript (ADR-059). What it does not answer yet would be listed in `tests/helpers/engine/rust-not-yet/` by test file and name (`"*"`: all in the file), and is skipped. The lists are empty.
   - For files that the engine writes, `compareEngines` of [`both-engines.mjs`](../tests/helpers/engine/both-engines.mjs) runs both engines on the same invented data folder and home, asks them the same, and compares every file afterwards byte for byte.
   - A Windows PC without the Visual Studio Build Tools can build and test `src/engine` too, with nothing installed: the toolchain `stable-x86_64-pc-windows-gnullvm` in a `RUSTUP_HOME` below `.build/`, and `bin` of an unpacked [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (ucrt, x86_64) first in `PATH`. Releases are built with MSVC.
+- **Whether both engines show the same accounts and keys** (SPEC 2.7, ADR-060), before an update that brings the Rust engine to a computer in use:
+
+  ```
+  node scripts/compare-engines.mjs [--data <data folder>] [--engine <Rust engine>]
+  ```
+
+  - Without the options it takes the data folder of the installed app and `release/engine/AccountSwitch-engine`. The app may stay open.
+  - It ends with 0 when both show the same, with 1 when they differ, and with 2 when it could not compare. It prints counts, states and the names of the fields that differ, never what is in them.
+  - It reads each file once and changes none, and it cannot renew a login: both engines get a copy in which every token of a login is made up of x and the stored keys stay encrypted, the Rust engine is asked without its server (`--show-accounts`, `--show-keys`, which take nothing but such a copy), and the code of the Node engine has nothing to ask a service with. `tests/compare-engines.test.mjs` shows it.
+  - It compares what the engines make of the files. Whether a service still takes a login is not asked, and on macOS the script reads the keychain, not the engines.
+  - On a person's own data only after their yes.
+
 - For Windows window control (SPEC 3.3), build with stable Rust (MSVC), the Windows SDK and .NET 8 SDK. Before trying the install rows from source run `npm run build:control`. Desktop builds include this step. Run the checks listed in `structure.json` from each component's root. For live changes use only user-designated disposable documents and verify the original object count after a single undo. Check a separate instance by PID. Leave host startup and shutdown to the user.
 - After installing the Rhino row and restarting Rhino with a document, before opening the script editor, set `ACCOUNTSWITCH_TEST_RHINO_PID` to the target PID from the [installed sender](../setup-content/claude/skills/app-control/SKILL.md). Run `node --test tests/control-rhino.test.mjs` to check Python 3 and C# read-only, then unset the variable.
 
@@ -82,8 +94,8 @@ Who releases, when, and what is asked first: CLAUDE.md, "Merging and releasing".
 1. Everything the release holds is merged to `main`, and the checks of CLAUDE.md passed on it.
 2. For a change of account switching, on a portable build over a copy of the data folder: the accounts are listed, 사용 switches, an expired account signs in again, a signed-out added account is removed, the auto switch turns on and off, the usage bars show.
 3. Raise `version` in `package.json` and `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`) through a pull request, and merge it. README changes only when what a newcomer needs to know changed.
-4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, tests and builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`). Its job `engine` checks `src/engine` beside them; no release waits for it or holds anything of it.
-5. Wait for the jobs `windows` and `mac`. The macOS job opens the app once and keeps a picture of its window (artifact `macos-window`): look at it. A change of the macOS build can be tried before the tag by running the workflow by hand, which builds the same files and releases nothing.
+4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, tests and builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`). Its job `engine` checks `src/engine` beside them. No job waits for it: when `src/engine` changed since the last release, run the workflow by hand first and read it.
+5. Wait for the jobs `windows` and `mac`. Both open the app once as it is and once without the Rust engine, and keep a picture of the window each time (artifacts `windows-window` and `macos-window`): look at them. A change of the build can be tried before the tag by running the workflow by hand, which builds the same files and releases nothing.
 6. Installed copies update by themselves within about six hours (SPEC 2.4), so a faulty release reaches everyone: a fix is a new version, never a moved tag.
 7. Tell the user what changed and what to do.
 
@@ -93,37 +105,3 @@ Cleanup code removes or rewrites what an earlier AccountSwitch version left on a
 
 - Each such file, or block in a larger file, starts with one line: `Cleanup for versions before X.Y.Z, shipped in vA.B.C on YYYY-MM-DD; remove after YYYY-MM-DD`. `vA.B.C` is the first release tag that holds it (`git tag --contains <commit> --sort=creatordate`), its date is that tag's, and the removal date is six months later.
 - After that date, delete the code with its uses, tests and SPEC text in a pull request of its own. A PC that skipped every update for those six months keeps the leftovers.
-
-## 5. The parts of the Rust engine
-
-For #438 to #441, which move four parts of the engine to `src/engine` (#389) at the same time. Each changes its own files; why the shared ones are as they are is in [ADR-055](adr/ADR-055-rust-engine-shared-blocks.md). This section goes when the parts are in.
-
-| Part | Folder in `src/engine/src/` | Answers `/api/v1/…` | Also |
-|---|---|---|---|
-| Setup (#438) | `setup/` | `setup` | `--setup-check` |
-| Connections (#439) | `connections/` | `github`, `cloudflare`, `vercel` | |
-| Keys (#440) | `keys/` | `secrets` | |
-| Accounts (#441) | `accounts/` | `accounts`, `providers` | `--restore-default-login` |
-
-A part also owns `tests/helpers/engine/rust-not-yet/<part>.json`, its heading in `Cargo.toml`, and a `stand_ins.rs` in its folder when it needs one (behind the feature `stand-ins`, reading `crate::stand_ins::given()`).
-
-**What the engine calls in a part** (`<part>/mod.rs`; the signatures stay):
-
-- `start(data_folder)`: once, before the first question. By then `launch.json` names this engine, so that a second one finds it.
-- `answer(asked)`: `asked.method`, `asked.path`, `asked.in_query(name)` and `asked.json()`, which reads the body and refuses it as today's engine does. It gives the status and the JSON, or `Refused`. `routes.rs` has `conflict`, `texts` and `a_path` for the usual checks.
-- `end()`: all four at once. The engine waits 9 seconds for them, because the PC program ends it after 15. A renewal is finished here, a sign-in stopped. Only then is every program that `running.rs` still runs ended, and no other can start. No `start` comes after it, but **`answer` still can, during and after it**: a part remembers that it has ended, and begins no renewal, switch or sign-in any more.
-- What one part asks another: `setup::claude_update_stuck()`, `setup::low_usage_notice()`, `accounts::low_usage_turned()`. The part that owns it fills it in; until then it answers no, or does nothing.
-
-**What they share:**
-
-| File | What there is | What it promises |
-|---|---|---|
-| `https.rs` | `ask(url, headers, json, limit)` | GET, or POST with `json`. One whole answer within the limit, or an error. In the build of the tests an address without a stand-in is refused, and `close()` of `startEngine` reports it. |
-| `json.rs` | `parse`, `compact`, `pretty` | What was not changed comes out as it was. Always these for the files of other programs, never `to_string` of the value, and `parse` for the answers of services too: it takes what Node takes. Take a key out with `shift_remove`. `1` and `1.0` are not equal here: read numbers with `as_f64`, but put a whole number in as an integer, because `from(5.0)` is written `5.0`. |
-| `whole_file.rs` | `write_whole(file, content)` | The file is new or as it was. On macOS only this user can read it; on Windows it has the permissions of its folder. The folder must be there. A link is an error. |
-| `whole_file.rs` | `is_there(path)`, `is_missing(&error)` | Whether nothing is there, or it cannot be reached now (a network folder that is away). Ask before taking a missing file for an empty one that is then written ([ADR-056](adr/ADR-056-accounts-in-the-rust-engine.md)). |
-| `javascript.rs` | `now`, `iso`, `parse_date`, `number`, `trim`, `length`, `characters` and more | As JavaScript has them: times, numbers and texts that a file or an answer depends on. `characters` counts as the limits of `zod` do, `length` as `text.length`. `now` follows the clock of a test. |
-| `running.rs` | `Run::within(limit).of(&mut hidden(program))` | Both streams, the exit code and `timed_out`. `input`, `watch` and `cancel` for a sign-in that answers what a program prints. A program that is ended gets 5 seconds on macOS, and what it started ends too; it is gone when `of` returns. A `.cmd` file is started as any other program. On Windows it ends also when the engine is killed, as with today's; macOS leaves it, as today. Without `Run`, `start_ours` does that; a terminal or an app that stays is started with `spawn`. |
-| `login_lock.rs` | `hold(provider)`, `hold_unless(provider, &cancel)` | Nothing else in this engine changes this login until it is dropped. Never ask for it again while holding it. |
-
-**Files that more than one part may touch:** `running.rs`, `programs.rs`, `stand_ins.rs`, `routes.rs`. Add at most what two parts need, and say so in the pull request; what one part needs is in its folder. Leave every `#[allow(dead_code)]` outside your folder: #442 takes them out. When `Cargo.lock` conflicts, take the one of `main` and run `cargo check`, which adds yours again.

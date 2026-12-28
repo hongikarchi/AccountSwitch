@@ -1,6 +1,6 @@
 # ADR-059 The Rust engine starts Node for the setup, and only while it is needed
 
-Status: accepted, 2026-12-28 (#438, part of #389). Builds on ADR-053: the seam it left is used here for the whole setup. It goes when the setup itself is in Rust (#443).
+Status: accepted, 2026-12-28 (#438, part of #389). Builds on ADR-053: the seam it left is used here for the whole setup. It goes when the setup itself is in Rust (#443). What happens when the process hangs, and why 6 seconds stay: ADR-060.
 
 ## Context
 
@@ -34,7 +34,7 @@ The process asks for it with a line, waits for a line, and gives it back with a 
 
 - It cannot be started, or dies: the questions that wait get 500 `INTERNAL_ERROR`, and the reason goes to the engine's error output. The next question starts a new one. **No run is started again.** The engine removes the marker `setup-running` and answers `{ run: null }`, which the page takes as today when the engine itself was gone: the 계정 tab says that the repair failed, the 설치 tab checks what is there.
 - The engine is killed: on Windows the process ends with it, and its commands with the process, as those of today's engine do. `start_ours` of `running.rs` sees to that for every program that the engine starts and that is not to outlive it. On macOS, where a killed engine leaves what it started, the process sees its input close, ends its commands and then itself.
-- It hangs and does not die: what was asked waits, as with today's engine, and a login that it holds stays held. Ending the app ends it.
+- It hangs and does not die: what was asked waits, as with today's engine. While it holds the login the engine notices and ends it (ADR-060). Otherwise ending the app ends it.
 
 ### Quitting
 
@@ -42,7 +42,7 @@ The engine tells it to stop with a line and keeps its input open; it stops a run
 
 ### Where the Node engine is
 
-Beside the Rust engine, as `AccountSwitch-setup.exe`, on macOS `AccountSwitch-setup`. #442 puts it there. `--setup-check` of the Rust engine starts it with the same switch and hands its streams on.
+Beside the Rust engine, as `AccountSwitch-setup.exe`, on macOS `AccountSwitch-setup`. `--setup-check` of the Rust engine starts it with the same switch and hands its streams on.
 
 ## Rejected
 

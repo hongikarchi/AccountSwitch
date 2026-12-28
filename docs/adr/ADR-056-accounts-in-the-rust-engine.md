@@ -37,7 +37,7 @@ The answers and the files of both are compared by `tests/accounts-engines.test.m
 
 ## Consequences
 
-- Until #442 a change of the accounts is made in both engines; the comparison fails otherwise.
+- As long as the Node engine is the way back (ADR-060) a change of the accounts is made in both engines; the comparison fails otherwise.
 - Two engines on one data folder: a second start takes the one that runs, whichever engine it is. When both begin in the same moment, Claude Code's locks let one of them renew. Codex CLI has no lock, so both could renew the same Codex login, as two of today's engines could.
 
 ## Rejected

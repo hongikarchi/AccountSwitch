@@ -1,6 +1,6 @@
 # ADR-055 What the parts of the Rust engine share: HTTPS, JSON, files, the login lock
 
-Status: accepted, 2026-12-28 (#437, part of #389). Which file holds what, and whose it is: PLAN 5.
+Status: accepted, 2026-12-28 (#437, part of #389). What each file promises is at its head, in `src/engine/src/`.
 
 ## Context
 

@@ -34,7 +34,7 @@ The answers and the files are compared by `tests/secret-store-engines.test.mjs`.
 ## Consequences
 
 - 45 more packages in `Cargo.lock`, none with C code.
-- Until #442 the known entries, the reserved names and the checks are in both engines, and a change of one is made in both; the comparison fails otherwise.
+- As long as the Node engine is the way back (ADR-060) the known entries, the reserved names and the checks are in both engines, and a change of one is made in both; the comparison fails otherwise.
 
 ## Rejected
 
