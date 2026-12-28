@@ -34,8 +34,10 @@ const PROJECT = `<Project Sdk="Microsoft.NET.Sdk">
 const PROBE = `
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -99,6 +101,18 @@ static class Probe {
                     break;
                 case "stop": engine.Stop(); break;
                 case "restore": Engine.RestoreDefaultLogin(); break;
+                case "it ends while another holds the gate":
+                    // .NET calls Exited with the process locked, and Stop waits for that lock with the gate held.
+                    object Of(string field) => typeof(Engine).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(engine);
+                    lock (Of("gate")) {
+                        var own = (Process)Of("process");
+                        own.StandardInput.Close();
+                        Thread.Sleep(2500);
+                        bool free = Monitor.TryEnter(own);
+                        if (free) Monitor.Exit(own);
+                        Say(free ? "free" : "locked");
+                    }
+                    break;
                 case "running?": Say(engine.RunningOwn ? "runs" : "does not run"); break;
                 default:
                     var late = DateTime.UtcNow.AddSeconds(30);
@@ -299,6 +313,16 @@ test('which engine the Windows program runs', { skip: !windows, concurrency: 4 }
         );
         assert.deepEqual(it.ran, [desktop(NODE), NODE + ' ended']);
         assert.equal(it.said.at(-1), 'does not run');
+      },
+    ],
+    [
+      'to end one never waits for the news that it has ended',
+      async () => {
+        const it = await drive(
+          { rust: ['runs'], node: ['runs'] },
+          ...['start', '=opened', 'it ends while another holds the gate', '=opened', 'stop'],
+        );
+        assert.deepEqual(it.said.slice(0, 2), ['opened ' + RUST, 'free']);
       },
     ],
     [

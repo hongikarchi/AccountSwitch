@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace AccountSwitch.Desktop
 {
@@ -136,7 +137,9 @@ namespace AccountSwitch.Desktop
                 lastError = e.Data;
                 Log.Write(Log.EngineErrors, e.Data);
             };
-            own.Exited += (s, e) =>
+            // .NET holds a lock of the process while it calls this, and End waits for that lock with the
+            // gate held. So the gate is waited for on another thread, or both would wait for ever.
+            own.Exited += (s, e) => Task.Run(() =>
             {
                 int code = SafeExitCode(own);
                 // Its last lines can still be on their way: "attached", or why it ended.
@@ -155,7 +158,7 @@ namespace AccountSwitch.Desktop
                         lastError ?? "종료 코드 " + code,
                         code);
                 }
-            };
+            });
             try
             {
                 own.Start();
