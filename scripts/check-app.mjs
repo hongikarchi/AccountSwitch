@@ -1,9 +1,9 @@
 // Starts what was built and looks which of the two engines answers. For the runners of
 // .github/workflows/release.yml alone: it starts real engines, and a second engine on a computer with
 // accounts would renew their logins and sign them out.
-//   node scripts/try-app.mjs server            the Rust engine as the PC program starts it
-//   node scripts/try-app.mjs app               the installed program as a person opens it
-//   node scripts/try-app.mjs app-without-rust  the same after a virus scanner took the Rust engine
+//   node scripts/check-app.mjs server            the Rust engine as the PC program starts it
+//   node scripts/check-app.mjs app               the installed program as a person opens it
+//   node scripts/check-app.mjs app-without-rust  the same after a virus scanner took the Rust engine
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
@@ -37,7 +37,7 @@ const engines =
       : join(root, 'release', 'app', 'engine');
 const data =
   what === 'server'
-    ? mkdtempSync(join(tmpdir(), 'try-app-'))
+    ? mkdtempSync(join(tmpdir(), 'check-app-'))
     : mac
       ? join(homedir(), 'Library', 'Application Support', 'AccountSwitch')
       : join(process.env.LOCALAPPDATA, 'AccountSwitch');

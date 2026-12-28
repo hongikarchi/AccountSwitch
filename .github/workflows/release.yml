@@ -57,18 +57,18 @@ jobs:
 
       # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
       - name: Start the app server once
-        run: node scripts/try-app.mjs server
+        run: node scripts/check-app.mjs server
 
       # The installed program needs both engines beside each other. Always on a tag, so that no release
       # goes out without the way back.
       - name: Open the app once
         if: startsWith(github.ref, 'refs/tags/v') || hashFiles('release/app/engine/AccountSwitch-setup.exe') != ''
-        run: node scripts/try-app.mjs app
+        run: node scripts/check-app.mjs app
 
       # As after a virus scanner took it: the Node engine comes up in its place.
       - name: Open the app once without the Rust engine
         if: startsWith(github.ref, 'refs/tags/v') || hashFiles('release/app/engine/AccountSwitch-setup.exe') != ''
-        run: node scripts/try-app.mjs app-without-rust
+        run: node scripts/check-app.mjs app-without-rust
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -164,16 +164,16 @@ jobs:
 
       # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
       - name: Start the app server once
-        run: node scripts/try-app.mjs server
+        run: node scripts/check-app.mjs server
 
       # Open the app as Finder would: the Rust engine starts and answers, the window shows the page,
       # and quitting stops it and the setup part.
       - name: Open the app once
-        run: node scripts/try-app.mjs app
+        run: node scripts/check-app.mjs app
 
       # As after a virus scanner took it: the Node engine comes up in its place.
       - name: Open the app once without the Rust engine
-        run: node scripts/try-app.mjs app-without-rust
+        run: node scripts/check-app.mjs app-without-rust
 
       - uses: actions/upload-artifact@v4
         if: always()
