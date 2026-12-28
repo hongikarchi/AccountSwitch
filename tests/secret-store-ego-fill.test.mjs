@@ -91,6 +91,40 @@ test('the sign-in host must be the stored site or under its registrable domain',
   assert.equal(hostAllowed('other.hs.kr', 'school.hs.kr'), false);
 });
 
+test('an IP address allows only itself', () => {
+  for (const site of ['192.168.0.10', '192.168.0.10:5001', '[2001:db8::1]', '[2001:db8::1]:5001'])
+    assert.equal(hostAllowed(site, site), true, site);
+  for (const [host, site] of [
+    ['10.168.0.10', '192.168.0.10'],
+    ['192.168.0.11', '192.168.0.10'],
+    ['1.192.168.0.10', '192.168.0.10'],
+    ['10.168.0.10:5001', '192.168.0.10:5001'],
+    ['192.168.0.10', '192.168.0.10:5001'],
+    ['10.168.0.10.', '192.168.0.10.'],
+    ['[2001:db8::2]', '[2001:db8::1]'],
+    ['[2001:db8::2]:5001', '[2001:db8::1]:5001'],
+  ])
+    assert.equal(hostAllowed(host, site), false, `${host} for ${site}`);
+});
+
+test('a closing dot or a port does not change which names belong together', () => {
+  for (const [host, site, allowed] of [
+    ['office.co.kr', 'office.co.kr', true],
+    ['www.ngii.go.kr', 'map.ngii.go.kr', true],
+    ['other.co.kr', 'office.co.kr', false],
+    ['other.synology.me', 'office.synology.me', false],
+  ])
+    for (const [h, s] of [
+      [`${host}.`, site],
+      [host, `${site}.`],
+      [`${host}.`, `${site}.`],
+      [`${host}:5001`, `${site}:5001`],
+      [`${host}.:5001`, `${site}:5001`],
+    ])
+      assert.equal(hostAllowed(h, s), allowed, `${h} for ${s}`);
+  assert.equal(hostAllowed('www.example.com', 'map.example.com:5001'), false);
+});
+
 test('under a shared address only the stored host and hosts under it', () => {
   for (const shared of [
     'synology.me',
@@ -106,6 +140,21 @@ test('under a shared address only the stored host and hosts under it', () => {
     'koreacentral-01.azurewebsites.net',
     'koreacentral.cloudapp.azure.com',
     's3.ap-northeast-2.amazonaws.com',
+    'kro.kr',
+    'o-r.kr',
+    'p-e.kr',
+    'n-e.kr',
+    'r-e.kr',
+    'mycafe24.com',
+    'dothome.co.kr',
+    'oopy.io',
+    'myasustor.com',
+    'mynetgear.com',
+    'dlinkddns.com',
+    'myfritz.net',
+    'mooo.com',
+    'sharepoint.com',
+    'webflow.io',
   ]) {
     const site = `office.${shared}`;
     assert.equal(hostAllowed(site, site), true, site);
@@ -191,18 +240,19 @@ test('a login that is not stored ends with the reader’s message and no value',
 });
 
 // A page with two fields and a button. `meddle(field, round)` is what the site does to a field after
-// it was filled: the value it holds from then on.
+// it was filled: the value it holds from then on. The page's address is `later` once `moved(did)`.
 async function signIn({
   meddle = (_f, _r, v) => v,
   form,
   url = 'https://www.ngii.go.kr/login',
   later = url,
+  moved = (did) => did.fills > 0,
 } = {}) {
   const fields = { '#id': '', '#pw': '' };
   const said = [];
-  const did = { fills: 0, presses: 0 };
+  const did = { fills: 0, pauses: 0, compares: 0, presses: 0 };
   const page = {
-    url: async () => (did.fills ? later : url),
+    url: async () => (moved(did) ? later : url),
     waitForLoadState: async () => {
       throw new Error('never at rest');
     },
@@ -211,10 +261,12 @@ async function signIn({
       if (selector in fields) fields[selector] = value;
     },
     waitForTimeout: async () => {
+      did.pauses += 1;
       const round = Math.ceil(did.fills / 2);
       for (const f of Object.keys(fields)) fields[f] = meddle(f, round, fields[f]);
     },
     evaluate: async (fn, arg) => {
+      did.compares += 1;
       const document = {
         querySelector: (s) => (s in fields ? { value: fields[s] } : null),
       };
@@ -276,11 +328,32 @@ test('egoFill refuses another host, a page without https, a field that is not th
   assert.deepEqual([before.fills, before.presses], [0, 0]);
   const after = await signIn({ later: plain });
   assert.match(after.error, /the page is not https/);
-  assert.deepEqual([after.fills, after.presses], [2, 0]);
+  assert.deepEqual([after.fills, after.presses], [1, 0]);
   const missing = await signIn({ form: { id: '#nothing', password: '#pw', press: '#go' } });
   assert.equal(missing.presses, 0);
   assert.match(missing.error, /the id field was not found/);
   assert.match((await signIn({ form: { press: '#go' } })).error, /give the CSS selector/);
+});
+
+test('the address is checked before each field, each comparison and the press', async () => {
+  const later = 'https://example.com/login';
+  const steps = (run) => [run.fills, run.compares, run.presses];
+  const second = await signIn({ later });
+  assert.deepEqual(steps(second), [1, 0, 0]);
+  assert.deepEqual(second.fields, { '#id': USER, '#pw': '' });
+  // From the pause on, after the first comparison, in the second round, and before the press.
+  const meddle = (f, round, v) => (f === '#id' && round === 1 ? 'other' : v);
+  for (const [options, expected] of [
+    [{ moved: (did) => did.pauses > 0 }, [2, 0, 0]],
+    [{ moved: (did) => did.compares > 0 }, [2, 1, 0]],
+    [{ moved: (did) => did.compares > 1, meddle }, [2, 2, 0]],
+    [{ moved: (did) => did.fills > 2, meddle }, [3, 2, 0]],
+    [{ moved: (did) => did.compares > 1 }, [2, 2, 0]],
+  ]) {
+    const run = await signIn({ later, ...options });
+    assert.deepEqual(steps(run), expected);
+    assert.match(run.error, /the page is on example\.com/);
+  }
 });
 
 test('one field at a time, without a button, only fills', async () => {
