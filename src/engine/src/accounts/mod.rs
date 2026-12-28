@@ -147,6 +147,10 @@ impl Accounts {
         self.state.lock().unwrap_or_else(|it| it.into_inner())
     }
 
+    fn told(&self) -> MutexGuard<'_, LowUsage> {
+        self.low_usage.lock().unwrap_or_else(|it| it.into_inner())
+    }
+
     /// The state to change what is on the disk, which is over once the engine ends.
     fn change(&self) -> Result<MutexGuard<'_, State>, Failed> {
         let state = self.state();

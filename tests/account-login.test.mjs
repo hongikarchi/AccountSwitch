@@ -281,8 +281,7 @@ test('Claude: its address is shown, no other one, and the pasted code goes to it
 test('a code for a CLI that closed its input and still runs does not end the app', async (t) => {
   const pc = await computer(t);
   pc.cli({
-    claude: `process.stdin.destroy();
-      require('node:fs').closeSync(0);
+    claude: `require('node:fs').closeSync(0);
       console.log('https://claude.ai/oauth/authorize?state=invented');
       ${FOREVER}`,
   });

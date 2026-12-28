@@ -57,16 +57,17 @@ const program = (root) => `
   const args = process.argv.slice(2);
   const says = JSON.parse(readFileSync(join(root, 'cli.json'), 'utf8'));
   const isStatus = args[0] === 'status';
-  const line = { isStatus, pid: process.pid, args: [basename(process.argv[1]), ...args], env: process.env };
+  // macOS puts this one into the environment of every program by itself.
+  const { __CF_USER_TEXT_ENCODING, ...env } = process.env;
+  const line = { isStatus, pid: process.pid, args: [basename(process.argv[1]), ...args], env };
   appendFileSync(join(root, 'cli-calls'), JSON.stringify(line) + '\\n');
   while (isStatus && says.waitsFor && !existsSync(join(root, says.waitsFor)))
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
   if (isStatus) {
     const signedIn = says.signedIn ?? existsSync(file);
-    if (typeof signedIn === 'string') {
-      process.stdout.write(signedIn);
-      process.exit(says.code ?? 0);
-    }
+    // Ended before all is written, macOS would drop the rest.
+    if (typeof signedIn === 'string')
+      return process.stdout.write(signedIn, () => process.exit(says.code ?? 0));
     if (claude) console.log(JSON.stringify({ loggedIn: signedIn, authMethod: 'claude.ai' }));
     else console.error(signedIn ? 'Logged in using ChatGPT' : 'Not logged in');
     process.exit(signedIn ? 0 : 1);

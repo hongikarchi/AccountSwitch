@@ -257,15 +257,17 @@ impl Accounts {
             device_code_is_off: false,
         };
         let row = own.row();
-        match state.sign_in(provider) {
-            Some(before) => *before = own,
-            None => state.sign_ins.push(own),
-        }
         let id = id.to_owned();
+        // Before it counts as running, or a system that has no thread to give would leave it so for ever.
+        // The thread looks at the state only after this.
         thread::spawn(move || {
             let code = self.wait_for_cli(provider, &mut command, given, cancel);
             self.finish_sign_in(provider, &id, folder, way, code);
         });
+        match state.sign_in(provider) {
+            Some(before) => *before = own,
+            None => state.sign_ins.push(own),
+        }
         Ok(row)
     }
 

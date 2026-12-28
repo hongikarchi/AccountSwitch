@@ -74,7 +74,7 @@ impl Accounts {
             }
             (id, state.settings()?.auto_switch)
         };
-        let mut low_usage = self.low_usage.lock().unwrap();
+        let mut low_usage = self.told();
         // Auto switch reads by itself, and no reading for a prompt may be what it goes by.
         if is_near(low_usage.read_at) || auto_switch || !is_on() {
             return Ok(());
@@ -86,7 +86,7 @@ impl Accounts {
 
     /// Writes the file, or takes it away. Never fails: a notice is not worth an error elsewhere.
     pub fn update_low_usage(&self) {
-        let mut low_usage = self.low_usage.lock().unwrap();
+        let mut low_usage = self.told();
         let is_on = is_on();
         let state = self.state();
         if state.ended {

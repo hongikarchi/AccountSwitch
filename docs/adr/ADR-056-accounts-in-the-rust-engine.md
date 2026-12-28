@@ -30,7 +30,10 @@ The answers and the files of both are compared by `tests/accounts-engines.test.m
 | The engine is ended by force during a sign-in, on Windows | the CLI ends with it | the CLI goes on; #442 decides for all parts |
 | A service answers a renewal with a redirect | sends the refresh token on | an error (ADR-055) |
 | `error` in the usage of an account whose answer cannot be read | the text of the reader | `INVALID_RESPONSE` |
-| A time without its zone in an answer | in the zone of the computer | in UTC |
+| A time in an answer without its zone, or in neither of the two forms below | in the zone of the computer, or whatever `Date` takes | in UTC, or the answer counts as unreadable |
+| A service that was asked too often says so, and its answer breaks off | waits as long as it was told | asks again as after any other error |
+| A sign-in is over its 10 minutes and its CLI does not end at once | `stopping` | `running`, for 6 seconds at most |
+| The data folder is reached through a link, on macOS | names the keychain items of `original-*` and `set-aside-*` after the link | after the folder itself, as those of the accounts |
 | A question with half a character (`\ud83d` alone) | is taken | is refused (400) |
 
 ## Consequences
