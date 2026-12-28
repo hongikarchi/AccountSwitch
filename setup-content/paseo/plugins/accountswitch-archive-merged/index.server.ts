@@ -35,13 +35,26 @@ async function merged(folder: string, number: number) {
 export default function contribute(server: PluginServerContext) {
   /** The pull request seen open, by workspace: a workspace restored after its merge stays. */
   const open = new Map<string, string>();
+  /** What ends the watch on a hidden workspace, by workspace. */
+  const watched = new Map<string, () => void>();
   let archiving: string | undefined;
   let queue: Promise<unknown> = Promise.resolve();
   let following: Promise<unknown> | undefined;
   let stop = () => {};
 
+  /** Paseo asks for a hidden workspace's pull request only while an agent there is subscribed to. */
+  async function watch(paseo: any, id: string) {
+    const filter = { workspaceId: id, includeBackground: true };
+    const [entry] = (await paseo.agents.list({ filter })).entries;
+    if (!entry) return;
+    const { timeline } = paseo.agents.ref(entry.agent.id);
+    const unwatch = timeline.subscribe(() => {});
+    watched.set(id, unwatch);
+  }
+
   async function look(paseo: any, workspace: any) {
     const { id, status, workspaceDirectory: folder, gitRuntime } = workspace;
+    if (workspace.background && !watched.has(id)) await watch(paseo, id);
     const pull = workspace.githubRuntime?.pullRequest;
     if (!pull || !folder || !gitRuntime?.isPaseoOwnedWorktree || workspace.archivingAt) return;
     if (!pull.isMerged) {
@@ -62,7 +75,16 @@ export default function contribute(server: PluginServerContext) {
     });
   }
 
-  /** Follows every workspace. The first hook starts it, since only hooks are given `paseo`. */
+  function forget(id: string) {
+    open.delete(id);
+    watched.get(id)?.();
+    watched.delete(id);
+  }
+
+  /**
+   * Follows every workspace, hidden ones too. The first hook starts it, since only hooks are given
+   * `paseo`.
+   */
   const follow = async (_event: unknown, { paseo }: any) => {
     // One after another, in the order Paseo tells them.
     const next = (task: () => unknown) => {
@@ -72,9 +94,10 @@ export default function contribute(server: PluginServerContext) {
     following ??= (async () => {
       stop = paseo.workspaces.subscribe((update: any) => {
         if (update.kind === 'upsert') seen(update.workspace);
-        else next(() => open.delete(update.id));
+        else next(() => forget(update.id));
       });
-      (await paseo.workspaces.list({ subscribe: {} })).entries.forEach(seen);
+      const filter = { includeBackground: true };
+      (await paseo.workspaces.list({ filter, subscribe: {} })).entries.forEach(seen);
     })().catch((error) => {
       stop();
       following = undefined;
@@ -96,6 +119,7 @@ export default function contribute(server: PluginServerContext) {
   ];
   return () => {
     stop();
+    for (const unwatch of watched.values()) unwatch();
     for (const remove of hooks) remove();
   };
 }

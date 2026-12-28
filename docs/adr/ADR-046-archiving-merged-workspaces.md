@@ -21,12 +21,14 @@ Paseo has a switch for it, `daemon.autoArchiveAfterMerge`. It was tried with Pas
 - **What the backup leaves out on purpose**: folders an install or a build makes again (the skill's section 3).
 - **An archive by hand.** Paseo asks before it takes uncommitted files, and says nothing about ignored ones. A worktree without a teardown is still the coordinator's to back up first.
 - **Someone turning Paseo's own switch on.** Then Paseo archives as described above, whatever the plugin thinks.
-- **A plugin that stopped without anyone noticing.** Paseo does not start a crashed plugin again before its next start. Tabs pile up again; that is the only sign.
+- **A plugin that stopped without anyone noticing.** Paseo does not start a crashed plugin again before its next start. Workspaces pile up again; that is the only sign, and hidden ones pile up where only the coordinator looks (the skill's section 3, step 4).
 
 ## Consequences
 
 - A merge that happened while Paseo or the plugin was not running is not seen, so that workspace waits for the coordinator. The plugin starts to follow the workspaces with the first turn of any agent after Paseo starts, because Paseo gives its interface to a plugin only there.
 - A branch that GitHub updated after the last local commit differs from the worktree, so its workspace waits too.
+- Hidden (background) workspaces are followed too (#432). Paseo leaves them out of its lists unless asked, and asks GitHub for their pull requests only while something there is watched. So the plugin subscribes to one agent of each and uses nothing of what it hears. With the wider list alone, a merged hidden workspace stayed (tried like the switch above, on macOS).
+- An agent that is itself created hidden does not count in its workspace's status, so Paseo reports no change there and the workspace may wait for the coordinator.
 - It works with GitHub only: the pull request's last commit is read from `refs/pull/<n>/head`.
 - It needs Paseo 0.22.0, where an ordinary archive started to refuse running agents and uncommitted files. An older Paseo does not start it.
 - It reads one file Paseo keeps for itself, `paseo/worktree.json` in the worktree's git folder, to know a fork's worktree. If Paseo moves it, nothing is archived any more.

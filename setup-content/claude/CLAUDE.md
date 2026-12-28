@@ -36,6 +36,7 @@ If intent, scope, wording, or a choice is unclear, or the choice belongs to the 
 - Batch the questions.
 - Give options with a recommendation.
 - Keep working on the parts that are clear.
+- When your brief says that nobody sees your tab, end the turn with the question instead: the coordinator gets it answered.
 
 ## Schedules
 - Start work as soon as it can start. Say what it really waits for (a sign-in, a yes, another result), not a date.

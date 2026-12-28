@@ -24,7 +24,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 | Check | How |
 |---|---|
 | It is online | `list_hosts` |
-| The repository has a project there, and its checkout's path | `list_workspaces` with `serverId`; when it has none, below |
+| The repository has a project there, and its checkout's path | `list_workspaces` with `serverId`, `includeBackground: true` and `limit: 100`; when it has none, below |
 | It does not sleep during long work | ask the user |
 | `gh` is signed in, Claude Code is current, the backup folder is set (`git config paseo-workflow.backupDir`, a per-PC value: `SKILL.md` section 1, step 3) | the first lines of the brief: the agent checks them there and reports what is missing |
 | No `ANTHROPIC_API_KEY` overrides the subscription login | below |
@@ -36,7 +36,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 
 **"Credit balance is too low"** on a computer whose subscription login is fine means that `ANTHROPIC_API_KEY` is set there. Claude uses the key before the login, so signing in again does not help. Paseo takes the variable over when it starts and passes it to its agents. The agent cannot run there to look, so ask the user: in a terminal inside Paseo on that computer, `Test-Path env:ANTHROPIC_API_KEY` (PowerShell) says only whether it exists, never its value. The user removes the variable and restarts Paseo.
 
-**Limit of running agents.** Each computer's limit is a note on its entry in the hub's host list: `paseo host update <registration id> --meta max-agents=<n>`; `list_hosts` shows it under `metadata`. Before starting an agent, read it and count: `totalCount` of `list_agents` with `serverId` and `statuses: ["running"]` (the list itself stops at 20). At the limit, use another computer or wait; never start one more.
+**Limit of running agents.** Each computer's limit is a note on its entry in the hub's host list: `paseo host update <registration id> --meta max-agents=<n>`; `list_hosts` shows it under `metadata`. Before starting an agent, read it and count: `totalCount` of `list_agents` with `serverId`, `statuses: ["running"]` and `includeBackground: true` (the list itself stops at 20, and without the last one the agents of hidden task workspaces are not counted). At the limit, use another computer or wait; never start one more.
 - No note means no known limit: ask the user once for a number.
 - The hub has no entry for itself, so its own number stands in the user's own notes on the hub (the assistant's memory). The numbers never go into this skill or a repository.
 - A job that takes more than half of a computer's processor runs with fewer cores and low priority, whoever starts it.
@@ -57,7 +57,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 
 ## 4. When it asks for permission
 
-You cannot answer for an agent on another computer. Paseo refuses: "target must be a descendant agent". Tell the user which computer and which tab is waiting; the user presses 허용 there. Never work around it, for example with `paseo permit --host` or a helper agent that answers.
+You cannot answer for an agent on another computer. Paseo refuses: "target must be a descendant agent". Only the user can press 허용, and Paseo sends them no notification for it. Tell them the computer and the task's title, and that a hidden task shows in the sidebar only with "Show background" on (`SKILL.md` section 2, step 6). Never work around it, for example with `paseo permit --host` or a helper agent that answers.
 
 ## 5. Archive
 
@@ -65,7 +65,7 @@ Check the pull request from the hub as usual (`SKILL.md` section 3, steps 1 and 
 
 **A managed workspace** can be archived by the agent that works in it, with `archive_workspace` and without `force` (2026-12-26, on Windows). An agent can archive its own **worktree workspace** the same way (2026-12-27, on Windows). The hub then hears only "was deleted", not the agent's last words: read its report first with `get_agent_activity`, or ask for the report in one turn and for the archive in the next.
 
-Where the plugin of `SKILL.md` section 3, step 4 is installed there too, the workspace goes by itself after the merge: `list_workspaces` with `serverId` no longer shows it. For what that step leaves, and for every other archive, use a **helper agent** there:
+Where the plugin of `SKILL.md` section 3, step 4 is installed there too, the workspace goes by itself after the merge: `list_workspaces` with `serverId`, `includeBackground: true` and `limit: 100` no longer shows it. For what that step leaves, and for every other archive, use a **helper agent** there:
 
 1. The task agent must be idle.
 2. Create the helper with `serverId` in **another** workspace on that computer: the project's main checkout (section 2).

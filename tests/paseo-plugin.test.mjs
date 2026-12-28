@@ -54,17 +54,45 @@ const workspace = (folder, { merged = false, ...over } = {}) => ({
   ...over,
 });
 
-/** The plugin, started by its first hook, with the workspaces Paseo lists then. */
+/**
+ * The plugin, started by its first hook, with the workspaces Paseo lists then. As Paseo does, a
+ * hidden workspace is told only when asked for, and its pull request only while an agent of
+ * `seen.agents` is subscribed to.
+ */
 async function start(entries, answer = { archivedAt: 'now', error: null }) {
   const hooks = {};
-  const seen = { archived: [], sent: [], listeners: new Set(), asked: undefined };
+  const seen = {
+    archived: [],
+    sent: [],
+    listeners: new Set(),
+    asked: undefined,
+    hiddenToo: false,
+    agents: [],
+    watched: new Set(),
+  };
   const paseo = {
+    agents: {
+      list: async ({ filter }) => ({
+        entries: filter.includeBackground ? seen.agents.map((id) => ({ agent: { id } })) : [],
+      }),
+      ref: (id) => ({
+        timeline: {
+          subscribe: () => {
+            seen.watched.add(id);
+            return () => seen.watched.delete(id);
+          },
+        },
+      }),
+    },
     workspaces: {
       subscribe: (listener) => {
         seen.listeners.add(listener);
         return () => seen.listeners.delete(listener);
       },
-      list: async () => ({ entries }),
+      list: async ({ filter }) => {
+        seen.hiddenToo = !!filter?.includeBackground;
+        return { entries: entries.filter((one) => seen.hiddenToo || !one.background) };
+      },
       archive: async (...args) => {
         seen.archived.push(args);
         seen.asked = await hooks['workspace.archive.before']({
@@ -84,7 +112,9 @@ async function start(entries, answer = { archivedAt: 'now', error: null }) {
   await hooks['agent.turn.before']({}, { paseo });
   await hooks['agent.turn.after']({}, { paseo });
   const update = (one) => {
-    for (const listener of seen.listeners) listener({ kind: 'upsert', workspace: one });
+    if (one.background && !seen.hiddenToo) return;
+    const told = one.background && !seen.watched.size ? { ...one, githubRuntime: null } : one;
+    for (const listener of seen.listeners) listener({ kind: 'upsert', workspace: told });
   };
   const remove = (id) => {
     for (const listener of seen.listeners) listener({ kind: 'remove', id });
@@ -145,6 +175,24 @@ describe('the Paseo plugin', { concurrency: true }, () => {
         assert.deepEqual(await archived(plugin), [], why);
       }),
     );
+  });
+
+  test('a hidden workspace is archived too, by watching an agent there until it is gone', async (t) => {
+    const { folder } = await worktree(t);
+    const hidden = (over) => workspace(folder, { background: true, ...over });
+    const plugin = await start([hidden({ githubRuntime: null })]);
+    const { seen, update, remove } = plugin;
+    // Its agent comes after the workspace.
+    seen.agents.push('a1');
+    update(hidden());
+    assert.deepEqual(await archived(plugin), []);
+    assert.deepEqual([...seen.watched], ['a1']);
+    update(hidden());
+    update(hidden({ merged: true }));
+    assert.deepEqual(await archived(plugin), [['w1']]);
+    remove('w1');
+    await archived(plugin);
+    assert.equal(seen.watched.size, 0);
   });
 
   test('a list of teardown commands counts when one of them is the backup', async (t) => {
