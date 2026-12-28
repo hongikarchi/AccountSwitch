@@ -19,6 +19,9 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
   - `npm run test:rust` builds the page and that engine, once as a product and once with `stand-ins`, and runs the files that ask one. Building it needs Node, because `build.rs` takes facts of the setup from the TypeScript (ADR-059). What it does not answer yet would be listed in `tests/helpers/engine/rust-not-yet/` by test file and name (`"*"`: all in the file), and is skipped. The lists are empty.
   - For files that the engine writes, `compareEngines` of [`both-engines.mjs`](../tests/helpers/engine/both-engines.mjs) runs both engines on the same invented data folder and home, asks them the same, and compares every file afterwards byte for byte.
   - A Windows PC without the Visual Studio Build Tools can build and test `src/engine` too, with nothing installed: the toolchain `stable-x86_64-pc-windows-gnullvm` in a `RUSTUP_HOME` below `.build/`, and `bin` of an unpacked [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (ucrt, x86_64) first in `PATH`. Releases are built with MSVC.
+- `npm run build:exe` makes both engines of SPEC 2.7 in `release/engine/`, and so do the commands that begin with it (`build:desktop`, `build:installer`, `build:mac`). It needs cargo beside Node, and stops with a word about it when there is none. On a Mac take the Node of nodejs.org: with Homebrew's it does not work.
+- The rule which engine the window program starts (SPEC 2.7) is tested without an app and without a real engine: on Windows by `tests/desktop-engine.test.mjs`, a part of `npm test` that needs the .NET SDK, on a Mac by `npm run test:mac`.
+- `scripts/check-app.mjs` starts what was built, the engines alone or the whole app with and without the Rust engine, and looks who answers. **It is for GitHub's runners only** and refuses to run elsewhere: it starts real engines in the usual data folder, which would sign the accounts of a computer in use out. The workflow of section 3 runs it; to try a built app, run that by hand.
 - **Whether both engines show the same accounts and keys** (SPEC 2.7, ADR-060), before an update that brings the Rust engine to a computer in use:
 
   ```
@@ -94,8 +97,16 @@ Who releases, when, and what is asked first: CLAUDE.md, "Merging and releasing".
 1. Everything the release holds is merged to `main`, and the checks of CLAUDE.md passed on it.
 2. For a change of account switching, on a portable build over a copy of the data folder: the accounts are listed, 사용 switches, an expired account signs in again, a signed-out added account is removed, the auto switch turns on and off, the usage bars show.
 3. Raise `version` in `package.json` and `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`) through a pull request, and merge it. README changes only when what a newcomer needs to know changed.
-4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, tests and builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`). Its job `engine` checks `src/engine` beside them. No job waits for it: when `src/engine` changed since the last release, run the workflow by hand first and read it.
-5. Wait for the jobs `windows` and `mac`. Both open the app once as it is and once without the Rust engine, and keep a picture of the window each time (artifacts `windows-window` and `macos-window`): look at them. A change of the build can be tried before the tag by running the workflow by hand, which builds the same files and releases nothing.
+4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, tests and builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`).
+
+   | Job | What it does |
+   |---|---|
+   | `windows`, `mac` | test, build, start what was built, keep the files as artifacts |
+   | `engine` | checks `src/engine` on both systems |
+   | `publish` | waits for all of them, puts the files of both systems into a draft, which nobody else sees, compares every file with the one that was built, and only then publishes |
+
+   The first three run side by side; when one fails, nothing is released. When `publish` fails halfway it leaves the draft: delete it with `gh release delete <tag>`, and run that job again.
+5. Wait for the run. `windows` and `mac` open the app once as it is and once without the Rust engine, and keep a picture of the screen each time (artifacts `windows-window` and `macos-window`): look at them. `windows` also has Defender scan both engines and the installer with today's list. That stops nothing: read what it says in the step "Scan with Defender". All of this can be done before the tag by running the workflow by hand, on a branch too, which builds the same files and releases nothing.
 6. Installed copies update by themselves within about six hours (SPEC 2.4), so a faulty release reaches everyone: a fix is a new version, never a moved tag.
 7. Tell the user what changed and what to do.
 

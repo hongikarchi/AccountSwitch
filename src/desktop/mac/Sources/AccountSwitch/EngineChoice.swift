@@ -1,4 +1,4 @@
-/// Which of the two app servers runs, free of any process or window (SPEC 2.5). The Windows program has
+/// Which of the two app servers runs, free of any process or window (SPEC 2.7). The Windows program has
 /// the same rule.
 struct EngineChoice {
     enum Kind: String {

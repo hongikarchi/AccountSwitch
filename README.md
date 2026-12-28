@@ -169,8 +169,8 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 npm install
 npm start               # 화면을 만들고 기본 브라우저로 엽니다
 npm test                # 시험
-npm run build:desktop   # Windows 프로그램을 release\app에 만듭니다 (.NET SDK 필요)
-npm run build:mac       # Mac 앱을 release/mac에 만듭니다 (Mac과 Xcode 명령줄 도구 필요)
+npm run build:desktop   # Windows 프로그램을 release\app에 만듭니다 (.NET SDK와 Rust 필요)
+npm run build:mac       # Mac 앱을 release/mac에 만듭니다 (Mac, Xcode 명령줄 도구, Rust 필요)
 ```
 
 소스에서 실행해도 **사용**을 누르면 이 PC의 실제 로그인이 바뀝니다. 시험할 때는 환경 변수 `ACCOUNTSWITCH_DATA`로 다른 데이터 폴더를 쓰고, **사용**은 누르지 마세요.
@@ -178,8 +178,8 @@ npm run build:mac       # Mac 앱을 release/mac에 만듭니다 (Mac과 Xcode �
 | 위치 | 내용 |
 |---|---|
 | `src/core/` | 계정 전환, 설치, 연결, 키 저장 |
-| `src/server/` | 이 PC 안에서만 열리는 앱 서버 |
-| `src/engine/` | 앱 서버를 대신할 Rust 엔진 (만드는 중, 설치 파일에는 없음) |
+| `src/engine/` | 이 PC 안에서만 열리는 앱 서버 (Rust). 앱이 늘 켜 두는 것입니다 |
+| `src/server/` | 같은 일을 하는 이전 앱 서버 (Node). 설치를 맡고, Rust 서버가 켜지지 않으면 대신 켜집니다 |
 | `src/ui/` | 화면 (탭마다 폴더 하나) |
 | `src/desktop/` | Windows와 macOS의 창 프로그램 |
 | `setup-content/` | AI 작업 설정으로 들어가는 규칙과 스킬 |
