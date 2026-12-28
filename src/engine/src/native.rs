@@ -121,3 +121,105 @@ pub fn when_told_to_end(stop: fn()) {
         unsafe { signal(number, told) };
     }
 }
+
+/// What `dpapi` does with the data.
+pub enum Dpapi {
+    Protect,
+    Unprotect,
+}
+
+/// Seals data for the user of this process with the Data Protection API, or opens it again.
+/// `entropy` has to be the same both times. `None` when Windows refuses: it is another user's, or
+/// damaged.
+#[cfg(windows)]
+pub fn dpapi(what: Dpapi, data: &[u8], entropy: &[u8]) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+    use std::{ffi::c_void, ptr, slice};
+    use zeroize::{Zeroize, Zeroizing};
+
+    #[repr(C)]
+    struct Blob {
+        length: u32,
+        bytes: *mut u8,
+    }
+    /// Both take the same: the data, a description, the entropy, two that are not used, the flags,
+    /// and where the answer goes.
+    type Call = unsafe extern "system" fn(
+        *const Blob,
+        *const c_void,
+        *const Blob,
+        *const c_void,
+        *const c_void,
+        u32,
+        *mut Blob,
+    ) -> i32;
+    #[link(name = "crypt32")]
+    extern "system" {
+        fn CryptProtectData(
+            data: *const Blob,
+            description: *const c_void,
+            entropy: *const Blob,
+            reserved: *const c_void,
+            prompt: *const c_void,
+            flags: u32,
+            answer: *mut Blob,
+        ) -> i32;
+        fn CryptUnprotectData(
+            data: *const Blob,
+            description: *const c_void,
+            entropy: *const Blob,
+            reserved: *const c_void,
+            prompt: *const c_void,
+            flags: u32,
+            answer: *mut Blob,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+    const CRYPTPROTECT_UI_FORBIDDEN: u32 = 1;
+    let blob = |bytes: &[u8]| {
+        Some(Blob {
+            length: bytes.len().try_into().ok()?,
+            bytes: bytes.as_ptr().cast_mut(),
+        })
+    };
+    let (data, entropy) = (blob(data)?, blob(entropy)?);
+    let mut answer = Blob {
+        length: 0,
+        bytes: ptr::null_mut(),
+    };
+    let call: Call = match what {
+        Dpapi::Protect => CryptProtectData,
+        Dpapi::Unprotect => CryptUnprotectData,
+    };
+    // SAFETY: the two blobs name memory that is there until the call returns, and which it only
+    // reads; what may be left out is null. When it answers yes, the last blob names memory of that
+    // length that is this function's own, and is given back once and not used after.
+    unsafe {
+        let none = ptr::null();
+        let done = call(
+            &data,
+            none,
+            &entropy,
+            none,
+            none,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut answer,
+        );
+        if done == 0 || answer.bytes.is_null() {
+            return None;
+        }
+        let given = slice::from_raw_parts_mut(answer.bytes, answer.length as usize);
+        let copy = Zeroizing::new(given.to_vec());
+        given.zeroize();
+        LocalFree(answer.bytes.cast());
+        Some(copy)
+    }
+}
+
+/// Only Windows has it.
+#[cfg(not(windows))]
+pub fn dpapi(_: Dpapi, _: &[u8], _: &[u8]) -> Option<zeroize::Zeroizing<Vec<u8>>> {
+    None
+}

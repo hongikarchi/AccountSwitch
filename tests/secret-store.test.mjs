@@ -6,8 +6,8 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
-import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { FAKE_SECURITY, openStore } from './helpers/key-store.mjs';
 import {
   canSave,
   emptyDraft,
@@ -27,7 +27,8 @@ const { test } = engineTests(import.meta);
 const READER = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/secret.mjs', import.meta.url),
 );
-const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
+/** The entries that the app explains, in the order of the tab (SPEC 8.1). */
+const KNOWN = ['VWORLD_KEY', 'VWORLD_DOMAIN', 'DATA_GO_KR_KEY', 'NGII_LOGIN', 'LAW_OC'];
 const KEY = 'fake-vworld-key-0000-test-only-abcd';
 const SHORT = 'tiny-fake';
 const USER = 'example-user';
@@ -49,12 +50,20 @@ async function scratch() {
 }
 
 /** A store on the fake keychain, which works on any OS (macOS's path of SPEC 8.2). */
-async function keychainStore() {
+async function keychainStore(t) {
   const directory = await scratch();
   const keychain = join(directory, 'fake-keychain.json');
   process.env.FAKE_KEYCHAIN_FILE = keychain;
-  const store = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
-  return { directory, keychain, store };
+  /** Another engine on the same folder, once the one before is closed. */
+  const start = async () => {
+    const store = await openStore({
+      directory,
+      standIns: { programs: { security: FAKE_SECURITY } },
+    });
+    t.after(() => store.close());
+    return store;
+  };
+  return { directory, keychain, start, store: await start() };
 }
 
 function reader(directory, args, extra = {}) {
@@ -88,8 +97,8 @@ async function fill(store) {
   });
 }
 
-test('values are sealed in the file, and the list shows names and a hint only', async () => {
-  const { directory, keychain, store } = await keychainStore();
+test('values are sealed in the file, and the list shows names and a hint only', async (t) => {
+  const { directory, keychain, store } = await keychainStore(t);
   const list = await fill(store);
   const text = fileText(directory);
   assertNoValue(text, 'secrets.json');
@@ -103,8 +112,8 @@ test('values are sealed in the file, and the list shows names and a hint only', 
 
   const byName = Object.fromEntries(list.entries.map((entry) => [entry.name, entry]));
   assert.deepEqual(
-    list.entries.slice(0, KNOWN_SECRETS.length).map((entry) => entry.name),
-    KNOWN_SECRETS.map((known) => known.name),
+    list.entries.slice(0, KNOWN.length).map((entry) => entry.name),
+    KNOWN,
   );
   assert.equal(list.entries.at(-1).name, 'MY_SHORT');
   assert.equal(byName.VWORLD_KEY.hint, 'abcd');
@@ -118,11 +127,7 @@ test('values are sealed in the file, and the list shows names and a hint only', 
   assert.equal(byName.VWORLD_KEY.title, '브이월드 인증키');
   assert.equal(byName.DATA_GO_KR_KEY.title, '공공데이터포털 인증키');
   assert.equal(byName.NGII_LOGIN.title, '국토정보플랫폼 로그인');
-  for (const known of KNOWN_SECRETS) {
-    assert.equal(byName[known.name].title, known.title);
-    assert.equal(byName[known.name].url, known.url);
-    assert.match(known.url, /^https:\/\//);
-  }
+  for (const name of KNOWN) assert.match(byName[name].url, /^https:\/\//);
   assert.ok(byName.DATA_GO_KR_KEY.url.startsWith('https://www.data.go.kr/'));
   assert.equal(byName.MY_SHORT.title, '테스트용');
   assert.equal(byName.MY_SHORT.url, undefined, 'the user’s own entry has no page');
@@ -130,15 +135,15 @@ test('values are sealed in the file, and the list shows names and a hint only', 
   assert.ok(!text.includes('"title"') && !text.includes('"url"'));
 });
 
-test('the title of an entry the user added without a description is its name', async () => {
-  const { store } = await keychainStore();
+test('the title of an entry the user added without a description is its name', async (t) => {
+  const { store } = await keychainStore(t);
   const list = await store.save({ name: 'MY_PLAIN', kind: 'key', value: SHORT });
   const row = list.entries.find((entry) => entry.name === 'MY_PLAIN');
   assert.deepEqual([row.title, row.description, row.url], ['MY_PLAIN', '', undefined]);
 });
 
-test('the shipped reader prints exactly one value, and nothing else', async () => {
-  const { directory, store } = await keychainStore();
+test('the shipped reader prints exactly one value, and nothing else', async (t) => {
+  const { directory, store } = await keychainStore(t);
   await fill(store);
   const key = reader(directory, ['get', 'VWORLD_KEY']);
   assert.deepEqual(key, { code: 0, out: KEY, err: '' }, 'a key is trimmed, with no newline');
@@ -173,8 +178,8 @@ test('the shipped reader prints exactly one value, and nothing else', async () =
   assert.equal(reader(directory, []).code, 2);
 });
 
-test('run hands keys to a program as environment variables and prints nothing', async () => {
-  const { directory, store } = await keychainStore();
+test('run hands keys to a program as environment variables and prints nothing', async (t) => {
+  const { directory, store } = await keychainStore(t);
   await fill(store);
   const check = `process.exit(process.env.VWORLD_KEY === ${JSON.stringify(KEY)} && process.env.MY_SHORT === ${JSON.stringify(SHORT)} ? 7 : 1)`;
   const ran = reader(directory, [
@@ -189,8 +194,8 @@ test('run hands keys to a program as environment variables and prints nothing', 
   assert.deepEqual(ran, { code: 7, out: '', err: '' }, 'the program’s own exit code comes back');
 });
 
-test('a field moved into another entry does not decrypt', async () => {
-  const { directory, store } = await keychainStore();
+test('a field moved into another entry does not decrypt', async (t) => {
+  const { directory, store } = await keychainStore(t);
   await fill(store);
   const data = JSON.parse(fileText(directory));
   const short = data.entries.find((entry) => entry.name === 'MY_SHORT');
@@ -199,15 +204,11 @@ test('a field moved into another entry does not decrypt', async () => {
   const moved = reader(directory, ['get', 'MY_SHORT']);
   assert.equal(moved.code, 3);
   assert.equal(moved.out, '');
-  assert.equal(
-    (await new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY }).list())
-      .error,
-    'SECRET_STORE_LOCKED',
-  );
+  assert.equal((await store.list()).error, 'SECRET_STORE_LOCKED');
 });
 
-test('saving a login is the consent: no mark, and an old mark in the file is ignored (#151)', async () => {
-  const { directory, store } = await keychainStore();
+test('saving a login is the consent: no mark, and an old mark in the file is ignored (#151)', async (t) => {
+  const { directory, store } = await keychainStore(t);
   await fill(store);
   const data = JSON.parse(fileText(directory));
   const login = data.entries.find((entry) => entry.name === 'NGII_LOGIN');
@@ -224,8 +225,8 @@ test('saving a login is the consent: no mark, and an old mark in the file is ign
   }
 });
 
-test('account logins, bad names, bad sites and bad values are refused', async () => {
-  const { directory, store } = await keychainStore();
+test('account logins, bad names, bad sites and bad values are refused', async (t) => {
+  const { directory, store } = await keychainStore(t);
   const cases = [
     [{ name: 'ANTHROPIC_API_KEY', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
     [{ name: 'GH_TOKEN', kind: 'key', value: KEY }, 'SECRET_NAME_RESERVED'],
@@ -237,7 +238,9 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
     [{ name: 'X', kind: 'key', value: KEY }, 'SECRET_NAME_INVALID'],
     [{ name: 'MY_KEY', kind: 'key', value: 'two\nlines' }, 'SECRET_VALUE_INVALID'],
     [{ name: 'MY_KEY', kind: 'key', value: '   ' }, 'SECRET_VALUE_INVALID'],
-    [{ name: 'MY_KEY', kind: 'key', value: 'x'.repeat(4097) }, 'SECRET_VALUE_INVALID'],
+    [{ name: 'MY_KEY', kind: 'key', value: 'x'.repeat(4097) }, 'INVALID_INPUT'],
+    // Few enough characters, and too many as JavaScript counts them.
+    [{ name: 'MY_KEY', kind: 'key', value: '😀'.repeat(2049) }, 'SECRET_VALUE_INVALID'],
     [
       {
         name: 'VWORLD_KEY',
@@ -278,8 +281,8 @@ test('account logins, bad names, bad sites and bad values are refused', async ()
   assert.equal(existsSync(join(directory, 'secrets.json')), false, 'nothing was written');
 });
 
-test('replace, remove, and a store that cannot be unlocked', async () => {
-  const { directory, keychain, store } = await keychainStore();
+test('replace, remove, and a store that cannot be unlocked', async (t) => {
+  const { directory, keychain, start, store } = await keychainStore(t);
   await fill(store);
   const replaced = await store.save({
     name: 'VWORLD_KEY',
@@ -292,7 +295,8 @@ test('replace, remove, and a store that cannot be unlocked', async () => {
 
   // The keychain item is gone: listing says so, saving is refused, deleting still works.
   writeFileSync(keychain, '{}');
-  const fresh = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
+  await store.close();
+  const fresh = await start();
   assert.equal((await fresh.list()).error, 'SECRET_STORE_LOCKED');
   await assert.rejects(fresh.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
     code: 'SECRET_STORE_LOCKED',
@@ -306,8 +310,8 @@ test('replace, remove, and a store that cannot be unlocked', async () => {
   assert.equal(reader(directory, ['get', 'MY_KEY']).out, KEY);
 });
 
-test('an entry saved before its name was refused is listed and can be deleted', async () => {
-  const { directory, store } = await keychainStore();
+test('an entry saved before its name was refused is listed and can be deleted', async (t) => {
+  const { directory, store } = await keychainStore(t);
   await store.save({
     name: 'SOME_LOGIN',
     kind: 'login',
@@ -324,8 +328,8 @@ test('an entry saved before its name was refused is listed and can be deleted', 
   await assert.rejects(store.remove('not a name'), { code: 'SECRET_NAME_INVALID' });
 });
 
-test('a file this version does not write is never overwritten', async () => {
-  const { directory, store } = await keychainStore();
+test('a file this version does not write is never overwritten', async (t) => {
+  const { directory, store } = await keychainStore(t);
   writeFileSync(join(directory, 'secrets.json'), '{ not json');
   assert.equal((await store.list()).error, 'SECRET_STORE_UNREADABLE');
   await assert.rejects(store.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
@@ -344,12 +348,15 @@ test('a file this version does not write is never overwritten', async () => {
   assert.equal((await store.list()).error, 'SECRET_STORE_UNREADABLE');
 });
 
-test('another platform has no store', async () => {
+// In the Rust engine: a test of its own in src/engine/src/keys/store.rs.
+const onlyNode = { skip: engine !== 'node' && 'asks the module of the engine in src/server' };
+test('another platform has no store', onlyNode, async () => {
+  const { SecretStore } = await import('../src/core/secret-store.ts');
   const directory = await scratch();
   const store = new SecretStore({ directory, platform: 'linux' });
   const list = await store.list();
   assert.equal(list.supported, false);
-  assert.equal(list.entries.length, KNOWN_SECRETS.length);
+  assert.equal(list.entries.length, KNOWN.length);
   await assert.rejects(store.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
     code: 'SECRET_STORE_UNAVAILABLE',
   });
@@ -359,9 +366,10 @@ test('another platform has no store', async () => {
 test(
   'Windows: the real DPAPI seals the key, and the shipped reader opens it',
   { skip: process.platform !== 'win32' && 'Windows only' },
-  async () => {
+  async (t) => {
     const directory = await scratch();
-    const store = new SecretStore({ directory });
+    const store = await openStore({ directory });
+    t.after(() => store.close());
     await fill(store);
     const text = fileText(directory);
     assertNoValue(text, 'secrets.json');
@@ -374,12 +382,13 @@ test(
     data.key.sealed = Buffer.alloc(200, 7).toString('base64');
     writeFileSync(join(directory, 'secrets.json'), JSON.stringify(data));
     assert.equal(reader(directory, ['get', 'VWORLD_KEY']).code, 3);
-    assert.equal((await new SecretStore({ directory }).list()).error, 'SECRET_STORE_LOCKED');
+    assert.equal((await store.list()).error, 'SECRET_STORE_LOCKED');
   },
 );
 
 test('the routes take values and never answer one, and nothing is logged', async () => {
-  const { directory } = await keychainStore();
+  const directory = await scratch();
+  process.env.FAKE_KEYCHAIN_FILE = join(directory, 'fake-keychain.json');
   const app = await startEngine({
     directory,
     standIns: { programs: { security: FAKE_SECURITY } },
@@ -406,7 +415,7 @@ test('the routes take values and never answer one, and nothing is logged', async
       answers.push(text);
       return { status: response.status, body: JSON.parse(text) };
     };
-    assert.equal((await call('/secrets')).body.entries.length, KNOWN_SECRETS.length);
+    assert.equal((await call('/secrets')).body.entries.length, KNOWN.length);
     assert.equal(
       (await call('/secrets', { name: 'VWORLD_KEY', kind: 'key', value: KEY })).status,
       200,

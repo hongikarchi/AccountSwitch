@@ -9,7 +9,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SecretStore } from '../src/core/secret-store.ts';
+import { FAKE_SECURITY, writeStore } from './helpers/key-store.mjs';
 import {
   fillCode,
   hostAllowed,
@@ -19,7 +19,6 @@ const FILL = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/ego-fill.mjs', import.meta.url),
 );
 const FAKE_EGO = fileURLToPath(new URL('./helpers/fake-ego.mjs', import.meta.url));
-const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 const USER = 'example-user-ego';
 const PASSWORD = 'not-real "pass" \\ $HOME 가나다';
 
@@ -35,14 +34,10 @@ async function storeWithLogin() {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-ego-fill-'));
   scratches.push(directory);
   process.env.FAKE_KEYCHAIN_FILE = join(directory, 'fake-keychain.json');
-  const store = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
-  await store.save({
-    name: 'NGII_LOGIN',
-    kind: 'login',
-    site: 'https://map.ngii.go.kr',
-    id: USER,
-    password: PASSWORD,
-  });
+  const login = { name: 'NGII_LOGIN', kind: 'login', site: 'https://map.ngii.go.kr' };
+  writeStore(directory, process.env.FAKE_KEYCHAIN_FILE, [
+    { ...login, id: USER, password: PASSWORD },
+  ]);
   return directory;
 }
 

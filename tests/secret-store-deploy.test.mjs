@@ -12,9 +12,9 @@ import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KNOWN_SECRETS, SecretStore } from '../src/core/secret-store.ts';
 import { listen } from '../src/server/listen.ts';
-import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
+import { FAKE_SECURITY, openStore, writeStore } from './helpers/key-store.mjs';
 import {
   cloudflareLabel,
   cloudflareLabelProblem,
@@ -26,7 +26,6 @@ const { test } = engineTests(import.meta);
 const SCRIPTS = new URL('../setup-content/claude/skills/secret-store/scripts/', import.meta.url);
 const READER = fileURLToPath(new URL('secret.mjs', SCRIPTS));
 const SAVE = fileURLToPath(new URL('ego-save.mjs', SCRIPTS));
-const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh-secret.mjs', import.meta.url));
 const FAKE_EGO = fileURLToPath(new URL('./helpers/fake-ego-save.mjs', import.meta.url));
 const TOKEN = 'fakeCfToken_0000000000000000000000000000-test';
@@ -44,14 +43,13 @@ after(() =>
   ),
 );
 
-async function store() {
+/** A data folder on the fake keychain, with what the user has saved in it. */
+async function folderWith(...entries) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-deploy-'));
   scratches.push(directory);
   process.env.FAKE_KEYCHAIN_FILE = join(directory, 'fake-keychain.json');
-  return {
-    directory,
-    store: new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY }),
-  };
+  if (entries.length) writeStore(directory, process.env.FAKE_KEYCHAIN_FILE, entries);
+  return directory;
 }
 
 const baseEnv = (directory, env = {}) => ({
@@ -88,9 +86,12 @@ function assertNoValue(text, label) {
     assert.ok(!text.includes(value), `${label} holds a value`);
 }
 
+const onFakeKeychain = (directory) => ({
+  directory,
+  standIns: { programs: { security: FAKE_SECURITY } },
+});
 /** The engine running on a scratch data folder, with the launch link a second start reads. */
-const running = (directory) =>
-  startEngine({ directory, standIns: { programs: { security: FAKE_SECURITY } } });
+const running = (directory) => startEngine(onFakeKeychain(directory));
 
 /** Cloudflare's account-token check, passing only `tokens[account]`, and the calls it got. */
 async function fakeCloudflare(tokens) {
@@ -123,19 +124,22 @@ function project(directory, file, text) {
   return folder;
 }
 
-test('a deploy token per Cloudflare account is allowed, nothing else of Cloudflare', async () => {
-  const { directory, store: secrets } = await store();
+test('a deploy token per Cloudflare account is allowed, nothing else of Cloudflare', async (t) => {
+  const directory = await folderWith();
+  const secrets = await openStore(onFakeKeychain(directory));
+  t.after(() => secrets.close());
   for (const name of [TEAM, 'CLOUDFLARE_API_TOKEN_A1', 'CLOUDFLARE_API_TOKEN_' + 'X'.repeat(43)]) {
     assert.equal(nameProblem(name, []), '', `${name} on the page`);
     await secrets.save({ name, kind: 'key', value: TOKEN });
   }
-  const row = (await secrets.list()).entries.find((entry) => entry.name === TEAM);
+  const { entries } = await secrets.list();
+  const row = entries.find((entry) => entry.name === TEAM);
   assert.equal(row.stored, true);
   assert.equal(row.known, false);
   assert.match(row.title, /Cloudflare 배포용 토큰 · TEAM/);
   assert.match(row.description, /Workers/);
   assert.match(row.url, /^https:\/\/dash\.cloudflare\.com\//);
-  assert.ok(!KNOWN_SECRETS.some((entry) => entry.name.startsWith('CLOUDFLARE_')));
+  assert.ok(!entries.some((entry) => entry.known && entry.name.startsWith('CLOUDFLARE_')));
   await assert.rejects(
     secrets.save({
       name: TEAM,
@@ -160,7 +164,7 @@ test('a deploy token per Cloudflare account is allowed, nothing else of Cloudfla
   ]) {
     await assert.rejects(
       secrets.save({ name, kind: 'key', value: TOKEN }),
-      { code: /SECRET_NAME_(RESERVED|INVALID)/ },
+      { code: /^(SECRET_NAME_(RESERVED|INVALID)|INVALID_INPUT)$/ },
       name,
     );
     assert.notEqual(nameProblem(name, []), '', `${name} on the page`);
@@ -180,7 +184,7 @@ test('a deploy token per Cloudflare account is allowed, nothing else of Cloudfla
 });
 
 test('cloudflare-account reads the one account_id of the project’s wrangler config', async () => {
-  const { directory } = await store();
+  const directory = await folderWith();
   const toml = project(
     directory,
     'wrangler.toml',
@@ -207,10 +211,12 @@ test('cloudflare-account reads the one account_id of the project’s wrangler co
 });
 
 test('the project’s account picks its token; gh and run get the plain names, no value printed', async () => {
-  const { directory, store: secrets } = await store();
-  await secrets.save({ name: TEAM, kind: 'key', value: TOKEN });
-  await secrets.save({ name: SPARE, kind: 'key', value: OTHER });
-  await secrets.save({ name: 'SHARE_PASSWORD', kind: 'key', value: PASS });
+  const entries = [
+    { name: TEAM, kind: 'key', value: TOKEN },
+    { name: SPARE, kind: 'key', value: OTHER },
+    { name: 'SHARE_PASSWORD', kind: 'key', value: PASS },
+  ];
+  const directory = await folderWith(...entries);
   const folder = project(directory, 'wrangler.toml', `account_id = "${ACCOUNT}"\n`);
   const cloudflare = await fakeCloudflare({ [ACCOUNT]: TOKEN });
   const log = join(directory, 'gh.log');
@@ -294,7 +300,8 @@ test('the project’s account picks its token; gh and run get the plain names, n
     );
     assert.equal(none.code, 1);
     assert.match(none.err, /no token .* is for this project's Cloudflare account \(2 checked\)/);
-    await secrets.save({ name: 'CLOUDFLARE_API_TOKEN_COPY', kind: 'key', value: TOKEN });
+    const copy = { name: 'CLOUDFLARE_API_TOKEN_COPY', kind: 'key', value: TOKEN };
+    writeStore(directory, process.env.FAKE_KEYCHAIN_FILE, [...entries, copy]);
     const both = await nodeAsync(READER, directory, ['cloudflare-token', folder], '', env);
     assert.equal(both.code, 1);
     assert.match(both.err, /CLOUDFLARE_API_TOKEN_TEAM, CLOUDFLARE_API_TOKEN_COPY are all tokens/);
@@ -312,9 +319,10 @@ test('the project’s account picks its token; gh and run get the plain names, n
 });
 
 test('gh-secret hands named values to gh on standard input only, and prints none', async () => {
-  const { directory, store: secrets } = await store();
-  await secrets.save({ name: TEAM, kind: 'key', value: TOKEN });
-  await secrets.save({ name: 'SHARE_PASSWORD', kind: 'key', value: PASS });
+  const directory = await folderWith(
+    { name: TEAM, kind: 'key', value: TOKEN },
+    { name: 'SHARE_PASSWORD', kind: 'key', value: PASS },
+  );
   const log = join(directory, 'gh.log');
   const env = { ACCOUNTSWITCH_SECRET_GH: FAKE_GH, FAKE_GH_SECRET_LOG: log };
   const result = node(
@@ -367,8 +375,13 @@ test('gh-secret hands named values to gh on standard input only, and prints none
 });
 
 test('gh-secret and run refuse a site login', async () => {
-  const { directory, store: secrets } = await store();
-  await secrets.save({ name: 'NGII_LOGIN', kind: 'login', id: 'someone', password: PASS });
+  const directory = await folderWith({
+    name: 'NGII_LOGIN',
+    kind: 'login',
+    site: 'https://map.ngii.go.kr',
+    id: 'someone',
+    password: PASS,
+  });
   const env = { ACCOUNTSWITCH_SECRET_GH: FAKE_GH, FAKE_GH_SECRET_LOG: join(directory, 'gh.log') };
   const result = node(READER, directory, ['gh-secret', 'NGII_LOGIN', '--repo', 'owner/site'], {
     env,
@@ -381,7 +394,7 @@ test('gh-secret and run refuse a site login', async () => {
 });
 
 test('set and remove go through the running engine', async () => {
-  const { directory } = await store();
+  const directory = await folderWith();
   const missing = node(READER, directory, ['set', TEAM], { input: TOKEN });
   assert.equal(missing.code, 1);
   assert.match(missing.err, /AccountSwitch is not running/);
@@ -423,7 +436,7 @@ function unreadable(file, yes = true) {
 }
 
 test('a launch file this user may not read is not called an app that is off', async () => {
-  const { directory } = await store();
+  const directory = await folderWith();
   const file = join(directory, 'launch.json');
   writeFileSync(file, '{}');
   unreadable(file);
@@ -435,7 +448,7 @@ test('a launch file this user may not read is not called an app that is off', as
 });
 
 test('set sends only to the process that launch.json names, straight to 127.0.0.1', async () => {
-  const { directory } = await store();
+  const directory = await folderWith();
   const file = join(directory, 'launch.json');
   // Something that counts what it is sent: as the program on the port, then as a proxy.
   let received = 0;
@@ -489,7 +502,7 @@ test('set sends only to the process that launch.json names, straight to 127.0.0.
 });
 
 test('ego-save moves the one value the page script hands over into the store, unseen', async () => {
-  const { directory } = await store();
+  const directory = await folderWith();
   const script = join(directory, 'save.js');
   writeFileSync(
     script,
@@ -516,8 +529,9 @@ test('ego-save moves the one value the page script hands over into the store, un
     assert.equal(node(READER, directory, ['get', TEAM]).out, TOKEN);
 
     // ego lite 0.6 prints console.log on standard error: the mark is found and dropped there too.
-    const secrets = new SecretStore({ directory, platform: 'darwin', security: FAKE_SECURITY });
-    await secrets.remove(TEAM);
+    const ask = await openPage(app);
+    const remove = () => ask('POST', '/api/v1/secrets/remove', { name: TEAM });
+    assert.equal((await remove())[0], 200);
     const onStderr = await run({ FAKE_EGO_STDERR: '1' });
     assert.equal(onStderr.code, 0, onStderr.err);
     assert.doesNotMatch(onStderr.out + onStderr.err, /EGO_SAVE_/);
@@ -525,7 +539,7 @@ test('ego-save moves the one value the page script hands over into the store, un
     assert.equal(node(READER, directory, ['get', TEAM]).out, TOKEN);
 
     // Not exactly one value, or ego failing: nothing is saved.
-    await secrets.remove(TEAM);
+    assert.equal((await remove())[0], 200);
     for (const env of [{ FAKE_EGO_TIMES: '0' }, { FAKE_EGO_TIMES: '2' }, { FAKE_EGO_EXIT: '3' }]) {
       const result = await run(env);
       assert.notEqual(result.code, 0, JSON.stringify(env));

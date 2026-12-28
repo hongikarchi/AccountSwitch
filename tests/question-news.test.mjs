@@ -16,8 +16,8 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SecretStore } from '../src/core/secret-store.ts';
 import { listen } from '../src/server/listen.ts';
+import { FAKE_SECURITY, writeStore } from './helpers/key-store.mjs';
 
 // The script that tells project-manager a question waits (SPEC 3.11, ADR-045), against a receiver
 // on this computer. Every key, name and address here is made up.
@@ -25,7 +25,6 @@ import { listen } from '../src/server/listen.ts';
 const NEWS = fileURLToPath(
   new URL('../setup-content/claude/skills/project-manager/scripts/news.mjs', import.meta.url),
 );
-const FAKE_SECURITY = fileURLToPath(new URL('./helpers/fake-security.mjs', import.meta.url));
 const KEY = `news_${'a'.repeat(43)}`;
 const OTHER_KEY = `news_${'b'.repeat(43)}`;
 const SESSION = 'f3a1c1de-0000-4000-8000-00000000abcd';
@@ -62,9 +61,6 @@ async function receiver() {
   return { calls, answers, address: `http://127.0.0.1:${server.address().port}` };
 }
 
-/** Saves go one after another: the pretend keychain's file is named by this process's environment. */
-let saving = Promise.resolve();
-
 const git = (cwd, ...args) =>
   execFileSync('git', args, { cwd, stdio: 'ignore', windowsHide: true });
 
@@ -80,14 +76,10 @@ async function setUp(
   mkdirSync(repo);
   git(repo, 'init', '-q');
   if (origin) git(repo, 'remote', 'add', 'origin', origin);
-  const store = new SecretStore({ directory: data, platform: 'darwin', security: FAKE_SECURITY });
   const FAKE_KEYCHAIN_FILE = join(home, 'keychain.json');
   const save = (value) =>
-    (saving = saving.then(() => {
-      process.env.FAKE_KEYCHAIN_FILE = FAKE_KEYCHAIN_FILE;
-      return store.save({ name: 'PROJECT_MANAGER_NEWS', kind: 'key', value });
-    }));
-  if (text) await save(text);
+    writeStore(data, FAKE_KEYCHAIN_FILE, [{ name: 'PROJECT_MANAGER_NEWS', kind: 'key', value }]);
+  if (text) save(text);
   const run = (args, input = '', more = {}) =>
     new Promise((resolve) => {
       const child = spawn(process.execPath, [NEWS, ...args], {
@@ -345,7 +337,7 @@ test('a refused key is not used again until it changes; the list is kept an hour
       answers.now = undefined;
       await pc.send();
       assert.equal(calls.length, 1, 'one try, then silence');
-      await pc.save(`${address}/#${OTHER_KEY}`);
+      pc.save(`${address}/#${OTHER_KEY}`);
       await pc.send();
       await pc.send();
       assert.deepEqual(
