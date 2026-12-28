@@ -5,6 +5,58 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const shell = new URL('../src/desktop/shell/', import.meta.url);
+
+/** Builds a throwaway program of the shell's own `files` and `probe` into `root`/current. */
+function buildProbe(root, files, references, probe) {
+  for (const file of files) copyFileSync(new URL(file, shell), join(root, file));
+  writeFileSync(
+    join(root, 'Probe.csproj'),
+    `<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+    <ItemGroup>${references}</ItemGroup>
+  </Project>`,
+  );
+  writeFileSync(join(root, 'Probe.cs'), probe);
+  // The build leaves logs and folders in its temp folder, and its servers would live on with it.
+  const temp = join(root, '.temp');
+  mkdirSync(temp);
+  execFileSync(
+    'dotnet',
+    ['build', '-o', 'current', '-p:NuGetAudit=false', '--disable-build-servers'],
+    { cwd: root, stdio: 'inherit', env: { ...process.env, TEMP: temp, TMP: temp } },
+  );
+  return join(root, 'current', 'Probe.exe');
+}
+
+test(
+  'a desktop.json of an older version keeps its values',
+  { skip: process.platform !== 'win32' },
+  (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'desktop-settings-test-'));
+    t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+    const exe = buildProbe(
+      root,
+      ['DesktopSettings.cs', 'Paths.cs', 'EngineChoice.cs'],
+      '<Reference Include="System.Web.Extensions" /><Reference Include="System.Windows.Forms" />',
+      'class Probe { static void Main() => AccountSwitch.Desktop.DesktopSettings.Load().Save(); }',
+    );
+    const kept = {
+      Autostart: true,
+      Background: false,
+      TrayHintShown: true,
+      NotifiedUpdate: '0.3.50',
+      IconVersion: '0.3.51',
+      Window: [10, 20, 1200, 800],
+      Maximized: true,
+    };
+    const file = join(root, 'desktop.json');
+    writeFileSync(file, JSON.stringify({ UpdateSource: join(root, 'feed'), ...kept }));
+    execFileSync(exe, [], { timeout: 20000, env: { ...process.env, ACCOUNTSWITCH_DATA: root } });
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), kept);
+  },
+);
+
 // Run only the updater in a disposable Velopack layout. The stand-in Update.exe records
 // the real WaitExitThenApplyUpdates arguments instead of installing anything.
 test(
@@ -13,19 +65,12 @@ test(
   (t) => {
     const root = mkdtempSync(join(tmpdir(), 'update-test-'));
     t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
-    const shell = new URL('../src/desktop/shell/', import.meta.url);
     const project = readFileSync(new URL('AccountSwitch.Desktop.csproj', shell), 'utf8');
     const [velopack] = project.match(/<PackageReference Include="Velopack" [^>]+>/);
-    copyFileSync(new URL('Updater.cs', shell), join(root, 'Updater.cs'));
-    writeFileSync(
-      join(root, 'Probe.csproj'),
-      `<Project Sdk="Microsoft.NET.Sdk">
-    <PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
-    <ItemGroup>${velopack}<Reference Include="System.IO.Compression" /></ItemGroup>
-  </Project>`,
-    );
-    writeFileSync(
-      join(root, 'Probe.cs'),
+    const exe = buildProbe(
+      root,
+      ['Updater.cs'],
+      `${velopack}<Reference Include="System.IO.Compression" />`,
       `
 using System;
 using System.IO;
@@ -88,15 +133,6 @@ class Probe {
     }
 }`,
     );
-    // The build leaves logs and folders in its temp folder, and its servers would live on with it.
-    const temp = join(root, '.temp');
-    mkdirSync(temp);
-    execFileSync(
-      'dotnet',
-      ['build', '-o', 'current', '-p:NuGetAudit=false', '--disable-build-servers'],
-      { cwd: root, stdio: 'inherit', env: { ...process.env, TEMP: temp, TMP: temp } },
-    );
-    const exe = join(root, 'current', 'Probe.exe');
     copyFileSync(exe, join(root, 'Update.exe'));
     execFileSync(exe, [], { cwd: root, stdio: 'inherit', timeout: 20000 });
     const args = readFileSync(join(root, 'apply.txt'), 'utf8');

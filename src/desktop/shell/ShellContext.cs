@@ -44,7 +44,7 @@ namespace AccountSwitch.Desktop
             try { Settings.ApplyAutostart(Paths.Launcher); } catch { /* Policy may block the Run key. */ }
             RefreshIcons();
             string source = Environment.GetEnvironmentVariable("ACCOUNTSWITCH_UPDATE_SOURCE");
-            Updater = new Updater(string.IsNullOrWhiteSpace(source) ? Settings.UpdateSource : source);
+            Updater = new Updater(source);
             Updater.Changed += () => ui.Post(_ => OnUpdateChanged(), null);
 
             var menu = new ContextMenuStrip();
