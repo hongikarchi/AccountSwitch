@@ -26,21 +26,12 @@ import { launcherRoutes } from './launcher-routes.ts';
 import { listen } from './listen.ts';
 import { isPageFile, sendPageFile } from './page-files.ts';
 import { programRoutes } from './program-routes.ts';
-import { body, routeOf, type Routes } from './routes.ts';
+import { body, refusalOf, routeOf, type Routes } from './routes.ts';
 import { setupRoutes } from './setup-routes.ts';
 
 // A local web app on 127.0.0.1 only: makes the parts of the app and answers with them. access.ts
 // says who may ask.
 
-const STATUS: Record<string, number> = {
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  PROFILE_NOT_FOUND: 404,
-  INVALID_INPUT: 400,
-  JSON_REQUIRED: 400,
-  INPUT_TOO_LARGE: 413,
-};
 const provider = z.enum(providers);
 
 export interface Options {
@@ -420,12 +411,7 @@ export async function startServer({
       }
       throw new DomainError('NOT_FOUND');
     } catch (error) {
-      if (error instanceof DomainError) send(STATUS[error.code] ?? 409, { code: error.code });
-      else if (error instanceof z.ZodError) send(400, { code: 'INVALID_INPUT' });
-      else {
-        console.error(error);
-        send(500, { code: 'INTERNAL_ERROR' });
-      }
+      send(...refusalOf(error));
     }
   }
 

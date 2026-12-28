@@ -21,7 +21,7 @@ import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
 import type { CheckReport, RunProgress, RunRequest, SetupOverview, UpdateNews } from './types.ts';
-import { UpdateFinder } from './updates.ts';
+import { UpdateFinder, type Known } from './updates.ts';
 import { isNewer } from './versions.ts';
 
 // What /api/v1/setup answers from. Nothing here starts a program until a route asks.
@@ -41,6 +41,13 @@ function giveMemoryBack() {
   runInNewContext('gc')({ type: 'major', execution: 'sync', flavor: 'last-resort' });
 }
 
+/** What the Rust engine keeps from one setup process to the next (ADR-059). */
+export interface SetupMemory {
+  last: CheckReport | null;
+  unconfirmed: string[];
+  newest: [string, Known][];
+}
+
 export class SetupService {
   private deps: CheckDeps;
   private directory: string;
@@ -54,6 +61,8 @@ export class SetupService {
   private pathReady: Promise<unknown> | undefined;
   private closing = false;
   private finder = new UpdateFinder();
+  /** The runner's (SPEC 3.4). */
+  private unconfirmed = new Set<string>();
   /** Aborted when the engine closes: stops the lookups and the process of a check. */
   private stopping = new AbortController();
 
@@ -84,7 +93,23 @@ export class SetupService {
   private runner() {
     return (this.installer ??= new SetupRunner(
       buildInstallDeps(this.deps, this.directory, this.installOverrides),
+      this.unconfirmed,
     ));
+  }
+
+  memory(): SetupMemory {
+    return {
+      last: this.last,
+      unconfirmed: [...this.unconfirmed],
+      newest: [...this.finder.known],
+    };
+  }
+
+  /** Goes on where an earlier process of the same engine ended; a first one gets nothing. */
+  remember({ last = null, unconfirmed = [], newest = [] }: Partial<SetupMemory>) {
+    this.last = last;
+    for (const id of unconfirmed) this.unconfirmed.add(id);
+    for (const [key, known] of newest) this.finder.known.set(key, known);
   }
 
   startRun(request: RunRequest): RunProgress {

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { z } from 'zod';
 import { DomainError } from '../core/errors.ts';
 
 // Each area of the app has its addresses in a table of its own (`<area>-routes.ts`), made by a
@@ -13,6 +14,24 @@ export type Handler = (request: IncomingMessage, url: URL, response: ServerRespo
 export type Routes = Record<string, Handler | undefined>;
 
 export const routeOf = (request: IncomingMessage, url: URL) => `${request.method} ${url.pathname}`;
+
+const STATUS: Record<string, number> = {
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  PROFILE_NOT_FOUND: 404,
+  INVALID_INPUT: 400,
+  JSON_REQUIRED: 400,
+  INPUT_TOO_LARGE: 413,
+};
+
+/** The status and the answer for what a handler threw. What nobody expected is written down. */
+export function refusalOf(error: unknown): [status: number, answer: { code: string }] {
+  if (error instanceof DomainError) return [STATUS[error.code] ?? 409, { code: error.code }];
+  if (error instanceof z.ZodError) return [400, { code: 'INVALID_INPUT' }];
+  console.error(error);
+  return [500, { code: 'INTERNAL_ERROR' }];
+}
 
 /** What a request sends, as JSON. */
 export async function body(request: IncomingMessage) {
