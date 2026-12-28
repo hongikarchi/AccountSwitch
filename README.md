@@ -134,7 +134,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | 연결 | `calendar-in-project` | 구글 캘린더에 일정 넣기 |
 | | `app-control` | 열어 둔 Rhino, Grasshopper, Blender, ZWCAD를 명령으로 제어하고 Design System과 알것을 프로젝트에 연결하기 |
 | | `knowthings` | 알것에서 사무소 자료를 여러 번 찾아 조사하거나 출처를 밝혀 문서 쓰기 |
-| | `project-manager` | 팀 업무를 찾고, 카톡·메일·문서를 정리해 확인을 받은 뒤 업무와 댓글로 올리기 |
+| | `project-manager` | 팀 업무를 찾고, 카톡·메일·문서를 업무와 댓글로 정리한 제안 만들기(승인은 project-manager 화면에서 직접) |
 | | `secret-store` | 키 탭에 넣은 키를 안전하게 쓰기 |
 | | `account-switch` | 앱 화면 없이 계정 목록을 보고, 계정을 바꾸고, 다시 로그인하기 |
 | 코드 | `code-manager` | 코드 프로젝트의 폴더와 문서를 잡고 검사하기 |
