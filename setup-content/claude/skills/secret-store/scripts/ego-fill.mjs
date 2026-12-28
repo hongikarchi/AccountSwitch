@@ -7,10 +7,10 @@
 // it on standard input, and prints ego's output with both values masked. Nothing goes into a file or
 // onto a command line.
 //
-// egoFill stops unless the page is https and on --host, and presses only when both fields still
-// hold the values after a pause: a site or an autofill can change a field right after it was filled
-// (#234), and a few wrong sign-ins lock an account. It compares inside the page and says true or
-// false only.
+// egoFill checks before each field it types or compares, and before the press, that the page is https
+// and on --host. It presses only when both fields still hold the values after a pause: a site or an
+// autofill can change a field right after it was filled (#234), and a few wrong sign-ins lock an
+// account. It compares inside the page and says true or false only.
 //
 //   node ego-fill.mjs <NAME> --host <sign-in host> <script file> [--ego <program>] [--ego-arg <arg>]...
 //
@@ -54,7 +54,10 @@ const SECOND_LEVEL_KR = new Set(
  * Addresses under which each name belongs to somebody else. From the Public Suffix List
  * (publicsuffix.org, 2026-12-23) or, where it has none, the provider's own pages: quickconnect.to,
  * asuscomm.com, tplinkdns.com, cafe24.com, imweb.me, tistory.com, cloudapp.azure.com,
- * azurecontainerapps.io. An entry covers every depth under it, such as a region's own label.
+ * azurecontainerapps.io, kro.kr and the four like it (내도메인.한국), mynetgear.com, dlinkddns.com
+ * (closed in 2020), sharepoint.com. Neither was found for mycafe24.com, dothome.co.kr, oopy.io and
+ * mooo.com, which are listed because each customer gets a name there. An entry covers every depth
+ * under it, such as a region's own label.
  */
 const SHARED = new Set(
   `
@@ -62,11 +65,14 @@ const SHARED = new Set(
   dsmynas.org familyds.com familyds.net familyds.org i234.me myds.me vpnplus.to quickconnect.to
   myqnapcloud.com mycloudnas.com mynascloud.com remotewd.com
   iptime.org ipdisk.co.kr asuscomm.com tplinkdns.com
+  myasustor.com mynetgear.com dlinkddns.com myfritz.net
+  kro.kr o-r.kr p-e.kr n-e.kr r-e.kr mooo.com
   duckdns.org dynv6.net dynu.net ddnsfree.com freeddns.org mywire.org
   ddns.net ddns.me ddnsking.com hopto.org hopto.me zapto.org sytes.net myftp.org myftp.biz
   servehttp.com serveftp.com redirectme.net bounceme.net no-ip.org no-ip.biz no-ip.info no-ip.net
   dyndns.org dyndns.info dyndns.biz homeip.net dnsalias.com dnsalias.net dnsalias.org
-  cafe24.com imweb.me tistory.com blogspot.com wixsite.com notion.site myshopify.com
+  cafe24.com mycafe24.com dothome.co.kr imweb.me oopy.io tistory.com blogspot.com wixsite.com
+  webflow.io notion.site myshopify.com sharepoint.com
   github.io gitlab.io vercel.app netlify.app web.app firebaseapp.com run.app appspot.com
   herokuapp.com onrender.com fly.dev up.railway.app replit.app streamlit.app
   pages.dev workers.dev r2.dev trycloudflare.com ts.net
@@ -84,8 +90,11 @@ function fail(code, message) {
   process.exit(code);
 }
 
-/** A host without its port and closing dot. */
-const bare = (host) => host.replace(/\.?(:\d+)?$/, '');
+/** A host in lower case without its closing dot; a port stays. */
+const plain = (host) => host.toLowerCase().replace(/\.+(?=(:\d+)?$)/, '');
+
+/** A plain host without its port. */
+const bare = (host) => host.replace(/:\d+$/, '');
 
 /** The shared address that `host` is or is under, if any. */
 function sharedAddress(host) {
@@ -98,17 +107,19 @@ function sharedAddress(host) {
  * under it, or a host under the site's registrable domain when that domain is more than a public
  * suffix (`www.ngii.go.kr` for `map.ngii.go.kr`, never anything under bare `go.kr`). Under a shared
  * address only the stored host and hosts under it; for a shared address itself, that host alone.
+ * An IP address allows only itself. A closing dot makes no difference; a port must be the same.
  */
 export function hostAllowed(host, siteHost) {
-  const h = host.toLowerCase();
-  const site = siteHost.toLowerCase();
+  const h = plain(host);
+  const site = plain(siteHost);
   if (!h || !site) return false;
   if (h === site) return true;
+  const labels = bare(site).split('.');
+  if (/^\d+$|\]$/.test(labels.at(-1))) return false; // an IP address, IPv6 in brackets
   const under = h.endsWith(`.${site}`);
   const shared = sharedAddress(site);
   if (shared || sharedAddress(h)) return under && Boolean(shared) && bare(site) !== shared;
   if (under) return true;
-  const labels = site.split('.');
   if (labels.length < 3) return false;
   const parent = labels.slice(1);
   const isSuffix =
@@ -116,7 +127,7 @@ export function hostAllowed(host, siteHost) {
     (parent.length === 2 && SECOND_LEVEL.has(parent[0]) && parent[1].length === 2) ||
     (parent.length === 2 && SECOND_LEVEL_KR.has(parent[0]) && parent[1] === 'kr');
   if (isSuffix) return false;
-  const domain = parent.join('.');
+  const domain = parent.join('.') + site.slice(bare(site).length);
   return h === domain || h.endsWith(`.${domain}`);
 }
 
@@ -152,6 +163,7 @@ export function fillCode(host, id, password, pause = 1500) {
     const changed = async () => {
       const out = [];
       for (const k of keys) {
+        await onHost(page);
         const same = await page.evaluate(
           ({ selector, value }) => {
             const field = document.querySelector(selector);
@@ -169,8 +181,10 @@ export function fillCode(host, id, password, pause = 1500) {
     let wrong = keys;
     for (let round = 1; round <= 2 && wrong.length; round += 1) {
       if (round > 1) console.log("ego-fill: " + wrong.map((k) => NAMES[k]).join(" and ") + " changed after filling; filling once more");
-      await onHost(page);
-      for (const k of keys) await page.fill(form[k], VALUES[k]);
+      for (const k of keys) {
+        await onHost(page);
+        await page.fill(form[k], VALUES[k]);
+      }
       await page.waitForTimeout(${JSON.stringify(pause)});
       wrong = await changed();
     }
