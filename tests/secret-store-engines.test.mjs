@@ -464,13 +464,14 @@ for (const [one, other] of WAYS) {
     skip: needsBoth.skip || (process.platform !== 'darwin' && 'the keychain of macOS'),
   };
   test(`written by ${one}, gone on with by ${other}: macOS`, onMac, async (t) => {
-    // A login keychain in the scratch home; `security` finds it by HOME, and never the user's own.
+    // The default keychain of the scratch home: `security` finds it by HOME, and never the user's own.
+    // It is not called `login`, which macOS then does not unlock with its password.
     const directory = await handOver(t, one, other, {
       prepare(home) {
         assert.notEqual(home, homedir());
         for (const folder of ['Keychains', 'Preferences'])
           mkdirSync(join(home, 'Library', folder), { recursive: true });
-        const keychain = join(home, 'Library', 'Keychains', 'login.keychain-db');
+        const keychain = join(home, 'Library', 'Keychains', 'scratch.keychain-db');
         const security = (...args) =>
           execFileSync('/usr/bin/security', args, {
             env: { PATH: '/usr/bin:/bin', HOME: home },
