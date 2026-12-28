@@ -1,3 +1,5 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { DomainError } from '../errors.ts';
 import { nodeThere } from './ai-settings-pc.ts';
 import { realCheckDeps, refreshEnginePath, refreshMacPath, type CheckDeps } from './check-deps.ts';
@@ -29,6 +31,15 @@ const CLOSE_MARGIN_MS = 2000;
 /** Per lookup of a newest version (SPEC 3.13). */
 const LOOKUP_MS = 5000;
 export const CLOSE_WAIT_MS = STOP_GRACE_MS + CLOSE_MARGIN_MS;
+
+/**
+ * After a run the engine is idle, and an idle V8 keeps what the run left (SPEC 3.4, ADR-054). Only
+ * this kind of collection also gives the emptied pages back to the system.
+ */
+function giveMemoryBack() {
+  setFlagsFromString('--expose-gc');
+  runInNewContext('gc')({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+}
 
 export class SetupService {
   private deps: CheckDeps;
@@ -78,7 +89,10 @@ export class SetupService {
 
   startRun(request: RunRequest): RunProgress {
     if (this.closing) throw new DomainError('SETUP_RUN_ACTIVE');
-    return this.runner().start(request);
+    const runner = this.runner();
+    const run = runner.start(request);
+    void runner.settled().then(giveMemoryBack);
+    return run;
   }
 
   runProgress() {

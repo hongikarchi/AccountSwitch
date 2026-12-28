@@ -28,15 +28,9 @@ function readContentFolder(root: string): AiContent {
   );
 }
 
-let loaded: AiContent | undefined;
-
 export function loadAiContent(): AiContent {
-  if (loaded) return loaded;
-  if (isSea()) {
-    const index = JSON.parse(getAsset(CONTENT_INDEX, 'utf8')) as string[];
-    loaded = new Map(index.map((path) => [path, getAsset(`setup-content/${path}`, 'utf8')]));
-  } else {
-    loaded = readContentFolder(fileURLToPath(new URL('../../../setup-content/', import.meta.url)));
-  }
-  return loaded;
+  if (!isSea())
+    return readContentFolder(fileURLToPath(new URL('../../../setup-content/', import.meta.url)));
+  const index = JSON.parse(getAsset(CONTENT_INDEX, 'utf8')) as string[];
+  return new Map(index.map((path) => [path, getAsset(`setup-content/${path}`, 'utf8')]));
 }

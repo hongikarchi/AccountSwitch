@@ -83,6 +83,10 @@ test('every shipped skill has two Korean words in the first 115 description char
   }
 });
 
+test('nobody keeps the content for the next one: the engine would hold it until it ends (#435)', () => {
+  assert.ok(loadAiContent() !== loadAiContent());
+});
+
 test('the bundle has rules, settings, thirty-two skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
