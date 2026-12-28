@@ -9,13 +9,16 @@ import { openPage, startEngine } from './engine/start-engine.mjs';
 /** Stands in for `security` of macOS, so that a store works on any system. */
 export const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
 const SERVICE = 'accountswitch-secret-store';
+// Today's engine asks PowerShell for the DPAPI. In a scratch home it looks through every module of the
+// computer first, on GitHub's for longer than the engine waits; with this only through its own.
+const PSModulePath = `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`;
 
 /**
  * The 키 tab of a started engine; `options` is what startEngine gets. What the engine refuses is
  * thrown, with its `status` and its `code`.
  */
 export async function openStore(options) {
-  const app = await startEngine(options);
+  const app = await startEngine({ ...options, env: { PSModulePath, ...options.env } });
   const ask = await openPage(app);
   const call = async (...request) => {
     const [status, answer] = await ask(...request);
