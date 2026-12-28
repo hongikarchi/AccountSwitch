@@ -89,10 +89,12 @@ function takePicture() {
     $picture = New-Object Drawing.Bitmap $screen.Width, $screen.Height
     [Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
     $picture.Save($env:PICTURE)
-    $empty = [Drawing.Color]::FromArgb(32, 33, 36) # ShellForm.cs: the window before its page is drawn.
-    $seen = foreach ($x in -8..8) { foreach ($y in -8..8) {
-      $picture.GetPixel($screen.Width / 2 + 15 * $x, $screen.Height / 2 + 15 * $y) } }
-    [int](@($seen | Where-Object { $_ -eq $empty }).Count -lt $seen.Count / 2)`;
+    $seen = foreach ($x in -120..119) { foreach ($y in -100..99) {
+      $picture.GetPixel($screen.Width / 2 + 2 * $x, $screen.Height / 2 + 2 * $y).ToArgb() } }
+    $colours = @($seen | Group-Object -NoElement | Sort-Object Count -Descending)
+    # ShellForm.cs: the window before its page, with or without a line of text.
+    $before = [Drawing.Color]::FromArgb(32, 33, 36).ToArgb()
+    [int]($colours.Count -gt 20 -and $colours[0].Name -ne $before)`;
   const env = { ...process.env, PICTURE: file };
   const said = execFileSync('powershell', ['-NoProfile', '-Command', script], {
     env,
@@ -137,8 +139,8 @@ try {
     const from = Date.now();
     await setTimeout(4000); // The window draws the page.
     // The first WebView2 of a computer takes longer.
-    await until(takePicture, 60, 'The window stays empty.');
-    console.log(`The window shows a page, seen after ${Math.round((Date.now() - from) / 1000)} s.`);
+    await until(takePicture, 60, 'The window shows no page.');
+    if (!mac) console.log(`The window shows its page after ${Date.now() - from} ms.`);
   }
 
   quit();
