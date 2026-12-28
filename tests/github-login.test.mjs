@@ -1,21 +1,27 @@
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GitHubLogin, ghEnvironment, readStatus } from '../src/core/connections/github-login.ts';
-import { incomplete, plan, readAccount, readValue } from '../src/core/connections/git-settings.ts';
-import { engineTests } from './helpers/engine/start-engine.mjs';
+import { changedFrom, engineTests, written } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
 
 const { test } = engineTests(import.meta);
 
-// GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here.
+// GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here. What is taken from the
+// texts that gh and git print is in connection-answers.test.mjs.
 const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh.mjs', import.meta.url));
 // git is always the stand-in here, so no test can change this PC's real git configuration.
 const FAKE_GIT = fileURLToPath(new URL('./helpers/fake-git.mjs', import.meta.url));
-const TOKEN = 'gho_FAKEtokenFAKEtokenFAKEtokenFAKE0000';
 
 const scratches = [];
 // A program a test started can hold a file a moment longer on Windows.
@@ -34,30 +40,18 @@ function fakeGh(state = {}, git) {
   return {
     folder,
     approve: () => writeFileSync(join(folder, 'approve'), ''),
-    calls: () =>
-      existsSync(join(folder, 'calls.log'))
-        ? readFileSync(join(folder, 'calls.log'), 'utf8')
-            .trim()
-            .split('\n')
-            .map((line) => JSON.parse(line))
-        : [],
+    calls: () => written(join(folder, 'calls.log')),
+    seen: () => written(join(folder, 'seen.log')),
     gitConfig: () =>
       existsSync(join(folder, 'git.json'))
         ? (JSON.parse(readFileSync(join(folder, 'git.json'), 'utf8')).config ?? {})
         : {},
-    gitWrites: () =>
-      existsSync(join(folder, 'git-calls.log'))
-        ? readFileSync(join(folder, 'git-calls.log'), 'utf8')
-            .trim()
-            .split('\n')
-            .map((line) => JSON.parse(line))
-            .filter((args) => args[2] !== '--get')
-        : [],
+    gitWrites: () => written(join(folder, 'git-calls.log')).filter((args) => args[2] !== '--get'),
   };
 }
 
-const server = ({ env, ...programs }) =>
-  signedInServer({ env, programs: { git: FAKE_GIT, ...programs } });
+const server = ({ env, cwd, ...programs }) =>
+  signedInServer({ env, cwd, programs: { git: FAKE_GIT, ...programs } });
 
 /** How often gh and git were started so far: each start adds a line to a log. */
 const started = () =>
@@ -101,6 +95,7 @@ async function ended(app, state) {
 test('sign in: code shown, then connected by itself, and no token ever leaves the engine', async () => {
   const gh = fakeGh();
   const app = await server({ gh: FAKE_GH, env: { GH_TOKEN: 'gho_fromTheEnvironment' } });
+  const kept = readdirSync(app.directory);
   try {
     assert.deepEqual((await app.call('/github')).body, { state: 'disconnected' });
     const started = await app.call('/github/login', {});
@@ -134,7 +129,7 @@ test('sign in: code shown, then connected by itself, and no token ever leaves th
 
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('gho_'), text);
     // Nothing of GitHub 연결 is written to the data folder: no 키 store, no file of its own.
-    assert.deepEqual(readdirSync(app.directory), ['profiles']);
+    assert.deepEqual(readdirSync(app.directory), kept);
   } finally {
     await app.close();
   }
@@ -187,56 +182,76 @@ test('gh missing points to the 설치 tab; cancel stops a sign-in; a failed one 
   }
 });
 
+test('a cancel that comes after the approval leaves the sign-in done', async () => {
+  const gh = fakeGh({ slowSetup: true });
+  const app = await server({ gh: FAKE_GH });
+  try {
+    await app.call('/github/login', {});
+    gh.approve();
+    await until(() => gh.calls().some((item) => item.args[1] === 'setup-git'));
+    const cancelled = app.call('/github/cancel', {});
+    // The cancel is there first: until it is, nothing else can end the sign-in.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    writeFileSync(join(gh.folder, 'set-up'), '');
+    assert.deepEqual((await cancelled).body, {
+      state: 'connected',
+      login: 'octo-cat',
+      job: { state: 'cancelled' },
+    });
+  } finally {
+    await app.close();
+  }
+});
+
 test('an old gh is reported as too old, not as signed out', async () => {
   fakeGh({ old: true, login: 'octo-cat' });
-  const github = new GitHubLogin({ gh: FAKE_GH, git: FAKE_GIT });
-  assert.deepEqual(await github.status(), { state: 'unknown', reason: 'GH_TOO_OLD' });
-  await github.start();
-  const status = await until(async () => {
-    const now = await github.status();
-    return now.job?.state === 'running' ? undefined : now;
-  });
-  assert.deepEqual(status.job, { state: 'failed', reason: 'GH_TOO_OLD' });
+  const app = await server({ gh: FAKE_GH });
+  try {
+    const { body } = await app.call('/github');
+    assert.deepEqual(body, { state: 'unknown', reason: 'GH_TOO_OLD' });
+    await app.call('/github/login', {});
+    const failed = await ended(app, 'failed');
+    assert.deepEqual(failed.job, { state: 'failed', reason: 'GH_TOO_OLD' });
+  } finally {
+    await app.close();
+  }
 });
 
-test('readStatus keeps only the active github.com login and its state', () => {
-  const json = (entries) => JSON.stringify({ hosts: { 'github.com': entries } });
-  assert.deepEqual(
-    readStatus(
-      0,
-      json([
-        { state: 'success', active: false, login: 'other', token: TOKEN },
-        { state: 'success', active: true, login: 'octo-cat', token: TOKEN },
-      ]),
-      '',
-    ),
-    { state: 'connected', login: 'octo-cat' },
-  );
-  assert.deepEqual(readStatus(0, json([{ state: 'error', active: true, login: 'octo-cat' }]), ''), {
-    state: 'expired',
-    login: 'octo-cat',
+test('gh runs without token variables and never prompts, and git outside any project', async () => {
+  const DROPPED = [
+    'GH_TOKEN',
+    'github_token',
+    'GH_ENTERPRISE_TOKEN',
+    'GITHUB_ENTERPRISE_TOKEN',
+    'GH_HOST',
+  ];
+  const gh = fakeGh({ login: 'octo-cat' });
+  const app = await server({
+    gh: FAKE_GH,
+    env: Object.fromEntries(DROPPED.map((it) => [it, '1'])),
+    cwd: gh.folder,
   });
-  assert.deepEqual(readStatus(0, json([{ state: 'timeout', active: true, login: 'a' }]), ''), {
-    state: 'unknown',
-    login: 'a',
-    reason: 'GITHUB_STATUS_FAILED',
+  try {
+    await app.call('/github');
+  } finally {
+    await app.close();
+  }
+  const [asked, ...settings] = gh.seen();
+  assert.equal(asked.name, 'gh');
+  assert.deepEqual(changedFrom(app, asked.env), {
+    ...Object.fromEntries(DROPPED.map((it) => [it.toUpperCase(), null])),
+    GH_PROMPT_DISABLED: '1',
+    GH_NO_UPDATE_NOTIFIER: '1',
+    GH_SPINNER_DISABLED: '1',
+    NO_COLOR: '1',
   });
-  assert.deepEqual(readStatus(0, '{"hosts":{}}', 'not logged in'), { state: 'disconnected' });
-  assert.equal(readStatus(0, 'garbage', '').state, 'unknown');
-  assert.equal(readStatus(1, '{"hosts":{}}', '').state, 'unknown');
-  assert.equal(
-    readStatus(0, json([{ state: 'success', active: true, login: '<script>' }]), '').state,
-    'unknown',
-  );
-});
-
-test('gh runs without token variables and never prompts', () => {
-  const env = ghEnvironment({ PATH: '/bin', GH_TOKEN: 'x', github_token: 'y', GH_HOST: 'h' });
-  assert.equal(env.GH_TOKEN, undefined);
-  assert.equal(env.github_token, undefined);
-  assert.equal(env.GH_HOST, undefined);
-  assert.equal(env.PATH, '/bin');
-  assert.equal(env.GH_PROMPT_DISABLED, '1');
+  assert.equal(realpathSync(asked.cwd), realpathSync(gh.folder));
+  assert.equal(settings.length, 3);
+  for (const { name, cwd, env } of settings) {
+    assert.equal(name, 'git');
+    assert.deepEqual(changedFrom(app, env), { GIT_TERMINAL_PROMPT: '0' });
+    assert.equal(realpathSync(cwd), realpathSync(tmpdir()));
+  }
 });
 
 test('the page offers one button per state and names every reason in plain Korean', async () => {
@@ -377,51 +392,6 @@ test('a failed account answer leaves the sign-in done and git untouched', async 
   } finally {
     await app.close();
   }
-});
-
-test('git settings: only empty values are filled; long paths on Windows only', () => {
-  const unset = { kind: 'unset' };
-  const set = (value) => ({ kind: 'set', value });
-  const account = { id: 7, login: 'octo-cat', name: 'Octo Cat' };
-  const empty = { name: unset, email: unset, longpaths: unset };
-  assert.deepEqual(plan(empty, account, 'darwin'), [
-    ['user.name', 'Octo Cat'],
-    ['user.email', '7+octo-cat@users.noreply.github.com'],
-  ]);
-  assert.deepEqual(plan(empty, account, 'win32').at(-1), ['core.longpaths', 'true']);
-  assert.deepEqual(
-    plan({ name: set('A'), email: set('a@b'), longpaths: set('false') }, account, 'win32'),
-    [['core.longpaths', 'true']],
-  );
-  assert.deepEqual(
-    plan({ name: set('A'), email: set('a@b'), longpaths: set('true') }, account, 'win32'),
-    [],
-  );
-  assert.equal(plan({ ...empty, email: { kind: 'broken' } }, account, 'darwin'), undefined);
-  assert.equal(
-    incomplete({ name: set('A'), email: set('a@b'), longpaths: unset }, 'darwin'),
-    false,
-  );
-  assert.equal(incomplete({ name: set('A'), email: set('a@b'), longpaths: unset }, 'win32'), true);
-  assert.equal(incomplete({ ...empty, name: { kind: 'broken' } }, 'darwin'), false);
-
-  assert.deepEqual(readValue({ code: 0, out: 'x\n' }), set('x'));
-  assert.deepEqual(readValue({ code: 0, out: '  \n' }), unset);
-  assert.deepEqual(readValue({ code: 1, out: '' }), unset);
-  assert.deepEqual(readValue({ code: 3, out: '' }), { kind: 'broken' });
-  assert.deepEqual(readValue({ code: null, out: '' }), { kind: 'broken' });
-
-  assert.deepEqual(readAccount(0, '{"id":7,"login":"octo-cat","name":null}'), {
-    id: 7,
-    login: 'octo-cat',
-    name: 'octo-cat',
-  });
-  assert.equal(readAccount(0, '{"id":7,"login":"octo-cat","name":"a\\nb"}').name, 'octo-cat');
-  assert.equal(readAccount(0, '{"id":7,"login":"octo-cat","name":"  Octo  "}').name, 'Octo');
-  assert.equal(readAccount(0, '{"id":-1,"login":"octo-cat"}'), undefined);
-  assert.equal(readAccount(0, '{"id":7,"login":"<script>"}'), undefined);
-  assert.equal(readAccount(1, '{"id":7,"login":"octo-cat"}'), undefined);
-  assert.equal(readAccount(0, 'garbage'), undefined);
 });
 
 test('the GitHub row links to sign-up and names the git errors in plain Korean', async () => {

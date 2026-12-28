@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { startEngine } from './engine/start-engine.mjs';
 
 /**
- * An engine on a scratch data folder, signed in as its page is, with stand-ins for `programs`. It
- * keeps every answer (`texts`) and everything the engine wrote on its outputs (`logged`), so a test
- * can look for what must not be there.
+ * An engine on a scratch data folder, signed in as its page is, with stand-ins for `programs` and
+ * what else startEngine takes. It keeps every answer (`texts`) and everything the engine wrote on its
+ * outputs (`logged`), so a test can look for what must not be there.
  */
-export async function signedInServer({ programs, env }) {
+export async function signedInServer({ programs, loginLimitMs, ...options }) {
   const directory = mkdtempSync(join(tmpdir(), 'accountswitch-data-'));
-  const app = await startEngine({ directory, env, standIns: { programs } });
+  const app = await startEngine({ directory, ...options, standIns: { programs, loginLimitMs } });
   // Written by every start; the tests look at what else comes into the folder.
   rmSync(join(directory, 'launch.json'), { force: true });
   const origin = new URL(app.url).origin;
@@ -37,6 +37,7 @@ export async function signedInServer({ programs, env }) {
   };
   return {
     directory,
+    environment: app.environment,
     call,
     texts,
     get logged() {
