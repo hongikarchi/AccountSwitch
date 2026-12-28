@@ -6,11 +6,12 @@
 // the approval in the browser. The vercel sign-in runs in a child process of its own, as vercel's
 // launcher runs its native program, and writes that child's pid to `grandchild.pid`, so tests can
 // check that stopping the sign-in stops it too. It prints token-shaped strings on purpose, so
-// tests can check that none ever leaves the engine.
+// tests can check that none ever leaves the engine. `seen.log` is what seen-by.mjs writes down.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seenBy } from './seen-by.mjs';
 
 const folder = process.env.FAKE_DEPLOY_DIR;
 const kind = process.env.FAKE_DEPLOY_KIND;
@@ -32,11 +33,13 @@ const ENV = [
   'WRANGLER_AUTH_URL',
   'CI',
 ];
-if (!grandchild)
+if (!grandchild) {
   appendFileSync(
     join(folder, 'calls.log'),
     JSON.stringify({ args, tokenEnv: ENV.some((key) => process.env[key] !== undefined) }) + '\n',
   );
+  seenBy(kind, folder);
+}
 
 /** Waits for the approval, then saves the login; hangs after it when told to. */
 function waitForApproval(done) {

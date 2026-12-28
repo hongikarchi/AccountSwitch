@@ -22,6 +22,7 @@ sha2 = "0.11"
 unicode-normalization = "0.1"
 
 # What only the connections need (#439):
+percent-encoding = "2" # It is there for ureq already.
 
 # What only the keys need (#440). Why these: ADR-057.
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }

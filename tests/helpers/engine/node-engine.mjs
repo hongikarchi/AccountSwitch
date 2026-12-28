@@ -18,6 +18,7 @@ const {
   addresses,
   clock,
   held,
+  loginLimitMs,
   logins,
   minute,
   node,
@@ -159,7 +160,11 @@ const LOGINS_AS = { files: { value: 'win32' }, keychain: { value: 'darwin' } };
 if (LOGINS_AS[logins] && process.argv.includes('--restore-default-login'))
   Object.defineProperty(process, 'platform', LOGINS_AS[logins]);
 
-/** What main.ts gets for `./server.ts`. A program that no test named is missing, never the real one. */
+/** One that no test named is missing, never the real one; 'installed' is looked for as always. */
+const connection = (name) =>
+  programs[name] === 'installed' ? undefined : (programs[name] ?? null);
+
+/** What main.ts gets for `./server.ts`. A sign-in to a service may take `loginLimitMs`. */
 export async function startServer(options) {
   const setup = pc && (await import('./pretend-pc.mjs')).pretendPc(pc);
   if (LOGINS_AS[logins]) Object.defineProperty(process, 'platform', LOGINS_AS[logins]);
@@ -178,9 +183,9 @@ export async function startServer(options) {
       setupChecks: { platform: platform.value, ...setup?.checks },
       setupInstall: setup?.install,
       secretStore: programs.security && { platform: 'darwin', security: programs.security },
-      github: { gh: programs.gh ?? null, git: programs.git ?? null },
-      cloudflare: { program: programs.wrangler ?? null },
-      vercel: { program: programs.vercel ?? null },
+      github: { gh: connection('gh'), git: connection('git'), timeoutMs: loginLimitMs },
+      cloudflare: { program: connection('wrangler'), timeoutMs: loginLimitMs },
+      vercel: { program: connection('vercel'), timeoutMs: loginLimitMs },
     });
   } finally {
     Object.defineProperty(process, 'platform', platform);

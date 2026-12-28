@@ -222,14 +222,36 @@ impl Drop for Started {
     fn drop(&mut self) {
         let Self(child) = self;
         if !matches!(child.try_wait(), Ok(Some(_))) {
+            #[cfg(unix)]
+            let until = Instant::now() + END_LIMIT;
             end_all(&[child.id()]);
-            // On macOS it was only asked to. Whoever holds the login's lock for it counts on its end.
-            if wait(child, END_LIMIT).is_none() {
+            // On macOS they were only asked to. Whoever holds the login's lock counts on their end.
+            let ended = wait(child, END_LIMIT).is_some();
+            #[cfg(unix)]
+            end_group(child.id(), until);
+            if !ended {
                 let _ = child.kill();
                 wait(child, AFTER_END);
             }
         }
         RUNNING.lock().unwrap().retain(|id| *id != child.id());
+    }
+}
+
+/// Waits until nothing of a group of processes is left, and ends it by force when this time comes.
+#[cfg(unix)]
+fn end_group(id: u32, until: Instant) {
+    let is_told = |signal| {
+        let mut kill = hidden("/bin/kill");
+        kill.args([signal, "--", &format!("-{id}")]);
+        kill.status().is_ok_and(|status| status.success())
+    };
+    while is_told("-0") {
+        if Instant::now() >= until {
+            is_told("-KILL");
+            return;
+        }
+        thread::sleep(5 * LOOK_AGAIN);
     }
 }
 
@@ -444,6 +466,18 @@ mod tests {
     #[test]
     fn one_that_does_not_listen_ends_too() {
         let mut command = shell("", "trap '' TERM; echo $$; while :; do sleep 1; done");
+        let ended = Run::within(Duration::from_secs(1))
+            .of(&mut command)
+            .unwrap();
+        assert!(ended.timed_out);
+        assert!(!is_there(&ended.output));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_it_started_ends_too_when_only_that_does_not_listen() {
+        let deaf = "(trap '' TERM; while :; do sleep 1; done) > /dev/null 2>&1";
+        let mut command = shell("", &format!("{deaf} & echo $!; wait"));
         let ended = Run::within(Duration::from_secs(1))
             .of(&mut command)
             .unwrap();

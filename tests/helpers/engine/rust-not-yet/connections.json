@@ -1,16 +1,1 @@
-{
-  "deploy-login.test.mjs": [
-    "Cloudflare: one press, the browser address, then connected by itself; no token leaves",
-    "Vercel: the code from the device page, connected by itself, and no token leaves",
-    "the engine closing stops a running sign-in and what it started",
-    "failures: missing CLI, busy port, time limit, expired login"
-  ],
-  "github-login.test.mjs": [
-    "sign in: code shown, then connected by itself, and no token ever leaves the engine",
-    "sign out names the active login, and is refused when not connected",
-    "gh missing points to the 설치 tab; cancel stops a sign-in; a failed one says so",
-    "after a sign-in, git gets the account name and the noreply e-mail, only where empty",
-    "a connected PC with empty git settings is told so, and filled only on the button",
-    "a failed account answer leaves the sign-in done and git untouched"
-  ]
-}
+{}
