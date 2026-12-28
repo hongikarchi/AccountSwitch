@@ -81,8 +81,13 @@ function environment({ directory, home, standIns, env = {}, by }) {
     ACCOUNTSWITCH_DATA: directory,
     ACCOUNTSWITCH_CLAUDE_PATH: missing,
     ACCOUNTSWITCH_CODEX_PATH: missing,
-    // `node` runs the stand-in programs, which are scripts.
-    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({ node: process.execPath, ...standIns }),
+    // `node` runs the stand-in programs, which are scripts, and beside the Rust engine
+    // `nodeEngine`, which does the setup for it (ADR-059).
+    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({
+      node: process.execPath,
+      ...(by === 'rust' ? { nodeEngine: here('node-engine.mjs') } : {}),
+      ...standIns,
+    }),
     // Under the test runner no real install starts (install-deps.ts).
     NODE_TEST_CONTEXT: 'child',
     ...env,
@@ -97,9 +102,8 @@ export function changedFrom(app, given) {
   const [own, got] = [app.environment, given].map((env) =>
     Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toUpperCase(), value])),
   );
-  // When it starts on a Mac, today's engine adds the install folders to its PATH (SPEC 3.12). The Rust
-  // engine does not yet: that comes with the setup (#438), and this condition then goes.
-  if (process.platform === 'darwin' && engine === 'node')
+  // When it starts on a Mac, the engine adds the install folders to its PATH (SPEC 3.12).
+  if (process.platform === 'darwin')
     own.PATH = [
       own.PATH,
       join(own.HOME, '.local/bin'),

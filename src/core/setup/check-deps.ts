@@ -26,7 +26,7 @@ export interface CheckDeps {
    * is rebuilt from it, and it tells what a new terminal already finds.
    */
   startPath?: string;
-  /** Told the PATH rebuilt from the registry: a check in its own process passes it to the engine. */
+  /** Told the PATH rebuilt from the registry: a process of its own passes it to the engine. */
   pathRebuilt?: (path: string) => void;
   home: string;
   exists: (path: string) => boolean;

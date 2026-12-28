@@ -2,11 +2,12 @@
 // both start the same programs with the same arguments, answer the same and leave the same files,
 // git's settings among them. The programs are stand-ins and keep their files in the scratch home.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareEngines } from './helpers/engine/both-engines.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
 const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
@@ -202,4 +203,52 @@ const COMPARED = {
 // Each has engines and folders of its own; three at once, so that the others are not slowed down.
 test('the connections in both engines', { ...needsBoth, concurrency: 3 }, (t) =>
   Promise.all(Object.entries(COMPARED).map(([name, it]) => t.test(name, () => compare(it)))),
+);
+
+const later = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const alive = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+
+/** Whether a sign-in still waits for the approval a while after its engine was killed. */
+async function outlivesKilled(by) {
+  const folder = mkdtempSync(join(tmpdir(), 'accountswitch-killed-'));
+  const pidFile = join(folder, 'grandchild.pid');
+  let pid;
+  try {
+    const app = await startEngine({
+      by,
+      directory: join(folder, 'data'),
+      env: { FAKE_DEPLOY_DIR: folder },
+      standIns: { programs },
+    });
+    const ask = await openPage(app);
+    await ask('POST', '/api/v1/vercel/login', {});
+    for (const end = Date.now() + 20_000; Date.now() < end; await later(25))
+      if ((await ask('GET', '/api/v1/vercel'))[1].job?.code) break;
+    assert.ok(existsSync(pidFile), 'the sign-in did not begin');
+    pid = Number(readFileSync(pidFile, 'utf8'));
+    assert.ok(alive(pid));
+    process.kill(app.pid, 'SIGKILL');
+    await app.close().catch(() => {}); // It did not end well, as it was meant to.
+    await later(2000);
+    return alive(pid);
+  } finally {
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+    rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+}
+
+test(
+  'an engine that is killed takes a sign-in with it on Windows, and neither does on a Mac',
+  needsBoth,
+  async () => {
+    const goesOn = process.platform !== 'win32';
+    const seen = await Promise.all(['node', 'rust'].map(outlivesKilled));
+    assert.deepEqual(seen, [goesOn, goesOn]);
+  },
 );

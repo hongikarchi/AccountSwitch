@@ -27,7 +27,6 @@ The answers and the files of both are compared by `tests/accounts-engines.test.m
 | Another program holds one of these two | refuses at once | tries for a second (ADR-055) |
 | A login file nested deeper than 127 levels | goes through | `DEFAULT_LOGIN_UNREADABLE`; nothing is written |
 | A switch, a sign-in or a change that comes while the engine ends | is begun, and may be cut off | is refused (409, `ENGINE_ENDS`) |
-| The engine is ended by force during a sign-in, on Windows | the CLI ends with it | the CLI goes on; #442 decides for all parts |
 | A service answers a renewal with a redirect | sends the refresh token on | an error (ADR-055) |
 | `error` in the usage of an account whose answer cannot be read | the text of the reader | `INVALID_RESPONSE` |
 | A time in an answer without its zone, or in neither of the two forms below | in the zone of the computer, or whatever `Date` takes | in UTC, or the answer counts as unreadable |
