@@ -4,7 +4,7 @@ using Microsoft.Win32;
 
 namespace AccountSwitch.Desktop
 {
-    /// <summary>desktop.json in the user data folder: autostart, background, update source, window.</summary>
+    /// <summary>desktop.json in the user data folder: autostart, background, window.</summary>
     internal sealed class DesktopSettings
     {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -14,8 +14,6 @@ namespace AccountSwitch.Desktop
         public bool Background { get; set; } = true;
         public bool TrayHintShown { get; set; }
         public string NotifiedUpdate { get; set; }
-        /// <summary>Optional update feed override (folder or URL); empty uses the release feed.</summary>
-        public string UpdateSource { get; set; } = "";
         /// <summary>The version whose icon Windows was last told about (ShortcutIcons).</summary>
         public string IconVersion { get; set; }
         public int[] Window { get; set; }
