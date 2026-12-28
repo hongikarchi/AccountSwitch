@@ -35,6 +35,8 @@ A check has a process of its own (#420, ADR-053), so that the memory it takes go
 
 An install run stays in the engine, and most of the memory it takes goes back when it ends (#435, ADR-054). However a run ends, the engine then has V8 collect once and return the emptied pages to the system (`giveMemoryBack` in `src/core/setup/service.ts`), and it keeps nothing of `setup-content/` between uses.
 
+In the coming Rust engine (#389, `src/engine/src/setup/`) Node does all this in one more process, which is there only while it is needed (ADR-059). The answers are the same. Quitting gives the current command of a run 6 s, not 10.
+
 Quitting during a run:
 
 - **Marker.** While a run is active (`running` or `waiting`) the empty file `setup-running` exists in the data folder, so the shell knows even with the window hidden in the tray. The engine removes a leftover one when it starts. A failed marker write is logged and never stops a run.

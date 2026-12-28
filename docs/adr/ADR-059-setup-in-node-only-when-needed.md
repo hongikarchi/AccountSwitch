@@ -10,7 +10,7 @@ The Rust engine replaces today's to hold little memory. The setup is the largest
 
 - **One process, `--setup`.** For a question that needs it the Rust engine starts the Node engine with this switch (`src/server/setup-process.ts`). It makes a `SetupService` and nothing else: no port, no `launch.json`, no accounts, connections, keys or timers. Several questions at once share one process. Today's engine without the switch is as it was.
 - **Lines of JSON over its input and output**, as for `--setup-check`, which this process still starts for a check. So nobody but the engine that started it can ask it anything, and there is no secret to keep. A question comes to it only from `setup::answer`, behind `access.rs`.
-- **It ends about a minute after the last question.** The engine asks it then for what is to outlive it. When a run is active it stays. When nobody asked meanwhile its input closes, and it ends. Following a run (`GET /setup/run`) is not a question that keeps it.
+- **It ends about a minute after the last question.** The engine asks it then for what is to outlive it. When a run is active it stays. When nobody asked meanwhile its input closes, and it ends.
 - **What outlives it, the Rust engine keeps**: the last check, how the last run went, which installs were not confirmed (SPEC 3.4) and the newest versions that were looked up (SPEC 3.13). The next process gets them in its first line. The engine does not look into the last two.
 
 ### Who answers what
@@ -37,7 +37,7 @@ The process asks for it with a line, waits for a line, and gives it back with a 
 
 ### Quitting
 
-The engine tells it to stop with a line and keeps its input open; it stops a run as today and still answers. **The current command gets 6 seconds, not 10.** A part of the Rust engine has 9 seconds to end, because up to 5 for the programs of `running.rs` come after it, and the PC program and the Mac app end the engine after 15. To give the 10 seconds back, `end()` would have to get 12.5 of the 15.
+The engine tells it to stop with a line and keeps its input open; it stops a run as today and still answers. **The current command gets 6 seconds, not 10.** A part of the Rust engine has 9 seconds to end, because up to 5 for the programs of `running.rs` come after it, and the PC program and the Mac app end the engine after 15. To give the 10 seconds back, `end()` would have to get 12.5 of the 15. A test compares the numbers.
 
 ### Where the Node engine is
 
