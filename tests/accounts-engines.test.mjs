@@ -283,7 +283,7 @@ test('a sign-in of the account in use, of another one, and as somebody else', co
   ),
 );
 
-/** One for both engines, which can be asked in different seconds. */
+/** For an hour from now. One for both engines: they are asked one after the other. */
 const RENEWED = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
 /** Answers to a renewal, by what is odd about them. */
 const RENEWALS = {
