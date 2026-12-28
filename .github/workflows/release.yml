@@ -1,15 +1,16 @@
 name: Release
 
-# A version tag (v0.1.0, matching package.json) builds the PC program and publishes it as a GitHub
-# release; installed copies update themselves from the latest release (Velopack).
-# Running it by hand builds the same files as a workflow artifact without releasing.
+# A pushed version tag (v0.1.0, matching package.json) builds the app for Windows and macOS and
+# publishes it as a GitHub release; installed copies update themselves from the latest release.
+# Running it by hand, on a tag too, builds the same files as workflow artifacts without releasing.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
+# Only the last job may write a release.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -17,6 +18,12 @@ jobs:
     env:
       REPO_URL: https://github.com/${{ github.repository }}
     steps:
+      # Takes a minute, so it runs beside the others. For the scan below.
+      - name: Start to update Defender
+        continue-on-error: true
+        shell: pwsh
+        run: Start-Process "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ArgumentList "-SignatureUpdate" -WindowStyle Hidden
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5
@@ -45,36 +52,60 @@ jobs:
         continue-on-error: true
         run: dotnet vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ github.token }} --outputDir release/installer
 
-      # Engine (removes Node's signature with the Windows SDK's signtool first), window/tray
-      # shell and Velopack packages in release/installer.
+      # The Rust engine, the Node engine (removes Node's signature with the Windows SDK's signtool
+      # first), window/tray shell and Velopack packages in release/installer.
       - run: npm run build:installer
+
+      # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
+      - name: Start the app server once
+        run: node scripts/check-app.mjs server
+
+      # The installed program needs both engines beside each other. Always on a tag, so that no release
+      # goes out without the way back.
+      - name: Open the app once
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('release/app/engine/AccountSwitch-setup.exe') != ''
+        run: node scripts/check-app.mjs app
+
+      # As after a virus scanner took it: the Node engine comes up in its place.
+      - name: Open the app once without the Rust engine
+        if: startsWith(github.ref, 'refs/tags/v') || hashFiles('release/app/engine/AccountSwitch-setup.exe') != ''
+        run: node scripts/check-app.mjs app-without-rust
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-window
+          path: ${{ runner.temp }}/window-*.png
+          if-no-files-found: ignore
+
+      # The exact files that get installed. To be read: what Defender says stops nothing here.
+      - name: Scan with Defender
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $scanner = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          $state = Get-MpComputerStatus
+          "Defender's list: $($state.AntivirusSignatureVersion) of $($state.AntivirusSignatureLastUpdated)"
+          foreach ($file in Get-Item release\engine\*.exe, release\installer\*Setup.exe) {
+            & $scanner -Scan -ScanType 3 -DisableRemediation -File $file.FullName
+            "$($file.Name): exit code $LASTEXITCODE (0: nothing found)"
+            if ($LASTEXITCODE) { "::warning::Defender on $($file.Name): exit code $LASTEXITCODE" }
+          }
+          exit 0
 
       - uses: actions/upload-artifact@v4
         with:
           name: AccountSwitch
-          path: |
-            release/installer/*Setup.exe
-            release/installer/*Portable.zip
+          path: release/installer/
 
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          dotnet vpk upload github --repoUrl $env:REPO_URL --token ${{ github.token }} `
-            --outputDir release/installer --publish --tag "${{ github.ref_name }}" `
-            --releaseName "AccountSwitch $version"
-
-  # The coming engine in Rust (src/engine, #389), beside the other jobs: checked, and asked what the
-  # tests ask today's. Nothing of it is in an installer, so no job waits for it.
+  # The Rust engine (src/engine, #389), beside the other jobs: checked, and asked what the tests ask
+  # the Node engine.
   engine:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: read
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/.build/engine-target
     steps:
@@ -96,12 +127,10 @@ jobs:
         working-directory: src/engine
       - run: npm run test:rust
 
-  # macOS (Apple silicon): tests, including the real login keychain, the app server built, ad hoc
-  # signed and started once, the menu bar app around it, and on a tag its files in the release.
+  # macOS (Apple silicon): tests, including the real login keychain, both engines built, ad hoc
+  # signed and started once, and the menu bar app around them.
   mac:
     runs-on: macos-latest
-    # On a tag the Windows job creates the release; this one adds the macOS files to it.
-    needs: windows
     steps:
       - uses: actions/checkout@v5
 
@@ -115,42 +144,29 @@ jobs:
       - run: npm test
       - run: npm run build:exe
 
-      - name: Start the app server once
-        run: |
-          export ACCOUNTSWITCH_DATA="$RUNNER_TEMP/data" ACCOUNTSWITCH_PORT=47931
-          release/engine/AccountSwitch-engine --no-open &
-          pid=$!
-          for i in $(seq 30); do curl -sf -o /dev/null http://127.0.0.1:47931/ && break; sleep 1; done
-          page=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47931/)
-          api=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:47931/api/v1/accounts)
-          kill $pid
-          echo "page $page, api $api"
-          test "$page" = 200 && test "$api" = 401
-
-      # The menu bar app with the server inside, signed ad hoc; zipped with ditto so the bundle
+      # The menu bar app with both engines inside, signed ad hoc; zipped with ditto so the bundle
       # keeps its links and permissions.
       - run: node scripts/build-mac.mjs
+      - run: npm run test:mac
 
-      # Open the app as Finder would: the server starts and answers, the window shows the page,
-      # and quitting stops the server.
+      # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
+      - name: Start the app server once
+        run: node scripts/check-app.mjs server
+
+      # Open the app as Finder would: the Rust engine starts and answers, the window shows the page,
+      # and quitting stops it and the setup part.
       - name: Open the app once
-        run: |
-          open release/mac/AccountSwitch.app
-          for i in $(seq 30); do
-            test -f "$HOME/Library/Application Support/AccountSwitch/launch.json" && break; sleep 1
-          done
-          sleep 5
-          pgrep -fl AccountSwitch-engine
-          screencapture -x "$RUNNER_TEMP/window.png"
-          osascript -e 'tell application "AccountSwitch" to quit'
-          sleep 5
-          if pgrep -fl AccountSwitch-engine; then echo "server still running"; exit 1; fi
+        run: node scripts/check-app.mjs app
+
+      # As after a virus scanner took it: the Node engine comes up in its place.
+      - name: Open the app once without the Rust engine
+        run: node scripts/check-app.mjs app-without-rust
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: macos-window
-          path: ${{ runner.temp }}/window.png
+          path: ${{ runner.temp }}/window-*.png
 
       # The update feed, signed with the key installed copies trust (the secret).
       - run: node scripts/appcast.mjs
@@ -165,9 +181,61 @@ jobs:
             release/mac/AccountSwitch-mac.zip
             release/mac/appcast.xml
 
-      - name: Add to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
+  # The release, once every job above passed on both systems. It is a draft, which nobody else sees,
+  # until all files of both systems are in it. When this job fails, delete the draft before running
+  # it again: `gh release delete <tag>`. By hand it only looks whether the files are there.
+  publish:
+    needs: [windows, engine, mac]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: AccountSwitch
+          path: release/installer
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: AccountSwitch-macos-arm64
+          path: release/mac
+
+      - run: dotnet tool restore
+
+      - name: List what belongs in the release
         run: |
-          gh release upload "${{ github.ref_name }}" --clobber             release/mac/AccountSwitch.dmg release/mac/AccountSwitch-mac.zip release/mac/appcast.xml
+          version=$(node -p "require('./package.json').version")
+          ls release/installer/*-win-{Setup.exe,Portable.zip} release/installer/*-"$version"-*.nupkg \
+            release/mac/{AccountSwitch.dmg,AccountSwitch-mac.zip,appcast.xml} | tee files.txt
+
+      # Without `--publish` it stays a draft. It also writes the lists that installed copies on
+      # Windows read: releases.win.json and RELEASES.
+      - name: Make a draft with the Windows files
+        if: github.event_name == 'push'
+        run: |
+          dotnet vpk upload github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN" \
+            --outputDir release/installer --tag "$TAG" --releaseName "AccountSwitch ${TAG#v}"
+
+      - name: Add the macOS files
+        if: github.event_name == 'push'
+        run: gh release upload "$TAG" release/mac/*
+
+      - name: Publish it when every file is in it
+        if: github.event_name == 'push'
+        run: |
+          gh release view "$TAG" --json assets -q '.assets[] | "\(.digest) \(.name)"' | tee uploaded.txt
+          while read -r file; do
+            grep -Fxq "sha256:$(sha256sum < "$file" | cut -c1-64) ${file##*/}" uploaded.txt ||
+              { echo "::error::The release lacks $file"; exit 1; }
+          done < files.txt
+          grep -q ' releases.win.json$' uploaded.txt
+          grep -q ' RELEASES$' uploaded.txt
+          gh release edit "$TAG" --draft=false
