@@ -97,6 +97,16 @@ export function changedFrom(app, given) {
   const [own, got] = [app.environment, given].map((env) =>
     Object.fromEntries(Object.entries(env).map(([name, value]) => [name.toUpperCase(), value])),
   );
+  // When it starts on a Mac, today's engine adds the install folders to its PATH (SPEC 3.12). The Rust
+  // engine does not yet: that comes with the setup (#438), and this condition then goes.
+  if (process.platform === 'darwin' && engine === 'node')
+    own.PATH = [
+      own.PATH,
+      join(own.HOME, '.local/bin'),
+      join(own.HOME, '.local/node/bin'),
+      '/opt/homebrew/bin',
+      '/usr/local/bin',
+    ].join(delimiter);
   // Node gives these to every program it starts on Windows, the engine too.
   for (const name of ['HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'USERDOMAIN', 'USERNAME'])
     delete got[name];
