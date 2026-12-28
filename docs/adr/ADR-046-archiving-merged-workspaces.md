@@ -21,7 +21,7 @@ Paseo has a switch for it, `daemon.autoArchiveAfterMerge`. It was tried with Pas
 - **What the backup leaves out on purpose**: folders an install or a build makes again (the skill's section 3).
 - **An archive by hand.** Paseo asks before it takes uncommitted files, and says nothing about ignored ones. A worktree without a teardown is still the coordinator's to back up first.
 - **Someone turning Paseo's own switch on.** Then Paseo archives as described above, whatever the plugin thinks.
-- **A plugin that stopped without anyone noticing.** Paseo does not start a crashed plugin again before its next start. Tabs pile up again; that is the only sign.
+- **A plugin that stopped without anyone noticing.** Paseo does not start a crashed plugin again before its next start. Workspaces pile up again; that is the only sign, and hidden ones pile up where only the coordinator looks (the skill's section 3, step 4).
 
 ## Consequences
 

@@ -159,7 +159,7 @@ It asks Paseo for an ordinary archive, never a forced one, only when all of this
 - the `paseo.json` in that worktree has a `worktree.teardown` that runs `worktree-backup`;
 - no agent there is running, waiting or failed, nothing is uncommitted, and the worktree's last commit is the last commit of the pull request.
 
-Anything it cannot read counts as no. It looks again at every change Paseo reports for the workspace, so one that was refused goes once the reason is gone. Hidden (background) workspaces are followed too (#432). Paseo asks for a hidden workspace's pull request only while something there is watched, so the plugin subscribes to one agent of each. When the folder stays behind because the backup failed, it sends a Paseo notification that names the folder. When it is off, missing or has crashed, nothing is archived.
+Anything it cannot read counts as no. It looks again at every change Paseo reports for the workspace, so one that was refused goes once the reason is gone. Hidden (background) workspaces are followed too (#432); for that the plugin subscribes to one agent of each (ADR-046 says why). When the folder stays behind because the backup failed, it sends a Paseo notification that names the folder. When it is off, missing or has crashed, nothing is archived.
 
 Its row, `paseo-plugin`, is planned from `plugins.accountswitch-archive-merged` in the config already read:
 - not registered: 추가. The files are written and `paseo plugin install <folder>` registers it. When that fails, usually because Paseo is closed, the entry is added to the config's `plugins` map as the user's other plugins are kept, and Paseo starts it the next time it opens. A Paseo older than the plugin's `requirements` refuses to start it and nothing is archived.

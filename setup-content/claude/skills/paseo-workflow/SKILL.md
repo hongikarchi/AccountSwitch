@@ -1,11 +1,11 @@
 ---
 name: paseo-workflow
-description: Runs a project the Paseo way. Paseo 방식으로 세팅해줘, 작업 탭 만들어줘, 이거 맡겨. Uses one coordinator tab in the main checkout plus one Paseo worktree workspace (and agent) per task, so each task's diff shows in Paseo's Changes panel. Use when the user asks to set up or use this workflow in a project, to hand a task to a new tab, or to archive finished task tabs.
+description: Runs a project the Paseo way. Paseo 방식으로 세팅해줘, 작업 탭 만들어줘, 이거 맡겨. Uses one coordinator tab in the main checkout plus one hidden Paseo worktree workspace (and agent) per task. Use when the user asks to set up or use this workflow in a project, to hand a task to a new tab, or to archive finished task tabs.
 ---
 
 # Paseo workflow
 
-One task, one workspace. The coordinator tab talks to the user, writes issues, hands out tasks, merges, deploys, and cleans up. It changes no code. Each task runs in its own Paseo workspace on a new git worktree and branch, with its own agent, so Paseo's Changes panel shows that task's diff.
+One task, one workspace. The coordinator tab talks to the user, writes issues, hands out tasks, merges, deploys, and cleans up. It changes no code. Each task runs in its own Paseo workspace on a new git worktree and branch, with its own agent. That workspace is normally hidden from the user's sidebar, and the user talks to the coordinator only.
 
 Requires the Paseo MCP tools (`mcp__paseo__*`). If they are missing, say so and stop.
 
@@ -134,14 +134,15 @@ To an agent on another computer (Paseo's connected hosts, `serverId`): read `ref
    - `branchName` and `worktreeSlug`: `<prefix>_<task>` (Names)
    - `title`: `#<issue> <short task>` in the user's language (Names), the same text as the agent's title in step 5
    - `path`: the main checkout
-   - `background: false`
+   - `background: true`, which hides it and cannot be changed later. `false` only when the user has to work or look in that tab themself, or has asked to see it (for a hidden one, step 6)
 4. Check that `.worktreeinclude` copied the gitignored files into the worktree. Copy any that are missing from the main checkout by hand. Never copy secrets you have not been asked to copy.
 5. Look at this computer's limit of running agents (`references/several-computers.md`, section 2), then create the agent with `mcp__paseo__create_agent`:
    - `workspaceId` from step 3
+   - `background: false`, in a hidden workspace too: Paseo leaves a hidden agent out of its workspace's status, and the plugin may then never archive that workspace (section 3, step 4)
    - **The model setting that fits the task.** Call `mcp__paseo__list_profiles` and read each profile's `notes`. Pick the one whose notes fit this task (for example a hard task, an everyday task, image work) and copy it: `provider: "<provider>/<model>"`, `settings.modeId`, `settings.thinkingOptionId`, and, when the profile has them, `systemPrompt` as `settings.systemPrompt` and `options` as `settings.features`. When no profile fits, use the one for everyday work. When there are no profiles, use `claude/<model>` with the current default model from `mcp__paseo__list_models` and the `settings.modeId` that matches the user's usual mode.
    - `title` from the naming table
-   - a self-contained brief: the issue number, "work in place, no new worktree, don't touch the main checkout", the files and rules that matter, how to verify (only the checks that cover the changed files; the full set runs once, in CI, as global CLAUDE.md "Checks and merging" says), PR and merge rules (merge only when every check on the latest commit passes; wait for CI with auto-merge or `gh pr checks <n> --watch`, never by ending the turn), what to update in the issue, and "reply at the end in the user's language, short".
-6. Tell the user which tab was created, with which model setting, and that its Changes panel shows the work.
+   - a self-contained brief: the issue number, "work in place, no new worktree, don't touch the main checkout", for a hidden workspace "nobody sees this tab: never ask the user here (no AskUserQuestion); end your turn with the question, or with what the user has to do, and the coordinator gets it answered; do this before you merge or turn on auto-merge, because a merged task may be archived at once", the files and rules that matter, how to verify (only the checks that cover the changed files; the full set runs once, in CI, as global CLAUDE.md "Checks and merging" says), PR and merge rules (merge only when every check on the latest commit passes; wait for CI with auto-merge or `gh pr checks <n> --watch`, never by ending the turn), what to update in the issue, and "reply at the end in the user's language, short".
+6. Tell the user the task's title and its model setting, and later its pull request; name a tab only when it is a visible one. Stay subscribed (Notes). When the agent's turn ends with a question or something the user has to do, bring it to the user and pass the answer on with `send_agent_prompt`; a permission prompt likewise, with `respond_to_permission`. A user who wants to look at the work, such as its Changes panel, turns on "Show background" (백그라운드 표시) in the sidebar's "Display preferences" (표시 설정).
 
 Independent tasks can run in parallel. Before handing out two tasks that may claim the same sequential numbers or the same files, assign them up front. Examples: ADR numbers, migration numbers, error codes, local ports.
 
@@ -149,7 +150,7 @@ Independent tasks can run in parallel. Before handing out two tasks that may cla
 
 1. Verify; don't relay. Check that the PR merged, that every check on its final commit passed (`gh pr view <n> --json statusCheckRollup`), and that the deploy or health check succeeded where relevant. Read the results; do not run the tests again yourself unless the repository has no CI and the agent did not report its own run. If the agent's last reply says it is waiting for CI, it is not finished: send it a message to wait with `gh pr checks <n> --watch` and merge.
 2. Report to the user in plain words: what changed, what they should check, and anything the agent chose for them.
-3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the Changes panel first, wait for their word, with the merge too: after it the plugin may archive at once (step 4). A workspace on another computer: `references/several-computers.md`, section 5.
+3. **Archive, with the backup.** Archiving deletes the worktree for good, gitignored files included. A user lost renders, reference images, and an uploaded drawing this way, so the backup runs as Paseo's teardown and cannot be skipped. If the user said they want to look at the work first (section 2, step 6), wait for their word, with the merge too: after it the plugin may archive at once (step 4). A workspace on another computer: `references/several-computers.md`, section 5.
    1. See what will be copied: `node "$HOME/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs" --worktree <worktree> --list`. If it says no backup folder is set on this PC, ask the user and set it (section 1, step 3).
    2. Archive the workspace (`mcp__paseo__archive_workspace`, without `force`). Paseo looks first: when an agent is running there or `git status` shows anything, it answers "Archive blocked" and changes nothing. When only untracked files are in the way, run the script with `--clear`, which deletes them after they arrived in the backup, and archive again. Changed tracked files are the user's to decide.
    3. Read the answer:
@@ -163,10 +164,12 @@ Independent tasks can run in parallel. Before handing out two tasks that may cla
    5. Tell the user what was copied and where, and what was left and why. Say so when there was nothing to copy.
 
    **By hand**, only when no teardown will run: the worktree's `paseo.json` has none (a project not set up this way, or a worktree older than the setup), or Paseo made the worktree from a fork's pull request. Paseo then deletes the ignored files without a word. Run the script with `--clear` before archiving, and archive only when it exits 0.
-4. **When the tab is already gone.** The plugin `accountswitch-archive-merged` archives a task's workspace by itself, without `force`, once its PR is merged, its `paseo.json` runs the backup, no agent is running there, and nothing is uncommitted or unpushed. It leaves every other workspace to you, also one whose PR merged while Paseo was closed. Steps 1 and 2 stay yours, and then:
+4. **When the workspace is already gone.** The plugin `accountswitch-archive-merged` archives a task's workspace by itself, without `force`, once its PR is merged, its `paseo.json` runs the backup, no agent is running there, and nothing is uncommitted or unpushed. It leaves every other workspace to you, also one whose PR merged while Paseo was closed. Steps 1 and 2 stay yours, and then:
    - Find the backup, `<backup folder>/<task branch>/<YYYY-MM-DD>/`, and tell the user what is in it.
    - In the main checkout, after the fast-forward pull: `git branch -d <branch>`, never `-D`.
-   - Look for folders that stayed behind: a worktree in `git worktree list` that no workspace in `list_workspaces` has. When a backup fails the tab goes and the folder stays, and only a Paseo notification says so. Go on with step 3.4.
+   - Compare `git worktree list` with `list_workspaces`, called with the project's `projectId`, `includeBackground: true` and `limit: 100`. Otherwise hidden workspaces or those past the limit are missing, and a task still at work looks like a folder that stayed behind. When it answers `hasMore: true`, remove nothing.
+     - A worktree without a workspace is a folder that stayed behind. When a backup fails the tab goes and the folder stays, and only a Paseo notification says so. Go on with step 3.4.
+     - A task workspace whose PR is merged (`gh pr list --state merged --head <branch>`) was left to you, unless the user wants to look at it first or restored it. Nobody else sees a hidden one. Go on with step 3.
 
    No tab lives on through several PRs: its PR merges and it goes. The next piece of work is a new task (section 2).
 
@@ -197,7 +200,8 @@ Limits of Paseo's teardown:
 
 ## Notes
 
-- **Who gets notified** is a subscription. `create_agent` subscribes you to the agent it makes; keep that for your own task agents, because you verify their work. `send_agent_prompt` never changes a subscription.
+- **Who gets notified** is a subscription. `create_agent` subscribes you to the agent it makes; keep that for your own task agents, because you verify their work and Paseo sends the user no notification from them. `send_agent_prompt` never changes a subscription.
+  A new coordinator conversation takes over the project's tasks that an earlier one handed out: find their agents with `list_agents` (`includeBackground: true`, `limit: 100`) and `subscribe_agent` to them. Their permission prompts only the user can answer (section 2, step 6, says how to get there).
   For another project's coordinator or any other agent that is not your task's: only send, never `subscribe_agent`, and create with `detached: true` (it then does not subscribe). Otherwise Paseo reports every later finish and question from that tab, and you cannot answer those: it refuses `respond_to_permission` for agents that are not your descendants. `unsubscribe_agent` ends one that exists.
   The receiver replies only if the sender asked for a reply, with its own `send_agent_prompt`.
 - The coordinator's branch is the base branch work starts from. In the integration flow that is not the production branch: production-only hotfixes get their own workspace branched from the production branch. In the direct flow every task, a hotfix included, starts from the default branch.
