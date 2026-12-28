@@ -1,398 +1,395 @@
-import test from 'node:test';
+// Who is signed in and how much of the limits is used (SPEC 2.2), and which account auto switch
+// picks by that (SPEC 2.3): asked of a whole engine on a scratch computer whose services and clock
+// are stand-ins (helpers/accounts.mjs).
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
-import { AccountUsageService } from '../src/core/accounts/account-usage.ts';
-import { LoginExpired } from '../src/core/accounts/token-refresh.ts';
+import {
+  CLAUDE,
+  CODEX,
+  HOUR,
+  MINUTE,
+  claudeUsage,
+  codexLogin,
+  codexUsage,
+  computer,
+  get,
+  jwt,
+  put,
+  until,
+} from './helpers/accounts.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const jwt = (payload) =>
-  ['e30', Buffer.from(JSON.stringify(payload)).toString('base64url'), 'sig'].join('.');
+const { test } = engineTests(import.meta);
 
-async function fixture(t, extra = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'accountswitch-usage-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const home = join(root, 'home');
-  await mkdir(join(home, '.claude'), { recursive: true });
-  await mkdir(join(home, '.codex'), { recursive: true });
-  await writeFile(
-    join(home, '.claude', '.credentials.json'),
-    JSON.stringify({
-      claudeAiOauth: {
-        accessToken: 'claude-a',
-        expiresAt: Date.now() + 3600_000,
-        subscriptionType: 'max',
-      },
-    }),
-  );
-  await writeFile(
-    join(home, '.claude.json'),
-    JSON.stringify({ oauthAccount: { emailAddress: 'a@example.com' } }),
-  );
-  const codexAuth = (token, email, plan) =>
-    JSON.stringify({
-      tokens: {
-        access_token: jwt({ exp: Math.floor(Date.now() / 1000) + 3600, token }),
-        account_id: 'acct-' + token,
-        id_token: jwt({ email, 'https://api.openai.com/auth': { chatgpt_plan_type: plan } }),
-      },
-    });
-  await writeFile(join(home, '.codex', 'auth.json'), codexAuth('one', 'one@example.com', 'pro'));
-  const profiles = new AccountProfiles(join(root, 'profiles'), () => false);
-  const second = profiles.add('codex-cli', 'Second');
-  await writeFile(
-    join(profiles.directory('codex-cli', second.id), 'auth.json'),
-    codexAuth('two', 'two@example.com', 'plus'),
-  );
-  const calls = [];
-  const usage = { one: 95, two: 10 };
-  const service = new AccountUsageService({
-    profiles,
-    file: join(root, 'usage-settings.json'),
-    home,
-    ...extra,
-    fetch: async (url, init) => {
-      calls.push({ url, auth: init.headers.Authorization });
-      if (url.includes('anthropic'))
-        return Response.json({
-          five_hour: { utilization: 12, resets_at: '2026-09-29T05:00:00Z' },
-          seven_day: { utilization: 40, resets_at: '2026-10-01T00:00:00Z' },
-          limits: [
-            {
-              kind: 'weekly_scoped',
-              percent: 55,
-              resets_at: '2026-10-02T00:00:00Z',
-              scope: { model: { display_name: 'Fable' } },
-            },
-            { kind: 'weekly', percent: 40 },
-            'unexpected',
-          ],
-        });
-      const who = JSON.parse(
-        Buffer.from(init.headers.Authorization.split(' ')[1].split('.')[1], 'base64url'),
-      ).token;
-      return Response.json({
-        email: who + '@example.com',
-        plan_type: who === 'one' ? 'pro' : 'plus',
-        rate_limit: {
-          limit_reached: false,
-          primary_window: {
-            used_percent: usage[who],
-            limit_window_seconds: 604800,
-            reset_at: 1791066305,
-          },
-          secondary_window: null,
-        },
-      });
+const inSeconds = (ms) => Math.floor((Date.now() + ms) / 1000);
+/** How often the service was asked for the use, of anybody or of one login. */
+const lookups = (pc, provider, token) =>
+  pc.asked.filter(
+    (it) => it.what === `${provider.split('-')[0]} usage` && (!token || it.token === token),
+  ).length;
+/** ChatGPT's answers by the login that asks: a number is the use of the week in percent. */
+const answersCodex = (pc, used) =>
+  (pc.answers['codex usage'] = ({ token }) =>
+    typeof used[token] === 'number' ? [200, codexUsage(used[token])] : (used[token] ?? [500, {}]));
+/** Auto switch on, on a computer with two ChatGPT accounts: `one` of the terminal, and `two`. */
+async function twoAccounts(t, used, more) {
+  const pc = await computer(t, { minute: 100, ...more });
+  pc.signIn(CODEX, 'one');
+  const id = await pc.add(CODEX, 'Second');
+  pc.signIn(CODEX, 'two', id);
+  answersCodex(pc, used);
+  return { pc, id };
+}
+const inUse = async (pc) => (await pc.ok('')).active[CODEX];
+
+test('accounts show who is signed in and what is used, and tokens are never returned', async (t) => {
+  const pc = await computer(t, {
+    // From an earlier version: ignored, and gone once a setting is changed.
+    prepare({ profiles }) {
+      mkdirSync(profiles);
+      put(join(profiles, 'usage-settings.json'), OLD_SETTINGS);
     },
   });
-  return { service, second, calls, profiles, usage, home };
-}
-
-test('accounts show who is signed in, and tokens are never returned', async (t) => {
-  const { service } = await fixture(t);
-  // A saved "usage lookup: off" from an earlier version is ignored.
-  service.setSettings({ usageLookup: false });
-  assert.equal('usageLookup' in service.settings(), false);
-  const rows = await service.all();
+  const id = await pc.add(CODEX, 'Second');
+  const { access_token: token } = codexLogin('two', { exp: 1 }).tokens;
+  pc.signIn(CLAUDE, 'claude-a', undefined, {
+    expiresAt: Date.now() + HOUR,
+    refreshTokenExpiresAt: 1791066305000,
+    subscriptionType: 'max',
+  });
+  pc.signIn(CODEX, 'one', undefined, { exp: inSeconds(HOUR), plan: 'pro' });
+  pc.signIn(CODEX, 'two', id, { exp: inSeconds(HOUR), plan: 'plus' });
+  pc.answers['claude usage'] = () => [
+    200,
+    {
+      five_hour: { utilization: 12, resets_at: '2026-09-29T05:00:00Z' },
+      seven_day: { utilization: 40, resets_at: '2026-10-01T00:00:00.123456+00:00' },
+      limits: [
+        {
+          kind: 'weekly_scoped',
+          percent: 55,
+          resets_at: '2026-10-02T00:00:00Z',
+          scope: { model: { display_name: 'Fable' } },
+        },
+        { kind: 'weekly', percent: 40 },
+        'unexpected',
+      ],
+    },
+  ];
+  pc.answers['codex usage'] = () => [200, codexUsage(95)];
+  const { settings, rows } = await pc.usage();
+  assert.deepEqual(settings, { autoSwitch: false, threshold: 85 });
+  const [claude, one, two] = rows;
+  const { checkedAt } = claude;
+  assert.ok(Math.abs(Date.now() - Date.parse(checkedAt)) < MINUTE);
+  assert.deepEqual(claude, {
+    provider: CLAUDE,
+    id: 'default',
+    signedIn: true,
+    email: 'claude-a@example.com',
+    plan: 'max',
+    loginEndsAt: '2026-10-03T22:25:05.000Z',
+    session: { percent: 12, resetsAt: '2026-09-29T05:00:00.000Z' },
+    weekly: { percent: 40, resetsAt: '2026-10-01T00:00:00.123Z' },
+    models: [{ name: 'Fable', percent: 55, resetsAt: '2026-10-02T00:00:00.000Z' }],
+    limitReached: false,
+    state: 'ok',
+    checkedAt,
+  });
+  // A window of Codex says how long it is; none shorter than a week leaves no session.
+  assert.deepEqual(one, {
+    provider: CODEX,
+    id: 'default',
+    signedIn: true,
+    email: 'one@example.com',
+    plan: 'pro',
+    weekly: { percent: 95, resetsAt: '2026-10-03T22:25:05.000Z', windowSeconds: 604800 },
+    limitReached: false,
+    state: 'ok',
+    checkedAt: one.checkedAt,
+  });
+  assert.deepEqual([two.id, two.email, two.plan], [id, 'two@example.com', 'plus']);
+  const text = JSON.stringify(rows);
+  for (const secret of ['claude-a"', token.split('.')[1].slice(0, 10), 'e30.'])
+    assert.equal(text.includes(secret), false, 'tokens are never returned');
+  // ChatGPT is told whose workspace is meant.
+  const asked = pc.asked.filter((it) => it.what === 'codex usage');
   assert.deepEqual(
-    rows.map((row) => [row.provider, row.email, row.plan, row.state]),
+    asked.map((it) => it.headers['chatgpt-account-id']),
+    ['one', 'two'],
+  );
+
+  // Each account is asked for once in three minutes; 새로고침 asks again after one.
+  assert.equal(pc.asked.length, 3);
+  await pc.usage();
+  await pc.usage(true);
+  pc.advance(2 * MINUTE);
+  await pc.usage();
+  assert.equal(pc.asked.length, 3);
+  await pc.usage(true);
+  assert.equal(pc.asked.length, 6);
+  pc.advance(3 * MINUTE);
+  await pc.usage();
+  assert.equal(pc.asked.length, 9);
+
+  const file = join(pc.profiles, 'usage-settings.json');
+  assert.deepEqual(get(file), OLD_SETTINGS);
+  const changed = { autoSwitch: false, threshold: 80 };
+  assert.deepEqual(await pc.ok('/usage-settings', { threshold: 80 }), { settings: changed });
+  assert.equal(readFileSync(file, 'utf8'), JSON.stringify(changed));
+  for (const wrong of [{ threshold: 49 }, { threshold: 101 }, { threshold: 80.5 }, { more: 1 }])
+    await pc.refused('/usage-settings', wrong, 'INVALID_INPUT', 400);
+  assert.deepEqual(get(file), changed);
+});
+const OLD_SETTINGS = { usageLookup: false, autoSwitch: false, threshold: 85 };
+
+test('an account that is signed out is not asked about', async (t) => {
+  const pc = await computer(t);
+  const { rows } = await pc.usage();
+  assert.deepEqual(
+    rows,
+    [CLAUDE, CODEX].map((provider) => ({
+      provider,
+      id: 'default',
+      signedIn: false,
+      limitReached: false,
+      state: 'signed-out',
+    })),
+  );
+  assert.deepEqual(pc.asked, []);
+});
+
+test('an expired login is renewed before its use is looked up', async (t) => {
+  const pc = await computer(t);
+  const id = await pc.add(CLAUDE, 'Other');
+  pc.signIn(CLAUDE, 'old', id, { expiresAt: Date.now() - 1000, refreshToken: 'r' });
+  pc.answers['claude renewal'] = () => [
+    200,
+    { access_token: 'new', refresh_token: 'r+', expires_in: 3600 },
+  ];
+  assert.equal((await pc.usage()).of(CLAUDE, id).state, 'ok');
+  assert.deepEqual(
+    pc.asked.map((it) => [it.what, it.token]),
     [
-      ['claude-cli', 'a@example.com', 'max', 'ok'],
-      ['codex-cli', 'one@example.com', 'pro', 'ok'],
-      ['codex-cli', 'two@example.com', 'plus', 'ok'],
+      ['claude renewal', undefined],
+      ['claude usage', 'new'],
     ],
   );
-  assert.ok(!JSON.stringify(rows).includes('claude-a'), 'tokens are never returned');
 });
 
-test('an expired login is renewed before its usage is looked up; a refused one waits', async (t) => {
-  let renewals = 0;
-  let answer = 'refreshed';
-  let clock = Date.now();
-  const credentials = (home, token, expiresAt) =>
-    writeFile(
-      join(home, '.claude', '.credentials.json'),
-      JSON.stringify({ claudeAiOauth: { accessToken: token, expiresAt, subscriptionType: 'max' } }),
+for (const provider of [CLAUDE, CODEX])
+  test(`${provider}: a service that was asked too often is left alone as long as it says, and five minutes at least`, async (t) => {
+    const inTwenty = (now) => new Date(now + 20 * MINUTE).toUTCString();
+    await Promise.all(
+      [
+        ['1200', 20],
+        [inTwenty, 20],
+        ['60', 5],
+        ['0', 5],
+        ['soon', 5],
+        [undefined, 5],
+      ].map(async ([header, minutes]) => {
+        const pc = await computer(t);
+        const second = await pc.add(CODEX, 'Second');
+        pc.signIn(provider, 'one');
+        pc.signIn(CODEX, 'two', second);
+        const what = provider === CLAUDE ? 'claude usage' : 'codex usage';
+        const usual = pc.answers[what];
+        let refusal;
+        pc.answers[what] = (it) => (it.token === 'one' && refusal) || usual(it);
+        const get = async (refresh) => (await pc.usage(refresh)).of(provider);
+        const { checkedAt } = await get();
+
+        pc.advance(10 * MINUTE);
+        const value = typeof header === 'function' ? header(Date.now() + pc.ahead()) : header;
+        refusal = [429, {}, value && { 'Retry-After': value }];
+        const refused = await get();
+        const told = [refused.state, refused.error, refused.checkedAt];
+        // The last numbers stand, and how long to wait is the engine's own business.
+        assert.deepEqual(told, ['error', 'HTTP_429', checkedAt], value);
+        assert.equal('waitMs' in refused || 'fetchedAt' in refused, false, value);
+
+        // Not even when a person presses 새로고침. Another account has its own allowance.
+        const [asked, other] = [lookups(pc, provider, 'one'), lookups(pc, CODEX, 'two')];
+        pc.advance((minutes - 0.5) * MINUTE);
+        await get(true);
+        assert.equal(lookups(pc, provider, 'one'), asked, value);
+        assert.equal(lookups(pc, CODEX, 'two'), other + 1, value);
+        pc.advance(0.5 * MINUTE);
+        refusal = [500, {}];
+        assert.equal((await get()).error, 'HTTP_500');
+        assert.equal(lookups(pc, provider, 'one'), asked + 1, value);
+        // Any other failure ends the wait.
+        pc.advance(3 * MINUTE);
+        await get();
+        assert.equal(lookups(pc, provider, 'one'), asked + 2, value);
+      }),
     );
-  const { service, calls, home } = await fixture(t, {
-    now: () => clock,
-    refresh: async (provider, id) => {
-      renewals++;
-      assert.deepEqual([provider, id], ['claude-cli', 'default']);
-      if (answer === 'refused') throw new LoginExpired('invalid_grant');
-      await credentials(home, 'claude-new', Date.now() + 3600_000);
-      return 'refreshed';
-    },
   });
-  await credentials(home, 'claude-old', clock - 1000);
-  const renewed = await service.get('claude-cli', 'default');
-  assert.equal(renewed.state, 'ok');
-  assert.equal(renewals, 1);
-  assert.equal(calls.at(-1).auth, 'Bearer claude-new');
-
-  // Refused (the login itself expired): say so, touch nothing, and do not ask again for an hour.
-  await credentials(home, 'claude-dead', Date.now() - 1000);
-  answer = 'refused';
-  clock += 4 * 60_000;
-  const refused = await service.get('claude-cli', 'default', true);
-  assert.deepEqual([refused.state, refused.error], ['token-expired', 'LOGIN_EXPIRED']);
-  clock += 4 * 60_000;
-  await service.get('claude-cli', 'default', true);
-  assert.equal(renewals, 2);
-});
-
-test('usage lookup reads each account once per interval and auto-switch picks the most headroom', async (t) => {
-  const { service, second, calls } = await fixture(t);
-  service.setSettings({ autoSwitch: true, threshold: 90 });
-  const [claude, one, two] = await service.all();
-  assert.deepEqual(claude.session, { percent: 12, resetsAt: '2026-09-29T05:00:00.000Z' });
-  assert.equal(claude.weekly.percent, 40);
-  // Per-model weekly limits (Fable) from the `limits` list; other entries are skipped.
-  assert.deepEqual(claude.models, [
-    { name: 'Fable', percent: 55, resetsAt: '2026-10-02T00:00:00.000Z' },
-  ]);
-  assert.equal(one.weekly.percent, 95);
-  assert.equal(two.weekly.percent, 10);
-  assert.equal(calls.length, 3);
-  await service.all();
-  assert.equal(calls.length, 3, 'cached within the interval');
-  // The selected ChatGPT account is at 95% (over 90%): the next request goes to the second one.
-  assert.deepEqual(await service.choose('codex-cli', 'default'), {
-    id: second.id,
-    switched: true,
-    from: 'default',
-    limited: false,
-  });
-  assert.deepEqual(await service.choose('claude-cli', 'default'), {
-    id: 'default',
-    switched: false,
-  });
-  service.setSettings({ autoSwitch: false });
-  assert.deepEqual(await service.choose('codex-cli', 'default'), {
-    id: 'default',
-    switched: false,
-  });
-});
-
-test('a service that was asked too often is left alone as long as it says, and five minutes at least', async (t) => {
-  const inTwenty = (now) => new Date(now + 20 * 60_000).toUTCString();
-  for (const provider of ['claude-cli', 'codex-cli'])
-    for (const [header, minutes] of [
-      ['1200', 20],
-      [inTwenty, 20],
-      ['60', 5],
-      ['0', 5],
-      ['soon', 5],
-      [undefined, 5],
-    ]) {
-      let clock = Date.now();
-      let refusal;
-      const { service, second } = await fixture(t, { now: () => clock });
-      const { fetch } = service.options;
-      let asked = 0;
-      service.options.fetch = async (...args) => {
-        asked++;
-        return refusal ?? fetch(...args);
-      };
-      const { checkedAt } = await service.get(provider, 'default');
-      clock += 10 * 60_000;
-      const value = typeof header === 'function' ? header(clock) : header;
-      const what = `${provider} ${value}`;
-      refusal = new Response('', { status: 429, headers: value ? { 'Retry-After': value } : {} });
-      const refused = await service.get(provider, 'default');
-      assert.deepEqual([refused.state, refused.error], ['error', 'HTTP_429'], what);
-      // The last numbers stand, and how long to wait is the service's own business.
-      assert.equal(refused.checkedAt, checkedAt, what);
-      assert.equal('waitMs' in refused || 'fetchedAt' in refused, false, what);
-      // Not even when a person presses 새로고침.
-      clock += (minutes - 0.1) * 60_000;
-      asked = 0;
-      await service.get(provider, 'default', true);
-      assert.equal(asked, 0, what);
-      // Another account has its own allowance.
-      await service.get('codex-cli', second.id);
-      assert.equal(asked, 1, what);
-      clock += 0.1 * 60_000;
-      refusal = new Response('', { status: 500 });
-      await service.get(provider, 'default');
-      assert.equal(asked, 2, what);
-      // Any other failure ends the wait.
-      clock += 3 * 60_000;
-      await service.get(provider, 'default');
-      assert.equal(asked, 3, what);
-    }
-});
 
 test('numbers from before the clock was put back are read anew', async (t) => {
-  let clock = Date.now();
-  const { service, calls } = await fixture(t, { now: () => clock });
-  await service.get('claude-cli', 'default');
-  clock -= 9 * 60 * 60_000;
-  await service.get('claude-cli', 'default');
-  assert.equal(calls.length, 2);
+  const pc = await computer(t);
+  pc.signIn(CLAUDE, 'one');
+  await pc.usage();
+  pc.advance(-9 * HOUR);
+  await pc.usage();
+  assert.equal(lookups(pc, CLAUDE), 2);
 });
 
 test('use is told of whoever is signed in now, never with the numbers of the one before', async (t) => {
-  let hold;
-  let refresh = async () => 'failed';
-  const { service, home, calls } = await fixture(t, { refresh: () => refresh() });
-  const lookups = () => calls.filter((call) => call.url.includes('anthropic')).length;
-  const signIn = async (who, token, expiresAt = Date.now() + 3600_000) => {
-    const claudeAiOauth = { accessToken: token, expiresAt };
-    await writeFile(join(home, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth }));
-    const oauthAccount = { emailAddress: `${who}@example.com` };
-    await writeFile(join(home, '.claude.json'), JSON.stringify({ oauthAccount }));
+  const pc = await computer(t);
+  // Each login has numbers of its own; `hold` keeps the answer to the first one back.
+  const used = { 'claude-a': 11, 'claude-b': 22, 'claude-c': 33 };
+  const { promise: hold, resolve: release } = Promise.withResolvers();
+  pc.answers['claude usage'] = async ({ token }) => {
+    if (token === 'claude-a') await hold;
+    return [200, claudeUsage(used[token], 0)];
   };
-  // Each token has numbers of its own; `hold` keeps the answer to the first one back.
-  const { fetch } = service.options;
-  service.options.fetch = async (url, init) => {
-    await fetch(url, init);
-    const token = init.headers.Authorization.split('-')[1];
-    if (token === 'a') await hold;
-    return Response.json({ five_hour: { utilization: { a: 11, b: 22, c: 33 }[token] } });
+  const signIn = (who, token, more) => {
+    const { credentials, config } = pc.files();
+    put(credentials, { claudeAiOauth: { accessToken: token, ...more } });
+    put(config, { oauthAccount: { emailAddress: `${who}@example.com` } });
   };
   const get = async () => {
-    const { email, session } = await service.get('claude-cli', 'default');
+    const { email, session } = (await pc.usage()).of(CLAUDE);
     return [email, session?.percent];
   };
-  let release;
-  hold = new Promise((resolve) => (release = resolve));
+  signIn('a', 'claude-a');
   const early = get();
-  while (!lookups()) await new Promise((resolve) => setImmediate(resolve));
-  await signIn('b', 'claude-b');
+  await until(() => lookups(pc, CLAUDE), 'the first question');
+  signIn('b', 'claude-b');
   assert.deepEqual(await get(), ['b@example.com', 22]);
   release();
   assert.deepEqual(await early, ['b@example.com', 22]);
   // What came late did not replace the numbers, and those are not asked for again.
   assert.deepEqual(await get(), ['b@example.com', 22]);
-  assert.equal(lookups(), 2);
+  assert.equal(lookups(pc, CLAUDE), 2);
 
   // The same person's new login keeps the numbers; another person's does not.
-  await signIn('b', 'claude-c');
+  signIn('b', 'claude-c');
   assert.deepEqual(await get(), ['b@example.com', 22]);
-  assert.equal(lookups(), 2);
-  await signIn('c', 'claude-c');
+  assert.equal(lookups(pc, CLAUDE), 2);
+  signIn('c', 'claude-c');
   assert.deepEqual(await get(), ['c@example.com', 33]);
 
   // Signed in while the login of the one before was being renewed.
-  await signIn('a', 'claude-a', 1);
-  refresh = async () => {
-    await signIn('b', 'claude-b');
-    return 'failed';
+  signIn('a', 'claude-a', { expiresAt: 1, refreshToken: 'r' });
+  pc.answers['claude renewal'] = () => {
+    signIn('b', 'claude-b');
+    return [503, {}];
   };
   assert.deepEqual(await get(), ['b@example.com', 22]);
 });
 
 test('a mail address that cannot be read for a moment is not somebody else', async (t) => {
-  const { service, home, calls } = await fixture(t, {
-    refresh: async () => {
-      await writeFile(file, '');
-      return 'failed';
-    },
-  });
-  const file = join(home, '.claude.json');
-  const readable = () =>
-    writeFile(file, JSON.stringify({ oauthAccount: { emailAddress: 'a@example.com' } }));
+  const pc = await computer(t);
+  const expiresAt = Date.now() + 12 * HOUR;
+  const { config } = pc.files();
+  const readable = () => pc.signIn(CLAUDE, 'a', undefined, { expiresAt, refreshToken: 'r' });
   const get = async () => {
-    const { email, session, state } = await service.get('claude-cli', 'default');
+    const { email, session, state } = (await pc.usage()).of(CLAUDE);
     return [email, session?.percent, state];
   };
+  readable();
   assert.deepEqual(await get(), ['a@example.com', 12, 'ok']);
-  await writeFile(file, '');
+  writeFileSync(config, '');
   assert.deepEqual(await get(), [undefined, 12, 'ok']);
-  await readable();
+  readable();
   assert.deepEqual(await get(), ['a@example.com', 12, 'ok']);
 
   // The same while the login is being renewed, a day later.
-  service.options.now = () => Date.now() + 86_400_000;
+  pc.advance(24 * HOUR);
+  pc.answers['claude renewal'] = () => {
+    writeFileSync(config, '');
+    return [503, {}];
+  };
   assert.deepEqual(await get(), ['a@example.com', 12, 'token-expired']);
-  assert.equal(calls.length, 1);
+  assert.equal(lookups(pc, CLAUDE), 1);
 });
 
-test('auto-switch never moves to an account within 10 points of the threshold', async (t) => {
-  const { service, usage } = await fixture(t);
-  usage.two = 85;
-  service.setSettings({ autoSwitch: true, threshold: 90 });
-  // The ChatGPT account in use is at 95%, the other at 85%: too close to 90% to be worth it.
-  assert.deepEqual(await service.choose('codex-cli', 'default'), {
-    id: 'default',
-    switched: false,
-  });
+test('auto switch moves to the account with the most room, and only while it is on', async (t) => {
+  const { pc, id } = await twoAccounts(t, { one: 95, two: 30, three: 20 });
+  const third = await pc.add(CODEX, 'Third');
+  pc.signIn(CODEX, 'three', third);
+  pc.signIn(CLAUDE, 'only');
+  pc.answers['claude usage'] = () => [200, claudeUsage(99, 99)];
+  assert.equal((await pc.usage()).autoSwitch.last, undefined);
+  await pc.checked();
+  assert.equal(await inUse(pc), 'default');
+  await pc.ok('/usage-settings', { autoSwitch: true, threshold: 90 });
+  await until(async () => (await inUse(pc)) === third, 'a switch');
+  assert.equal(pc.login(CODEX), 'three');
+  const { autoSwitch } = await pc.usage();
+  const { at, ...last } = autoSwitch.last;
+  assert.deepEqual(last, { provider: CODEX, from: 'default', to: third });
+  assert.ok(Math.abs(Date.now() - Date.parse(at)) < MINUTE);
+  assert.equal(autoSwitch.failure, undefined);
+  // Of Claude there is no other account; and one with 30 % is no reason to leave one with 20 %.
+  await pc.checked();
+  assert.deepEqual((await pc.ok('')).active, { [CLAUDE]: 'default', [CODEX]: third });
+  assert.notEqual(id, third);
 });
 
-for (const [minutes, switched] of [
-  [9, true],
-  [10, false],
+for (const [what, two, minutes, switches] of [
+  ['within 10 points of the threshold', 85, 0, false],
+  ['at exactly 10 points', 80, 0, false],
+  ['more than 10 points below the threshold', 79.9, 0, true],
+  ['not read for 9 minutes', undefined, 9, true],
+  ['not read for 10 minutes', undefined, 10, false],
+  ['of which nothing was ever read', undefined, 0, false],
 ])
-  test(`auto switch, a candidate unread for ${minutes} minutes: ${switched}`, async (t) => {
-    let clock = Date.now();
-    const { service, second, usage } = await fixture(t, { now: () => clock });
-    service.setSettings({ autoSwitch: true, threshold: 90 });
-    // Read once, at 10%. Its next reading fails.
-    await service.all();
-    delete usage.two;
-    clock += minutes * 60_000;
-    const choice = await service.choose('codex-cli', 'default');
-    assert.deepEqual([choice.switched, choice.id], [switched, switched ? second.id : 'default']);
+  test(`auto switch and an account ${what}: ${switches ? 'moves' : 'stays'}`, async (t) => {
+    const used = { one: 95, two: two ?? 10 };
+    const { pc, id } = await twoAccounts(t, used);
+    if (two === undefined) {
+      // Read once, at 10 %, or never. Its next reading fails.
+      if (minutes) await pc.usage();
+      delete used.two;
+      pc.advance(minutes * MINUTE);
+    }
+    await pc.ok('/usage-settings', { autoSwitch: true, threshold: 90 });
+    if (switches) await until(async () => (await inUse(pc)) === id, 'a switch');
+    await pc.checked();
+    assert.equal(await inUse(pc), switches ? id : 'default');
   });
 
-test('auto switch never moves to a login the provider refused', async (t) => {
-  let clock = Date.now();
-  const { service, profiles, second, usage } = await fixture(t, {
-    now: () => clock,
-    refresh: async () => {
-      throw new LoginExpired('invalid_grant');
+test('auto switch never moves to a login the service refused', async (t) => {
+  const { pc, id } = await twoAccounts(t, { one: 95, two: 10 });
+  await pc.usage();
+  // The second login (10 %) expires and cannot be renewed: it keeps its last numbers.
+  put(pc.files(pc.folder(id)).auth, {
+    tokens: {
+      access_token: jwt({ exp: inSeconds(-MINUTE) }),
+      account_id: 'two',
+      id_token: jwt({ email: 'two@example.com' }),
+      refresh_token: 'r',
     },
   });
-  service.setSettings({ autoSwitch: true, threshold: 90 });
-  await service.all();
-  // The second ChatGPT login (10%) expires and cannot be renewed: it keeps its last values.
-  await writeFile(
-    join(profiles.directory('codex-cli', second.id), 'auth.json'),
-    JSON.stringify({
-      tokens: {
-        access_token: jwt({ exp: Math.floor(Date.now() / 1000) - 60 }),
-        account_id: 'acct-two',
-        id_token: jwt({ email: 'two@example.com' }),
-      },
-    }),
-  );
-  usage.two = 10;
-  clock += 4 * 60_000;
-  const rows = await service.all();
-  const two = rows.find((row) => row.id === second.id);
+  pc.answers['codex renewal'] = () => [400, { error: 'invalid_grant' }];
+  pc.advance(4 * MINUTE);
+  const two = (await pc.usage()).of(CODEX, id);
   assert.deepEqual(
     [two.state, two.error, two.weekly.percent],
     ['token-expired', 'LOGIN_EXPIRED', 10],
   );
-  assert.deepEqual(await service.choose('codex-cli', 'default'), {
-    id: 'default',
-    switched: false,
-  });
-});
-
-test('a Codex window says how long it is; none shorter than a week leaves no session', async (t) => {
-  const { service } = await fixture(t);
-  const usage = await service.get('codex-cli', 'default', true);
-  assert.equal(usage.session, undefined);
-  assert.equal(usage.weekly.windowSeconds, 604800);
+  await pc.ok('/usage-settings', { autoSwitch: true, threshold: 90 });
+  await pc.checked();
+  assert.equal(await inUse(pc), 'default');
 });
 
 test('a removed default login is neither listed nor chosen by auto switch', async (t) => {
-  const { service, second, profiles, usage } = await fixture(t);
-  profiles.select('codex-cli', second.id, () => () => {});
-  profiles.remove('codex-cli', 'default');
-  const rows = await service.all();
+  const { pc, id } = await twoAccounts(t, { one: 10, two: 95 });
+  await pc.select(CODEX, id);
+  pc.cli({ status: { signedIn: false } });
+  await pc.ok('/remove', { provider: CODEX, id: 'default', deleteLocalData: true });
+  const { rows } = await pc.usage();
   assert.deepEqual(
-    rows.filter((row) => row.provider === 'codex-cli').map((row) => row.id),
-    [second.id],
+    rows.filter((row) => row.provider === CODEX).map((row) => row.id),
+    [id],
   );
   // The account in use is at the limit and no other is left: it stays.
-  usage.two = 95;
-  service.setSettings({ autoSwitch: true, threshold: 90 });
-  const choice = await service.choose('codex-cli', second.id);
-  assert.equal(choice.id, second.id);
-  assert.equal(choice.switched, false);
+  await pc.ok('/usage-settings', { autoSwitch: true, threshold: 90 });
+  await pc.checked();
+  assert.equal(await inUse(pc), id);
 });

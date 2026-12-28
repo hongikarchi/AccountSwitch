@@ -83,3 +83,46 @@ fn account() -> String {
     let named = named.ok().filter(|it| !it.is_empty());
     named.unwrap_or_else(|| "claude-code-user".to_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_folder_has_an_item_of_its_own() {
+        let name = "Claude Code-credentials";
+        assert_eq!(item_of(None), name);
+        // As Claude Code gives it out: the first digits of the SHA-256 of these letters.
+        let folder = "/Users/someone/one";
+        assert_eq!(item_of(Some(folder.as_ref())), format!("{name}-35fad286"));
+        // The Finder writes an accent as a letter of its own.
+        let [one, two] = ["/donn\u{e9}es", "/donne\u{301}es"].map(|it| item_of(Some(it.as_ref())));
+        assert_eq!(one, two);
+    }
+
+    /// The real login keychain, with an item that is there for this test only.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_value_comes_back_exactly_and_a_missing_item_is_none() {
+        struct Item(String);
+        impl Drop for Item {
+            fn drop(&mut self) {
+                let _ = delete(&self.0);
+            }
+        }
+        let Item(item) = &Item(format!("AccountSwitch-test-{}", crate::access::token()));
+        assert_eq!(get(item).unwrap(), None);
+        let long = format!(
+            "{{\"claudeAiOauth\":{{\"note\":\"한글 {}\"}}}}",
+            "x".repeat(6000)
+        );
+        for value in [long.as_str(), "{\"b\":1}"] {
+            set(item, value).unwrap();
+            assert_eq!(get(item).unwrap().as_deref(), Some(value));
+        }
+        delete(item).unwrap();
+        assert_eq!(get(item).unwrap(), None);
+        // Deleting what is not there is no error.
+        delete(item).unwrap();
+    }
+}
