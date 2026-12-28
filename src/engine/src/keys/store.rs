@@ -352,26 +352,25 @@ mod tests {
         assert!(!store.folder.exists());
     }
 
-    #[cfg(windows)]
     #[test]
     fn after_the_end_nothing_is_written_and_the_rows_are_still_there() {
-        let store = Arc::new(store("end", Keeper::of_this_computer()));
-        let save = |name: &str| {
-            let input = json!({ "name": name, "kind": "key", "value": "made up for a test" });
-            store.save(&Sent::of(&input).unwrap())
-        };
-        let list = save("MY_KEY").unwrap();
-        assert_eq!(list["entries"][5]["hint"], "test");
+        // Any keeper: the key is not needed to list a login or to remove it.
+        let store = Arc::new(store("end", Some(Keeper::Keychain)));
+        let text = r#"{"version":1,"key":{"protection":"macos-keychain","account":"x"},"entries":[
+            {"name":"MY_LOGIN","kind":"login","fields":{"id":"x","password":"x"}}]}"#;
         let file = store.folder.join("secrets.json");
-        let before = fs::read(&file).unwrap();
+        fs::create_dir(&store.folder).unwrap();
+        fs::write(&file, text).unwrap();
+        let list = store.list();
+        assert_eq!(list["entries"][5]["name"], "MY_LOGIN");
         store.end();
         // It waits for good, as nobody is answered any more: the process ends meanwhile.
         let waiting = Arc::clone(&store);
-        let waiting = thread::spawn(move || waiting.remove("MY_KEY"));
+        let waiting = thread::spawn(move || waiting.remove("MY_LOGIN"));
         thread::sleep(Duration::from_millis(200));
         assert!(!waiting.is_finished());
         assert_eq!(store.list(), list);
-        assert_eq!(fs::read(&file).unwrap(), before);
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
         fs::remove_dir_all(&store.folder).unwrap();
     }
 
