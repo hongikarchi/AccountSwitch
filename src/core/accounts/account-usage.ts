@@ -13,6 +13,7 @@ import { LoginExpired } from './token-refresh.ts';
 // Tokens are never refreshed or rewritten here (the CLI owns that), never logged or returned.
 const CLAUDE_USAGE = 'https://api.anthropic.com/api/oauth/usage';
 const CODEX_USAGE = 'https://chatgpt.com/backend-api/wham/usage';
+const CODEX_RESETS = 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits';
 /** Claude's usage endpoint allows about 30 calls an hour per account. */
 const MIN_INTERVAL_MS = 3 * 60_000;
 const FORCED_INTERVAL_MS = 60_000;
@@ -43,13 +44,18 @@ export interface AccountUsage {
   weekly?: UsageWindow;
   /** Claude: per-model weekly limits (e.g. Fable), shown but not counted for auto switch. */
   models?: (UsageWindow & { name: string })[];
+  /** ChatGPT: the saved resets of the limits, and when the first of them ends. Only shown. */
+  resetCredits?: { count: number; expiresAt?: string };
   limitReached: boolean;
   checkedAt?: string;
   state: 'ok' | 'signed-out' | 'token-expired' | 'error';
   error?: string;
 }
-/** What is kept of an account: with the time it was last asked, and a wait the service told. */
-type Kept = AccountUsage & { fetchedAt?: number; waitMs?: number };
+/**
+ * What is kept of an account: with the time it was last asked, a wait the service told, and until
+ * when the address of the saved resets is left alone.
+ */
+type Kept = AccountUsage & { fetchedAt?: number; waitMs?: number; resetsWaitUntil?: number };
 // Usage is always looked up (a former "usage lookup" switch in saved settings is ignored).
 const settingsSchema = z.object({
   autoSwitch: z.boolean().default(false),
@@ -87,7 +93,12 @@ class AskedTooOften extends Error {
     this.waitMs = Math.max(REFUSED_MS, told || 0);
   }
 }
-const visible = ({ fetchedAt: _fetchedAt, waitMs: _waitMs, ...usage }: Kept): AccountUsage => usage;
+const visible = ({
+  fetchedAt: _fetchedAt,
+  waitMs: _waitMs,
+  resetsWaitUntil: _resetsWaitUntil,
+  ...usage
+}: Kept): AccountUsage => usage;
 
 const readJson = (file: string): unknown => {
   try {
@@ -283,14 +294,23 @@ export class AccountUsageService {
       const keep = (value: Kept) =>
         loginOf(this.identity(provider, id)) === login ? this.store(key, value) : undefined;
       const answer = this.fetchUsage(provider, identity)
-        .then((usage) =>
-          keep({
+        .then((usage) => {
+          const before = cached?.resetCredits;
+          const isSame = before?.count === usage.resetCredits?.count;
+          const row = keep({
             ...base,
             ...usage,
+            // The date so far stands until the next answer about it.
+            resetCredits: isSame ? before : usage.resetCredits,
+            resetsWaitUntil: cached?.resetsWaitUntil,
             state: 'ok' as const,
             fetchedAt: this.options.now(),
-          }),
-        )
+          });
+          // Nobody waits for it, and what goes wrong there changes nothing here.
+          if (row?.resetCredits && this.options.now() >= (cached?.resetsWaitUntil ?? 0))
+            void this.readResetDate(provider, id, identity).catch(() => {});
+          return row;
+        })
         .catch((error: Error) =>
           keep({
             ...(cached ?? {}),
@@ -345,6 +365,53 @@ export class AccountUsageService {
     this.cache.set(key, value);
     return visible(value);
   }
+  /** When the first of the saved resets ends, for the numbers kept of that login. */
+  private async readResetDate(
+    provider: Provider,
+    id: string,
+    identity: ReturnType<AccountUsageService['identity']>,
+  ) {
+    let expiresAt: string | undefined;
+    let resetsWaitUntil: number | undefined;
+    try {
+      const body = z
+        .object({
+          credits: z.array(z.object({ status: z.string(), expires_at: z.string().nullish() })),
+        })
+        .parse(await this.askCodex(CODEX_RESETS, identity));
+      const now = this.options.now();
+      [expiresAt] = body.credits
+        .filter((credit) => credit.status === 'available')
+        .map((credit) => iso(credit.expires_at))
+        .filter((date) => date !== null)
+        .filter((date) => Date.parse(date) > now)
+        .sort();
+    } catch (error) {
+      if (error instanceof AskedTooOften) resetsWaitUntil = this.options.now() + error.waitMs;
+    }
+    const key = this.key(provider, id);
+    const kept = this.cache.get(key);
+    if (kept?.resetCredits && loginOf(this.identity(provider, id)) === loginOf(identity))
+      this.store(key, {
+        ...kept,
+        resetCredits: { count: kept.resetCredits.count, expiresAt },
+        resetsWaitUntil,
+      });
+  }
+  private async askCodex(
+    address: string,
+    identity: ReturnType<AccountUsageService['identity']>,
+  ): Promise<unknown> {
+    const response = await this.options.fetch(address, {
+      headers: {
+        Authorization: 'Bearer ' + identity.token,
+        'ChatGPT-Account-Id': String(identity.account ?? ''),
+        'User-Agent': 'codex_cli_rs',
+      },
+      signal: AbortSignal.timeout(10_000),
+    });
+    return this.body(response);
+  }
   /** The body of a service's answer. */
   private async body(response: Response) {
     if (response.status === 429)
@@ -358,7 +425,14 @@ export class AccountUsageService {
   ): Promise<
     Pick<
       AccountUsage,
-      'session' | 'weekly' | 'models' | 'limitReached' | 'checkedAt' | 'email' | 'plan'
+      | 'session'
+      | 'weekly'
+      | 'models'
+      | 'resetCredits'
+      | 'limitReached'
+      | 'checkedAt'
+      | 'email'
+      | 'plan'
     >
   > {
     const checkedAt = new Date(this.options.now()).toISOString();
@@ -405,14 +479,6 @@ export class AccountUsageService {
         checkedAt,
       };
     }
-    const response = await this.options.fetch(CODEX_USAGE, {
-      headers: {
-        Authorization: 'Bearer ' + identity.token,
-        'ChatGPT-Account-Id': String(identity.account ?? ''),
-        'User-Agent': 'codex_cli_rs',
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
     const window = z
       .object({
         used_percent: z.number(),
@@ -431,9 +497,14 @@ export class AccountUsageService {
             secondary_window: window,
           })
           .nullish(),
+        // Of another form it is not known, and no reason to lose the usage.
+        rate_limit_reset_credits: z
+          .object({ available_count: z.number().int().positive() })
+          .optional()
+          .catch(undefined),
       })
       .passthrough()
-      .parse(await this.body(response));
+      .parse(await this.askCodex(CODEX_USAGE, identity));
     const windows = [body.rate_limit?.primary_window, body.rate_limit?.secondary_window].filter(
       (value): value is NonNullable<z.infer<typeof window>> => !!value,
     );
@@ -448,9 +519,11 @@ export class AccountUsageService {
     // Codex reports one or two windows; the one of a week or longer is the weekly limit.
     const weekly = windows.find((w) => (w.limit_window_seconds ?? 0) >= 6 * 86400);
     const session = windows.find((w) => w !== weekly);
+    const count = body.rate_limit_reset_credits?.available_count;
     return {
       session: view(session),
       weekly: view(weekly),
+      resetCredits: count ? { count } : undefined,
       limitReached: !!body.rate_limit?.limit_reached,
       checkedAt,
       email: body.email ?? identity.email,

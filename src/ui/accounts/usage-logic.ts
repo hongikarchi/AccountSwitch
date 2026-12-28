@@ -16,3 +16,11 @@ export function windowLabel(window?: { windowSeconds?: number }) {
 export function showsSession(account: { session?: unknown; weekly?: unknown }) {
   return !!account.session || !account.weekly;
 }
+
+/** "초기화 쿠폰 1장, 1월 10일까지": the saved resets, and by when to use the first of them. */
+export function resetCreditsLine({ count, expiresAt }: { count: number; expiresAt?: string }) {
+  const line = `초기화 쿠폰 ${count}장`;
+  if (!expiresAt) return line;
+  const day = new Date(expiresAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
+  return count > 1 ? `${line}, 가장 이른 기한 ${day}` : `${line}, ${day}까지`;
+}

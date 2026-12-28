@@ -10,8 +10,8 @@ use super::{
     login_files::{claims_of, claude_login, CODEX_CLAIMS},
     profiles::Profiles,
     renewal::Renewed,
-    usage_answers::{of_claude, of_codex, Model, Told, Window},
-    Accounts, Failed, State,
+    usage_answers::{first_end, of_claude, of_codex, Model, Resets, Told, Window},
+    Accounts, Failed, State, ACCOUNTS,
 };
 use crate::{
     https::ask,
@@ -23,6 +23,7 @@ use crate::{
 
 const CLAUDE_USAGE: &str = "https://api.anthropic.com/api/oauth/usage";
 const CODEX_USAGE: &str = "https://chatgpt.com/backend-api/wham/usage";
+const CODEX_RESETS: &str = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 const LIMIT: Duration = Duration::from_secs(10);
 // In milliseconds. Claude's address allows about 30 questions an hour for an account.
 const USUAL_INTERVAL: f64 = 3.0 * 60_000.0;
@@ -62,6 +63,7 @@ pub struct Row {
     pub session: Option<Window>,
     pub weekly: Option<Window>,
     models: Vec<Model>,
+    resets: Option<Resets>,
     limit_reached: bool,
     pub checked_at: Option<String>,
     state: &'static str,
@@ -69,6 +71,8 @@ pub struct Row {
     asked_at: Option<i64>,
     /// The service wants no question for so long.
     wait: f64,
+    /// Until then the address of the saved resets is left alone.
+    resets_wait_until: f64,
 }
 
 impl Row {
@@ -113,12 +117,14 @@ impl Row {
             session: None,
             weekly: None,
             models: Vec::new(),
+            resets: None,
             limit_reached: false,
             checked_at: None,
             state: "signed-out",
             error: None,
             asked_at: None,
             wait: 0.0,
+            resets_wait_until: 0.0,
         })
     }
 
@@ -151,6 +157,7 @@ impl Row {
             ("session", self.session.as_ref().map(Window::row)),
             ("weekly", self.weekly.as_ref().map(Window::row)),
             ("models", (!models.is_empty()).then(|| models.into())),
+            ("resetCredits", self.resets.as_ref().map(Resets::row)),
             ("limitReached", Some(self.limit_reached.into())),
             ("checkedAt", text(&self.checked_at)),
             ("state", Some(self.state.into())),
@@ -421,18 +428,27 @@ impl Accounts {
             let told = ask_service(provider, &login);
             let mut state = self.state();
             let row = match told {
-                Ok(told) => Row {
-                    email: told.email.or(row.email),
-                    plan: told.plan.map(Value::from).or(row.plan),
-                    session: told.session,
-                    weekly: told.weekly,
-                    models: told.models,
-                    limit_reached: told.limit_reached,
-                    checked_at,
-                    state: "ok",
-                    asked_at: Some(now()),
-                    ..row
-                },
+                Ok(told) => {
+                    let last = last.map(|it| (it.resets, it.resets_wait_until));
+                    let (before, resets_wait_until) = last.unwrap_or_default();
+                    // The date so far stands until the next answer about it.
+                    let count = told.resets.as_ref().map(|it| it.count);
+                    let before = before.filter(|it| Some(it.count) == count);
+                    Row {
+                        email: told.email.or(row.email),
+                        plan: told.plan.map(Value::from).or(row.plan),
+                        session: told.session,
+                        weekly: told.weekly,
+                        models: told.models,
+                        resets: before.or(told.resets),
+                        limit_reached: told.limit_reached,
+                        checked_at,
+                        state: "ok",
+                        asked_at: Some(now()),
+                        resets_wait_until,
+                        ..row
+                    }
+                }
                 Err((error, wait)) => Row {
                     state: "error",
                     error: Some(error),
@@ -446,8 +462,40 @@ impl Accounts {
             drop(state);
             drop(turn);
             if let Some(row) = row {
+                let may_ask = now() as f64 >= row.resets_wait_until;
+                if row.state == "ok" && row.resets.is_some() && may_ask {
+                    let id = id.to_owned();
+                    // Nobody waits for it, and what goes wrong there changes nothing here.
+                    thread::spawn(move || {
+                        if let Some(accounts) = ACCOUNTS.get() {
+                            accounts.read_reset_date(provider, &id, &login);
+                        }
+                    });
+                }
                 return Ok(row);
             }
+        }
+    }
+
+    /// When the first of the saved resets ends, for the numbers kept of that login.
+    fn read_reset_date(&self, provider: Provider, id: &str, login: &Login) {
+        let told = ask_at(CODEX_RESETS, provider, login);
+        let (expires_at, wait_until) = match told {
+            Ok(answer) => (first_end(&answer, now()).unwrap_or_default(), 0.0),
+            Err((_, wait)) if wait > 0.0 => (None, now() as f64 + wait),
+            Err(_) => (None, 0.0),
+        };
+        let mut state = self.state();
+        let login_now = Login::of(&state.profiles, provider, id);
+        if !login_now.is_ok_and(|it| it.is_same(login)) {
+            return;
+        }
+        let Some(row) = state.usage.rows.get_mut(&key(provider, id)) else {
+            return;
+        };
+        if let Some(resets) = &mut row.resets {
+            resets.expires_at = expires_at;
+            row.resets_wait_until = wait_until;
         }
     }
 
@@ -529,20 +577,30 @@ impl Accounts {
     }
 }
 
-/// Or why not, and how long the service wants no other question.
-fn ask_service(provider: Provider, login: &Login) -> Result<Told, (String, f64)> {
+/// Why there is no answer, and how long the service wants no other question.
+type NoAnswer = (String, f64);
+
+fn ask_service(provider: Provider, login: &Login) -> Result<Told, NoAnswer> {
+    let told = match provider {
+        Provider::Claude => of_claude(&ask_at(CLAUDE_USAGE, provider, login)?),
+        Provider::Codex => of_codex(&ask_at(CODEX_USAGE, provider, login)?),
+    };
+    told.map_err(|error| (error.to_owned(), 0.0))
+}
+
+fn ask_at(address: &str, provider: Provider, login: &Login) -> Result<Vec<u8>, NoAnswer> {
     let bearer = format!("Bearer {}", login.token.as_deref().unwrap_or_default());
     let authorization = ("Authorization", bearer.as_str());
     let answer = match provider {
         Provider::Claude => {
             let beta = ("anthropic-beta", "oauth-2025-04-20");
-            ask(CLAUDE_USAGE, &[authorization, beta], None, LIMIT)
+            ask(address, &[authorization, beta], None, LIMIT)
         }
         Provider::Codex => {
             let account = login.person.account.as_deref().unwrap_or_default();
             let account = ("ChatGPT-Account-Id", account);
             let program = ("User-Agent", "codex_cli_rs");
-            ask(CODEX_USAGE, &[authorization, account, program], None, LIMIT)
+            ask(address, &[authorization, account, program], None, LIMIT)
         }
     };
     let answer = answer.map_err(|error| {
@@ -555,18 +613,13 @@ fn ask_service(provider: Provider, login: &Login) -> Result<Told, (String, f64)>
         (text.to_owned(), 0.0)
     })?;
     match answer.status {
-        200..=299 => {}
+        200..=299 => Ok(answer.body),
         429 => {
             let wait = wait_told(answer.retry_after.as_deref().unwrap_or_default(), now());
-            return Err(("HTTP_429".to_owned(), wait));
+            Err(("HTTP_429".to_owned(), wait))
         }
-        status => return Err((format!("HTTP_{status}"), 0.0)),
+        status => Err((format!("HTTP_{status}"), 0.0)),
     }
-    let told = match provider {
-        Provider::Claude => of_claude(&answer.body),
-        Provider::Codex => of_codex(&answer.body),
-    };
-    told.map_err(|error| (error.to_owned(), 0.0))
 }
 
 /// Seconds or a date. Nothing, 0 and what is neither give the least wait.
