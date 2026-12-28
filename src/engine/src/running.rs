@@ -292,7 +292,7 @@ pub fn end_running() {
 
 /// Ends programs that `hidden` made, and everything they started, by their process ids, all at once.
 /// The systems' own commands do that, as in `killOwnedProcess` of `src/core/cli.ts`.
-fn end_all(ids: &[u32]) {
+pub fn end_all(ids: &[u32]) {
     let mut end = if cfg!(windows) {
         let mut end = hidden("taskkill.exe");
         end.args(["/T", "/F"]);

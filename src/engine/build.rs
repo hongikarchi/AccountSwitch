@@ -1,13 +1,19 @@
-//! Puts the built page into the program: lists the files of `dist/ui` for `src/page_files.rs`.
+//! Puts the built page into the program: lists the files of `dist/ui` for `src/page_files.rs`. And
+//! what the engine knows of the setup without asking Node, for `src/setup` (ADR-059).
 //!
 //! Without a built page the list is empty, so that a fresh checkout can be checked and tested. What is
 //! built to be installed needs it, as for `scripts/build-exe.mjs`.
 
-use std::{env, fs, io, path::Path};
+use std::{
+    env, fs, io,
+    path::Path,
+    process::{Command, Stdio},
+};
 
 fn main() -> io::Result<()> {
     let variable = |name| env::var(name).expect("cargo sets it");
-    let page = Path::new(&variable("CARGO_MANIFEST_DIR")).join("../../dist/ui");
+    let root = Path::new(&variable("CARGO_MANIFEST_DIR")).join("../..");
+    let page = root.join("dist/ui");
     println!("cargo::rerun-if-changed={}", page.display());
     let mut files = String::new();
     if page.is_dir() {
@@ -17,8 +23,27 @@ fn main() -> io::Result<()> {
         page.join("index.html").exists() || variable("PROFILE") != "release",
         "dist/ui/index.html is missing; run `npm run build:web` first."
     );
-    let out = Path::new(&variable("OUT_DIR")).join("page_files.rs");
-    fs::write(out, format!("&[{files}]"))
+    let out = variable("OUT_DIR");
+    let out = Path::new(&out);
+    fs::write(out.join("page_files.rs"), format!("&[{files}]"))?;
+    fs::write(out.join("setup_facts.json"), setup_facts(&root)?)
+}
+
+/// The facts of the setup that are in the TypeScript, so that they stay in one place.
+fn setup_facts(root: &Path) -> io::Result<Vec<u8>> {
+    let script = root.join("scripts/setup-facts.mjs");
+    for read in [&script, &root.join("src/core")] {
+        println!("cargo::rerun-if-changed={}", read.display());
+    }
+    let made = Command::new("node")
+        .arg(&script)
+        .stderr(Stdio::inherit())
+        .output()?;
+    assert!(
+        made.status.success(),
+        "scripts/setup-facts.mjs failed; it needs Node 24.15 or later."
+    );
+    Ok(made.stdout)
 }
 
 /// Adds every file of a folder as `("assets/a.js", include_bytes!("C:\\…\\a.js")),`.
