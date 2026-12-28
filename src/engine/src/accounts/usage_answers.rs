@@ -40,6 +40,8 @@ pub struct Told {
     pub weekly: Option<Window>,
     /// Claude: the weekly limits of single models.
     pub models: Vec<Model>,
+    /// ChatGPT: without a date.
+    pub resets: Option<Resets>,
     pub limit_reached: bool,
     pub email: Option<String>,
     pub plan: Option<String>,
@@ -57,6 +59,24 @@ impl Model {
             percent, resets_at, ..
         } = &self.window;
         json!({ "name": self.name, "percent": number(*percent), "resetsAt": resets_at })
+    }
+}
+
+/// The saved resets of the limits. They are only shown.
+#[derive(Clone)]
+pub struct Resets {
+    pub count: f64,
+    /// When the first of them ends.
+    pub expires_at: Option<String>,
+}
+
+impl Resets {
+    pub fn row(&self) -> Value {
+        let mut row = json!({ "count": number(self.count) });
+        if let Some(expires_at) = &self.expires_at {
+            row["expiresAt"] = expires_at.as_str().into();
+        }
+        row
     }
 }
 
@@ -125,6 +145,7 @@ pub fn of_codex(answer: &[u8]) -> Read<Told> {
     let mut told = Told {
         email: text("email")?,
         plan: text("plan_type")?,
+        resets: resets(&answer),
         ..Told::default()
     };
     let Some(limits) = there(&answer, "rate_limit") else {
@@ -159,6 +180,35 @@ pub fn of_codex(answer: &[u8]) -> Read<Told> {
         .map(|at| windows.remove(at));
     told.session = windows.into_iter().next();
     Ok(told)
+}
+
+/// Of another form it is not known, and no reason to lose the usage.
+fn resets(answer: &Value) -> Option<Resets> {
+    let count = float(answer.get("rate_limit_reset_credits")?, "available_count")?;
+    (count > 0.0 && count.fract() == 0.0).then_some(Resets {
+        count,
+        expires_at: None,
+    })
+}
+
+/// When the first of the saved resets ends that can still be used, if one of them ends.
+pub fn first_end(answer: &[u8], now: i64) -> Read<Option<String>> {
+    let answer = object(answer)?;
+    let credits = answer.get("credits").and_then(Value::as_array);
+    let mut first: Option<String> = None;
+    for credit in credits.ok_or(NOT_KNOWN)? {
+        let status = credit.get("status").and_then(Value::as_str);
+        let expires_at = there(credit, "expires_at");
+        if expires_at.is_some_and(|it| !it.is_string()) {
+            return Err(NOT_KNOWN);
+        }
+        if status.ok_or(NOT_KNOWN)? != "available" {
+            continue;
+        }
+        let end = time(expires_at)?.filter(|it| parse_date(it).is_some_and(|it| it > now));
+        first = first.into_iter().chain(end).min();
+    }
+    Ok(first)
 }
 
 fn object(answer: &[u8]) -> Read<Value> {

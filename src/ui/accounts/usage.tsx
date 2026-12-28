@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { api, errors } from '../shared/gateway.ts';
 import { IconButton } from '../shared/icon.tsx';
-import { showsSession, windowLabel } from './usage-logic.ts';
+import { resetCreditsLine, showsSession, windowLabel } from './usage-logic.ts';
 
 // Every account's sign-in and usage (the shorter window, 7 days, reset times), loaded once
 // for the page and shown inside each account's row; the auto switch sits at the bottom.
@@ -36,6 +36,7 @@ const usageSchema = z.object({
       models: z
         .array(z.object({ name: z.string(), percent: z.number(), resetsAt: z.string().nullable() }))
         .optional(),
+      resetCredits: z.object({ count: z.number(), expiresAt: z.string().optional() }).optional(),
       limitReached: z.boolean(),
       checkedAt: z.string().optional(),
       state: z.enum(['ok', 'signed-out', 'token-expired', 'error']),
@@ -119,6 +120,9 @@ export function AccountUsageLines({ account }: { account?: AccountUsage }) {
       {account.models?.map((model) => (
         <Line key={model.name} label={model.name} value={model} />
       ))}
+      {account.resetCredits ? (
+        <small className="usage-note">{resetCreditsLine(account.resetCredits)}</small>
+      ) : null}
       {account.state === 'token-expired' ? (
         <small className="usage-note" data-error={String(account.error === 'LOGIN_EXPIRED')}>
           {account.error === 'LOGIN_EXPIRED' ? '로그인 만료' : '마지막으로 확인한 값'}

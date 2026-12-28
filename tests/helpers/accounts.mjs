@@ -346,6 +346,7 @@ const SERVICES = [
 const OF_PATH = {
   '/api/oauth/usage': 'claude usage',
   '/backend-api/wham/usage': 'codex usage',
+  '/backend-api/wham/rate-limit-reset-credits': 'codex resets',
   '/v1/oauth/token': 'claude renewal',
   '/oauth/token': 'codex renewal',
 };

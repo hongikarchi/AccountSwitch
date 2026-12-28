@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   CLAUDE,
   CODEX,
@@ -227,6 +228,149 @@ for (const provider of [CLAUDE, CODEX])
       }),
     );
   });
+
+/** ChatGPT's answer about the use, with so many saved resets. */
+const withResets = (available_count) => [
+  200,
+  codexUsage(10, { rate_limit_reset_credits: { available_count, applicable_available_count: 0 } }),
+];
+const inDays = (days) => new Date(Date.now() + days * 24 * HOUR).toISOString();
+const credit = (status, expires_at) => ({ id: status, status, expires_at });
+const resetsOf = async (pc, id) => (await pc.usage()).of(CODEX, id).resetCredits;
+const resetLookups = (pc) => pc.asked.filter((it) => it.what === 'codex resets');
+
+test('saved resets are told with the day the first usable one ends, asked for once with each reading', async (t) => {
+  const pc = await computer(t);
+  const second = await pc.add(CODEX, 'Second');
+  pc.signIn(CLAUDE, 'claude-a');
+  pc.signIn(CODEX, 'one');
+  pc.signIn(CODEX, 'two', second);
+  pc.answers['codex usage'] = ({ token }) =>
+    token === 'one' ? withResets(3) : [200, codexUsage(10)];
+  const first = inDays(12);
+  let credits = [
+    credit('available', inDays(30)),
+    credit('available', first.replace('Z', '000+00:00')),
+    credit('available', null),
+    credit('available', inDays(-1)),
+    credit('redeemed', inDays(2)),
+    credit('redeeming', inDays(3)),
+    credit('something new', inDays(4)),
+  ];
+  pc.answers['codex resets'] = () => [200, { credits, available_count: 3 }];
+  // The use does not wait for the date.
+  const { of } = await pc.usage();
+  assert.deepEqual(of(CODEX).resetCredits, { count: 3 });
+  assert.equal('resetCredits' in of(CODEX, second) || 'resetCredits' in of(CLAUDE), false);
+  await until(async () => (await resetsOf(pc)).expiresAt, 'the date');
+  assert.deepEqual(await resetsOf(pc), { count: 3, expiresAt: first });
+  const [{ token, headers, body }, ...more] = resetLookups(pc);
+  assert.deepEqual([token, headers['chatgpt-account-id'], body], ['one', 'one', undefined]);
+  assert.deepEqual(more, []);
+
+  // The last date stands until there is another answer.
+  credits = [credit('available', null)];
+  pc.advance(3 * MINUTE);
+  assert.deepEqual(await resetsOf(pc), { count: 3, expiresAt: first });
+  await until(async () => !(await resetsOf(pc)).expiresAt, 'the answer without a date');
+  assert.equal(resetLookups(pc).length, 2);
+  // One was used up: a date from before may be that one's.
+  credits = [credit('available', first)];
+  pc.advance(3 * MINUTE);
+  await until(async () => (await resetsOf(pc)).expiresAt, 'the date again');
+  pc.answers['codex usage'] = () => withResets(2);
+  pc.advance(3 * MINUTE);
+  assert.deepEqual(await resetsOf(pc), { count: 2 });
+});
+
+test('without a saved reset, or not known, nothing is told and nothing more is asked', async (t) => {
+  const pc = await computer(t);
+  pc.signIn(CODEX, 'one');
+  for (const resets of [undefined, null, {}, 'none', { available_count: '1' }]) {
+    pc.answers['codex usage'] = () => [200, codexUsage(10, { rate_limit_reset_credits: resets })];
+    const { state, weekly, resetCredits } = (await pc.usage()).of(CODEX);
+    assert.deepEqual([state, weekly.percent, resetCredits], ['ok', 10, undefined]);
+    pc.advance(3 * MINUTE);
+  }
+  pc.answers['codex usage'] = () => withResets(0);
+  assert.equal(await resetsOf(pc), undefined);
+  assert.equal(lookups(pc, CODEX), 6);
+  assert.deepEqual(resetLookups(pc), []);
+});
+
+test('when the dates of the saved resets do not come, the use stands and the count too', async (t) => {
+  const pc = await computer(t);
+  pc.signIn(CODEX, 'one');
+  pc.answers['codex usage'] = () => withResets(1);
+  const good = [200, { credits: [credit('available', inDays(5))] }];
+  const read = async () => {
+    pc.advance(3 * MINUTE);
+    const { state, error, weekly, resetCredits } = (await pc.usage()).of(CODEX);
+    assert.deepEqual([state, error, weekly.percent, resetCredits.count], ['ok', undefined, 10, 1]);
+  };
+  const dated = () => until(async () => (await resetsOf(pc)).expiresAt, 'the date');
+  for (const bad of [
+    [500, {}],
+    [200, 'not JSON'],
+    [200, {}],
+    [200, { credits: [credit('available', 'soon')] }],
+    [200, { credits: [credit('available', 1791066305)] }],
+    [200, { credits: [good[1].credits[0], 'unexpected'] }],
+  ]) {
+    pc.answers['codex resets'] = () => good;
+    await read();
+    await dated();
+    pc.answers['codex resets'] = () => bad;
+    await read();
+    await until(async () => !(await resetsOf(pc)).expiresAt, 'no date');
+  }
+
+  // Asked too often: that address is left alone, and the use is read as ever.
+  pc.answers['codex resets'] = () => good;
+  await read();
+  await dated();
+  pc.answers['codex resets'] = () => [429, {}, { 'Retry-After': '600' }];
+  await read();
+  await until(async () => !(await resetsOf(pc)).expiresAt, 'the refusal');
+  pc.answers['codex resets'] = () => good;
+  const [asked, askedResets] = [lookups(pc, CODEX), resetLookups(pc).length];
+  for (let times = 0; times < 3; times++) await read();
+  assert.equal(lookups(pc, CODEX), asked + 3);
+  assert.equal(resetLookups(pc).length, askedResets);
+  assert.deepEqual(await resetsOf(pc), { count: 1 });
+  await read();
+  await dated();
+  assert.equal(resetLookups(pc).length, askedResets + 1);
+});
+
+test('a slow answer about the saved resets delays nobody, and is not for whoever signed in meanwhile', async (t) => {
+  const pc = await computer(t);
+  const second = await pc.add(CODEX, 'Second');
+  pc.signIn(CODEX, 'one');
+  pc.signIn(CODEX, 'two', second);
+  pc.answers['codex usage'] = () => withResets(1);
+  const { promise: hold, resolve: release } = Promise.withResolvers();
+  pc.answers['codex resets'] = async ({ token }) => {
+    if (token === 'one') await hold;
+    if (token === 'three') return [500, {}];
+    return [200, { credits: [credit('available', inDays(token === 'one' ? 1 : 9))] }];
+  };
+  const { rows } = await pc.usage();
+  assert.deepEqual(
+    rows.filter((row) => row.provider === CODEX).map((row) => [row.state, row.resetCredits]),
+    [
+      ['ok', { count: 1 }],
+      ['ok', { count: 1 }],
+    ],
+  );
+  await until(async () => (await resetsOf(pc, second)).expiresAt, 'the date of the other account');
+  pc.signIn(CODEX, 'three');
+  assert.deepEqual(await resetsOf(pc), { count: 1 });
+  release();
+  // Long enough for the late answer to have come.
+  await sleep(500);
+  assert.deepEqual(await resetsOf(pc), { count: 1 });
+});
 
 test('numbers from before the clock was put back are read anew', async (t) => {
   const pc = await computer(t);
