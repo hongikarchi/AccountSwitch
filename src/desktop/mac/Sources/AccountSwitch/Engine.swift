@@ -98,7 +98,9 @@ final class Engine {
                 self.process = nil
                 let code = finished.terminationStatus
                 let signal = finished.terminationReason == .uncaughtSignal
-                self.goOn("ended by itself: \(signal ? "signal" : "exit code") \(code)", lastError ?? "종료 코드 \(code)")
+                // Once it ran, its last line can be old and about something else.
+                let why = self.url == nil ? lastError : nil
+                self.goOn("ended by itself: \(signal ? "signal" : "exit code") \(code)", why ?? "종료 코드 \(code)")
             }
         }
         do {

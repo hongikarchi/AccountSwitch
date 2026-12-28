@@ -139,6 +139,15 @@ func theNodeEngineTakesThePlaceOfOneThatDoesNotComeUp(rust: String?) async throw
     #expect(trial.runs == ["Node starts", "Node ends"])
 }
 
+@MainActor @Test func whenBothKeepEndingTheWindowSaysItOnce() async throws {
+    let trial = try Trial(rust: nil, node: "echo 'an old line' >&2; \(endsAfter)")
+    trial.engine.start()
+    try await trial.until { !trial.failures.isEmpty }
+    #expect(trial.failures == ["AccountSwitch 서버가 계속 꺼집니다(종료 코드 4). 프로그램을 다시 실행하세요."])
+    #expect(trial.opened.count == 4)
+    #expect(!trial.engine.runningOwn)
+}
+
 @MainActor @Test func theMenuChangesTheEngineAndTheChoiceStays() async throws {
     let trial = try Trial(rust: works)
     trial.engine.start()
