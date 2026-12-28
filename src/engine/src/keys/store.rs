@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     fs, io, mem,
     path::PathBuf,
-    sync::{Mutex, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -29,11 +29,17 @@ pub struct Store {
     folder: PathBuf,
     /// `None` on a system that has no store.
     keeper: Option<Keeper>,
-    /// The key asked for last, and what the file says of it. Held while the system is asked, so that
-    /// the key before never takes the place of a new one.
-    key: Mutex<Option<(Value, Key)>>,
+    last_key: Mutex<LastKey>,
     /// Held while the file is changed.
     writing: Mutex<()>,
+}
+
+/// The key that the system gave last, and what the file says of it.
+#[derive(Default)]
+struct LastKey {
+    key: Option<(Value, Key)>,
+    /// Counts the new keys, so that an answer from before one never takes its place.
+    renewed: u32,
 }
 
 impl Store {
@@ -41,7 +47,7 @@ impl Store {
         Self {
             folder,
             keeper,
-            key: Mutex::default(),
+            last_key: Mutex::default(),
             writing: Mutex::default(),
         }
     }
@@ -140,7 +146,7 @@ impl Store {
     fn read(&self) -> Result<Map<String, Value>, Refused> {
         match fs::read(self.folder.join("secrets.json")) {
             Ok(bytes) => store_in(&bytes).ok_or(conflict(UNREADABLE)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(nothing()),
+            Err(error) if is_missing(&error) => Ok(nothing()),
             Err(_) => Err(conflict(UNREADABLE)),
         }
     }
@@ -154,14 +160,21 @@ impl Store {
         write_whole(&self.folder.join("secrets.json"), &text).map_err(|_| conflict(UNREADABLE))
     }
 
-    /// The key of which the file says this.
+    /// The key of which the file says this. Nobody waits for another one's question: `security` of
+    /// macOS can take as long as its window is open.
     fn key_of(&self, keeper: Keeper, kept: &Value) -> Result<Key, Refused> {
-        let mut last = self.key.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, key)) = last.as_ref().filter(|(of, _)| of == kept) {
-            return Ok(key.clone());
-        }
+        let renewed = {
+            let last = self.last_key();
+            if let Some((_, key)) = last.key.as_ref().filter(|(of, _)| of == kept) {
+                return Ok(key.clone());
+            }
+            last.renewed
+        };
         let key = keeper.key_of(kept).ok_or(conflict(LOCKED))?;
-        *last = Some((kept.clone(), key.clone()));
+        let mut last = self.last_key();
+        if last.renewed == renewed {
+            last.key = Some((kept.clone(), key.clone()));
+        }
         Ok(key)
     }
 
@@ -171,14 +184,29 @@ impl Store {
         keeper: Keeper,
         data: &Map<String, Value>,
     ) -> Result<(Key, Value), Refused> {
-        let mut last = self.key.lock().unwrap_or_else(PoisonError::into_inner);
-        *last = None;
+        self.last_key().key = None;
         let key = new_key();
         let before = data.get("key").unwrap_or(&Value::Null);
-        let kept = keeper.keep(&key, before).ok_or(conflict(UNAVAILABLE))?;
-        *last = Some((kept.clone(), key.clone()));
-        Ok((key, kept))
+        let kept = keeper.keep(&key, before);
+        let mut last = self.last_key();
+        last.renewed += 1;
+        last.key = kept.clone().map(|kept| (kept, key.clone()));
+        Ok((key, kept.ok_or(conflict(UNAVAILABLE))?))
     }
+
+    fn last_key(&self) -> MutexGuard<'_, LastKey> {
+        self.last_key.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Whether there is no such file, as Node means it. Rust says the same of a network folder that is
+/// away for a moment: taken for an empty store, it would be written over when it is back.
+fn is_missing(error: &io::Error) -> bool {
+    const ERROR_BAD_NETPATH: i32 = 53;
+    const ERROR_BAD_NET_NAME: i32 = 67;
+    let away = [ERROR_BAD_NETPATH, ERROR_BAD_NET_NAME].map(Some);
+    let away = cfg!(windows) && away.contains(&error.raw_os_error());
+    error.kind() == io::ErrorKind::NotFound && !away
 }
 
 /// What a store is before its first entry.
@@ -372,6 +400,15 @@ mod tests {
         assert_eq!(store.list(), list);
         assert_eq!(fs::read_to_string(&file).unwrap(), text);
         fs::remove_dir_all(&store.folder).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_network_folder_that_is_away_is_no_empty_store() {
+        for (code, missing) in [(2, true), (3, true), (15, true), (53, false), (67, false)] {
+            let error = io::Error::from_raw_os_error(code);
+            assert_eq!(is_missing(&error), missing, "{error}");
+        }
     }
 
     #[test]

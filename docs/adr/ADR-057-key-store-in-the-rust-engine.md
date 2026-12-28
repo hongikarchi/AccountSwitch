@@ -12,7 +12,8 @@ Whoever goes on with the other engine, forward or back, must find every key and 
 - **DPAPI: `CryptProtectData` and `CryptUnprotectData` of Windows, called directly** in `native.rs`, the one file that may. `ProtectedData.Protect` of .NET, which today's engine reaches through PowerShell, is a wrapper around the same two, so each opens what the other sealed. The store's key no longer passes through another program, and a save no longer waits for PowerShell to start.
 - **The keychain of macOS: `/usr/bin/security`, as today**, with the command on standard input. The system's own functions would make the item belong to the engine, and the shipped reader, which runs `security`, would then have to ask the user.
 - **Site addresses: the crate `url`**, which reads them by the same standard as `new URL` of JavaScript. A shorter check of our own would decide differently about what is `github.com`: `https://github。com`, `https://%67ithub.com`. 28 packages, nearly all of them the Unicode tables for names of hosts. An older table set (`idna_adapter` 1.1) would add 12 and make the program larger, so the default stays.
-- **The key is asked for by one request at a time.** Today two can ask the system at once, and the slower answer could put an emptied store's old key in the place of the new one.
+- **Requests ask the system for the key beside each other, as today, but an answer from before a new key is not remembered.** Today a slow one could put an emptied store's old key in the place of the new one.
+- **A network folder that is away is not an empty store.** Rust calls both "not found", Node only the second. Taken for the same, the next save would write over every key once the folder is back.
 - **The end**: a change that is being written is finished; one that comes later waits until the process is gone, and its page is told nothing.
 
 ## What differs from today's engine
@@ -28,6 +29,7 @@ The answers and the files are compared by `tests/secret-store-engines.test.mjs`.
 | A hint whose last four units cut an emoji | shows half of it | shows U+FFFD |
 | `https://xn--.com`, a name that no host can have | takes it | refuses it (`SECRET_SITE_INVALID`) |
 | A sealed value changed by hand into a base64 that only Node reads (spaces, `-` and `_`, no `=`) | opens it | says that it cannot be opened |
+| `0` or `false` written by hand as a description or a site | leaves it out | shows it |
 
 ## Consequences
 

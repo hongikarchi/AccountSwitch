@@ -110,13 +110,12 @@ impl Keeper {
                 let account = account.map_or_else(|| hex(&new_key()[..16]), str::to_owned);
                 // The command is on standard input, so the key is on no command line; hex and the
                 // fixed names hold nothing its reader could take for syntax.
-                security(
-                    &["-i"],
-                    &format!(
-                        "add-generic-password -U -a {account} -s {SERVICE} -l {SERVICE} -w {}\n",
-                        *Zeroizing::new(hex(&key[..]))
-                    ),
-                );
+                let key_as_hex = Zeroizing::new(hex(&key[..]));
+                let add = Zeroizing::new(format!(
+                    "add-generic-password -U -a {account} -s {SERVICE} -l {SERVICE} -w {}\n",
+                    *key_as_hex
+                ));
+                security(&["-i"], &add);
                 // It does not say whether that worked.
                 let kept = json!({ "protection": "macos-keychain", "account": account });
                 let back = self.key_of(&kept)?;
