@@ -54,11 +54,7 @@ pub fn answer(asked: &mut Asked) -> Answered {
         }
         ("GET", "/low-usage-notice") => return Ok((200, json!({ "on": low_usage_notice() }))),
         ("GET", "/updates" | "/log") | ("POST", "/cancel") => None,
-        // The page may leave it out.
-        ("POST", "/check") => match asked.json() {
-            Err((_, "JSON_REQUIRED")) => None,
-            body => Some(body?),
-        },
+        ("POST", "/check") => asked.json_if_sent()?,
         ("POST", "/run" | "/run/skip" | "/run/retry")
         | ("PUT", "/question-news" | "/low-usage-notice") => Some(asked.json()?),
         _ => return Err(NOT_FOUND),
