@@ -3,7 +3,7 @@ import Testing
 
 @testable import AccountSwitch
 
-// The rule of SPEC 2.5 which app server runs, with shell scripts in place of the two engines: no real
+// The rule of SPEC 2.7 which app server runs, with shell scripts in place of the two engines: no real
 // one is started here, so no login is ever seen. One test after the other (`npm run test:mac`): they
 // share the main thread, and some hold it until an engine has ended.
 
