@@ -10,10 +10,9 @@ export function windowLabel(window?: { windowSeconds?: number }) {
 }
 
 /**
- * Whether an account has a line for its shorter window. ChatGPT can report a weekly window and no
- * shorter one, and then there is nothing to show. Without any answer yet the line stays, as for
- * Claude, whose 5-hour window is a fixed part of its answer.
+ * Whether an account has a line for its shorter window. Both services can report a weekly window
+ * and no shorter one, and then there is nothing to show. Without any answer yet the line stays.
  */
-export function showsSession(account: { provider: string; session?: unknown; weekly?: unknown }) {
-  return account.provider === 'claude-cli' || !!account.session || !account.weekly;
+export function showsSession(account: { session?: unknown; weekly?: unknown }) {
+  return !!account.session || !account.weekly;
 }
