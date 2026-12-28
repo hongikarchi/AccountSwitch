@@ -4,6 +4,7 @@ import { RESERVED_NAME_MESSAGE } from './reserved-name.ts';
 // The local server answers errors as {code}; the page shows them in Korean.
 export const errors: Record<string, string> = {
   NETWORK_UNAVAILABLE: 'AccountSwitch에 연결하지 못했습니다. 프로그램이 켜져 있는지 확인하세요.',
+  ENGINE_ENDS: 'AccountSwitch가 꺼지는 중이라 바꾸지 않았습니다. 다시 켜진 뒤 시도하세요.',
   UNAUTHORIZED: '세션이 끝났습니다. AccountSwitch를 다시 실행하세요.',
   CLI_UNAVAILABLE: 'CLI를 찾지 못했습니다. Claude Code나 Codex CLI를 먼저 설치하세요.',
   SUBSCRIPTION_LOGIN_REQUIRED: '이 계정은 아직 로그인하지 않았습니다. 먼저 로그인하세요.',

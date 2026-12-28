@@ -195,6 +195,39 @@ describe('the setup process of the Rust engine', options, () => {
     assert.equal(starts().length, 2);
   });
 
+  test('one that hangs with the login is ended, one that works with it is not', async (t) => {
+    const setupSign = 700;
+    const setupCheck = [process.execPath, FAKE_CHECK, 'works with the lock'];
+    const works = await rustEngine(t, { setupCheck, setupSign });
+    const check = works.setup('POST', '/check', {});
+    await until(() => existsSync(works.file('check.locked')), 'the check has the login');
+
+    // Wants the login, and says nothing any more once it has it, as one whose event loop stands still.
+    const nodeEngine = join(root, 'hangs.mjs');
+    writeFileSync(
+      nodeEngine,
+      `import { appendFileSync } from 'node:fs';
+      import { createInterface } from 'node:readline';
+      const { started } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
+      appendFileSync(started, JSON.stringify({ pid: process.pid }) + '\\n');
+      createInterface({ input: process.stdin }).on('line', (line) => {
+        const { ask, locked } = JSON.parse(line);
+        if (ask) console.log('{"lock":true}');
+        if (locked) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+      });`,
+    );
+    const hangs = await rustEngine(t, { nodeEngine, setupSign });
+    assert.deepEqual(await hangs.setup('GET', '/log'), FAILED);
+    assert.match(hangs.app.log(), /The setup process hangs while it has the login/);
+    assert.equal(alive(hangs.starts()[0].pid), false);
+    hangs.take();
+    await until(hangs.isTaken, 'a switch has the login');
+
+    writeFileSync(works.file('check.finish'), '');
+    assert.equal((await check)[0], 200);
+    assert.equal(works.starts().length, 1);
+  });
+
   test('a run of one that is killed is over, and is not started again', async (t) => {
     const pc = { installs: true, winget: 'hangs' };
     const { setup, starts, file, calls } = await rustEngine(t, { pc });
@@ -297,7 +330,6 @@ describe('the setup process of the Rust engine', options, () => {
     compareEngines({
       alike,
       prepare: ({ directory, home }) => {
-        mkdirSync(join(directory, 'profiles')); // The coming engine makes it once it has the accounts.
         mkdirSync(join(home, '.claude'));
         const hooks = {
           ...switchOf(QUESTION_NEWS, home),

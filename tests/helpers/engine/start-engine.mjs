@@ -1,7 +1,7 @@
 // Starts the engine the tests talk to, the way the PC program does (src/desktop): a process of its
 // own that says its address on standard output and ends when its input closes. What it may see of
-// this computer is only what is written here. ACCOUNTSWITCH_TEST_ENGINE=rust starts the coming
-// engine instead of today's (docs/PLAN.md section 2).
+// this computer is only what is written here. ACCOUNTSWITCH_TEST_ENGINE=rust starts the Rust
+// engine instead of the Node one (docs/PLAN.md section 2).
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -127,7 +127,7 @@ export const written = (file) =>
         .map((line) => JSON.parse(line))
     : [];
 
-/** A list for each part of the engine (docs/PLAN.md section 5), so that each takes out its own. */
+/** A list for each part of the engine. */
 const notYet = readdirSync(here('rust-not-yet')).map((part) =>
   JSON.parse(readFileSync(here(`rust-not-yet/${part}`), 'utf8')),
 );

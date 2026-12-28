@@ -103,5 +103,6 @@ async function main() {
 }
 void main().catch((error) => {
   console.error(error);
+  console.error(error.message); // The window shows the last line.
   process.exit(1);
 });

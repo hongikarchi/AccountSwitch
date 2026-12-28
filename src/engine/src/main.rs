@@ -9,15 +9,12 @@ mod accounts;
 mod connections;
 mod data_folder;
 mod folder_access;
-#[allow(dead_code)] // The parts to come use it (docs/PLAN.md section 5), as the others marked so.
 mod https;
 mod javascript;
-#[allow(dead_code)]
 mod json;
 mod keys;
 mod launcher;
 mod listen;
-#[allow(dead_code)]
 mod login_lock;
 mod native;
 mod page_files;
@@ -30,7 +27,6 @@ mod server;
 mod setup;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
-#[allow(dead_code)]
 mod whole_file;
 
 use std::{
@@ -97,6 +93,16 @@ fn start() -> Result<(), Box<dyn Error>> {
     }
     if given("--restore-default-login") {
         return accounts::restore_default_login();
+    }
+    // What the page would get, by the files alone: no server, no thread, and no question to a service.
+    for (option, shown) in [
+        ("--show-accounts", accounts::shown as fn(&Path) -> _),
+        ("--show-keys", keys::shown),
+    ] {
+        if given(option) {
+            println!("{}", json::compact(&shown(&data_folder::copied_folder()?)?));
+            return Ok(());
+        }
     }
     let desktop = given("--desktop");
     let show = |url: &str| {

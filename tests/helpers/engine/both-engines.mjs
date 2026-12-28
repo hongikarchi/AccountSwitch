@@ -1,4 +1,4 @@
-// Today's engine and the coming one (#389) on the same invented files: asked the same, they must
+// The Node engine and the Rust one on the same invented files: asked the same, they must
 // answer the same and leave the same files, byte for byte. For what the engine writes into the
 // folders of Claude Code and Codex CLI, and for its own data, which either engine must be able to read.
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ import { openPage, startEngine } from './start-engine.mjs';
  * `options({ directory, home })` is what startEngine gets besides: stand-ins, environment. `alike(text,
  * name)` gives a file's text without what cannot be the same twice, such as a time; `name` is its
  * path with `/` in it, of which `named(name)` does the same. Of `launch.json` only its being there
- * counts.
+ * counts, and `signed-out.json` is only the Rust engine's (SPEC 2.7).
  */
 export async function compareEngines({
   prepare = () => {},
@@ -73,6 +73,7 @@ function filesOf(root, alike, named) {
     for (const entry of readdirSync(folder)) {
       const path = join(folder, entry);
       const name = named(relative(root, path).replaceAll('\\', '/'));
+      if (name === 'data/signed-out.json') continue;
       assert.equal(name in found, false, `two files are called ${name}`);
       const stat = lstatSync(path);
       // Windows has no such bits; its permissions are the subject of folder-access.test.mjs.

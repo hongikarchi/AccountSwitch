@@ -1,8 +1,8 @@
-// The connections of the 키 tab (SPEC 8.6, 8.7) in today's engine and in the coming one: asked the same,
+// The connections of the 키 tab (SPEC 8.6, 8.7) in the Node engine and in the Rust one: asked the same,
 // both start the same programs with the same arguments, answer the same and leave the same files,
 // git's settings among them. The programs are stand-ins and keep their files in the scratch home.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,6 @@ const programs = Object.fromEntries(
 const compare = ({ state = {}, git = {}, loginLimitMs, work }) =>
   compareEngines({
     prepare({ directory, home }) {
-      mkdirSync(join(directory, 'profiles')); // The coming engine makes it once it has the accounts.
       writeFileSync(join(home, 'state.json'), JSON.stringify(state));
       writeFileSync(join(home, 'git.json'), JSON.stringify(git));
     },

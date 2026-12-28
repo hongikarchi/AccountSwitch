@@ -25,6 +25,11 @@ pub fn idle() -> Option<Duration> {
     given()["setupIdle"].as_u64().map(Duration::from_millis)
 }
 
+/// How often a process that has the login is asked for a sign of life.
+pub fn sign_of_life() -> Option<Duration> {
+    given()["setupSign"].as_u64().map(Duration::from_millis)
+}
+
 /// Has the login of Claude Code to itself, as a switch of an account does, while the file that the
 /// test names is there; the same name with `.held` says that it has it.
 pub fn hold_login() {

@@ -1,5 +1,5 @@
 //! The accounts of Claude Code and Codex CLI: the list, signing in, switching, usage, and auto switch
-//! (SPEC 2). What holds a login changes only here; docs/PLAN.md section 5 says what is shared.
+//! (SPEC 2). What holds a login changes only here; what the parts share is in ADR-055.
 
 mod auto_switch;
 mod cli_locks;
@@ -9,6 +9,7 @@ mod low_usage;
 mod profiles;
 mod renewal;
 mod sign_in;
+mod signed_out;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
 mod status;
@@ -43,6 +44,7 @@ use cli_locks::CliLocks;
 use low_usage::LowUsage;
 use profiles::{is_id, Profiles, DEFAULT};
 use sign_in::{SignIn, Way};
+use signed_out::SignedOut;
 use status::{status, Status, CODEX_IN_FILE, LOGIN_REQUIRED};
 use usage::{is_threshold, Row, Usage};
 
@@ -134,6 +136,7 @@ struct State {
     sign_ins: Vec<SignIn>,
     usage: Usage,
     auto_switch: AutoSwitch,
+    signed_out: SignedOut,
     /// What one thread is at, and no other may begin.
     turns: HashSet<String>,
     /// Renewals and switches that must not be cut off.
@@ -210,11 +213,16 @@ impl Drop for Turn<'_> {
 /// Called once, before the first question. An error ends the engine. What takes long goes into a
 /// thread.
 pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
+    // The window shows the last line.
+    let profiles = Profiles::open(&data_folder.join("profiles")).map_err(|error| {
+        format!("{error}\n계정 목록 파일(profiles.json)이 망가졌거나 열리지 않습니다. 파일은 그대로 두었습니다.")
+    })?;
     let state = State {
-        profiles: Profiles::open(&data_folder.join("profiles"))?,
+        profiles,
         sign_ins: Vec::new(),
         usage: Usage::default(),
         auto_switch: AutoSwitch::default(),
+        signed_out: SignedOut::default(),
         turns: HashSet::new(),
         at_work: 0,
         ended: false,
@@ -225,7 +233,11 @@ pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
         changed: Condvar::new(),
         low_usage: Mutex::default(),
     });
-    thread::spawn(|| accounts.check_again_and_again());
+    thread::spawn(|| {
+        // Before anything is renewed.
+        accounts.count_signed_out();
+        accounts.check_again_and_again();
+    });
     Ok(())
 }
 
@@ -283,6 +295,20 @@ pub fn restore_default_login() -> Result<(), Box<dyn Error>> {
     }
 }
 
+/// `--show-accounts`: the list, and of each account what the files of its CLI say.
+pub fn shown(data_folder: &Path) -> Result<Value, Box<dyn Error>> {
+    let profiles = Profiles::open(&data_folder.join("profiles"))?;
+    let mut rows = Vec::new();
+    for provider in Provider::ALL {
+        for id in profiles.ids(provider) {
+            let row = Row::by_files(&profiles, provider, &id).map(|it| it.row());
+            let failed = |_| json!({ "provider": provider.id(), "id": id, "state": "failed" });
+            rows.push(row.unwrap_or_else(failed));
+        }
+    }
+    Ok(json!({ "list": profiles.list(), "accounts": rows }))
+}
+
 pub fn answer(asked: &mut Asked) -> Answered {
     let area = "/api/v1/accounts";
     if (asked.method, asked.path) == ("GET", "/api/v1/providers") {
@@ -296,12 +322,16 @@ pub fn answer(asked: &mut Asked) -> Answered {
             let forced = asked.in_query("refresh") == Some("1");
             let rows = accounts.usage_of_all(forced)?;
             accounts.update_low_usage();
+            let signed_out = accounts.signed_out(&rows);
             let state = accounts.state();
-            let answer = json!({
+            let mut answer = json!({
                 "settings": state.settings()?.row(),
                 "accounts": rows.iter().map(Row::row).collect::<Vec<_>>(),
                 "autoSwitch": state.auto_switch.row(),
             });
+            if let Some(signed_out) = signed_out {
+                answer["signedOut"] = signed_out;
+            }
             Ok((200, answer))
         }
         ("GET", "/login") => Ok((200, accounts.state().sign_in_rows())),
@@ -535,7 +565,6 @@ fn sign_in_command(provider: Provider, folder: Option<PathBuf>) -> String {
 
 /// The setup turned the notice about a short account on or off (SPEC 3.11). Called without holding
 /// anything that `setup::low_usage_notice` needs, which is asked here.
-#[allow(dead_code)] // Until the setup has the switch.
 pub fn low_usage_turned() {
     if let Some(accounts) = ACCOUNTS.get() {
         accounts.update_low_usage();

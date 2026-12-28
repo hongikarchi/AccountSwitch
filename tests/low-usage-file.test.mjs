@@ -29,15 +29,13 @@ import { engineTests } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
 
-/** The switch of the notice: today's engine looks for the hook, the Rust one asks a stand-in yet. */
+/** The switch of the notice: both engines look for the hook. */
 function notice(pc, on) {
   const hook = join(pc.home, '.claude', 'skills', ...LOW_USAGE_NOTICE.script);
   put(
     join(pc.home, '.claude', 'settings.json'),
     on ? withHooks({}, hook, LOW_USAGE_NOTICE).settings : {},
   );
-  if (on) writeFileSync(join(pc.root, 'notice'), '');
-  else rmSync(join(pc.root, 'notice'), { force: true });
 }
 
 /**

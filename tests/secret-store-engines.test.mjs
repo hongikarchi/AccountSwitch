@@ -1,4 +1,4 @@
-// The 키 store of today's engine and of the coming one (#440): the same answers, and one file that
+// The 키 store of the Node engine and of the Rust one (#440): the same answers, and one file that
 // either can go on with. Every value here is made up.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';

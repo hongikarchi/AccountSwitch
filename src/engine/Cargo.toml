@@ -1,5 +1,5 @@
-# The coming engine (issue #389). So far its start with the permissions of the data folder, the page
-# and its sign-in, and the launcher: it is in no installer, and the app still runs src/server.
+# The engine that the app runs all day (docs/spec/02-unchanged-behavior.md, 2.7). src/server does the
+# setup for it and is the way back.
 [package]
 name = "accountswitch-engine"
 version = "0.0.0"

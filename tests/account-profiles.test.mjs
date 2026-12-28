@@ -181,7 +181,11 @@ test('an account folder that leads elsewhere is not used, nor a list that is not
     const text = typeof wrong === 'string' ? wrong : JSON.stringify(wrong);
     writeFileSync(listFile(pc), text);
     // The accounts are never replaced by an empty list: the engine does not start.
-    await assert.rejects(pc.start(), /The engine ended with 1 before its line/, text);
+    await assert.rejects(
+      pc.start(),
+      /ended with 1 before its line: [^]*\n계정 목록 파일.*\s*$/,
+      text,
+    );
     assert.equal(readFileSync(listFile(pc), 'utf8'), text);
   }
   writeFileSync(listFile(pc), good);

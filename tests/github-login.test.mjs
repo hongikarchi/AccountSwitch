@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -95,7 +94,7 @@ async function ended(app, state) {
 test('sign in: code shown, then connected by itself, and no token ever leaves the engine', async () => {
   const gh = fakeGh();
   const app = await server({ gh: FAKE_GH, env: { GH_TOKEN: 'gho_fromTheEnvironment' } });
-  const kept = readdirSync(app.directory);
+  const kept = app.files();
   try {
     assert.deepEqual((await app.call('/github')).body, { state: 'disconnected' });
     const started = await app.call('/github/login', {});
@@ -129,7 +128,7 @@ test('sign in: code shown, then connected by itself, and no token ever leaves th
 
     for (const text of [...app.texts, ...app.logged]) assert.ok(!text.includes('gho_'), text);
     // Nothing of GitHub 연결 is written to the data folder: no 키 store, no file of its own.
-    assert.deepEqual(readdirSync(app.directory), kept);
+    assert.deepEqual(app.files(), kept);
   } finally {
     await app.close();
   }

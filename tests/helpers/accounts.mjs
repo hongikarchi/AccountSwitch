@@ -88,9 +88,8 @@ const program = (root) => `
 
 /**
  * `logins` is where Claude Code keeps its login: 'files' as on Windows, or 'keychain' as on macOS.
- * `minute` is how many milliseconds a minute of the engine takes, `notice` whether the notice about a
- * short account is on. Everything is gone after the test `t`. In the folder `at`, which somebody else
- * takes away, no engine is started: `use` takes one.
+ * `minute` is how many milliseconds a minute of the engine takes. Everything is gone after the test
+ * `t`. In the folder `at`, which somebody else takes away, no engine is started: `use` takes one.
  */
 export async function computer(
   t,
@@ -149,7 +148,6 @@ export async function computer(
       clock: at('clock'),
       held: at('held'),
       minute,
-      notice: at('notice'),
       writes: { plan: at('plan'), done: at('done') },
       programs: { security: FAKE_SECURITY },
     },
