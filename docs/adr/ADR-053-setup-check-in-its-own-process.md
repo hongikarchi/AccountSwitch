@@ -1,6 +1,6 @@
 # ADR-053 A setup check runs in a process that ends with it
 
-Status: accepted, 2026-12-27 (#420, SPEC 3.4). Amends ADR-001: checks no longer run in the engine, install runs still do.
+Status: accepted, 2026-12-27 (#420, SPEC 3.4). Amends ADR-001: checks no longer run in the engine, install runs still do. What an install run leaves in the engine: ADR-054.
 
 ## Context
 

@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { getHeapSpaceStatistics } from 'node:v8';
 import { realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { runCommand } from '../src/core/system/commands.ts';
 import {
@@ -98,6 +99,24 @@ test('a service with no fakes refuses to start a run, and asking about runs buil
     );
     assert.throws(() => service.startRun(auto('git')), /REAL_INSTALL/);
     assert.equal(service.runProgress(), null);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('after a run the engine gives back the memory that the run took (#435)', async () => {
+  const MB = 1024 * 1024;
+  const young = () =>
+    getHeapSpaceStatistics().find((space) => space.space_name === 'new_space').space_size / MB;
+  const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-memory-'));
+  try {
+    const pc = fakePc({ present: [GIT] });
+    const service = new SetupService(directory, (task) => task(), pc.check, pc.overrides);
+    // As a run with much to read leaves it: V8 grows this space and, once idle, never shrinks it.
+    for (let kept = []; young() < 8; ) kept.push(Array(1000).fill(kept.length));
+    service.startRun(auto('git'));
+    await until(() => service.runProgress().phase === 'finished', 'the run finished');
+    await until(() => young() <= 2, 'the memory given back');
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
