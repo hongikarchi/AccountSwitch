@@ -87,7 +87,7 @@ test('nobody keeps the content for the next one: the engine would hold it until 
   assert.ok(loadAiContent() !== loadAiContent());
 });
 
-test('the bundle has rules, settings, thirty-two skills and Paseo, and no personal name', () => {
+test('the bundle has rules, settings, thirty-three skills and Paseo, and no personal name', () => {
   const real = loadAiContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
@@ -102,6 +102,7 @@ test('the bundle has rules, settings, thirty-two skills and Paseo, and no person
     'code-manager',
     'code-to-kakao',
     'compress-pdf',
+    'control-tower',
     'design-system',
     'dwg-to-figma',
     'figma-to-html',
