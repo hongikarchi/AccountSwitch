@@ -105,7 +105,8 @@ export function answerSetup({
   const open = new Set<Promise<void>>();
   const end = async (closed: Promise<void>) => {
     await closed;
-    gone.abort(); // What a question still runs beside the run, such as a switch being turned.
+    // What a question still runs beside the run, such as a switch being turned.
+    if (open.size) gone.abort();
     await Promise.all(open);
     process.stdout.write('', () => process.exit(0));
   };

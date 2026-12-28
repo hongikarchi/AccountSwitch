@@ -1,6 +1,6 @@
 // Stands in for the engine's program started with `--setup-check` (SPEC 3.4), and does what its
 // argument says. First it writes its process number and its environment to FAKE_CHECK_FILE.
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const say = (line) => process.stdout.write(JSON.stringify(line) + '\n');
@@ -23,8 +23,17 @@ const { pid, env } = process;
 writeFileSync(env.FAKE_CHECK_FILE, JSON.stringify({ pid, env }));
 const does = {
   async answers() {
-    say({ path: 'C:\\Fresh' });
+    say({ path: env.FAKE_CHECK_PATH ?? 'C:\\Fresh' });
     await locked();
+    say({ lock: false });
+    say({ report });
+  },
+  /** Says in a file that it has the lock, and gives it back when another one is there. */
+  async 'works with the lock'() {
+    await locked();
+    writeFileSync(env.FAKE_CHECK_FILE + '.locked', '');
+    while (!existsSync(env.FAKE_CHECK_FILE + '.finish'))
+      await new Promise((resolve) => setTimeout(resolve, 10));
     say({ lock: false });
     say({ report });
   },

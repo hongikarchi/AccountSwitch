@@ -233,6 +233,23 @@ impl Drop for Started {
     }
 }
 
+/// Waits until nothing of a group of processes is left, and ends it by force when this time comes.
+#[cfg(unix)]
+pub fn end_group(id: u32, until: Instant) {
+    let is_told = |signal| {
+        let mut kill = hidden("/bin/kill");
+        kill.args([signal, "--", &format!("-{id}")]);
+        kill.status().is_ok_and(|status| status.success())
+    };
+    while is_told("-0") {
+        if Instant::now() >= until {
+            is_told("-KILL");
+            return;
+        }
+        thread::sleep(5 * LOOK_AGAIN);
+    }
+}
+
 /// One of the two streams, read by a thread of its own so that the program can go on.
 struct Printed {
     bytes: Arc<Mutex<Vec<u8>>>,

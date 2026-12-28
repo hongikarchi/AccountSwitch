@@ -197,6 +197,15 @@ pub fn of_windows(program: &str) -> PathBuf {
     PathBuf::from(windows).join("System32").join(program)
 }
 
+/// This system as Node names it.
+pub fn platform() -> &'static str {
+    match env::consts::OS {
+        "windows" => "win32",
+        "macos" => "darwin",
+        other => other,
+    }
+}
+
 /// A variable that is set to something.
 pub fn variable(name: &str) -> Option<OsString> {
     env::var_os(name).filter(|value| !value.is_empty())
