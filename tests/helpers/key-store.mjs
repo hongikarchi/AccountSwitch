@@ -9,9 +9,13 @@ import { openPage, startEngine } from './engine/start-engine.mjs';
 /** Stands in for `security` of macOS, so that a store works on any system. */
 export const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
 const SERVICE = 'accountswitch-secret-store';
-// Today's engine asks PowerShell for the DPAPI. In a scratch home it looks through every module of the
-// computer first, on GitHub's for longer than the engine waits; with this only through its own.
-const PSModulePath = `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`;
+// Today's engine asks PowerShell for the DPAPI. In a scratch home that looks through every module of the
+// computer, folder by folder, until it has found its own: on GitHub's for longer than the engine waits.
+// So its own folder comes first. The other is named because PowerShell puts it first when it is not.
+const PSModulePath = [
+  `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
+  `${process.env.ProgramFiles}\\WindowsPowerShell\\Modules`,
+].join(';');
 
 /**
  * The 키 tab of a started engine; `options` is what startEngine gets. What the engine refuses is
