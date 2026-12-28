@@ -4,10 +4,9 @@
 
 use std::{
     collections::HashMap,
-    fs, io, mem,
+    fs, mem,
     path::PathBuf,
     sync::{Mutex, MutexGuard, PoisonError},
-    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::{json, Map, Value};
@@ -17,7 +16,13 @@ use super::{
     entry::{cloudflare_token, is_name, Entry, Kind, Known, Sent, KNOWN},
     seal::{new_key, open, seal, Keeper, Key},
 };
-use crate::{access::Refused, json, routes::conflict, whole_file::write_whole};
+use crate::{
+    access::Refused,
+    javascript::{iso, now},
+    json,
+    routes::conflict,
+    whole_file::{is_missing, write_whole},
+};
 
 const LOCKED: &str = "SECRET_STORE_LOCKED";
 const UNREADABLE: &str = "SECRET_STORE_UNREADABLE";
@@ -199,16 +204,6 @@ impl Store {
     }
 }
 
-/// Whether there is no such file, as Node means it. Rust says the same of a network folder that is
-/// away for a moment: taken for an empty store, it would be written over when it is back.
-fn is_missing(error: &io::Error) -> bool {
-    const ERROR_BAD_NETPATH: i32 = 53;
-    const ERROR_BAD_NET_NAME: i32 = 67;
-    let away = [ERROR_BAD_NETPATH, ERROR_BAD_NET_NAME].map(Some);
-    let away = cfg!(windows) && away.contains(&error.raw_os_error());
-    error.kind() == io::ErrorKind::NotFound && !away
-}
-
 /// What a store is before its first entry.
 fn nothing() -> Map<String, Value> {
     let fields = [("version", 1.into()), ("entries", json!([]))];
@@ -277,7 +272,7 @@ fn stored(entry: &Entry, key: &Key) -> Value {
         // Never read here. Readers shipped before #151 refuse a login without it.
         stored["agentUse"] = true.into();
     }
-    stored["updatedAt"] = iso(SystemTime::now()).into();
+    stored["updatedAt"] = iso(now() as f64).into();
     let sealed = entry.values.iter().map(|(field, value)| {
         let sealed = seal(key, entry.name, field, value);
         ((*field).to_owned(), sealed.into())
@@ -333,26 +328,9 @@ fn rows(entries: &[Value], hints: &HashMap<&str, String>) -> Value {
     known.chain(own).collect()
 }
 
-/// As `toISOString` of JavaScript.
-fn iso(time: SystemTime) -> String {
-    let since = time.duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
-    let (seconds, thousandths) = (since.as_secs(), since.subsec_millis());
-    let (hour, minute, second) = (seconds / 3600 % 24, seconds / 60 % 60, seconds % 60);
-    // Howard Hinnant's `civil_from_days`: years that begin in March, in rounds of 400.
-    let days = seconds / 86_400 + 719_468;
-    let (round, day) = (days / 146_097, days % 146_097);
-    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
-    let day = day - (365 * year + year / 4 - year / 100);
-    let month = (5 * day + 2) / 153;
-    let day = day - (153 * month + 2) / 5 + 1;
-    let month = if month < 10 { month + 3 } else { month - 9 };
-    let year = round * 400 + year + u64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{thousandths:03}Z")
-}
-
 #[cfg(test)]
 mod tests {
-    use std::{env, process, sync::Arc, thread};
+    use std::{env, process, sync::Arc, thread, time::Duration};
 
     use super::*;
 
@@ -400,29 +378,5 @@ mod tests {
         assert_eq!(store.list(), list);
         assert_eq!(fs::read_to_string(&file).unwrap(), text);
         fs::remove_dir_all(&store.folder).unwrap();
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_network_folder_that_is_away_is_no_empty_store() {
-        for (code, missing) in [(2, true), (3, true), (15, true), (53, false), (67, false)] {
-            let error = io::Error::from_raw_os_error(code);
-            assert_eq!(is_missing(&error), missing, "{error}");
-        }
-    }
-
-    #[test]
-    fn a_time_is_written_as_javascript_writes_it() {
-        for (milliseconds, text) in [
-            (0, "1970-01-01T00:00:00.000Z"),
-            (951_782_399_999, "2000-02-28T23:59:59.999Z"),
-            (951_782_400_000, "2000-02-29T00:00:00.000Z"),
-            (1_709_251_199_050, "2024-02-29T23:59:59.050Z"),
-            (1_798_675_200_000, "2026-12-31T00:00:00.000Z"),
-            (4_107_542_400_000, "2100-03-01T00:00:00.000Z"),
-        ] {
-            let time = UNIX_EPOCH + Duration::from_millis(milliseconds);
-            assert_eq!(iso(time), text);
-        }
     }
 }

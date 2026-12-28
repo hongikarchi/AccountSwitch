@@ -1,432 +1,375 @@
-import test from 'node:test';
+// What a switch moves (SPEC 2.2), asked of a whole engine on a scratch computer with invented logins
+// (helpers/accounts.mjs). A switch that stops halfway is in switch-interrupted.test.mjs.
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AccountProfiles } from '../src/core/accounts/account-profiles.ts';
-import { DefaultLogin } from '../src/core/accounts/default-login.ts';
-import { restoreDefaultLogins } from '../src/core/accounts/restore.ts';
-import { claudeKeychainService } from '../src/core/accounts/keychain.ts';
-import { createHash } from 'node:crypto';
-import { hold } from './helpers/hold-file.mjs';
+import { CLAUDE, CODEX, codexLogin, computer, get, put, until } from './helpers/accounts.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 
-// Everything runs in a temporary home; the real ~/.claude and ~/.codex are never touched.
-function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'accountswitch-default-login-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const home = join(root, 'home');
-  const data = join(root, 'profiles');
-  mkdirSync(join(home, '.claude'), { recursive: true });
-  mkdirSync(join(home, '.codex'), { recursive: true });
-  const profiles = new AccountProfiles(data, () => false);
-  // Windows layout everywhere, so a macOS test run never touches the real keychain.
-  const login = new DefaultLogin({
-    root: data,
-    home,
-    now: () => 7,
-    lockWaitMs: 400,
-    platform: 'win32',
-  });
-  const select = (provider, id) =>
-    profiles.select(provider, id, (from, to) => login.swap(provider, from, to));
-  return { root, home, data, profiles, login, select };
-}
-const put = (file, value) => writeFileSync(file, JSON.stringify(value));
-const get = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const claudeLogin = (folder, token, account, extra = {}) => {
-  put(join(folder, '.credentials.json'), { claudeAiOauth: { accessToken: token }, ...extra });
-  put(join(folder, '.claude.json'), { oauthAccount: { accountUuid: account }, ...extra });
+const { test } = engineTests(import.meta);
+
+const claudeLogin = (pc, id, token, account, extra = {}) => {
+  const { credentials, config } = pc.files(pc.folder(id));
+  put(credentials, { claudeAiOauth: { accessToken: token }, ...extra });
+  put(config, { oauthAccount: { accountUuid: account }, ...extra });
 };
 
-test('Claude: a switch moves only the login, and a refreshed login goes back to its owner', (t) => {
-  const { home, data, profiles, select } = fixture(t);
-  const credentials = join(home, '.claude', '.credentials.json');
-  const account = join(home, '.claude.json');
+test('Claude: a switch moves only the login, and a refreshed login goes back to its owner', async (t) => {
+  const pc = await computer(t);
+  const { credentials, config } = pc.files();
   put(credentials, { claudeAiOauth: { accessToken: 'mine-1' }, mcpOAuth: { server: 'keep' } });
-  put(account, {
+  put(config, {
     oauthAccount: { accountUuid: 'mine' },
     cachedUsageUtilization: 'mine-usage',
     numStartups: 5,
   });
-  const p = profiles.add('claude-cli', 'P');
-  const q = profiles.add('claude-cli', 'Q');
-  claudeLogin(join(data, p.id), 'p-1', 'p', { projects: 'p-own' });
-  claudeLogin(join(data, q.id), 'q-1', 'q');
+  const p = await pc.add(CLAUDE, 'P');
+  const q = await pc.add(CLAUDE, 'Q');
+  claudeLogin(pc, p, 'p-1', 'p', { projects: 'p-own' });
+  claudeLogin(pc, q, 'q-1', 'q');
 
-  select('claude-cli', p.id);
+  await pc.select(CLAUDE, p);
   assert.deepEqual(get(credentials), {
     claudeAiOauth: { accessToken: 'p-1' },
     mcpOAuth: { server: 'keep' },
   });
   // Account caches follow the account: P has none, so none stays behind for it.
-  assert.deepEqual(get(account), { oauthAccount: { accountUuid: 'p' }, numStartups: 5 });
-  assert.equal(
-    get(join(data, 'default-claude-cli', '.claude.json')).cachedUsageUtilization,
-    'mine-usage',
-  );
-  assert.equal(
-    get(join(data, 'default-claude-cli', '.credentials.json')).claudeAiOauth.accessToken,
-    'mine-1',
-  );
-  assert.equal(profiles.directory('claude-cli', p.id), undefined);
+  assert.deepEqual(get(config), { oauthAccount: { accountUuid: 'p' }, numStartups: 5 });
+  const own = pc.files(pc.folder('default-claude-cli'));
+  assert.equal(get(own.config).cachedUsageUtilization, 'mine-usage');
+  assert.equal(get(own.credentials).claudeAiOauth.accessToken, 'mine-1');
 
   // The CLI refreshes the installed login; the refreshed one must go back to P, not the old one.
   put(credentials, { claudeAiOauth: { accessToken: 'p-2' }, mcpOAuth: { server: 'keep' } });
-  select('claude-cli', q.id);
+  await pc.select(CLAUDE, q);
   assert.equal(get(credentials).claudeAiOauth.accessToken, 'q-1');
-  assert.deepEqual(get(join(data, p.id, '.credentials.json')), {
+  assert.deepEqual(get(pc.files(pc.folder(p)).credentials), {
     claudeAiOauth: { accessToken: 'p-2' },
     projects: 'p-own',
   });
-  assert.equal(get(join(data, p.id, '.claude.json')).projects, 'p-own');
+  assert.equal(get(pc.files(pc.folder(p)).config).projects, 'p-own');
 
-  select('claude-cli', 'default');
+  await pc.select(CLAUDE, 'default');
   assert.deepEqual(get(credentials), {
     claudeAiOauth: { accessToken: 'mine-1' },
     mcpOAuth: { server: 'keep' },
   });
-  assert.deepEqual(get(account), {
+  assert.deepEqual(get(config), {
     oauthAccount: { accountUuid: 'mine' },
     cachedUsageUtilization: 'mine-usage',
     numStartups: 5,
   });
-  assert.equal(get(join(data, q.id, '.credentials.json')).claudeAiOauth.accessToken, 'q-1');
+  assert.equal(pc.login(CLAUDE, q)[0], 'q-1');
   // The login found at the first switch is kept as it was.
-  assert.deepEqual(get(join(data, 'original-claude-cli', '.credentials.json')), {
+  assert.deepEqual(get(pc.files(pc.folder('original-claude-cli')).credentials), {
     claudeAiOauth: { accessToken: 'mine-1' },
   });
 });
 
-test('Codex: auth.json moves whole; a login changed outside the app is set aside', (t) => {
-  const { home, data, profiles, select } = fixture(t);
-  const auth = join(home, '.codex', 'auth.json');
-  const codex = (token) => ({ tokens: { access_token: token, account_id: 'acct-' + token } });
+test('Codex: auth.json moves whole; a login changed outside the app is set aside', async (t) => {
+  const pc = await computer(t);
+  const { auth } = pc.files();
+  const codex = (token) => ({ tokens: { access_token: token, account_id: 'acct-' + token }, x: 1 });
   put(auth, codex('mine'));
-  const p = profiles.add('codex-cli', 'P');
-  put(join(data, p.id, 'auth.json'), codex('p'));
+  const p = await pc.add(CODEX, 'P');
+  put(pc.files(pc.folder(p)).auth, codex('p'));
 
-  select('codex-cli', p.id);
+  await pc.select(CODEX, p);
   assert.deepEqual(get(auth), codex('p'));
-  assert.deepEqual(get(join(data, 'default-codex-cli', 'auth.json')), codex('mine'));
+  assert.deepEqual(get(pc.files(pc.folder('default-codex-cli')).auth), codex('mine'));
 
   // Signed in to another account in the terminal: P's own login must not be overwritten.
   put(auth, codex('other'));
-  select('codex-cli', 'default');
+  await pc.select(CODEX, 'default');
   assert.deepEqual(get(auth), codex('mine'));
-  assert.deepEqual(get(join(data, p.id, 'auth.json')), codex('p'));
-  assert.deepEqual(get(join(data, 'set-aside-codex-cli-7', 'auth.json')), codex('other'));
+  assert.deepEqual(get(pc.files(pc.folder(p)).auth), codex('p'));
+  assert.deepEqual(pc.aside(CODEX), ['other']);
 });
 
 /** Codex: account_id is the workspace; only the id token says who of its members signed in. */
 const member = (user, token = user) => {
-  const claims = { chatgpt_account_id: 'workspace', chatgpt_user_id: user };
-  const payload = JSON.stringify({ 'https://api.openai.com/auth': claims });
-  const id_token = ['e30', Buffer.from(payload).toString('base64url'), 'sig'].join('.');
-  return { tokens: { id_token, access_token: token, account_id: 'workspace' } };
+  const { tokens } = codexLogin(user, { user, workspace: 'workspace' });
+  return { tokens: { ...tokens, access_token: token } };
 };
 
-test('Codex: another member of the same workspace is another account', (t) => {
-  const { home, data, profiles, select } = fixture(t);
-  const auth = join(home, '.codex', 'auth.json');
+test('Codex: another member of the same workspace is another account', async (t) => {
+  const pc = await computer(t);
+  const { auth } = pc.files();
   put(auth, member('mine'));
-  const p = profiles.add('codex-cli', 'P');
-  put(join(data, p.id, 'auth.json'), member('p'));
-  select('codex-cli', p.id);
+  const p = await pc.add(CODEX, 'P');
+  const own = pc.files(pc.folder(p)).auth;
+  put(own, member('p'));
+  await pc.select(CODEX, p);
 
   // Signed in to another member in the terminal: P's own login must not be overwritten.
   put(auth, member('other'));
-  select('codex-cli', 'default');
+  await pc.select(CODEX, 'default');
   assert.deepEqual(get(auth), member('mine'));
-  assert.deepEqual(get(join(data, p.id, 'auth.json')), member('p'));
-  assert.deepEqual(get(join(data, 'set-aside-codex-cli-7', 'auth.json')), member('other'));
+  assert.deepEqual(get(own), member('p'));
+  assert.deepEqual(pc.aside(CODEX), ['other']);
 
   // The same member with renewed tokens goes back to its own folder.
-  select('codex-cli', p.id);
+  await pc.select(CODEX, p);
   put(auth, member('p', 'p-2'));
-  select('codex-cli', 'default');
-  assert.deepEqual(get(join(data, p.id, 'auth.json')), member('p', 'p-2'));
+  await pc.select(CODEX, 'default');
+  assert.deepEqual(get(own), member('p', 'p-2'));
+  assert.equal(pc.aside(CODEX).length, 1);
 });
 
-test('Codex: signed in again in the app as another member of the workspace, the account keeps it', (t) => {
-  const { home, data, profiles, login, select } = fixture(t);
-  const auth = join(home, '.codex', 'auth.json');
+test('Codex: signed in again in the app as another member of the workspace, the account keeps it', async (t) => {
+  const pc = await computer(t);
+  const { auth } = pc.files();
   put(auth, member('mine'));
-  const p = profiles.add('codex-cli', 'P');
-  put(join(data, p.id, 'auth.json'), member('p'));
-  select('codex-cli', p.id);
+  const p = await pc.add(CODEX, 'P');
+  put(pc.files(pc.folder(p)).auth, member('p'));
+  await pc.select(CODEX, p);
 
-  put(auth, member('new'));
-  login.adopt('codex-cli', profiles.folder('codex-cli', p.id));
-  select('codex-cli', 'default');
+  pc.cli({ codex: `signIn(${JSON.stringify(member('new'))});` });
+  assert.equal(await pc.signInAgain(CODEX, p), 'succeeded');
+  assert.deepEqual(get(auth), member('new'));
+  await pc.select(CODEX, 'default');
   assert.deepEqual(get(auth), member('mine'));
-  assert.deepEqual(get(join(data, p.id, 'auth.json')), member('new'));
-  assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
+  assert.deepEqual(get(pc.files(pc.folder(p)).auth), member('new'));
+  assert.deepEqual(pc.aside(CODEX), []);
 });
 
-test('Codex: a login the app made for the account in use stays with that account', (t) => {
-  const { home, data, profiles, login, select } = fixture(t);
-  const auth = join(home, '.codex', 'auth.json');
-  const codex = (token) => ({ tokens: { access_token: token, account_id: 'acct-' + token } });
-  put(auth, codex('mine'));
-  const p = profiles.add('codex-cli', 'P');
-  put(join(data, p.id, 'auth.json'), codex('p'));
+test('Codex: a login the app made for the account in use stays with that account', async (t) => {
+  const pc = await computer(t);
+  pc.signIn(CODEX, 'mine');
+  const p = await pc.add(CODEX, 'P');
+  pc.signIn(CODEX, 'p', p);
   // Before any switch no folder names an owner, and no copy of the login is made.
-  login.adopt('codex-cli', profiles.folder('codex-cli', 'default'));
-  assert.deepEqual(readdirSync(join(data, 'default-codex-cli')), []);
-  select('codex-cli', p.id);
+  assert.equal(await pc.signInAgain(CODEX, 'default'), 'succeeded');
+  assert.deepEqual(pc.names(pc.folder('default-codex-cli')), []);
+  assert.equal(pc.login(CODEX), 'new');
+  await pc.select(CODEX, p);
 
-  put(auth, codex('new'));
-  login.adopt('codex-cli', profiles.folder('codex-cli', p.id));
-  select('codex-cli', 'default');
-  assert.deepEqual(get(auth), codex('mine'));
-  assert.deepEqual(get(join(data, p.id, 'auth.json')), codex('new'));
-  assert.equal(existsSync(join(data, 'set-aside-codex-cli-7')), false);
+  pc.cli({ codex: `signIn('newer');` });
+  assert.equal(await pc.signInAgain(CODEX, p), 'succeeded');
+  await pc.select(CODEX, 'default');
+  assert.equal(pc.login(CODEX), 'new');
+  assert.equal(pc.login(CODEX, p), 'newer');
+  assert.deepEqual(pc.aside(CODEX), []);
 });
 
-test('one file held while a sign-in in the app is noted: switching away and back gives one whole login', (t) => {
-  // The file that cannot be written, and whose login the account has after switching away and back.
-  for (const [name, expected] of [
-    ['.claude.json', 'old'], // Not noted: set aside, like a login made outside the app.
-    ['.credentials.json', 'new'], // The name is noted: the next switch writes the token.
-  ]) {
-    const { home, data, profiles, login, select } = fixture(t);
-    const terminal = () => [
-      get(join(home, '.claude', '.credentials.json')).claudeAiOauth.accessToken,
-      get(join(home, '.claude.json')).oauthAccount.accountUuid,
-    ];
-    const signIn = (who) => {
-      put(join(home, '.claude', '.credentials.json'), { claudeAiOauth: { accessToken: who } });
-      put(join(home, '.claude.json'), { oauthAccount: { accountUuid: who } });
-    };
-    signIn('mine');
-    const p = profiles.add('claude-cli', 'P');
-    const folder = join(data, p.id);
-    claudeLogin(folder, 'old', 'old');
-    select('claude-cli', p.id);
+test('signed in again in the app, then in the terminal as someone else: the account keeps the first', async (t) => {
+  const pc = await computer(t);
+  pc.signIn(CLAUDE, 'mine');
+  const p = await pc.add(CLAUDE, 'P');
+  pc.signIn(CLAUDE, 'old', p);
+  await pc.select(CLAUDE, p);
 
-    signIn('new');
-    const release = hold(t, join(folder, name));
-    assert.throws(() => login.adopt('claude-cli', folder), { code: 'DEFAULT_LOGIN_LOCKED' });
-    release();
-    select('claude-cli', 'default');
-    select('claude-cli', p.id);
-    assert.deepEqual(terminal(), [expected, expected], name);
+  assert.equal(await pc.signInAgain(CLAUDE, p), 'succeeded');
+  pc.signIn(CLAUDE, 'outside');
+  await pc.select(CLAUDE, 'default');
+  await pc.select(CLAUDE, p);
+  // The token and the name of one login: noting the name alone would bring back the old token.
+  assert.deepEqual(pc.login(CLAUDE), ['new', 'new']);
+  assert.deepEqual(pc.aside(CLAUDE), [['outside', 'outside']]);
+});
+
+test('no switch with a keyring store or an unreadable file', async (t) => {
+  const pc = await computer(t);
+  const toml = join(pc.home, '.codex', 'config.toml');
+  pc.signIn(CODEX, 'mine');
+  const q = await pc.add(CODEX, 'Q');
+  pc.signIn(CODEX, 'q', q);
+  for (const line of [
+    'cli_auth_credentials_store = "keyring"',
+    "model = 'invented'\r\n  cli_auth_credentials_store='auto' # as I like it",
+  ]) {
+    writeFileSync(toml, line + '\n');
+    await pc.refused('/select', { provider: CODEX, id: q }, 'CODEX_KEYRING');
+    assert.equal(pc.login(CODEX), 'mine');
+  }
+  writeFileSync(
+    toml,
+    '# cli_auth_credentials_store = "keyring"\ncli_auth_credentials_store = "file"',
+  );
+  await pc.select(CODEX, q);
+
+  const { config, credentials } = pc.files();
+  const p = await pc.add(CLAUDE, 'P');
+  claudeLogin(pc, p, 'p-1', 'p');
+  // Broken, no object, and larger than any such file.
+  const wrong = ['{ broken', '[]', `{"a":"${'x'.repeat(16 * 1024 * 1024)}"}`];
+  // The Rust engine reads 127 levels: what is deeper it must not write over either.
+  if (engine === 'rust') wrong.push(`{"a":${'['.repeat(200)}${']'.repeat(200)}}`);
+  for (const text of wrong) {
+    writeFileSync(config, text);
+    await pc.refused('/select', { provider: CLAUDE, id: p }, 'DEFAULT_LOGIN_UNREADABLE');
+    assert.equal((await pc.ok('')).active[CLAUDE], 'default');
+    assert.equal(readFileSync(config, 'utf8'), text);
+    assert.equal(existsSync(credentials), false);
   }
 });
 
-test('signed in again in the app, then in the terminal as someone else: the account keeps the first', (t) => {
-  const { home, data, profiles, login, select } = fixture(t);
-  const credentials = join(home, '.claude', '.credentials.json');
-  const signIn = (who) => {
-    put(credentials, { claudeAiOauth: { accessToken: who } });
-    put(join(home, '.claude.json'), { oauthAccount: { accountUuid: who } });
-  };
-  signIn('mine');
-  const p = profiles.add('claude-cli', 'P');
-  claudeLogin(join(data, p.id), 'old', 'old');
-  select('claude-cli', p.id);
-
-  signIn('new');
-  login.adopt('claude-cli', join(data, p.id));
-  signIn('outside');
-  select('claude-cli', 'default');
-  select('claude-cli', p.id);
-  // The token and the name of one login: noting the name alone would bring back the old token.
-  assert.equal(get(credentials).claudeAiOauth.accessToken, 'new');
-  assert.equal(get(join(home, '.claude.json')).oauthAccount.accountUuid, 'new');
-  assert.equal(
-    get(join(data, 'set-aside-claude-cli-7', '.credentials.json')).claudeAiOauth.accessToken,
-    'outside',
-  );
-});
-
-test('no switch with a keyring store or an unreadable file', (t) => {
-  const { home, data, profiles, login } = fixture(t);
-  writeFileSync(join(home, '.codex', 'config.toml'), 'cli_auth_credentials_store = "keyring"\n');
-  assert.throws(() => login.assertReady('codex-cli'), { code: 'CODEX_KEYRING' });
-  writeFileSync(join(home, '.codex', 'config.toml'), 'cli_auth_credentials_store = "file"\n');
-  login.assertReady('codex-cli');
-
-  writeFileSync(join(home, '.claude.json'), '{ broken');
-  const p = profiles.add('claude-cli', 'P');
-  claudeLogin(join(data, p.id), 'p-1', 'p');
-  assert.throws(
-    () => profiles.select('claude-cli', p.id, (from, to) => login.swap('claude-cli', from, to)),
-    { code: 'DEFAULT_LOGIN_UNREADABLE' },
-  );
-  assert.equal(profiles.selected('claude-cli'), 'default');
-  assert.equal(readFileSync(join(home, '.claude.json'), 'utf8'), '{ broken');
-  assert.deepEqual(readdirSync(join(home, '.claude')), []);
-});
-
 test("a switch holds Claude Code's own locks: waits for a live one, takes over a stale one", async (t) => {
-  const { home, login } = fixture(t);
-  const locks = [
-    join(home, '.claude', '.oauth_refresh.lock'),
-    join(home, '.claude.lock'),
-    join(home, '.claude.json.lock'),
-  ];
-  const release = await login.lock('claude-cli');
-  assert.deepEqual(locks.map(existsSync), [true, true, true]);
-  release();
-  assert.deepEqual(locks.map(existsSync), [false, false, false]);
+  const pc = await computer(t);
+  const locks = ['.claude/.oauth_refresh.lock', '.claude.lock', '.claude.json.lock'].map((name) =>
+    join(pc.home, name),
+  );
+  const are = (...expected) => assert.deepEqual(locks.map(existsSync), expected);
+  pc.signIn(CLAUDE, 'mine');
+  const p = await pc.add(CLAUDE, 'P');
+  pc.signIn(CLAUDE, 'p', p);
+
+  // Claude Code writes its settings: the switch has the other two and waits for the third.
+  mkdirSync(locks[2]);
+  const switching = pc.select(CLAUDE, p);
+  await until(() => existsSync(locks[1]));
+  are(true, true, true);
+  assert.deepEqual(pc.login(CLAUDE), ['mine', 'mine']);
+  rmdirSync(locks[2]);
+  await switching;
+  assert.deepEqual(pc.login(CLAUDE), ['p', 'p']);
+  are(false, false, false);
+
+  // Left by a Claude Code that ended while holding it (older than 60 s): taken over.
+  mkdirSync(locks[1]);
+  const old = new Date(Date.now() - 120_000);
+  utimesSync(locks[1], old, old);
+  await pc.select(CLAUDE, 'default');
+  are(false, false, false);
 
   // Claude Code is refreshing its token: wait, then give up without touching anything.
   mkdirSync(locks[1]);
-  await assert.rejects(login.lock('claude-cli'), { code: 'CLI_LOCK_TIMEOUT' });
-  assert.deepEqual(locks.map(existsSync), [false, true, false]);
-  // Left by a Claude Code that ended while holding it (older than 60 s): taken over.
-  const old = new Date(Date.now() - 120_000);
-  utimesSync(locks[1], old, old);
-  (await login.lock('claude-cli'))();
-  assert.deepEqual(locks.map(existsSync), [false, false, false]);
-
-  // Codex takes no lock.
-  (await login.lock('codex-cli'))();
-  assert.deepEqual(readdirSync(home).sort(), ['.claude', '.codex']);
+  const began = Date.now();
+  const refused = pc.refused('/select', { provider: CLAUDE, id: p }, 'CLI_LOCK_TIMEOUT');
+  // Codex has no such locks, and its switch does not wait for that of Claude Code.
+  pc.signIn(CODEX, 'mine');
+  const q = await pc.add(CODEX, 'Q');
+  pc.signIn(CODEX, 'q', q);
+  await pc.select(CODEX, q);
+  assert.ok(Date.now() - began < 8_000);
+  await refused;
+  assert.ok(Date.now() - began >= 9_000);
+  are(false, true, false);
+  assert.deepEqual(pc.login(CLAUDE), ['mine', 'mine']);
+  assert.deepEqual(pc.login(CLAUDE, p), ['p', 'p']);
 });
+
+/** Both services with an account in use, P and Q, beside the logins of before. */
+async function switched(t) {
+  const pc = await computer(t);
+  const ids = [];
+  for (const [provider, name] of [
+    [CLAUDE, 'p'],
+    [CODEX, 'q'],
+  ]) {
+    pc.signIn(provider, 'mine');
+    const id = await pc.add(provider, name);
+    pc.signIn(provider, name, id);
+    await pc.select(provider, id);
+    ids.push(id);
+  }
+  return [pc, ...ids];
+}
 
 test('uninstalling gives both CLIs their original logins back and keeps the accounts', async (t) => {
-  const { home, data, profiles, select } = fixture(t);
-  const credentials = join(home, '.claude', '.credentials.json');
-  const auth = join(home, '.codex', 'auth.json');
-  put(credentials, { claudeAiOauth: { accessToken: 'mine' } });
-  put(join(home, '.claude.json'), { oauthAccount: { accountUuid: 'mine' } });
-  put(auth, { tokens: { access_token: 'mine', account_id: 'acct-mine' } });
-  const p = profiles.add('claude-cli', 'P');
-  const q = profiles.add('codex-cli', 'Q');
-  claudeLogin(join(data, p.id), 'p-1', 'p');
-  put(join(data, q.id, 'auth.json'), { tokens: { access_token: 'q', account_id: 'acct-q' } });
-  select('claude-cli', p.id);
-  select('codex-cli', q.id);
+  const [pc, p, q] = await switched(t);
   // Used (refreshed) since the switch: that login must go back to P.
-  put(credentials, { claudeAiOauth: { accessToken: 'p-2' } });
+  put(pc.files().credentials, { claudeAiOauth: { accessToken: 'p-2' } });
 
-  const result = await restoreDefaultLogins(data, { home, platform: 'win32' });
-  assert.deepEqual(result, { restored: ['claude-cli', 'codex-cli'], failed: [] });
-  assert.equal(get(credentials).claudeAiOauth.accessToken, 'mine');
-  assert.equal(get(auth).tokens.access_token, 'mine');
-  assert.equal(get(join(data, p.id, '.credentials.json')).claudeAiOauth.accessToken, 'p-2');
-  const after = new AccountProfiles(data, () => false);
-  assert.deepEqual(after.list().active, { 'claude-cli': 'default', 'codex-cli': 'default' });
-  assert.equal(after.list().profiles.length, 2);
-  // Nothing to do the second time, or without any data.
-  assert.deepEqual(await restoreDefaultLogins(data, { home, platform: 'win32' }), {
-    restored: [],
-    failed: [],
-  });
-  assert.deepEqual(await restoreDefaultLogins(join(data, 'none'), { home, platform: 'win32' }), {
-    restored: [],
-    failed: [],
-  });
-});
-
-test('macOS: the Claude login moves between keychain items; other keys and the file stay', async (t) => {
-  const root = mkdtempSync(join(tmpdir(), 'accountswitch-mac-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const home = join(root, 'home');
-  const data = join(realpathSync(root), 'profiles');
-  mkdirSync(join(home, '.claude'), { recursive: true });
-  const items = new Map();
-  const keychain = {
-    get: (service) => items.get(service),
-    set: (service, value) => items.set(service, value),
-    delete: (service) => items.delete(service),
-  };
-  const profiles = new AccountProfiles(data, () => false);
-  const login = new DefaultLogin({ root: data, home, platform: 'darwin', keychain, now: () => 7 });
-  const select = (id) =>
-    profiles.select('claude-cli', id, (from, to) => login.swap('claude-cli', from, to));
-  const item = (folder) => JSON.parse(items.get(claudeKeychainService(folder)));
-
-  items.set(
-    'Claude Code-credentials',
-    JSON.stringify({ claudeAiOauth: { accessToken: 'mine' }, mcpOAuth: { server: 'keep' } }),
-  );
-  put(join(home, '.claude.json'), { oauthAccount: { accountUuid: 'mine' }, numStartups: 3 });
-  const p = profiles.add('claude-cli', 'P');
-  const folder = join(data, p.id);
-  // What Claude Code writes when it signs in with CLAUDE_CONFIG_DIR=<folder>.
-  items.set(claudeKeychainService(folder), JSON.stringify({ claudeAiOauth: { accessToken: 'p' } }));
-  put(join(folder, '.claude.json'), { oauthAccount: { accountUuid: 'p' } });
-  assert.deepEqual(login.claudeCredentials(folder), { accessToken: 'p' });
-
-  select(p.id);
-  assert.deepEqual(item(), { claudeAiOauth: { accessToken: 'p' }, mcpOAuth: { server: 'keep' } });
-  assert.deepEqual(get(join(home, '.claude.json')), {
-    oauthAccount: { accountUuid: 'p' },
-    numStartups: 3,
-  });
-  assert.deepEqual(item(join(data, 'default-claude-cli')), {
-    claudeAiOauth: { accessToken: 'mine' },
-  });
-  assert.deepEqual(login.claudeCredentials(), { accessToken: 'p' });
-  // No .credentials.json anywhere: nothing was written as a file.
-  assert.equal(existsSync(join(home, '.claude', '.credentials.json')), false);
-
-  // Refreshed while in use, then back to the original login.
-  items.set(
-    'Claude Code-credentials',
-    JSON.stringify({ claudeAiOauth: { accessToken: 'p-2' }, mcpOAuth: { server: 'keep' } }),
-  );
-  select('default');
-  assert.deepEqual(item(), {
-    claudeAiOauth: { accessToken: 'mine' },
-    mcpOAuth: { server: 'keep' },
-  });
-  assert.deepEqual(item(folder), { claudeAiOauth: { accessToken: 'p-2' } });
-  assert.equal(get(join(home, '.claude.json')).oauthAccount.accountUuid, 'mine');
-
-  // Signed in again in the app as someone else while in use: the login stays P's.
-  select(p.id);
-  items.set('Claude Code-credentials', JSON.stringify({ claudeAiOauth: { accessToken: 'new' } }));
-  put(join(home, '.claude.json'), { oauthAccount: { accountUuid: 'new' }, numStartups: 3 });
-  login.adopt('claude-cli', folder);
-  select('default');
-  assert.deepEqual(item(folder), { claudeAiOauth: { accessToken: 'new' } });
-  assert.equal(get(join(folder, '.claude.json')).oauthAccount.accountUuid, 'new');
-});
-
-test('the keychain service name is the one Claude Code derives from CLAUDE_CONFIG_DIR', () => {
-  assert.equal(claudeKeychainService(), 'Claude Code-credentials');
-  assert.match(claudeKeychainService('/Users/me/profile'), /^Claude Code-credentials-[0-9a-f]{8}$/);
-  assert.equal(
-    claudeKeychainService('/Users/me/profile'),
-    'Claude Code-credentials-' +
-      createHash('sha256').update('/Users/me/profile').digest('hex').slice(0, 8),
-  );
-  // NFC: a decomposed é hashes like the composed one.
-  assert.equal(claudeKeychainService('/Users/é'), claudeKeychainService('/Users/é'));
+  assert.equal(await pc.uninstall(), 'AccountSwitch restored: claude-cli, codex-cli');
+  assert.deepEqual(pc.login(CLAUDE), ['mine', 'mine']);
+  assert.equal(pc.login(CODEX), 'mine');
+  assert.deepEqual(pc.login(CLAUDE, p), ['p-2', 'p']);
+  assert.equal(pc.login(CODEX, q), 'q');
+  // Nothing to do the second time.
+  assert.equal(await pc.uninstall(), 'AccountSwitch restored: none');
+  await pc.start();
+  const list = await pc.ok('');
+  assert.deepEqual(list.active, { [CLAUDE]: 'default', [CODEX]: 'default' });
+  assert.equal(list.profiles.length, 2);
 });
 
 test('uninstalling leaves the account in use where the user removed the default login', async (t) => {
-  const { home, data, profiles, select } = fixture(t);
-  const credentials = join(home, '.claude', '.credentials.json');
-  const auth = join(home, '.codex', 'auth.json');
-  put(credentials, { claudeAiOauth: { accessToken: 'mine' } });
-  put(join(home, '.claude.json'), { oauthAccount: { accountUuid: 'mine' } });
-  put(auth, { tokens: { access_token: 'mine', account_id: 'acct-mine' } });
-  const p = profiles.add('claude-cli', 'P');
-  const q = profiles.add('codex-cli', 'Q');
-  claudeLogin(join(data, p.id), 'p-1', 'p');
-  put(join(data, q.id, 'auth.json'), { tokens: { access_token: 'q', account_id: 'acct-q' } });
-  select('claude-cli', p.id);
-  select('codex-cli', q.id);
-  profiles.remove('claude-cli', 'default');
-  const result = await restoreDefaultLogins(data, { home, platform: 'win32' });
-  assert.deepEqual(result, { restored: ['codex-cli'], failed: [] });
-  assert.equal(get(credentials).claudeAiOauth.accessToken, 'p-1');
-  assert.equal(get(auth).tokens.access_token, 'mine');
-  const after = new AccountProfiles(data, () => false);
-  assert.deepEqual(after.list().active, { 'claude-cli': p.id, 'codex-cli': 'default' });
+  const [pc, p] = await switched(t);
+  pc.cli({ status: { signedIn: false } });
+  await pc.ok('/remove', { provider: CLAUDE, id: 'default', deleteLocalData: true });
+  assert.equal(await pc.uninstall(), 'AccountSwitch restored: codex-cli');
+  assert.deepEqual(pc.login(CLAUDE), ['p', 'p']);
+  assert.equal(pc.login(CODEX), 'mine');
+  await pc.start();
+  assert.deepEqual((await pc.ok('')).active, { [CLAUDE]: p, [CODEX]: 'default' });
+});
+
+test('uninstalling without an account, and with one service that fails', async (t) => {
+  const none = await computer(t);
+  assert.equal(await none.uninstall(), 'AccountSwitch restored: none');
+
+  const [pc, p] = await switched(t);
+  writeFileSync(pc.files().config, '{ broken');
+  // It says so with how it ends, once it has done the other.
+  await assert.rejects(pc.uninstall(), /claude-cli: DEFAULT_LOGIN_UNREADABLE/);
+  assert.equal(pc.login(CODEX), 'mine');
+  await pc.start();
+  assert.deepEqual((await pc.ok('')).active, { [CLAUDE]: p, [CODEX]: 'default' });
+});
+
+// The name of the item is that of the folder, made as Claude Code makes it: a decomposed é counts as
+// the composed one.
+test('macOS: the Claude login moves between keychain items; other keys and the file stay', async (t) => {
+  const pc = await computer(t, { logins: 'keychain', data: 'donne\u0301es' });
+  pc.cli({ status: { signedIn: true }, claude: '' });
+  const { credentials, config } = pc.files();
+  pc.setItem(undefined, {
+    claudeAiOauth: { accessToken: 'mine' },
+    mcpOAuth: { server: 'keep' },
+  });
+  put(config, { oauthAccount: { accountUuid: 'mine' }, numStartups: 3 });
+  const p = await pc.add(CLAUDE, 'P');
+  const folder = pc.folder(p);
+  // What Claude Code writes when it signs in with CLAUDE_CONFIG_DIR=<folder>.
+  pc.signIn(CLAUDE, 'p', p);
+  await pc.usage();
+  assert.deepEqual(
+    pc.asked.map(({ token }) => token),
+    ['mine', 'p'],
+  );
+
+  await pc.select(CLAUDE, p);
+  assert.deepEqual(pc.getItem(), {
+    claudeAiOauth: { accessToken: 'p' },
+    mcpOAuth: { server: 'keep' },
+  });
+  assert.equal(get(config).oauthAccount.accountUuid, 'p');
+  assert.equal(get(config).numStartups, 3);
+  const own = pc.folder('default-claude-cli');
+  assert.deepEqual(pc.getItem(own), { claudeAiOauth: { accessToken: 'mine' } });
+  // No .credentials.json anywhere: nothing was written as a file.
+  for (const place of [undefined, folder, own])
+    assert.equal(existsSync(pc.files(place).credentials), false);
+  assert.equal(existsSync(credentials), false);
+
+  // Refreshed while in use, then back to the original login.
+  pc.setItem(undefined, {
+    claudeAiOauth: { accessToken: 'p-2' },
+    mcpOAuth: { server: 'keep' },
+  });
+  await pc.select(CLAUDE, 'default');
+  assert.deepEqual(pc.getItem(), {
+    claudeAiOauth: { accessToken: 'mine' },
+    mcpOAuth: { server: 'keep' },
+  });
+  assert.deepEqual(pc.getItem(folder), { claudeAiOauth: { accessToken: 'p-2' } });
+  assert.equal(get(config).oauthAccount.accountUuid, 'mine');
+
+  // Signed in again in the app as someone else while in use: the login stays P's.
+  await pc.select(CLAUDE, p);
+  pc.signIn(CLAUDE, 'new');
+  assert.equal(await pc.signInAgain(CLAUDE, p), 'succeeded');
+  await pc.select(CLAUDE, 'default');
+  assert.deepEqual(pc.login(CLAUDE, p), ['new', 'new']);
+  // The uninstaller finds them there too.
+  await pc.select(CLAUDE, p);
+  assert.equal(await pc.uninstall(), 'AccountSwitch restored: claude-cli');
+  assert.deepEqual(pc.login(CLAUDE), ['mine', 'mine']);
+
+  // A login that is nowhere leaves no empty item behind.
+  await pc.start();
+  const none = await pc.add(CLAUDE, 'nobody');
+  await pc.select(CLAUDE, none);
+  assert.equal(pc.getItem(), undefined);
 });

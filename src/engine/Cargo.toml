@@ -16,6 +16,10 @@ serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
 
 # What only the accounts need (#441):
+# The name of an item in the macOS keychain, as Claude Code makes it. On all systems, so that a test can
+# show it on each.
+sha2 = "0.11"
+unicode-normalization = "0.1"
 
 # What only the connections need (#439):
 percent-encoding = "2" # It is there for ureq already.

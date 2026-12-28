@@ -24,13 +24,15 @@ import { openPage, startEngine } from './start-engine.mjs';
  *
  * `options({ directory, home })` is what startEngine gets besides: stand-ins, environment. `alike(text,
  * name)` gives a file's text without what cannot be the same twice, such as a time; `name` is its
- * path with `/` in it. Of `launch.json` only its being there counts.
+ * path with `/` in it, of which `named(name)` does the same. Of `launch.json` only its being there
+ * counts.
  */
 export async function compareEngines({
   prepare = () => {},
   options = () => ({}),
   work,
   alike = (text) => text,
+  named = (name) => name,
 }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-both-')));
   const place = { directory: join(root, 'data'), home: join(root, 'home') };
@@ -42,12 +44,12 @@ export async function compareEngines({
     clean();
     for (const folder of Object.values(place)) mkdirSync(folder);
     await prepare(place);
-    const before = filesOf(root, alike);
+    const before = filesOf(root, alike, named);
     const app = await startEngine({ ...place, ...options(place), by });
     try {
       const answers = await work({ ...place, ask: await openPage(app), app, by });
       await app.close();
-      return { before, answers, after: filesOf(root, alike) };
+      return { before, answers, after: filesOf(root, alike, named) };
     } finally {
       await app.close();
     }
@@ -65,12 +67,13 @@ export async function compareEngines({
 }
 
 /** Every folder, link and file below `root` by its path, with what is in it and who may read it. */
-function filesOf(root, alike) {
+function filesOf(root, alike, named) {
   const found = {};
   const look = (folder) => {
     for (const entry of readdirSync(folder)) {
       const path = join(folder, entry);
-      const name = relative(root, path).replaceAll('\\', '/');
+      const name = named(relative(root, path).replaceAll('\\', '/'));
+      assert.equal(name in found, false, `two files are called ${name}`);
       const stat = lstatSync(path);
       // Windows has no such bits; its permissions are the subject of folder-access.test.mjs.
       const mode = process.platform === 'win32' ? '' : (stat.mode & 0o777).toString(8) + ' ';

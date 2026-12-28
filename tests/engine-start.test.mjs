@@ -177,9 +177,10 @@ test('the addresses that a test sets are nothing to an installed engine', async 
   const addresses = { 'https://chatgpt.com': `http://127.0.0.1:${standIn.address().port}` };
   try {
     // The same environment both times; only the engine under test looks at it.
-    for (const [product, met, left] of [
-      [false, 1, []],
-      [true, 0, ['chatgpt.com']],
+    for (const [product, met, state, left] of [
+      [false, 1, 'ok', []],
+      // Only today's engine says there whom it tried to reach (start-engine.mjs, `environment`).
+      [true, 0, 'error', engine === 'rust' ? [] : ['chatgpt.com']],
     ]) {
       asked = 0;
       const directory = join(root, `product-${product}`);
@@ -189,7 +190,9 @@ test('the addresses that a test sets are nothing to an installed engine', async 
         const Cookie = session.headers.get('set-cookie').split(';')[0];
         const usage = await fetch(app.url + '/api/v1/accounts/usage', { headers: { Cookie } });
         assert.equal(usage.status, 200);
-        await usage.text();
+        const { accounts } = await usage.json();
+        const chatgpt = accounts.find((row) => row.provider === 'codex-cli');
+        assert.equal(chatgpt.state, state);
       } finally {
         await app.close(left);
       }

@@ -45,7 +45,6 @@ const alike = (text) =>
 const compareStores = (requests, before = () => {}) =>
   compareEngines({
     prepare: ({ directory, home }) => {
-      mkdirSync(join(directory, 'profiles')); // The coming engine makes it once it has the accounts.
       before({ directory, keychain: join(home, 'keychain.json'), home });
     },
     options: ({ home }) => ({

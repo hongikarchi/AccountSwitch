@@ -11,6 +11,7 @@ mod data_folder;
 mod folder_access;
 #[allow(dead_code)] // The parts to come use it (docs/PLAN.md section 5), as the others marked so.
 mod https;
+mod javascript;
 #[allow(dead_code)]
 mod json;
 mod keys;
