@@ -87,10 +87,8 @@ impl Provider {
             })
             .or_else(|| {
                 // An entry that is no full path would mean another folder in the terminal.
-                let path = variable("PATH")?;
-                path.to_string_lossy()
-                    .split(if cfg!(windows) { ';' } else { ':' })
-                    .map(PathBuf::from)
+                path_folders()
+                    .into_iter()
                     .filter(|folder| folder.is_absolute())
                     .find_map(there)
             })
@@ -206,6 +204,16 @@ pub fn platform() -> &'static str {
     }
 }
 
+/// The folders of PATH, in its order.
+pub fn path_folders() -> Vec<PathBuf> {
+    let path = variable("PATH").unwrap_or_default();
+    path.to_string_lossy()
+        .split(if cfg!(windows) { ';' } else { ':' })
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// A variable that is set to something.
 pub fn variable(name: &str) -> Option<OsString> {
     env::var_os(name).filter(|value| !value.is_empty())
@@ -215,7 +223,7 @@ pub fn home() -> PathBuf {
     env::home_dir().unwrap_or_default()
 }
 
-fn app_data() -> PathBuf {
+pub fn app_data() -> PathBuf {
     variable("APPDATA").map_or_else(|| under(home(), "AppData/Roaming"), PathBuf::from)
 }
 
@@ -224,7 +232,7 @@ pub fn local_app_data() -> PathBuf {
 }
 
 /// `folders` is written with `/` and joined with this system's own separator.
-fn under(base: PathBuf, folders: &str) -> PathBuf {
+pub fn under(base: PathBuf, folders: &str) -> PathBuf {
     folders.split('/').fold(base, |path, name| path.join(name))
 }
 

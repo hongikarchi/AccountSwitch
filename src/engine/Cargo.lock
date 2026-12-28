@@ -10,6 +10,7 @@ dependencies = [
  "base64",
  "getrandom",
  "httparse",
+ "percent-encoding",
  "serde_json",
  "ureq",
  "url",

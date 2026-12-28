@@ -18,6 +18,7 @@ const MAIN = new URL('../../../src/server/main.ts', import.meta.url).href;
 const {
   addresses,
   held,
+  loginLimitMs,
   logins,
   node,
   opened,
@@ -133,7 +134,11 @@ export async function answerSetup(options) {
   answer({ ...options, ...(await setupOptions(options)) });
 }
 
-/** What main.ts gets for `./server.ts`. A program that no test named is missing, never the real one. */
+/** One that no test named is missing, never the real one; 'installed' is looked for as always. */
+const connection = (name) =>
+  programs[name] === 'installed' ? undefined : (programs[name] ?? null);
+
+/** What main.ts gets for `./server.ts`. A sign-in to a service may take `loginLimitMs`. */
 export async function startServer(options) {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform');
   const setup = await setupOptions(options);
@@ -151,9 +156,9 @@ export async function startServer(options) {
         startDesktop: (program, args, env) => open(program, args, { env }),
       },
       secretStore: programs.security && { platform: 'darwin', security: programs.security },
-      github: { gh: programs.gh ?? null, git: programs.git ?? null },
-      cloudflare: { program: programs.wrangler ?? null },
-      vercel: { program: programs.vercel ?? null },
+      github: { gh: connection('gh'), git: connection('git'), timeoutMs: loginLimitMs },
+      cloudflare: { program: connection('wrangler'), timeoutMs: loginLimitMs },
+      vercel: { program: connection('vercel'), timeoutMs: loginLimitMs },
     });
   } finally {
     Object.defineProperty(process, 'platform', platform);
