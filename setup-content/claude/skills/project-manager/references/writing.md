@@ -4,7 +4,7 @@ Your person reads an item on a phone, between other things, without your convers
 
 | Place | What goes there | At most |
 |---|---|---|
-| `title` | The topic, a short noun phrase. A to-do ends in "하기" and says where. | about 20 characters |
+| `title` | What gets done, so that it tells at once what it is about. It ends in a verb ("~하기", "~정하기", "~받기"), for a decision too: "세금계산서를 발급할 사람 정하기", not "세금계산서 발급 담당자". A to-do also says where. A text kept only to look things up may start with "참고: " instead. | about 25 characters |
 | `question` | What is asked, one line, one decision. | 80 |
 | `why` | Why it is asked now: what waits, what it costs to wait. One line. | 120 |
 | `choices` | 2 to 4 answers. `label`: what they would say. `effect`: what happens then (time, money, what they get or lose). | 30 and 120 |
@@ -30,7 +30,7 @@ Bad
 > body: hero.tsx의 CTA가 conversion에 영향을 줄 수 있어 A안/B안을 준비했습니다. 검토 부탁드립니다.
 
 Good
-> title: 빵집 첫 화면 단추
+> title: 첫 화면 단추가 열 화면 정하기
 > question: 첫 화면의 큰 단추를 누르면 어디로 가게 할까요?
 > why: 금요일에 여는 홈페이지에서 이 단추만 남았습니다.
 > choices:
@@ -46,7 +46,7 @@ Bad
 > body: DNS 설정이 필요합니다. 확인 부탁드려요.
 
 Good
-> title: 주소 산 곳에서 결제하기
+> title: 홈페이지 주소 산 곳에서 1년 연장하기
 > why: 5월 3일이 지나면 홈페이지 주소가 끊깁니다.
 > body: 1. 주소를 산 사이트에 들어갑니다. 2. "내 주소"에서 "1년 연장"을 누릅니다. 3. 카드로 결제합니다. 약 2만 원입니다.
 
@@ -57,13 +57,13 @@ Bad
 > question: 날짜와 장소는 어떻게 하고, 초대장도 만들까요?
 
 Good: three items. What hangs on another answer is asked after that answer has come.
-> 1. title: 가을 행사 날짜
+> 1. title: 가을 행사 날짜 정하기
 >    question: 가을 행사를 언제 열까요?
 >    choices: 10월 둘째 토요일 — 마당을 쓸 수 있습니다. / 10월 셋째 금요일 — 저녁에만 열 수 있습니다.
-> 2. title: 가을 행사 초대장
+> 2. title: 가을 행사 초대장 보낼 방법 정하기
 >    question: 종이 초대장도 만들까요?
 >    choices: 만들기 — 15만 원이 들고 일주일 걸립니다. / 문자로만 보내기 — 돈이 들지 않고 오늘 보낼 수 있습니다.
-> 3. title: 가을 행사 장소 (after 1 is answered, because the date decides which places are free)
+> 3. title: 가을 행사 장소 정하기 (after 1 is answered, because the date decides which places are free)
 
 ## The test before saving
 

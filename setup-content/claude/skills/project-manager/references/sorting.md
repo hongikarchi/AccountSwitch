@@ -85,7 +85,7 @@ One `save_proposal`, without asking first: it reaches nobody.
   "results": [
     { "id": "r1", "from": ["<talk>"], "kind": "comment", "number": 6,
       "body": "12/10 카톡, 현장 단톡방: 난간 높이를 1.2m로 하기로 함. 구청 기준 확인됨." },
-    { "id": "r2", "from": ["<mail>"], "kind": "task", "title": "외벽 벽돌 색",
+    { "id": "r2", "from": ["<mail>"], "kind": "task", "title": "외벽 벽돌 색 정하기",
       "question": "외벽 벽돌을 어떤 색으로 할까요?",
       "why": "12/22까지 주문해야 1월 공사에 맞출 수 있습니다.",
       "choices": [
@@ -107,7 +107,7 @@ Then delete the temporary folder, and say in the chat, with the `address` of the
 ```
 미정리 자료 2개를 정리안으로 저장했습니다. 읽어 보고 승인해 주세요: <address>
 
-- 담은 것: 댓글 1개(#6 난간 상세), 새 업무 1개(외벽 벽돌 색, 12/22까지 정하기)
+- 담은 것: 댓글 1개(#6 난간 상세), 새 업무 1개(외벽 벽돌 색 정하기, 12/22까지)
 - 뺀 것: 전화번호 1개, 점심 약속 이야기
 - 확인할 것: 카톡의 "그거"를 난간으로 읽었습니다. 맞나요?
 - 정리하지 않은 것: 견적.hwp가 열리지 않습니다. 이 파일 없이 정리해도 될까요?
