@@ -1,6 +1,6 @@
 # Sorting dropped material
 
-What a person dropped in is theirs alone until they approve what becomes of it. You save what you would make of it as one proposal (정리안); they read, correct and approve it on the tool's own page. Before that approval nothing of it goes into the project, into any other tool, a file in a repository or an issue.
+What a person dropped in is theirs alone until they approve what becomes of it. You save what you would make of it as one proposal (정리안); they read, correct and approve it on the tool's own page. Before that approval nothing of it goes into the project, into any other tool, a file in a repository or an issue. The one exception is a document the person tells you to keep (section 3).
 
 ## 1. Read
 
@@ -59,7 +59,7 @@ Sum up, in the project's words; do not copy a chat or mail whole. A comment says
 
 **Personal data stays out**, because every member reads the project: others' phone numbers, addresses, resident registration numbers, account numbers, and talk that is not about the project. Never in a title. Say in `note` what kind of thing you left out, without the data itself.
 
-**A document worth keeping** is not kept by the tool: dropped originals are deleted 7 days after the approval. Ask where the team keeps its files. Once they say, copy it there (`get_drop_file` again) and write its path into the text of its 업무 or comment, by a new version while the proposal waits, in the project itself after the approval. A dropped picture can become a photo of its result (`pictures`).
+**A document worth keeping** can go into the project's 자료, only on the person's word: the proposal does not put it there, and dropped originals are deleted 7 days after the approval. Ask whether to put it there. Once they say yes, get a copy (`get_drop_file` again, in a new temporary folder that you delete afterwards), give it a name that says what it is, and upload it (`SKILL.md`, "Everyday work"). Members see it at once, also before the approval, so one with personal data as above stays out: say so instead. If the person names another place where the team keeps its files, copy it there. Write its address or path into the text of its 업무 or comment, by a new version while the proposal waits, in the project itself after the approval. A dropped picture can become a photo of its result (`pictures`).
 
 ## 4. Save the proposal
 
@@ -111,7 +111,7 @@ Then delete the temporary folder, and say in the chat, with the `address` of the
 - 뺀 것: 전화번호 1개, 점심 약속 이야기
 - 확인할 것: 카톡의 "그거"를 난간으로 읽었습니다. 맞나요?
 - 정리하지 않은 것: 견적.hwp가 열리지 않습니다. 이 파일 없이 정리해도 될까요?
-- 보관할 파일: 협의 회신.pdf. 어디에 둘까요?
+- 보관할 파일: 협의 회신.pdf. 자료에 올릴까요? 구성원이 바로 볼 수 있습니다.
 ```
 
 ## 5. After that
