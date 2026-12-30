@@ -65,14 +65,14 @@ export function isInside(file: string, folder: string) {
   return rest !== '' && !rest.startsWith('..') && !win32.isAbsolute(rest);
 }
 
-export interface Known {
+interface Known {
   /** Undefined: the lookup failed. */
   version?: string;
   at: number;
 }
 
 export class UpdateFinder {
-  readonly known = new Map<string, Known>();
+  private known = new Map<string, Known>();
 
   /**
    * The installed items with news (SPEC 3.13). `read` gets one small document; `failed` hears of a

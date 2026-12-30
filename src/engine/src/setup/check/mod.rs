@@ -14,6 +14,7 @@ mod rhino_xml;
 mod settings_files;
 mod shared_mcp;
 mod snapshot;
+mod updates;
 mod versions;
 
 use std::{
@@ -36,6 +37,7 @@ use crate::{
 };
 pub use claude_update::stuck_update;
 pub use pc::Request;
+pub use updates::updates;
 
 /// How many commands run at once.
 const AT_ONCE: usize = 6;
@@ -96,8 +98,7 @@ pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
             "results": results,
         })
     };
-    let windows = platform == "win32";
-    if !windows && platform != "darwin" {
+    if platform != "win32" && platform != "darwin" {
         let unsupported = |item: &Value| {
             json!({
                 "id": item["id"],
@@ -111,19 +112,8 @@ pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
         ));
     }
 
-    let mut pass = Pass {
-        results: items.iter().map(|_| OnceLock::new()).collect(),
-        items,
-        facts: facts["check"].take(),
-        windows,
-        home: computer::home().to_string_lossy().into_owned(),
-        snapshot: None,
-        plugins: OnceLock::new(),
-        free: Mutex::new(AT_ONCE),
-        freed: Condvar::new(),
-        require_command,
-        cancel: cancel.clone(),
-    };
+    let mut pass = Pass::of(items, &mut facts, &platform, cancel);
+    pass.require_command = require_command;
     #[cfg(feature = "stand-ins")]
     if let Some(count) = super::stand_ins::number("concurrency") {
         pass.free = Mutex::new(count as usize);
@@ -140,6 +130,22 @@ fn iso_now() -> Option<String> {
 }
 
 impl Pass {
+    fn of(items: Vec<Value>, facts: &mut Value, platform: &str, cancel: &Cancel) -> Self {
+        Self {
+            results: items.iter().map(|_| OnceLock::new()).collect(),
+            items,
+            facts: facts["check"].take(),
+            windows: platform == "win32",
+            home: computer::home().to_string_lossy().into_owned(),
+            snapshot: None,
+            plugins: OnceLock::new(),
+            free: Mutex::new(AT_ONCE),
+            freed: Condvar::new(),
+            require_command: false,
+            cancel: cancel.clone(),
+        }
+    }
+
     /// Finds out about every item, in a thread each: one that hangs, such as on a drive that does not
     /// answer, is left behind.
     fn find_all(self: &Arc<Self>) -> Result<(), NoReport> {

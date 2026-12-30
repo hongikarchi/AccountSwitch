@@ -14,6 +14,8 @@ httparse = "1"
 serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
 # HTTPS with the system's own TLS and certificates; none of its defaults (ADR-055).
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+# Reads an address as Node does.
+url = "2"
 
 # What only the accounts need (#441):
 # The name of an item in the macOS keychain, as Claude Code makes it. On all systems, so that a test can
@@ -27,7 +29,6 @@ percent-encoding = "2" # It is there for ureq already.
 # What only the keys need (#440). Why these: ADR-057.
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "zeroize"] }
 base64 = "0.23"
-url = "2"
 zeroize = "1"
 
 # What only the setup needs (#438). Why this one: ADR-061.

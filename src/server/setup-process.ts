@@ -5,6 +5,7 @@ import { DomainError } from '../core/errors.ts';
 import type { CheckDeps } from '../core/setup/check-deps.ts';
 import { say } from '../core/setup/check-process.ts';
 import { SetupService, type SetupMemory } from '../core/setup/service.ts';
+import { recordCheck } from '../core/setup/state.ts';
 import type { CheckReport } from '../core/setup/types.ts';
 import { runCommand } from '../core/system/commands.ts';
 import { setEnginePath } from '../core/system/environment.ts';
@@ -23,7 +24,10 @@ interface Told {
   start?: Partial<SetupMemory>;
   /** A question of the page, which the engine has let in, by its number. */
   ask?: number;
-  /** `KEEP` is the engine's own: the body is a check that it did, to keep (ADR-061). */
+  /**
+   * `KEEP` is the engine's own, after a check that it did: the PATH it has now, and the check when
+   * that is to be written down (ADR-061).
+   */
   method?: string;
   target?: string;
   /** Left out when the page sent none. */
@@ -92,9 +96,9 @@ export function answerSetup({
     }) as unknown as IncomingMessage;
     try {
       if (method === 'KEEP') {
-        const kept = body as { report: CheckReport; record: boolean; path: string };
-        setEnginePath(env, kept.path);
-        setup.keepCheck(kept.report, kept.record);
+        const { path, report } = body as { path: string; report: CheckReport | null };
+        setEnginePath(env, path);
+        if (report) recordCheck(directory, report);
         say({ answer: ask, status: 200 });
         return;
       }

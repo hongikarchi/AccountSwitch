@@ -2,6 +2,7 @@
 // (`standIns.pc`) and reads from the file `calls` what the engine would have started, one JSON line
 // each; without `calls` nothing may start.
 import { appendFileSync, existsSync } from 'node:fs';
+import { realInstallFiles } from '../../../src/core/setup/install-deps.ts';
 import { fakePc, PROGRAMS, SECRET } from '../setup-install-helpers.mjs';
 
 const ended = (code, stdout = '') => ({ code, stdout, stderr: '', timedOut: false });
@@ -57,7 +58,10 @@ function forInstalls({ winget, platform, calls, finish, ...options }) {
   });
   // The account lock stays the server's own, so a registration really queues with switches.
   const { exclusive: _fakeLock, ...checks } = pc.check;
-  return { checks: { ...checks, ...(platform ? { platform } : {}) }, install: pc.overrides };
+  // The log is a real file: the engine that shows it may be another one than the one that installs.
+  const { append, tail } = realInstallFiles;
+  const install = { ...pc.overrides, files: { ...pc.overrides.files, append, tail } };
+  return { checks: { ...checks, ...(platform ? { platform } : {}) }, install };
 }
 
 /**

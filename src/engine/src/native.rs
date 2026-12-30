@@ -195,6 +195,32 @@ pub fn when_told_to_end(stop: fn()) {
     }
 }
 
+/// The date and the time here, such as `2026-12-31 23:59:59`.
+#[cfg(windows)]
+pub fn local_time() -> String {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetLocalTime(time: *mut [u16; 8]);
+    }
+    let mut time = [0; 8];
+    // SAFETY: it fills in a `SYSTEMTIME`, which is eight numbers of 16 bits.
+    unsafe { GetLocalTime(&mut time) };
+    let [year, month, _, day, hour, minute, second, _] = time;
+    format!("{year}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
+}
+
+/// The same on a Mac.
+#[cfg(unix)]
+pub fn local_time() -> String {
+    let mut date = crate::running::hidden("/bin/date");
+    let told = date
+        .arg("+%F %T")
+        .stdout(std::process::Stdio::piped())
+        .output();
+    let told = told.map(|it| it.stdout).unwrap_or_default();
+    String::from_utf8_lossy(&told).trim().to_owned()
+}
+
 /// What `dpapi` does with the data.
 pub enum Dpapi {
     Protect,

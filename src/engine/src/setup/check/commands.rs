@@ -16,14 +16,19 @@ const PYTHON: Duration = Duration::from_secs(30);
 const EXTENSIONS: [&str; 4] = [".exe", ".cmd", ".bat", ".com"];
 
 /// A program that was found.
-struct Program {
-    file: String,
+pub(super) struct Program {
+    pub(super) file: String,
     on_path: bool,
 }
 
 impl Pass {
     /// PATH first, then the item's known folders. A file that is `skipped` does not count.
-    fn find(&self, program: &str, known_folders: &Value, skipped: Option<&str>) -> Option<Program> {
+    pub(super) fn find(
+        &self,
+        program: &str,
+        known_folders: &Value,
+        skipped: Option<&str>,
+    ) -> Option<Program> {
         let in_folder = |folder: &str| {
             let there = |file: String| pc::exists(&file).then_some(file);
             let file = if self.windows {

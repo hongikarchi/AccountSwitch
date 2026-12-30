@@ -1,6 +1,6 @@
 # ADR-059 The Rust engine starts Node for the setup, and only while it is needed
 
-Status: accepted, 2026-12-28 (#438, part of #389). Builds on ADR-053: the seam it left is used here for the whole setup. It goes when the setup itself is in Rust (#443). What happens when the process hangs, and why 6 seconds stay: ADR-060. The checks are no longer Node's: ADR-061.
+Status: accepted, 2026-12-28 (#438, part of #389). Builds on ADR-053: the seam it left is used here for the whole setup. It goes when the setup itself is in Rust (#443). What happens when the process hangs, and why 6 seconds stay: ADR-060. The checks, the lookups of newer versions and the reading of the log are no longer Node's: ADR-061.
 
 ## Context
 

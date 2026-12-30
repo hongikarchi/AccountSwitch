@@ -129,8 +129,9 @@ try {
   assert.equal((await fetch(url + '/api/v1/accounts')).status, 401, 'without a session');
   const ask = await openPage({ url, launchUrl: launch.url });
   assert.equal((await ask('GET', '/api/v1/accounts'))[0], 200, 'the accounts');
+  assert.equal((await ask('GET', '/api/v1/setup/log'))[0], 200, 'the log of the setup');
   // The Rust engine starts the Node engine for this; the Node engine answers itself.
-  assert.equal((await ask('GET', '/api/v1/setup/log'))[0], 200, 'the setup');
+  assert.equal((await ask('POST', '/api/v1/setup/cancel'))[0], 409, 'no install to cancel');
   const names = [...running().values()];
   console.log(`${expected} answers. Running: ${names.join(', ')}`);
   assert.equal(names.includes(NODE), true, 'the Node engine does the setup');

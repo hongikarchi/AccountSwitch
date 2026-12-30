@@ -35,10 +35,10 @@ In the Node engine a check has a process of its own (#420, ADR-053), so that the
 
 An install run stays in the Node engine, and most of the memory it takes goes back when it ends (#435, ADR-054). However a run ends, the engine then has V8 collect once and return the emptied pages to the system (`giveMemoryBack` in `src/core/setup/service.ts`), and it keeps nothing of `setup-content/` between uses.
 
-Under the Rust engine (2.7, `src/engine/src/setup/`) the engine does the checks itself, in threads (ADR-061), and Node everything else, in one more process that is there only while it is needed (ADR-059). The answers are the same. What is different for a check:
+Under the Rust engine (2.7, `src/engine/src/setup/`) the engine does the checks itself, in threads, looks for newer versions and reads the log (ADR-061). Node does the rest, in one more process that is there only while it is needed (ADR-059). The answers are the same. What is different for a check:
 
 - **No process of its own.** A check that has not answered after 5 minutes failed, as above. Quitting ends its commands, and the engine waits up to 5 s for that; a request still waiting gets 409 `SETUP_CHECK_STOPPED`. When the engine itself is killed on macOS, a command that a check runs goes on until it is done.
-- **`setup-state.json` has one writer at a time**: the Node process while it is there, otherwise the engine. The engine hands each finished check to a process that is there, which writes it between the items of its run. No process is started for it.
+- **`setup-state.json` has one writer at a time**: the Node process while it is there, otherwise the engine. A process that is there gets a finished check to write down, which it does between the items of its run, and with every check the PATH that was found. No process is started for it.
 - **`AccountSwitch-engine --setup-check`** does one whole check without the app, prints `{ "report": … }` as one line and ends. `--without <id> …` leaves items out. It is for the tests and for comparing the two engines (PLAN 2). It knows nothing of an account switch in a running app.
 
 What is different for the rest:

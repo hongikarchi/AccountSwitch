@@ -48,6 +48,7 @@ static SETUP: Mutex<Setup> = Mutex::new(Setup {
     came: 0,
     is_ending: false,
     run: Value::Null,
+    last: Value::Null,
     memory: Value::Null,
 });
 
@@ -63,8 +64,9 @@ struct Setup {
     is_ending: bool,
     /// The run as it was last told, or null.
     run: Value,
-    /// `SetupMemory` of `service.ts`: goes from one process to the next. `last`, the last check, is
-    /// the engine's own.
+    /// The last check, or null.
+    last: Value,
+    /// `SetupMemory` of `service.ts`: goes from one process to the next.
     memory: Value,
 }
 
@@ -106,19 +108,19 @@ pub fn run() -> Value {
 }
 
 pub fn last_check() -> Value {
-    setup().memory["last"].clone()
+    setup().last.clone()
 }
 
 /// Keeps a finished check, and with `record` has it written down: by the process while it is there,
 /// which writes that file for a run too, else here, where none can start meanwhile (ADR-061).
 pub fn keep_check(report: &Value, record: bool) -> Result<(), Refused> {
     let path = env::var_os("PATH").unwrap_or_default();
-    // With the PATH that it found, which the process may have from before.
-    let check = json!({ "report": report, "record": record, "path": path.to_string_lossy() });
+    // The process may have the PATH from before.
+    let check = json!({ "path": path.to_string_lossy(), "report": record.then_some(report) });
     loop {
         let answer = {
             let mut setup = setup();
-            setup.memory["last"] = report.clone();
+            setup.last = report.clone();
             if setup.node.is_none() {
                 let written = if record {
                     computer::record(report)
@@ -248,9 +250,7 @@ impl Setup {
             // The answer to `rest`.
             let is_free = node.lock.is_none();
             self.keep(line["run"].take());
-            let last = self.memory["last"].take();
             self.memory = line["memory"].take();
-            self.memory["last"] = last;
             if is_free && !is_asked && number == self.came && !is_active(&self.run) {
                 self.node = None;
             }
