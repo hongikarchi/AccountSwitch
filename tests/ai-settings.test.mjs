@@ -12,6 +12,7 @@ import {
   placesOf,
   planAiSettings,
   RETIRED_SETTINGS,
+  RETIRED_SKILL_FILES,
   ruleHash,
   SKILL_MANIFEST,
 } from '../src/core/setup/ai-settings.ts';
@@ -20,7 +21,6 @@ import { DEFAULT_PREFS, parsePrefs, prefsText } from '../src/core/setup/ai-setti
 import { removeOldBackups } from '../src/core/setup/install-ai-settings.ts';
 import { paseoCli } from '../src/core/system/paseo-cli.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
 import { itemOf, until, withRunner } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 

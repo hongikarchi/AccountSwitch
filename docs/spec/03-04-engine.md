@@ -2,7 +2,7 @@
 
 The code that runs programs and finds them (PATH, the registry snapshot, Paseo's CLI, where Git, GitHub CLI, Node and Paseo install) is in `src/core/system/`, shared by setup, the launcher and the connections. It imports nothing from `src/core/setup/`, `src/core/accounts/` or `src/core/connections/` (#392).
 
-New module `src/core/setup/` (manifest, checks, runner) and endpoints:
+New module `src/core/setup/` (checks, runner; what they look for and install is in `setup-manifest/`, 3.3) and endpoints:
 
 | Method, path | Does |
 |---|---|

@@ -1,0 +1,50 @@
+// The hook handlers of this app in Claude Code's settings.json (SPEC 3.11), always beside the user's
+// own. `script` is what they run, in the skills folder; `name` names the backups.
+{
+  // Waiting questions (ADR-045). SPEC says what each event tells; Claude Code waits for those without
+  // `async`.
+  "questionNews": {
+    "name": "question-news",
+    "script": "project-manager/scripts/news.mjs",
+    "hooks": [
+      {
+        "event": "PreToolUse",
+        "group": { "matcher": "AskUserQuestion" },
+        "handler": { "async": true }
+      },
+      {
+        "event": "PostToolUse",
+        "group": { "matcher": "AskUserQuestion" },
+        "handler": { "async": true }
+      },
+      { "event": "Stop", "group": {}, "handler": { "async": true } },
+      { "event": "Interrupt", "group": {}, "handler": { "timeout": 5 } },
+      { "event": "SessionEnd", "group": {}, "handler": { "timeout": 5 } }
+    ],
+    // `Interrupt` came with this version of Claude Code; an older one opens a dialog at its start
+    // about a name it does not know.
+    "claude": "2.1.335"
+  },
+  // An account that runs short (ADR-048). Comes with the AI work settings; off is what is kept.
+  "lowUsageNotice": {
+    "name": "low-usage-notice",
+    "script": "account-switch/scripts/low-usage.mjs",
+    "hooks": [{ "event": "UserPromptSubmit", "group": {}, "handler": { "timeout": 5 } }]
+  },
+  // A clone in a Paseo workspace without a project (ADR-050). Comes with the AI work settings, once.
+  "cloneHint": {
+    "script": "paseo-workflow/scripts/clone-hint.mjs",
+    "hooks": [
+      {
+        "event": "PostToolUse",
+        "group": { "matcher": "Bash" },
+        "handler": { "if": "Bash(* clone *)", "async": true }
+      },
+      {
+        "event": "PostToolUse",
+        "group": { "matcher": "PowerShell" },
+        "handler": { "if": "PowerShell(* clone *)", "async": true }
+      }
+    ]
+  }
+}

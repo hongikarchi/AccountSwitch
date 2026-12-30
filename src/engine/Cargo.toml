@@ -34,6 +34,11 @@ zeroize = "1"
 # What only the setup needs (#438). Why this one: ADR-061.
 regex-lite = "0.1"
 
+[build-dependencies]
+# Read the facts of the setup (ADR-063), with the features they have above.
+serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+sha2 = "0.11"
+
 [features]
 # Lets a test replace windows and programs (ADR-052). Only `npm run test:rust` turns it on.
 stand-ins = []

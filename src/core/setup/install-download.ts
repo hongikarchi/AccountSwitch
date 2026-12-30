@@ -1,46 +1,17 @@
 import { join } from 'node:path';
+import { checkFacts } from '../setup-manifest.ts';
 import { StepStop } from './install-context.ts';
 import type { Fetcher, InstallFiles } from './install-deps.ts';
-import { APP_REPOS } from './manifest.ts';
 
-// Everything the engine downloads itself, only from the hosts of SPEC 3.3, checked on every
-// redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.
+// Everything the engine downloads itself, only from the hosts of `setup-manifest/check.jsonc`, checked
+// on every redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.
 
-export const MAX_REDIRECTS = 5;
+const MAX_REDIRECTS: number = checkFacts.downloads.redirects;
 const MAX_INSTALLER_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 
-const REPOS = [
-  ...Object.values(APP_REPOS),
-  'git-for-windows/git',
-  'cli/cli',
-  'getpaseo/paseo',
-  'astral-sh/uv',
-].join('|');
-const ANY_PATH = /^/;
-
-/**
- * Host, then which of its paths. Exact names only, so `nodejs.org.example.com` is out. Patterns, since
- * the Rust engine keeps to this list too (scripts/setup-facts.mjs).
- */
-export const HOSTS: Record<string, RegExp> = {
-  'nodejs.org': /^\/dist\//,
-  'www.python.org': /^\/ftp\/python\//,
-  'github.com': new RegExp(`^/(${REPOS})/releases/`),
-  // The release lookups of the latest installers (SPEC 3.3) and of uv (3.13), nothing else of the API.
-  'api.github.com': new RegExp(`^/repos/(${REPOS})/releases/latest$`),
-  // The newest version of a program npm installs, a number only (SPEC 3.13).
-  'registry.npmjs.org': /^\/(@openai\/codex|wrangler|vercel)\/latest$/,
-  'release-assets.githubusercontent.com': ANY_PATH,
-  'download.blender.org': /^\/release\//,
-  // `/install.sh` is the macOS script (SPEC 3.12).
-  'claude.ai': /^\/install\.(ps1|sh)$/,
-  'downloads.claude.ai': ANY_PATH,
-  'astral.sh': /^\/uv\//,
-  'releases.astral.sh': ANY_PATH,
-  // ego lite on macOS: its one address for the newest disk image (SPEC 3.12).
-  'cdn.ego.app': /^\/setup\/macos\/arm64\/egolite\.dmg$/,
-};
+/** Host, then a pattern for which of its paths. */
+export const HOSTS: Record<string, string> = checkFacts.downloads.hosts;
 
 export function isAllowedDownload(address: string) {
   let url: URL;
@@ -50,7 +21,7 @@ export function isAllowedDownload(address: string) {
     return false;
   }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
-  return Object.hasOwn(HOSTS, url.hostname) && HOSTS[url.hostname].test(url.pathname);
+  return Object.hasOwn(HOSTS, url.hostname) && new RegExp(HOSTS[url.hostname]).test(url.pathname);
 }
 
 const FAILED = '내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 보세요.';

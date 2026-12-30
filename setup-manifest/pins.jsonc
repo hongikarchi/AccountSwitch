@@ -1,0 +1,22 @@
+// Pinned versions: only where a newer release is known to break something (SPEC 3.3, latest by
+// default). Everything not named here installs latest. Change this file and SPEC together
+// (CLAUDE.md, ADR-002).
+//
+// How the files of this folder are written is in README.md.
+{
+  "control": { "rhino": "1.0.1", "zwcad": "1.0.0", "blender": "1.0.0" },
+  // Codex CLI asks for Node 16 or newer, vercel for 22 (`engines` of vercel 69); a Node from this
+  // major on is left alone.
+  "nodeMinimumMajor": "22",
+  "python": "3.13",
+  // Only the fallback installer; winget picks the newest 3.13. The last 3.13 with a Windows one.
+  "pythonInstaller": "3.13.17",
+  // python-3.13.17-amd64.exe, from https://www.python.org/downloads/release/python-31317/
+  "pythonInstallerSha256": "5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190",
+  "rhino": "8",
+  // Only for a PC without Blender; one that is there stays (SPEC 3.3).
+  "blender": "5.3.1",
+  // blender-5.3.1-windows-x64.msi, from .../release/Blender5.3/blender-5.3.1.sha256
+  "blenderInstallerSha256": "7fee8f729b655c758097c70800d0e9c582f7308b6c619647d1cf0bfbe423e8b0",
+  "blenderSeries": "5.3"
+}

@@ -1,0 +1,42 @@
+// What the installs and the updates need (SPEC 3.5 to 3.13), beside the steps in the catalog.
+{
+  // Where the steps that run npm look for Node.
+  "nodeFolders": { "win32": ["{node}"], "darwin": "{macFolders}" },
+
+  // An update never runs over a program in use (SPEC 3.13).
+  "inUse": {
+    "look": "{scripts/programs-in-use.ps1}",
+    // Programs a person knows and can close. A terminal only when nothing better is in the line.
+    "known": {
+      "paseo.exe": "Paseo",
+      "claude.exe": "Claude Code",
+      "codex.exe": "Codex CLI",
+      "code.exe": "VS Code",
+      "cursor.exe": "Cursor",
+      "rhino.exe": "Rhino",
+      "blender.exe": "Blender",
+      "zwcad.exe": "ZWCAD",
+      "ego.exe": "ego lite"
+    },
+    "terminals": ["windowsterminal.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "mintty.exe"]
+  },
+
+  "userSettings": {
+    "readPath": "{scripts/read-user-path.ps1}",
+    "writePath": "{scripts/write-user-path.ps1}",
+    "broadcast": "{scripts/tell-setting-change.ps1}",
+    "setVariable": "{scripts/set-user-variable.ps1}",
+    "setPolicy": "{scripts/set-execution-policy.ps1}"
+  },
+
+  // Programs whose publisher states no hash (SPEC 3.12, ADR-031): what `codesign` must find is Apple's
+  // Developer ID chain (the two fields are the Developer ID certificate authority and the Developer ID
+  // Application leaf), the publisher's team, and Apple's notarization.
+  "signed": {
+    // Apple silicon. Measured 2026-12-14 on 0.6.5.32: signed by this team and notarized.
+    "ego-mac": {
+      "url": "https://cdn.ego.app/setup/macos/arm64/egolite.dmg",
+      "requirement": "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"JGQLC6YQYJ\" and notarized"
+    }
+  }
+}

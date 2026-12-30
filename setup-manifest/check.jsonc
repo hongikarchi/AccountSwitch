@@ -1,0 +1,180 @@
+// What the checks look for (SPEC 3.3, 3.4), beside what the catalog says of each item.
+{
+  "snapshotScript": "{scripts/snapshot.ps1}",
+  // Prints `Name: <package>` for each one this Python finds; it needs no pip (SPEC 3.12).
+  "findPackages": "{scripts/find-packages.py}",
+  "blenderPlace": "{blenderPlace}",
+  "rhinoSettings": "{rhinoSettings}",
+  "control": "{pins.control}",
+  // Cleanup for versions before 0.3.41, shipped in v0.3.41 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  // Every use of this name and of `retiredRhino` goes with it.
+  "previousRhino": "1.0.0",
+  // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  // Match only the former AccountSwitch command for removal (ADR-013, ADR-039). Never run it.
+  "rhinomcpLauncher": "{rhinomcpLauncher}",
+  "trayCommand": "_-RunPythonScript (import System;P=System.Diagnostics.Process;s=P.GetCurrentProcess().SessionId;[p.Kill() for p in P.GetProcessesByName('RhinoMCPTray') if p.SessionId==s and not p.HasExited])",
+
+  // The file of the newest release, by the name the catalog has as `source` or `installer`: of Node
+  // by platform, with * for the version, and of a repository on GitHub by a pattern whose first
+  // group is the version.
+  "installers": {
+    "node-lts": { "file": "node-v*-x64.msi" },
+    "node-lts-mac": { "file": "node-v*-darwin-arm64.tar.gz" },
+    // A build after the first of one Git version has a fourth number: v2.56.1.windows.2 is 2.56.1.2.
+    "git-for-windows": {
+      "repo": "{repos.git}",
+      "pattern": "^Git-(\\d+\\.\\d+\\.\\d+(?:\\.[1-9]\\d*)?)-64-bit\\.exe$"
+    },
+    "gh": { "repo": "{repos.gh}", "pattern": "^gh_(\\d+\\.\\d+\\.\\d+)_windows_amd64\\.msi$" },
+    // Not `Paseo-Setup-<version>.exe`, which holds every architecture.
+    "paseo": { "repo": "{repos.paseo}", "pattern": "^Paseo-Setup-(\\d+\\.\\d+\\.\\d+)-x64\\.exe$" },
+    // macOS, Apple silicon (SPEC 3.12).
+    "gh-mac": { "repo": "{repos.gh}", "pattern": "^gh_(\\d+\\.\\d+\\.\\d+)_macOS_arm64\\.zip$" },
+    "paseo-mac": { "repo": "{repos.paseo}", "pattern": "^Paseo-(\\d+\\.\\d+\\.\\d+)-arm64\\.dmg$" }
+  },
+
+  // Everything the engine downloads itself comes from these hosts (SPEC 3.3), checked on every
+  // redirect: the host, then a pattern for which of its paths. Exact names only, so
+  // `nodejs.org.example.com` is out.
+  "downloads": {
+    "hosts": {
+      "nodejs.org": "^/dist/",
+      "www.python.org": "^/ftp/python/",
+      "github.com": "^/({repos.designSystem}|{repos.knowthings}|{repos.git}|{repos.gh}|{repos.paseo}|{repos.uv})/releases/",
+      // The release lookups of the latest installers (SPEC 3.3) and of uv (3.13), nothing else of the API.
+      "api.github.com": "^/repos/({repos.designSystem}|{repos.knowthings}|{repos.git}|{repos.gh}|{repos.paseo}|{repos.uv})/releases/latest$",
+      // The newest version of a program npm installs, a number only (SPEC 3.13).
+      "registry.npmjs.org": "^/(@openai/codex|wrangler|vercel)/latest$",
+      "release-assets.githubusercontent.com": "^",
+      "download.blender.org": "^/release/",
+      // `/install.sh` is the macOS script (SPEC 3.12).
+      "claude.ai": "^/install\\.(ps1|sh)$",
+      "downloads.claude.ai": "^",
+      "astral.sh": "^/uv/",
+      "releases.astral.sh": "^",
+      // ego lite on macOS: its one address for the newest disk image (SPEC 3.12).
+      "cdn.ego.app": "^/setup/macos/arm64/egolite\\.dmg$"
+    },
+    "redirects": 5
+  },
+
+  // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
+  // SPEC 3.3, ADR-033: the connections earlier versions registered for every project.
+  "sharedMcp": {
+    // Every form a released version wrote. The launcher's path may hold %NAME% variables.
+    "written": {
+      "rhino": [
+        {
+          "command": "uv",
+          "args": ["run", "--no-project", "--quiet", "{rhinomcpLauncher}"],
+          "env": { "RHINO_MCP_HOST": "127.0.0.1" }
+        },
+        // 0.3.5
+        { "command": "uvx", "args": ["rhinomcp"], "env": { "RHINO_MCP_HOST": "127.0.0.1" } },
+        // 0.3.0 to 0.3.3
+        { "command": "uvx", "args": ["rhinomcp@0.4.1.1"], "env": { "RHINO_MCP_HOST": "127.0.0.1" } }
+      ],
+      "cordyceps": [{ "url": "http://127.0.0.1:26929/mcp" }],
+      // The only one ever registered for every project; 2.x goes into projects alone (ADR-033).
+      "blender": [
+        {
+          "command": "uvx",
+          "args": ["--with", "mcp==1.30.0", "blender-mcp@1.5.5"],
+          "env": { "DISABLE_TELEMETRY": "true" }
+        },
+        // Before the SDK was pinned.
+        { "command": "uvx", "args": ["blender-mcp@1.5.5"], "env": { "DISABLE_TELEMETRY": "true" } }
+      ]
+    },
+    // The programs by the names of their connections, as the user knows them.
+    "programs": { "rhino": "Rhino", "cordyceps": "Grasshopper", "blender": "Blender" },
+    // The same as the user says them to Claude ("라이노 이전 MCP 연결을 지워 주세요").
+    "spoken": { "rhino": "라이노", "cordyceps": "그래스호퍼", "blender": "블렌더" }
+  },
+
+  // What the AI work settings need beside the content of setup-content/ (SPEC 3.11).
+  "ai": {
+    // The plugin that archives merged task workspaces (ADR-046).
+    "plugin": "accountswitch-archive-merged",
+    // Cleanup for versions before 0.3.35, shipped in v0.3.35 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
+    // Keys an earlier settings.json shipped and this one dropped, with the value shipped. One still
+    // holding that value is removed; one the user set otherwise stays (SPEC 3.11, #288).
+    "retiredSettings": { "advisorModel": "opus", "skipWorkflowUsageWarning": true },
+    // Cleanup for versions before 0.3.31, shipped in v0.3.31 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
+    // SPEC 3.11, old files of ours: files that left the shipped skills up to 0.3.30, by skill and
+    // path, with the SHA-256 of every version ever on main (`npm run dev:ai-sync` also wrote those
+    // between releases). Made from `git ls-tree -r` of every commit that changed the skills, without
+    // the paths 0.3.30 still has. Closed: later versions know such a file from the folder's own
+    // manifest.
+    "retiredFiles": {
+      "figma-to-html": {
+        "examples/live-screen/variables_dark.json": [
+          "1d7f2c424179ed3d230a1edfc9f504f263b172e845413d39bdc78a362a6f300c"
+        ],
+        "scripts/js/export_svg.js": [
+          "f7bbddc7d5e49840aca043df0d3d6e0d64cf0387f44a1d36cdbfbaae1d177140"
+        ],
+        "scripts/js/heavy_copy.js": [
+          "c5cdbee1123a6dd8569df6d665801545582a613490d1dcd74a47115b7cab79bd"
+        ],
+        "scripts/js/heavy_drop.js": [
+          "68a5556fbfb3a3c1521c918b950b448f5df94d0c4f173a61d35fa51ba781b9c4"
+        ],
+        "scripts/js/probe.js": [
+          "d09d0620a2e6b52c49aa7826c120bd0eb3bc77152458c132997c0acb033a0bd9",
+          "9fd09b9c4005d2909464e4b2d322d89161f07a50606d76173032e3d462fda15b"
+        ],
+        "scripts/js/read_page.js": [
+          "638e2e3673435318c55ee9c80c62cb923d2957b0256a1e39aef56981bed82033",
+          "bbf00889d3e6e79e290b74f8ace56f16964fd27d97a73608c03a5ca58c0cf103"
+        ],
+        "scripts/js/shot_frame.js": [
+          "4c4c57f4a94be35df0c53d8c67bc3cb16570972145eb38bc512ed311d085ac69"
+        ],
+        "scripts/tests/fake_figma.mjs": [
+          "a7d397105c502263722e29ce40a05a3904b72d629947808b65e9882be2825d9f"
+        ]
+      },
+      "figma-to-pdf": {
+        "scripts/list_frames.js": [
+          "501d3aa2d614cb73f4d69846b7232feaa0501182f6869ad438d599638dd1b549"
+        ]
+      },
+      "html-to-figma": {
+        "scripts/tests/fake_figma.mjs": [
+          "f641cb5bdd3901fa0ecbbb5281530e211eed11aff169206dae7af183c4751e5c",
+          "939045a4e66e5470850007489b7c4d1545f3aad1c3ba2200d5205310b88e1522",
+          "24ba91b4393d62f5ff916f042d3411321ea2e8cfd28d6f1fb6c7f2b8cb199d36",
+          "0209cc9ef21354cb9eedd765e612237f5d936241f4d95e7081970d5c72137eef"
+        ]
+      },
+      "law-db": {
+        "scripts/lib/probe.ts": ["a6c62d77831087894c7695f81b5e04bb6cf9b31214445bc3d87ae92f22fbc7a0"]
+      },
+      "print-check": {
+        "scripts/tests/fixtures/figma_planted.json": [
+          "cb38afe6ef26aa8de6d4cc937ee5e02db9651df8ed81b6d50307a0cc72af4cc1"
+        ]
+      },
+      "prompt-in-figma": {
+        "scripts/answer_note.js": [
+          "8fe93adcb0ce53cdb90a71cdc53b46d23442c10c899dcf55f3441c2f7434a745"
+        ],
+        "scripts/read_notes.js": [
+          "65bb4a29d6b6f6a99be03182f58777c0fed710a9bd4bd076debd6d749800d934"
+        ],
+        "scripts/zoom_check.js": [
+          "7c462f134f44566b71d51199e44d0d31ddc3e439d9427b4b54b396f749b63f88"
+        ]
+      },
+      "slack-in-project": {
+        "references/board.md": ["171f36a3be8a5aa88a79c0a5221a7fc6944992d2ce1cea4d724b1c5b0b29dc8f"]
+      },
+      "talk-to-figma": {
+        "scripts/place_notes.js": [
+          "9861e2fe2a21e13b7fad38f2211d14e18a83d0102b84167fd009cb7666dabcf0"
+        ]
+      }
+    }
+  }
+}

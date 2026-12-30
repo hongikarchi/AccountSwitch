@@ -1,0 +1,152 @@
+// What more than one place of the other files needs, by the name they take it with: {git.everyone}.
+// A value may take the pins and the values above it.
+{
+  // Where the programs install, for everyone and for this user, in the order they are looked in
+  // (SPEC 3.3). %NAME% is a variable of the computer; the engine fills it in.
+  "git": { "everyone": "%ProgramFiles%\\Git", "user": "%LOCALAPPDATA%\\Programs\\Git" },
+  "gh": {
+    "everyone": "%ProgramFiles%\\GitHub CLI",
+    "user": "%LOCALAPPDATA%\\Programs\\GitHub CLI"
+  },
+  "node": "%ProgramFiles%\\nodejs",
+  // The wizard installs it for the user. Paseo's own command line runs from the same folders
+  // (SPEC 3.11). ShellForm.cs and src/engine/src/programs.rs repeat them; tests compare.
+  "paseo": { "user": "%LOCALAPPDATA%\\Programs\\Paseo", "everyone": "%ProgramFiles%\\Paseo" },
+  // The system-level folder of its installer (measured), then the per-user folder that a
+  // Chromium-based installer uses (verify).
+  "ego": {
+    "everyone": "%ProgramFiles%\\Citro Labs\\ego lite\\Application\\ego.exe",
+    "user": "%LOCALAPPDATA%\\Citro Labs\\ego lite\\Application\\ego.exe"
+  },
+  "pythonFolders": [
+    "%SystemRoot%",
+    "%LOCALAPPDATA%\\Programs\\Python\\Launcher",
+    "%LOCALAPPDATA%\\Programs\\Python\\Python313"
+  ],
+  "localBin": "%USERPROFILE%\\.local\\bin",
+  // Where `npm i -g` puts programs on Windows, for the Node the wizard installs (SPEC 3.3).
+  "npmBin": "%APPDATA%\\npm",
+  "blenderPlace": {
+    "root": "%ProgramFiles%\\Blender Foundation",
+    "folderPattern": "^Blender (\\d+\\.\\d+)$",
+    "program": "blender.exe",
+    "fallbackSeries": "{pins.blenderSeries}"
+  },
+  "rhinoSettings": "%APPDATA%\\McNeel\\Rhinoceros\\8.0\\settings\\settings-Scheme__Default.xml",
+  // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
+  "rhinomcpLauncher": "%LOCALAPPDATA%\\AccountSwitch\\mcp\\rhinomcp-launch.py",
+
+  // macOS (SPEC 3.12): where programs of the user live, and the Node the wizard installs: the
+  // unpacked tarball, whole.
+  "macBin": "%HOME%/.local/bin",
+  "macNode": "%HOME%/.local/node",
+  // Looked in after PATH, Homebrew's own last; the engine's PATH ends with these.
+  "macFolders": ["{macBin}", "{macNode}/bin", "/opt/homebrew/bin", "/usr/local/bin"],
+  // The user's own first: it is where the wizard installs.
+  "macApps": { "user": "%HOME%/Applications", "everyone": "/Applications" },
+  "macNpmPrefix": "%HOME%/.local",
+  "macPython": "python{pins.python}",
+
+  // The repositories that releases come from.
+  "repos": {
+    "designSystem": "hongikarchi/design-system",
+    "knowthings": "hongikarchi/knowthings",
+    "git": "git-for-windows/git",
+    "gh": "cli/cli",
+    "paseo": "getpaseo/paseo",
+    "uv": "astral-sh/uv"
+  },
+
+  // winget can be missing from PATH even when installed.
+  "winget": "%LOCALAPPDATA%\\Microsoft\\WindowsApps\\winget.exe",
+  // Every winget install runs these after its id, plus what the table in SPEC 3.3 adds.
+  "wingetFlags": [
+    "-e",
+    "--source",
+    "winget",
+    "--accept-source-agreements",
+    "--accept-package-agreements",
+    "--disable-interactivity"
+  ],
+  // <file> stands for the downloaded file. Never a restart on its own: a file in use could cost an
+  // unsaved model (SPEC 3.6).
+  "msiArgs": ["/i", "<file>", "/passive", "/norestart"],
+  // The MSI over the version that is there. By default Windows Installer closes programs that hold
+  // its files and says nothing; with 2 it leaves them running (measured, ADR-034).
+  "msiUpdateArgs": ["{msiArgs}", "MSIRMSHUTDOWN=2"],
+  // The exit codes that say that the user pressed No (SPEC 3.6).
+  "declined": {
+    // 0x8A15010C, INSTALL_CANCELLED_BY_USER, as a child process reports it.
+    "winget": [2316632332],
+    // The Inno Setup fallback of Git.
+    "inno": [2],
+    // msiexec and the Python bundle: **verify** by pressing 아니요 once (#2).
+    "msi": [1602, 1223]
+  },
+
+  // Installers that an install and an update both run.
+  "gitInstaller": {
+    "kind": "download-latest",
+    "source": "git-for-windows",
+    "program": "<file>",
+    "args": ["/SP-", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+    "declinedExitCodes": "{declined.inno}"
+  },
+  // Velopack uses the package name for both the per-user folder and the release asset.
+  "designSystemInstaller": {
+    "kind": "download-latest",
+    "source": { "repo": "{repos.designSystem}", "asset": "DesignSystem.App-win-Setup.exe" },
+    "program": "<file>",
+    "args": ["--silent"],
+    "declinedExitCodes": []
+  },
+  "knowthingsInstaller": {
+    "kind": "download-latest",
+    "source": { "repo": "{repos.knowthings}", "asset": "KnowThings.Reader-win-Setup.exe" },
+    "program": "<file>",
+    "args": ["--silent"],
+    "declinedExitCodes": []
+  },
+  "macDesignSystemInstaller": {
+    "kind": "mac-app",
+    "source": { "repo": "{repos.designSystem}", "asset": "DesignSystem.dmg" },
+    "app": "Design System.app",
+    "folder": "{macApps.user}"
+  },
+
+  // What a check looks for is what the install installs.
+  "pythonPackages": [
+    // Documents, images and the web.
+    "openpyxl",
+    "pypdf",
+    "pdfplumber",
+    "pymupdf",
+    "pillow",
+    "numpy",
+    "requests",
+    "beautifulsoup4",
+    "python-dotenv",
+    // Maps: SHP files and coordinate systems.
+    "pyshp",
+    "pyproj",
+    "shapely",
+    "rtree",
+    // Rhino files and 3D shapes.
+    "rhino3dm",
+    "trimesh"
+  ],
+
+  // The text of a group and of its one item.
+  "texts": {
+    "figma": "Claude Code에서 Figma 파일을 읽고 수정합니다.",
+    "kordoc": "Claude Code에서 한글 문서(hwp, hwpx)를 읽고 만듭니다.",
+    "designSystem": "웹 화면의 색과 글자 크기를 조정하고 버튼 같은 부품을 관리합니다.",
+    "knowthings": "사내 문서를 찾아 출처와 함께 답합니다. 사내 파일 서버가 필요하며 처음 열 때 이름을 입력합니다."
+  },
+  // Paseo on Windows keeps the PATH it started with (SPEC 3.3).
+  "paseoRestart": "Paseo가 켜져 있습니다. Paseo를 완전히 껐다 켜야 새로 설치한 프로그램을 찾습니다.",
+  // macOS: nothing opens ego after the install, so the user does (SPEC 3.12).
+  "egoFirstRun": "ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.",
+  "egoRunning": "ego lite가 켜져 있어서 설치하지 않았습니다. ego lite를 완전히 끈 뒤 다시 시도하세요.",
+  "designSystemRunning": "Design System이 켜져 있어서 설치하지 않았습니다. 완전히 끈 뒤 다시 시도하세요."
+}

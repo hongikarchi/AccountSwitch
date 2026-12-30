@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { isSea, getAsset } from 'node:sea';
 import { fileURLToPath } from 'node:url';
+import { checkFacts } from '../setup-manifest.ts';
 import { blenderPaths } from './blender-place.ts';
 import type { CheckDeps } from './check-deps.ts';
 import {
@@ -22,9 +23,7 @@ const receipt = (host: ControlHost) => base + '\\' + host + '.json';
 const sender = base + '\\control.exe';
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-// Cleanup for versions before 0.3.41, shipped in v0.3.41 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
-// Every use of this name and of `retiredRhino` goes with it.
-export const previousRhino = '1.0.0';
+const previousRhino: string = checkFacts.previousRhino;
 
 function filesFor(
   host: ControlHost,

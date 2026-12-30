@@ -1,10 +1,10 @@
 import { posix, win32 } from 'node:path';
+import { checkFacts } from '../setup-manifest.ts';
 import type { AiContent } from './ai-content.ts';
 import type { AiPrefs } from './ai-settings-prefs.ts';
 import { isPlainText, jsonLike, parseJson, sha256Hex } from './edit-file.ts';
 import { isObject } from './json.ts';
 import { CLONE_HINT, hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
-import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
 
 // SPEC 3.11: the plan of the AI work settings against this PC. It only reads: ai-settings-text.ts
 // words it for the screen, and ai-settings-apply.ts writes it. There is one way to apply
@@ -38,15 +38,10 @@ const OWN_BLOCK =
 /** The Rhino note SPEC 3.8 part 4 wrote up to 0.3.34, under the marker without a name (#288). */
 const RETIRED_BLOCK = /^<!-- accountswitch:start -->/;
 
-// Cleanup for versions before 0.3.35, shipped in v0.3.35 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
-/**
- * Keys an earlier `settings.json` content shipped and this one dropped, with the value shipped.
- * One still holding that value is removed; one the user set otherwise stays (SPEC 3.11, #288).
- */
-export const RETIRED_SETTINGS: Record<string, unknown> = {
-  advisorModel: 'opus',
-  skipWorkflowUsageWarning: true,
-};
+// Cleanup: what these two are, and until when, is in `setup-manifest/check.jsonc`.
+export const RETIRED_SETTINGS: Record<string, unknown> = checkFacts.ai.retiredSettings;
+export const RETIRED_SKILL_FILES: Record<string, Record<string, string[]>> = checkFacts.ai
+  .retiredFiles;
 
 export type PaseoState =
   | { kind: 'missing' }
@@ -425,7 +420,7 @@ function paseoRow(reader: AiReader, places: Places, content: string) {
 }
 
 /** The plugin that archives merged task workspaces (SPEC 3.11, ADR-046). */
-export const PASEO_PLUGIN = 'accountswitch-archive-merged';
+export const PASEO_PLUGIN: string = checkFacts.ai.plugin;
 
 function paseoPluginRow(reader: AiReader, places: Places, content: AiContent) {
   const folder = places.join(places.paseoFolder, 'accountswitch', PASEO_PLUGIN);
