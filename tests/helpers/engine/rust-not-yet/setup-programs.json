@@ -1,0 +1,46 @@
+{
+  "setup-runner.test.mjs": [
+    "uv and Claude Code: the script is fetched through the host list, then run",
+    "the Claude Code install runs inside the account lock, uv outside it",
+    "정리: only what AccountSwitch wrote goes, saved first, inside the lock, with nothing logged",
+    "정리: the Codex entry a project leans on stays, the rest goes, and the row says so",
+    "정리: a backup that cannot be written, and a remove that fails, take nothing more",
+    "정리: a lock that never comes ends in a timeout rather than a hang",
+    "정리: a cancel while waiting for the lock ends the wait, and nothing runs when it comes",
+    "cleanup backs up every target before Yak, preserves fast control and unrelated files, and runs once",
+    "cleanup keeps scripts on APP_RUNNING Rhino.exe",
+    "cleanup keeps scripts on APP_RUNNING blender.exe",
+    "cleanup keeps scripts on APP_STATE_UNKNOWN ",
+    "cleanup keeps scripts on BACKUP_FAILED ",
+    "cleanup keeps scripts on YAK_FAILED ",
+    "Rhino open: nothing changes, and Rhino is only looked at",
+    "when Windows does not say whether Rhino runs, nothing changes either",
+    "Rhino closed: backup, warning on, the rule file untouched, and the item is done",
+    "a second run keeps the first backup and does not touch what is already right",
+    "a settings file that is not clean UTF-8 is left alone, byte for byte",
+    "an old note with broken markers is left alone by this item",
+    "a fresh PC in auto mode: base group, in order, nothing but the planned programs"
+  ],
+  "setup-paseo.test.mjs": [
+    "Claude Code installed while Paseo runs says Paseo has to start again",
+    "without Paseo running, or with Claude Code already there, nothing is said"
+  ],
+  "claude-update.test.mjs": [
+    "installing puts the build back, removes the leftovers, and downloads nothing",
+    "a leftover a running Claude Code holds stays, and the repair still counts",
+    "a placed build that does not answer is taken out again, and the install script runs",
+    "a build that cannot be copied falls back to the install script",
+    "a claude.exe that appears meanwhile is kept, and the copy removed",
+    "when nothing stopped midway, the install script runs as before and nothing is copied"
+  ],
+  "setup-install-safety.test.mjs": [
+    "a Rhino settings file that cannot be read is not called missing, and nothing changes",
+    "a Rhino backup that cannot be read is not overwritten with a later state",
+    "a cancel while a script waits for the account lock runs nothing and removes the script"
+  ],
+  "setup-claude-plugin.test.mjs": [
+    "figma: add only a missing marketplace, install under the lock, then verify",
+    "kordoc: add only a missing marketplace, install under the lock, then verify",
+    "a marketplace command needs personal review, with no approval or output in the log"
+  ]
+}

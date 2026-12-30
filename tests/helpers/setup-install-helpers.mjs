@@ -5,9 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { realCheckDeps } from '../../src/core/setup/check-deps.ts';
-import { buildInstallDeps } from '../../src/core/setup/install-deps.ts';
 import { catalog } from '../../src/core/setup/manifest.ts';
-import { SetupRunner } from '../../src/core/setup/runner.ts';
+import { runnerOn } from './engine/runs.mjs';
 
 export const HOME = 'C:\\Users\\tester';
 export const APPDATA = `${HOME}\\AppData\\Roaming`;
@@ -389,12 +388,11 @@ function inTime(promise, ms = 20000) {
 export async function withRunner(options, body) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-runner-'));
   const pc = fakePc(options);
-  const runner = new SetupRunner(buildInstallDeps(pc.check, directory, pc.overrides));
+  const runner = await runnerOn(pc, directory);
   try {
     await inTime(body({ runner, pc, directory }));
   } finally {
-    runner.stop();
-    await inTime(runner.settled());
+    await inTime(runner.close());
     await rm(directory, { recursive: true, force: true });
   }
 }

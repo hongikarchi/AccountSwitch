@@ -58,10 +58,17 @@ pub fn start_path() -> &'static OsStr {
     START_PATH.get().map_or(OsStr::new(""), OsString::as_os_str)
 }
 
-/// Takes away the file that tells the PC program that a run goes on (SPEC 3.4).
-pub fn no_run() {
-    // One that stays only costs a question when quitting.
-    let _ = fs::remove_file(data_folder().join("setup-running"));
+/// The file that tells the PC program that a run goes on, also with the window hidden (SPEC 3.4). It is
+/// empty: only that it is there means something.
+pub fn mark_run(goes_on: bool) -> io::Result<()> {
+    let file = data_folder().join("setup-running");
+    if goes_on {
+        return fs::write(file, "");
+    }
+    match fs::remove_file(file) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// The Node engine, which is beside this one.
@@ -174,8 +181,11 @@ fn state_file() -> PathBuf {
 /// Writes down what a check found, beside what is known of other items, as `recordCheck` of
 /// `state.ts`. Nothing else may write the file meanwhile.
 pub fn record(report: &Value) -> io::Result<()> {
-    let (_, mut state) = state_in(&state_file());
-    let mut items = state["items"].take();
+    let finished = Some(&report["finishedAt"]);
+    change_state("check", finished, |items| add_results(items, report))
+}
+
+fn add_results(items: &mut Value, report: &Value) {
     for result in report["results"].as_array().into_iter().flatten() {
         let item = &mut items[result["id"].as_str().unwrap_or_default()];
         *item = json!({ "status": result["status"] });
@@ -187,12 +197,31 @@ pub fn record(report: &Value) -> io::Result<()> {
         }
         item["at"] = report["finishedAt"].clone();
     }
-    let state = json!({
-        "version": 1,
-        "mode": "check",
-        "finishedAt": report["finishedAt"],
-        "items": items,
-    });
+}
+
+/// After an item of a run: keeps what is known of the others, and the run has not finished yet. As
+/// `record`, nothing else may write the file meanwhile.
+pub fn record_item(mode: &str, id: &str, entry: Value) -> io::Result<()> {
+    change_state(mode, None, |items| items[id] = entry)
+}
+
+pub fn finish_state(mode: &str, at: &Value) -> io::Result<()> {
+    change_state(mode, Some(at), |_| ())
+}
+
+fn change_state(
+    mode: &str,
+    finished: Option<&Value>,
+    change: impl FnOnce(&mut Value),
+) -> io::Result<()> {
+    let (_, mut state) = state_in(&state_file());
+    let mut items = state.get_mut("items").map_or(json!({}), Value::take);
+    change(&mut items);
+    let mut state = json!({ "version": 1, "mode": mode });
+    if let Some(at) = finished {
+        state["finishedAt"] = at.clone();
+    }
+    state["items"] = items;
     write_whole(&state_file(), &(json::pretty(&state) + "\n"))
 }
 

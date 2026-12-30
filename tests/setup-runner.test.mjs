@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -44,6 +43,9 @@ import {
   RHINOMCP_ROOT,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const GH = `${PROGRAMS}\\GitHub CLI\\gh.exe`;
@@ -149,7 +151,7 @@ test('no setup source stops a program by name or writes PATH through setx', () =
 
 test('a run goes in catalog order, once per item, whatever order was asked', () =>
   withRunner({ present: [GIT, NODE, UV, UVX, PY] }, async ({ runner }) => {
-    const run = runner.start({ items: ['python', 'git', 'uv', 'git', 'node'], mode: 'auto' });
+    const run = await runner.start({ items: ['python', 'git', 'uv', 'git', 'node'], mode: 'auto' });
     assert.deepEqual(
       run.items.map((item) => item.id),
       ['git', 'node', 'uv', 'python'],
@@ -179,7 +181,7 @@ test('unknown items, an empty list and a replace that is no MCP item are refused
       { items: ['git'], mode: 'auto', replace: ['git'] },
       { items: ['git'], mode: 'auto', replace: ['nope'] },
     ])
-      assert.throws(
+      await assert.rejects(
         () => runner.start(request),
         (error) => error.code === 'INVALID_INPUT',
         JSON.stringify(request),
@@ -201,10 +203,10 @@ test('one run at a time; after it ends another may start', async () => {
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       assert.equal(runner.active(), true);
       await until(() => pc.named('winget').length === 1, 'winget started');
-      assert.throws(
+      await assert.rejects(
         () => runner.start(auto('node')),
         (error) => error.code === 'SETUP_RUN_ACTIVE',
       );
@@ -212,7 +214,7 @@ test('one run at a time; after it ends another may start', async () => {
       release();
       await runner.settled();
       assert.equal(runner.active(), false);
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'git'), 'done');
     },
@@ -253,7 +255,7 @@ test('elsewhere than Windows and macOS no run starts, and macOS refuses a Window
 
 test('an item already installed is done and installs nothing', () =>
   withRunner({ present: [GIT] }, async ({ runner, pc }) => {
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     await runner.settled();
     const item = itemOf(runner.progress(), 'git');
     assert.equal(item.status, 'done');
@@ -274,7 +276,7 @@ test('an item that reports installed after its install is done, with the version
       },
     },
     async ({ runner, pc, directory }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       const run = runner.progress();
       assert.equal(statusOf(run, 'git'), 'done');
@@ -317,7 +319,7 @@ test('a mayElevate item tells the user about the prompt while it runs, and not a
     },
     async ({ runner }) => {
       current = runner;
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       assert.equal(
         itemOf(during, 'git').message,
@@ -340,7 +342,7 @@ test('every program gets the fresh PATH, no keys and no account folder', () =>
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       assert.ok(!pc.env.PATH.includes('stale'));
       const [install] = pc.named('winget');
@@ -364,7 +366,7 @@ test('a failing winget moves to the fallback: the newest LTS, found with its pub
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'node'), 'done');
       assert.deepEqual(pc.downloads, [
@@ -394,7 +396,7 @@ test('a winget that cannot start moves to the fallback; the file itself is what 
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'git'), 'done');
       const installer = pc.calls.find((call) => commandName(call).startsWith('git-'));
@@ -417,7 +419,7 @@ test('winget says done but the program is not there: the fallback still gets its
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.equal(pc.named('winget').length, 1);
       assert.equal(pc.named('msiexec').length, 1);
@@ -438,7 +440,7 @@ test('an installer exit code does not matter once the program is there', () =>
       },
     },
     async ({ runner }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'node'), 'done');
     },
@@ -452,7 +454,7 @@ test('a download from a host off the list ends in failed and runs nothing', () =
         new Response(null, { status: 302, headers: { location: 'https://example.com/x.msi' } }),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.status, 'failed');
@@ -471,7 +473,7 @@ for (const [label, code] of [
     withRunner(
       { on: (request, name) => (name === 'winget' ? exit(code) : undefined) },
       async ({ runner, pc }) => {
-        runner.start(auto('git', 'uv'));
+        await runner.start(auto('git', 'uv'));
         await until(() => runner.progress().phase === 'waiting');
         const item = itemOf(runner.progress(), 'git');
         assert.equal(item.status, 'failed');
@@ -490,7 +492,7 @@ for (const code of [1602, 1223])
           name === 'winget' ? notThere() : name === 'msiexec' ? exit(code) : undefined,
       },
       async ({ runner }) => {
-        runner.start(auto('node'));
+        await runner.start(auto('node'));
         await until(() => runner.progress().phase === 'waiting');
         assert.equal(itemOf(runner.progress(), 'node').reason, 'ELEVATION_DECLINED');
       },
@@ -503,7 +505,7 @@ test('Inno Setup exit 2 is a declined prompt for the Git fallback', () =>
         name === 'winget' ? notThere() : name.startsWith('git-') ? exit(2) : undefined,
     },
     async ({ runner }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'git').reason, 'ELEVATION_DECLINED');
     },
@@ -516,7 +518,7 @@ test('exit 2 from winget or 1602 from Git are ordinary failures, not a decline',
         name === 'winget' ? exit(2) : name.startsWith('git-') ? exit(1602) : undefined,
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(pc.downloads.filter((url) => url.endsWith('.exe')).length, 1);
       assert.equal(itemOf(runner.progress(), 'git').reason, 'INSTALL_FAILED');
@@ -532,7 +534,7 @@ test('a failed item stops the run, and skip marks it and goes on', () =>
       on: (request, name) => (['winget', 'msiexec'].includes(name) ? exit(1) : undefined),
     },
     async ({ runner, directory }) => {
-      runner.start(auto('node', 'uv'));
+      await runner.start(auto('node', 'uv'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(runner.active(), true);
       assert.equal(statusOf(runner.progress(), 'node'), 'failed');
@@ -540,7 +542,7 @@ test('a failed item stops the run, and skip marks it and goes on', () =>
       assert.equal(readSetupState(directory).state.items.node.status, 'failed');
       assert.equal(readSetupState(directory).state.finishedAt, undefined);
 
-      const answer = runner.skip('node');
+      const answer = await runner.skip('node');
       assert.equal(statusOf(answer, 'node'), 'skipped');
       await runner.settled();
       const run = runner.progress();
@@ -563,9 +565,9 @@ test('retry runs the failed item again and goes on', () => {
       },
     },
     async ({ runner }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
-      const answer = runner.retry('git');
+      const answer = await runner.retry('git');
       assert.equal(answer.phase, 'running');
       assert.equal(statusOf(answer, 'git'), 'pending');
       assert.equal(itemOf(answer, 'git').reason, undefined);
@@ -581,18 +583,18 @@ test('skip and retry are refused unless the run waits on that item', () =>
     { present: [UV, UVX], on: (request, name) => (name === 'winget' ? exit(DECLINED) : undefined) },
     async ({ runner }) => {
       const notWaiting = (error) => error.code === 'SETUP_RUN_NOT_WAITING';
-      assert.throws(() => runner.skip('git'), notWaiting);
-      runner.start(auto('git', 'uv'));
+      await assert.rejects(() => runner.skip('git'), notWaiting);
+      await runner.start(auto('git', 'uv'));
       await until(() => runner.progress().phase === 'waiting');
-      assert.throws(() => runner.retry('uv'), notWaiting);
-      assert.throws(() => runner.skip('codex'), notWaiting);
-      assert.throws(
+      await assert.rejects(() => runner.retry('uv'), notWaiting);
+      await assert.rejects(() => runner.skip('codex'), notWaiting);
+      await assert.rejects(
         () => runner.retry('nope'),
         (error) => error.code === 'INVALID_INPUT',
       );
-      runner.skip('git');
+      await runner.skip('git');
       await runner.settled();
-      assert.throws(() => runner.retry('git'), notWaiting);
+      await assert.rejects(() => runner.retry('git'), notWaiting);
     },
   ));
 
@@ -602,7 +604,7 @@ test('Rhino missing is needs-user, does not stop the run, and its items wait wit
   withRunner(
     { present: [CLAUDE, UV, UVX], files: { [SETTINGS]: settingsXml('False') } },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       const run = runner.progress();
       assert.equal(run.phase, 'finished');
@@ -625,9 +627,9 @@ test('a dependency failed and skipped makes what needs it skipped too; the rest 
       on: (request, name) => (['winget', 'msiexec'].includes(name) ? exit(1) : undefined),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('node', 'uv', 'codex'));
+      await runner.start(auto('node', 'uv', 'codex'));
       await until(() => runner.progress().phase === 'waiting');
-      runner.skip('node');
+      await runner.skip('node');
       await runner.settled();
       const run = runner.progress();
       assert.equal(statusOf(run, 'uv'), 'done');
@@ -639,14 +641,14 @@ test('a dependency failed and skipped makes what needs it skipped too; the rest 
 
 test('a dependency outside the run is checked instead', () =>
   withRunner({}, async ({ runner, pc }) => {
-    runner.start(auto('codex'));
+    await runner.start(auto('codex'));
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'codex'), 'skipped');
     assert.equal(pc.calls.filter((call) => call.args.includes('@openai/codex')).length, 0);
     pc.add(NODE);
     pc.add(NPM_CLI);
     pc.on = undefined;
-    runner.start(auto('codex'));
+    await runner.start(auto('codex'));
     await until(() => runner.progress().phase === 'waiting');
     assert.equal(pc.calls.filter((call) => call.args.includes('@openai/codex')).length, 1);
   }));
@@ -658,7 +660,7 @@ test('a check that cannot answer is failed, and nothing installs over the unknow
       files: { [CLAUDE_CONFIG]: '{ broken' },
     },
     async ({ runner, pc }) => {
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'CHECK_FAILED');
       assert.equal(mcpWrites(pc).length, 0);
@@ -675,7 +677,7 @@ test('a timeout ends the item and starts no fallback', () =>
         name === 'winget' ? { code: null, stdout: '', stderr: '', timedOut: true } : undefined,
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'git').reason, 'TIMEOUT');
       assert.equal(pc.downloads.length, 0);
@@ -686,7 +688,7 @@ test('each command gets only what is left of the item time', () =>
   withRunner(
     { itemTimeoutMs: 60000, on: (request, name) => (name === 'winget' ? exit(1) : undefined) },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
       assert.ok(pc.named('winget')[0].timeoutMs <= 60000);
     },
@@ -705,9 +707,9 @@ test('cancel lets the current command end, and starts nothing after it', () =>
   withRunner(
     { on: (request, name, pc) => (name === 'winget' ? hanging(pc, request) : undefined) },
     async ({ runner, pc, directory }) => {
-      runner.start(auto('git', 'uv'));
+      await runner.start(auto('git', 'uv'));
       await until(() => pc.finishCommand, 'winget started');
-      const answer = runner.cancel();
+      const answer = await runner.cancel();
       assert.equal(answer.cancelling, true);
       assert.equal(answer.phase, 'running');
       assert.equal(pc.named('winget')[0].signal.aborted, false);
@@ -735,9 +737,9 @@ test('a command that outlasts the grace period is killed through its own signal'
       on: (request, name, pc) => (name === 'winget' ? hanging(pc, request) : undefined),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => pc.finishCommand, 'winget started');
-      runner.cancel();
+      await runner.cancel();
       await runner.settled();
       assert.equal(pc.named('winget')[0].signal.aborted, true);
       assert.equal(runner.progress().phase, 'cancelled');
@@ -751,9 +753,9 @@ test('a program that finished installing just as cancel came still counts as don
   withRunner(
     { on: (request, name, pc) => (name === 'winget' ? hanging(pc, request) : undefined) },
     async ({ runner, pc }) => {
-      runner.start(auto('git', 'uv'));
+      await runner.start(auto('git', 'uv'));
       await until(() => pc.finishCommand, 'winget started');
-      runner.cancel();
+      await runner.cancel();
       pc.add(GIT);
       pc.finishCommand();
       await runner.settled();
@@ -776,9 +778,9 @@ test('cancel stops a download at once', () => {
         }),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => started.length === 1, 'download started');
-      runner.cancel();
+      await runner.cancel();
       await runner.settled();
       assert.equal(runner.progress().phase, 'cancelled');
       assert.equal(itemOf(runner.progress(), 'git').reason, 'CANCELLED');
@@ -791,9 +793,9 @@ test('cancel while waiting on a failed item ends the run', () =>
   withRunner(
     { on: (request, name) => (name === 'winget' ? exit(DECLINED) : undefined) },
     async ({ runner }) => {
-      runner.start(auto('git', 'uv'));
+      await runner.start(auto('git', 'uv'));
       await until(() => runner.progress().phase === 'waiting');
-      runner.cancel();
+      await runner.cancel();
       await runner.settled();
       assert.equal(runner.progress().phase, 'cancelled');
       assert.equal(statusOf(runner.progress(), 'git'), 'failed');
@@ -806,14 +808,14 @@ test('cancel without an active run is refused; twice is the same as once', () =>
     { on: (request, name, pc) => (name === 'winget' ? hanging(pc, request) : undefined) },
     async ({ runner, pc }) => {
       const none = (error) => error.code === 'SETUP_RUN_NOT_ACTIVE';
-      assert.throws(() => runner.cancel(), none);
-      runner.start(auto('git'));
+      await assert.rejects(() => runner.cancel(), none);
+      await runner.start(auto('git'));
       await until(() => pc.finishCommand, 'winget started');
-      runner.cancel();
-      assert.equal(runner.cancel().cancelling, true);
+      await runner.cancel();
+      assert.equal((await runner.cancel()).cancelling, true);
       pc.finishCommand();
       await runner.settled();
-      assert.throws(() => runner.cancel(), none);
+      await assert.rejects(() => runner.cancel(), none);
     },
   ));
 
@@ -833,7 +835,7 @@ test('a program whose folder is on no PATH gets the folder appended, then the br
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('uv'));
+      await runner.start(auto('uv'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'uv'), 'done');
       assert.deepEqual(pc.pathWrites, ['C:\\Mine;%USERPROFILE%\\own;%USERPROFILE%\\.local\\bin']);
@@ -852,7 +854,7 @@ test('a folder already on either PATH is left alone', () =>
       userPath: '%USERPROFILE%\\.local\\bin',
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git', 'uv'));
+      await runner.start(auto('git', 'uv'));
       await runner.settled();
       assert.deepEqual(pc.pathWrites, []);
       assert.equal(pc.broadcasts, 0);
@@ -868,7 +870,7 @@ test('when the user PATH cannot be read nothing is written, and the program stil
         name === 'powershell' && request.args.at(-1).includes('OpenSubKey') ? exit(1) : undefined,
     },
     async ({ runner, pc }) => {
-      runner.start(auto('uv'));
+      await runner.start(auto('uv'));
       await runner.settled();
       assert.deepEqual(pc.pathWrites, []);
       assert.equal(statusOf(runner.progress(), 'uv'), 'done');
@@ -888,7 +890,7 @@ test('nothing is appended for a program that is not in that folder', () =>
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       assert.deepEqual(pc.pathWrites, ['C:\\Mine;%LOCALAPPDATA%\\Programs\\Git\\cmd']);
     },
@@ -915,7 +917,7 @@ test('uv and Claude Code: the script is fetched through the host list, then run'
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('uv', 'claude'));
+      await runner.start(auto('uv', 'claude'));
       await runner.settled();
       assert.deepEqual(pc.downloads, [
         'https://astral.sh/uv/install.ps1',
@@ -944,7 +946,7 @@ test('the Claude Code install runs inside the account lock, uv outside it', () =
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('uv', 'claude'));
+      await runner.start(auto('uv', 'claude'));
       await runner.settled();
       const scripts = pc.insideLock.filter((call) => call.env?.ACCOUNTSWITCH_SCRIPT);
       assert.equal(scripts.length, 1);
@@ -962,7 +964,7 @@ test('a script declined by the host list never reaches PowerShell', () =>
         new Response(null, { status: 302, headers: { location: 'https://example.com/a.ps1' } }),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('uv'));
+      await runner.start(auto('uv'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'uv').reason, 'DOWNLOAD_BLOCKED');
       assert.equal(pc.calls.filter((call) => call.env?.ACCOUNTSWITCH_SCRIPT).length, 0);
@@ -981,7 +983,7 @@ test('codex: npm runs through node and npm-cli.js, not npm.cmd', () =>
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('codex'));
+      await runner.start(auto('codex'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'codex'), 'done');
       const install = pc.calls.find((call) => call.args.includes('@openai/codex'));
@@ -1004,7 +1006,7 @@ test('python: the user scope winget, known folders count before PATH knows them'
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('python'));
+      await runner.start(auto('python'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'python'), 'done');
       assert.deepEqual(pc.named('winget')[0].args.slice(-2), ['--scope', 'user']);
@@ -1032,7 +1034,7 @@ test('py-packages installs only what the check found missing, in one pip call', 
       on: pipInstalls,
     },
     async ({ runner, pc }) => {
-      runner.start(auto('py-packages'));
+      await runner.start(auto('py-packages'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'py-packages'), 'done');
       const installs = pc.calls.filter((call) => call.args.includes('install'));
@@ -1050,7 +1052,7 @@ test('py-packages installs only what the check found missing, in one pip call', 
 
 test('the Python packages need Python, and all of them install at once when it is there', () =>
   withRunner({ present: [PY], on: pipInstalls }, async ({ runner, pc }) => {
-    runner.start(auto('py-packages'));
+    await runner.start(auto('py-packages'));
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'py-packages'), 'done');
     const installs = pc.calls.filter((call) => call.args.includes('install'));
@@ -1069,7 +1071,7 @@ const envItem = (over, body) =>
       ...over,
     },
     async (context) => {
-      context.runner.start(auto('env'));
+      await context.runner.start(auto('env'));
       await context.runner.settled();
       await body(context);
     },
@@ -1188,7 +1190,7 @@ test('정리: without the yes nothing is removed, in either mode', () =>
     { present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, on: removes },
     async ({ runner, pc }) => {
       for (const mode of ['auto', 'check']) {
-        runner.start({ items: ['shared-mcp'], mode });
+        await runner.start({ items: ['shared-mcp'], mode });
         await runner.settled();
         const item = itemOf(runner.progress(), 'shared-mcp');
         assert.equal(item.status, 'needs-user');
@@ -1228,7 +1230,7 @@ test('정리: only what AccountSwitch wrote goes, saved first, inside the lock, 
           : [];
       const removed = [];
       pc.files.remove = (path) => removed.push(path);
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await runner.settled();
       // Of the older backups only the second goes (SPEC 3.11, #410).
       assert.deepEqual(removed, [`${place}\\${old[1]}`]);
@@ -1281,7 +1283,7 @@ test('정리: the Codex entry a project leans on stays, the rest goes, and the r
       on: removes,
     },
     async ({ runner, pc }) => {
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await runner.settled();
       const item = itemOf(runner.progress(), 'shared-mcp');
       assert.equal(item.status, 'done');
@@ -1294,7 +1296,7 @@ test('정리: the Codex entry a project leans on stays, the rest goes, and the r
       assert.equal(pc.files.read(project).toString(), envOnly);
 
       // Nothing is left to remove: asking again runs nothing.
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await runner.settled();
       const again = itemOf(runner.progress(), 'shared-mcp');
       assert.deepEqual([again.status, again.reason], ['needs-user', 'PROJECTS_FIRST']);
@@ -1311,14 +1313,14 @@ test('정리: a backup that cannot be written, and a remove that fails, take not
       if (path.includes('\\backups\\')) throw new Error('disk full');
       write(path, data);
     };
-    runner.start(confirmed);
+    await runner.start(confirmed);
     await until(() => runner.progress().phase === 'waiting');
     assert.equal(mcpWrites(pc).length, 0);
   });
   await withRunner(
     pcOf((request) => (request.args[0] === 'mcp' ? exit(1, SECRET) : undefined)),
     async ({ runner, pc }) => {
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'MCP_FAILED');
       assert.equal(mcpWrites(pc).length, 1);
@@ -1334,7 +1336,7 @@ test('정리: a lock that never comes ends in a timeout rather than a hang', () 
   return withRunner(
     { present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, itemTimeoutMs: 20, exclusive },
     async ({ runner, pc }) => {
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'TIMEOUT');
       assert.equal(mcpWrites(pc).length, 0);
@@ -1355,9 +1357,9 @@ test('정리: a cancel while waiting for the lock ends the wait, and nothing run
   return withRunner(
     { present: [CLAUDE], files: { [CLAUDE_CONFIG]: config(OURS) }, exclusive },
     async ({ runner, pc }) => {
-      runner.start(confirmed);
+      await runner.start(confirmed);
       await until(() => waiting, 'waiting for the lock');
-      runner.cancel();
+      await runner.cancel();
       await runner.settled();
       assert.equal(itemOf(runner.progress(), 'shared-mcp').reason, 'CANCELLED');
       letGo();
@@ -1370,11 +1372,11 @@ test('정리: a cancel while waiting for the lock ends the wait, and nothing run
 const cleanup = { mode: 'check', items: ['retired-mcp'], replace: ['retired-mcp'] };
 test('retired connections need their own confirmation, even when the programs are closed', () =>
   withRunner({ present: [LAUNCHER], files: { [LAUNCHER]: 'old' } }, async ({ runner, pc }) => {
-    assert.throws(() => runner.start({ ...cleanup, items: ['retired-mcp', 'git'] }), {
+    await assert.rejects(() => runner.start({ ...cleanup, items: ['retired-mcp', 'git'] }), {
       code: 'INVALID_INPUT',
     });
     for (const mode of ['auto', 'check']) {
-      runner.start({ mode, items: cleanup.items });
+      await runner.start({ mode, items: cleanup.items });
       await runner.settled();
       assert.equal(itemOf(runner.progress(), 'retired-mcp').reason, 'REPLACE_NOT_CONFIRMED');
       assert.equal(pc.files.read(LAUNCHER).toString(), 'old');
@@ -1422,7 +1424,7 @@ test('cleanup backs up every target before Yak, preserves fast control and unrel
     },
     async ({ runner, pc }) => {
       for (let i = 0; i < 2; i++) {
-        runner.start(cleanup);
+        await runner.start(cleanup);
         await runner.settled();
         assert.equal(statusOf(runner.progress(), 'retired-mcp'), 'done');
       }
@@ -1469,7 +1471,7 @@ for (const [reason, running] of [
           pc.files.copy = () => {
             throw new Error('disk full');
           };
-        runner.start(cleanup);
+        await runner.start(cleanup);
         if (reason.endsWith('_FAILED')) await until(() => runner.progress().phase === 'waiting');
         else await runner.settled();
         assert.equal(itemOf(runner.progress(), 'retired-mcp').reason, reason);
@@ -1493,7 +1495,7 @@ test('auto mode keeps an older Node, and what needs Node still goes ahead', () =
     },
     async ({ runner, pc }) => {
       pc.versions.node = 'v20.18.0';
-      runner.start(auto('node', 'codex'));
+      await runner.start(auto('node', 'codex'));
       await runner.settled();
       const run = runner.progress();
       assert.equal(itemOf(run, 'node').reason, 'OTHER_VERSION_KEPT');
@@ -1509,7 +1511,7 @@ test('after an install the old version still answering is reported, not called d
     { present: [NODE], on: (request, name) => (name === 'msiexec' ? notThere() : undefined) },
     async ({ runner, pc }) => {
       pc.versions.node = 'v20.18.0';
-      runner.start({ items: ['node'], mode: 'check' });
+      await runner.start({ items: ['node'], mode: 'check' });
       await until(() => runner.progress().phase === 'waiting');
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.status, 'failed');
@@ -1527,7 +1529,7 @@ test('Blender: the pinned winget version, then the MSI', () =>
       on: (request, name) => (name === 'winget' ? exit(1) : undefined),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('blender'));
+      await runner.start(auto('blender'));
       await until(() => runner.progress().phase === 'waiting');
       assert.deepEqual(pc.named('winget')[0].args.slice(-2), ['--version', PINS.blender]);
       assert.deepEqual(pc.downloads, [
@@ -1553,7 +1555,7 @@ test('a file as Rhino saves it counts as done; the user\u2019s own start command
       files: { [SETTINGS]: rhinoSaved('_SetDisplayMode') },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
       assert.equal(pc.files.read(SETTINGS).toString(), rhinoSaved(`_SetDisplayMode`));
@@ -1568,7 +1570,7 @@ test('Rhino open: nothing changes, and Rhino is only looked at', () =>
       files: { [SETTINGS]: settingsXml('False'), [NOTE]: 'mine\n' },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'rhino-settings');
       assert.equal(item.status, 'needs-user');
@@ -1594,7 +1596,7 @@ test('when Windows does not say whether Rhino runs, nothing changes either', () 
       on: (request, name) => (name === 'tasklist' ? exit(1) : undefined),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(itemOf(runner.progress(), 'rhino-settings').reason, 'RHINO_STATE_UNKNOWN');
       assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('False'));
@@ -1608,7 +1610,7 @@ test('Rhino closed: backup, warning on, the rule file untouched, and the item is
       files: { [SETTINGS]: settingsXml('False'), [NOTE]: '# Mine\nkeep this\n' },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'rhino-settings');
       assert.equal(item.status, 'done');
@@ -1628,9 +1630,9 @@ test('a second run keeps the first backup and does not touch what is already rig
       files: { [SETTINGS]: settingsXml('False') },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(pc.files.read(`${SETTINGS}.accountswitch-bak`).toString(), settingsXml('False'));
       assert.equal(pc.files.read(SETTINGS).toString(), settingsXml('True'));
@@ -1639,7 +1641,7 @@ test('a second run keeps the first backup and does not touch what is already rig
 
 test('no settings file yet: no rule file is made, and the default warning is on', () =>
   withRunner({ present: [RHINO, CLAUDE] }, async ({ runner, pc }) => {
-    runner.start(auto('rhino', 'rhino-settings'));
+    await runner.start(auto('rhino', 'rhino-settings'));
     await runner.settled();
     const item = itemOf(runner.progress(), 'rhino-settings');
     assert.equal(item.status, 'done');
@@ -1651,7 +1653,7 @@ test('a settings file that is not clean UTF-8 is left alone, byte for byte', () 
   const bytes = Buffer.concat([Buffer.from(settingsXml('False')), Buffer.from([0xff, 0xfe])]);
   return withRunner({ present: [RHINO, CLAUDE] }, async ({ runner, pc }) => {
     pc.files.write(SETTINGS, bytes);
-    runner.start(auto('rhino', 'rhino-settings'));
+    await runner.start(auto('rhino', 'rhino-settings'));
     await runner.settled();
     assert.match(itemOf(runner.progress(), 'rhino-settings').message, /예상과 달라서/);
     assert.deepEqual(pc.files.read(SETTINGS), bytes);
@@ -1664,7 +1666,7 @@ test('an old note with broken markers is left alone by this item', () => {
   return withRunner(
     { present: [RHINO, CLAUDE], files: { [SETTINGS]: settingsXml('False'), [NOTE]: broken } },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
       assert.equal(pc.files.read(NOTE).toString(), broken);
@@ -1682,7 +1684,7 @@ test('everything in place by hand: done without changing a thing', () => {
       files: { [SETTINGS]: xml, [NOTE]: note },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'rhino-settings'), 'done');
       assert.equal(pc.files.read(NOTE).toString(), note);
@@ -1710,7 +1712,7 @@ test('the state file is written after each item, before the next starts', () => 
     },
     async ({ runner, directory }) => {
       directory_ = directory;
-      runner.start(auto('git', 'uv'));
+      await runner.start(auto('git', 'uv'));
       await runner.settled();
       assert.deepEqual(seen, ['done']);
       const { state } = readSetupState(directory);
@@ -1726,7 +1728,7 @@ test('a state file that cannot be written does not stop the run', () =>
     // A folder where the file should go makes the rename fail.
     const { mkdirSync } = await import('node:fs');
     mkdirSync(join(directory, 'setup-state.json'));
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'git'), 'done');
     assert.equal(runner.progress().phase, 'finished');
@@ -1750,7 +1752,7 @@ test('the log goes to the file of the day, in the data folder, with no secret in
       },
     },
     async ({ runner, pc, directory }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       const path = join(directory, 'logs', 'setup-2026-11-06.log');
       const log = pc.files.read(path).toString();
@@ -1774,7 +1776,7 @@ test('environment values given to a command never reach the log', () =>
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       const log = pc.log();
       assert.ok(!log.includes(SECRET));
@@ -1828,7 +1830,7 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
       const base = catalog.items
         .filter((item) => item.group === 'base' && !['shared-mcp', 'retired-mcp'].includes(item.id))
         .map((item) => item.id);
-      runner.start({ items: base, mode: 'auto' });
+      await runner.start({ items: base, mode: 'auto' });
       await runner.settled();
       const run = runner.progress();
       assert.equal(run.phase, 'finished');

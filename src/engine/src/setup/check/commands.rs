@@ -16,29 +16,20 @@ const PYTHON: Duration = Duration::from_secs(30);
 const EXTENSIONS: [&str; 4] = [".exe", ".cmd", ".bat", ".com"];
 
 /// A program that was found.
-pub(super) struct Program {
-    pub(super) file: String,
+pub struct Program {
+    pub file: String,
     on_path: bool,
 }
 
 impl Pass {
     /// PATH first, then the item's known folders. A file that is `skipped` does not count.
-    pub(super) fn find(
+    pub fn find(
         &self,
         program: &str,
         known_folders: &Value,
         skipped: Option<&str>,
     ) -> Option<Program> {
-        let in_folder = |folder: &str| {
-            let there = |file: String| pc::exists(&file).then_some(file);
-            let file = if self.windows {
-                let mut names = EXTENSIONS.iter().map(|it| format!("{program}{it}"));
-                names.find_map(|name| there(self.join(&[folder, &name])))
-            } else {
-                there(self.join(&[folder, program]))
-            };
-            file.filter(|file| Some(file.as_str()) != skipped)
-        };
+        let in_folder = |folder: &str| self.in_folder(folder, program, skipped);
         let path = pc::variable("PATH").unwrap_or_default();
         // An entry that is no full path means nothing to an engine.
         let mut folders = path
@@ -54,6 +45,18 @@ impl Pass {
             file: file?,
             on_path: is_on_path,
         })
+    }
+
+    /// The file of a program in this folder.
+    pub fn in_folder(&self, folder: &str, program: &str, skipped: Option<&str>) -> Option<String> {
+        let there = |file: String| pc::exists(&file).then_some(file);
+        let file = if self.windows {
+            let mut names = EXTENSIONS.iter().map(|it| format!("{program}{it}"));
+            names.find_map(|name| there(self.join(&[folder, &name])))
+        } else {
+            there(self.join(&[folder, program]))
+        };
+        file.filter(|file| Some(file.as_str()) != skipped)
     }
 
     /// A `node` that Claude Code finds, for our hooks.

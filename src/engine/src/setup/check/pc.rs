@@ -142,10 +142,16 @@ pub struct Request<'a> {
 
 /// Runs a command to its end. It gets no API key and no folder of another account.
 pub fn run(request: &Request, cancel: &Cancel) -> io::Result<Ended> {
-    let foreign = Provider::ALL.map(Provider::foreign_logins).concat();
+    run_without(&[], request, cancel)
+}
+
+/// The same, and it does not get these variables either.
+pub fn run_without(variables: &[&str], request: &Request, cancel: &Cancel) -> io::Result<Ended> {
+    let logins = Provider::ALL.map(Provider::foreign_logins).concat();
+    let foreign = [&logins[..], variables].concat();
     #[cfg(feature = "stand-ins")]
     if let Some(environment) = ask(json!({ "ask": "environment" })) {
-        return stand_ins::run(request, environment, &foreign);
+        return stand_ins::run(request, environment, &foreign, cancel);
     }
     let mut command = hidden(request.program);
     environment_without(&mut command, &foreign)
@@ -167,6 +173,10 @@ pub fn lock(cancel: &Cancel) -> Option<Box<dyn Send>> {
     let limit = LOCK_LIMIT;
     #[cfg(feature = "stand-ins")]
     let limit = stand_ins::limit("mcpLockWaitMs").unwrap_or(limit);
+    lock_within(limit, cancel)
+}
+
+pub fn lock_within(limit: Duration, cancel: &Cancel) -> Option<Box<dyn Send>> {
     let given_up = Cancel::default();
     let (say, said) = mpsc::channel();
     thread::spawn({

@@ -10,14 +10,15 @@ import { paseoCli } from '../../../src/core/system/paseo-cli.ts';
 
 /**
  * Answers for `deps` on the port `pc.port`; `pc` is what the engine gets as its stand-in. `failed`
- * says whether a question failed. Nothing here keeps the test's process alive.
+ * says whether a question failed. Nothing here keeps the test's process alive. Installs also need
+ * `run`: the `files` they work with (`InstallFiles`), and `told`, which hears how the run stands.
  */
-export async function answerFor(deps, asked = { items: catalogFor(deps.platform).items }) {
+export async function answerFor(deps, asked = { items: catalogFor(deps.platform).items }, run) {
   let failed = false;
   const lines = new Set();
   const server = net.createServer((line) => {
     lines.add(line.unref());
-    const answers = answersOf(deps, asked);
+    const answers = { ...answersOf(deps, asked), ...answersOfRun(run) };
     line.on('error', () => {}); // The engine was killed.
     line.on('close', () => {
       lines.delete(line);
@@ -27,6 +28,7 @@ export async function answerFor(deps, asked = { items: catalogFor(deps.platform)
     questions.on('error', () => {}); // One that was given up ends with the engine.
     questions.on('line', async (question) => {
       const { ask, ...about } = JSON.parse(question);
+      if (ask === 'stop') return answers.stop();
       const answer = await Promise.resolve()
         .then(() => answers[ask](about))
         .then(
@@ -55,6 +57,7 @@ function answersOf(deps, asked) {
   let ended = false;
   let giveBack = () => {};
   let held;
+  let command;
   return {
     items: () => asked,
     variable: ({ name }) => getEnv(deps.env, name) || undefined,
@@ -78,7 +81,12 @@ function answersOf(deps, asked) {
       return cli && { program: cli.program, before: cli.args, asNode: !!cli.env.PASEO_NODE_ENV };
     },
     environment: () => deps.env,
-    run: ({ cwd, ...request }) => deps.run({ ...request, ...(cwd ? { cwd } : {}) }),
+    run: ({ cwd, ...request }) => {
+      command = new AbortController();
+      return deps.run({ ...request, ...(cwd ? { cwd } : {}), signal: command.signal });
+    },
+    /** The command that this connection waits for is not wanted any more. Gets no answer. */
+    stop: () => command.abort(),
     // Without one of the test's the engine has its own.
     lock: () =>
       !!deps.exclusive &&
@@ -99,5 +107,27 @@ function answersOf(deps, asked) {
       ended = true;
       giveBack();
     },
+  };
+}
+
+/** What only a run asks. Bytes go as base64, and an error of a file is an answer too. */
+function answersOfRun({ files, told } = {}) {
+  const bytes = (text) => Buffer.from(text, 'base64');
+  const changes = {
+    read: async (path) => (await files.read(path))?.toString('base64'),
+    write: (path, content) => void files.write(path, bytes(content)),
+    save: (path, content) =>
+      files.save(path, new Blob([bytes(content)]).stream(), new AbortController().signal, Infinity),
+  };
+  return {
+    async file({ name, args }) {
+      try {
+        const value = await (changes[name] ?? files[name])(...args);
+        return { value: ['read', 'hash'].includes(name) ? value : undefined };
+      } catch (error) {
+        return { code: error.code ?? error.message };
+      }
+    },
+    progress: ({ progress }) => told(progress),
   };
 }

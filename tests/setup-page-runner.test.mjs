@@ -1,11 +1,13 @@
 // The page's rules and the runner's, together: whatever the page offers must do something when the
 // runner gets the request the page would send. Everything runs on the pretend PC of the install tests.
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { actionFor, runRequest } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor } from '../src/ui/setup/setup-sentences.ts';
 import { itemOf, ok, PROGRAMS, withRunner } from './helpers/setup-install-helpers.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const BLENDER_FOLDER = `${PROGRAMS}\\Blender Foundation`;
 const other = (id) => ({ id, status: 'version-mismatch', pinnedVersion: 'x', foundVersion: '1.0' });
@@ -25,7 +27,7 @@ test('정리, as the page offers it, is a replace the runner accepts', () =>
       const asked = confirmationsFor(catalog, report(other(id)), [id], 'auto');
       const request = runRequest([id], 'auto', asked);
       assert.deepEqual(request.replace, [id]);
-      assert.doesNotThrow(() => runner.start(request));
+      await runner.start(request);
       await runner.settled();
     }
   }));
@@ -46,7 +48,7 @@ test('Blender over one elsewhere: the 점검만 button, once agreed to, really i
     async ({ runner, pc }) => {
       const asked = confirmationsFor(catalog, report(other('blender')), ['blender'], 'check');
       assert.equal(asked.length, 1);
-      runner.start(runRequest(['blender'], 'check', asked));
+      await runner.start(runRequest(['blender'], 'check', asked));
       await runner.settled();
       assert.equal(itemOf(runner.progress(), 'blender').status, 'done');
       assert.deepEqual(pc.named('winget')[0].args.slice(-2), ['--version', PINS.blender]);

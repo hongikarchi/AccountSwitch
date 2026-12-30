@@ -12,7 +12,7 @@ import type { UpdateSpec } from './types.ts';
  * anything, so they are compared here and never leave. A program of one of the names whose file
  * Windows does not tell (another user's, an elevated one) counts.
  */
-const LOOK = [
+export const LOOK = [
   "$ErrorActionPreference='Stop'",
   '[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)',
   "$paths=@($env:ACCOUNTSWITCH_PATHS -split '\\|')",
@@ -37,7 +37,7 @@ const LOOK = [
 const chains = z.array(z.array(z.string()).min(1));
 
 /** Programs a person knows and can close. A terminal only when nothing better is in the line. */
-const KNOWN: Record<string, string> = {
+export const KNOWN: Record<string, string> = {
   'paseo.exe': 'Paseo',
   'claude.exe': 'Claude Code',
   'codex.exe': 'Codex CLI',
@@ -48,7 +48,13 @@ const KNOWN: Record<string, string> = {
   'zwcad.exe': 'ZWCAD',
   'ego.exe': 'ego lite',
 };
-const TERMINALS = ['windowsterminal.exe', 'cmd.exe', 'powershell.exe', 'pwsh.exe', 'mintty.exe'];
+export const TERMINALS = [
+  'windowsterminal.exe',
+  'cmd.exe',
+  'powershell.exe',
+  'pwsh.exe',
+  'mintty.exe',
+];
 const MAX_NAMES = 5;
 
 /**

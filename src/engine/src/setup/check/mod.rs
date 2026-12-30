@@ -7,15 +7,15 @@ mod ai_settings;
 mod claude_update;
 mod commands;
 mod modeling;
-mod paths;
-mod pc;
+pub mod paths;
+pub mod pc;
 mod retired_mcp;
 mod rhino_xml;
 mod settings_files;
 mod shared_mcp;
 mod snapshot;
 mod updates;
-mod versions;
+pub mod versions;
 
 use std::{
     io,
@@ -53,15 +53,15 @@ pub enum NoReport {
     TookTooLong,
 }
 
-/// One check of all the items.
-struct Pass {
+/// One check of some items. A step of an install looks for programs and folders with one too.
+pub struct Pass {
     items: Vec<Value>,
     /// What was found of each. Who needs one that is not there yet finds it out, or waits for who does.
     results: Vec<OnceLock<Value>>,
     /// The facts of the TypeScript that only the checks need.
-    facts: Value,
-    windows: bool,
-    home: String,
+    pub facts: Value,
+    pub windows: bool,
+    pub home: String,
     /// Windows as it is now, when it could be read.
     snapshot: Option<Value>,
     /// Claude Code's list of plugins, asked once; `None` when the lock was not to be had.
@@ -114,10 +114,6 @@ pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
 
     let mut pass = Pass::of(items, &mut facts, &platform, cancel);
     pass.require_command = require_command;
-    #[cfg(feature = "stand-ins")]
-    if let Some(count) = super::stand_ins::number("concurrency") {
-        pass.free = Mutex::new(count as usize);
-    }
     let source = pass.refresh_path();
     let pass = Arc::new(pass);
     pass.find_all()?;
@@ -125,12 +121,38 @@ pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
     Ok(report(source, results.collect()))
 }
 
-fn iso_now() -> Option<String> {
+/// Checks some items only, as an install does before and after its steps: what is found of each, in
+/// their order. `require_command`: a file alone does not count (SPEC 3.4).
+pub fn again(items: Vec<Value>, require_command: bool) -> Vec<Value> {
+    let platform = computer::platform();
+    let mut facts = computer::facts();
+    let mut pass = Pass::of(items, &mut facts, &platform, &Cancel::default());
+    pass.require_command = require_command;
+    pass.refresh_path();
+    let pass = Arc::new(pass);
+    // What took too long is not known, and that is what its result says.
+    let _ = pass.find_all();
+    let stuck = |item: &Value| {
+        let mut result = timeout(STUCK);
+        result["id"] = item["id"].clone();
+        result
+    };
+    let results = pass.items.iter().zip(&pass.results);
+    results
+        .map(|(item, found)| found.get().cloned().unwrap_or_else(|| stuck(item)))
+        .collect()
+}
+
+/// The time as the page and the files have it.
+pub fn iso_now() -> Option<String> {
     iso(now() as f64)
 }
 
 impl Pass {
-    fn of(items: Vec<Value>, facts: &mut Value, platform: &str, cancel: &Cancel) -> Self {
+    pub fn of(items: Vec<Value>, facts: &mut Value, platform: &str, cancel: &Cancel) -> Self {
+        let at_once = AT_ONCE;
+        #[cfg(feature = "stand-ins")]
+        let at_once = super::stand_ins::number("concurrency").map_or(at_once, |it| it as usize);
         Self {
             results: items.iter().map(|_| OnceLock::new()).collect(),
             items,
@@ -139,7 +161,7 @@ impl Pass {
             home: computer::home().to_string_lossy().into_owned(),
             snapshot: None,
             plugins: OnceLock::new(),
-            free: Mutex::new(AT_ONCE),
+            free: Mutex::new(at_once),
             freed: Condvar::new(),
             require_command: false,
             cancel: cancel.clone(),
@@ -223,7 +245,7 @@ impl Pass {
     }
 
     /// Fills in the `%NAME%` of the catalog's paths.
-    fn path(&self, template: &str) -> String {
+    pub fn path(&self, template: &str) -> String {
         paths::expand(template, |name| {
             let under_home = |folders: &[&str]| {
                 let parts: Vec<_> = [self.home.as_str()]
@@ -260,7 +282,7 @@ impl Pass {
     }
 
     /// Joined for the system that is checked.
-    fn join(&self, parts: &[&str]) -> String {
+    pub fn join(&self, parts: &[&str]) -> String {
         paths::join(self.windows, parts)
     }
 
@@ -304,15 +326,15 @@ fn timeout(message: &str) -> Value {
     json!({ "status": "timeout", "message": message })
 }
 
-fn text(value: &Value) -> &str {
+pub fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
-fn list(value: &Value) -> &[Value] {
+pub fn list(value: &Value) -> &[Value] {
     value.as_array().map_or(&[], Vec::as_slice)
 }
 
-fn texts(value: &Value) -> impl Iterator<Item = &str> {
+pub fn texts(value: &Value) -> impl Iterator<Item = &str> {
     list(value).iter().filter_map(Value::as_str)
 }
 
@@ -329,7 +351,7 @@ fn part(id: &str, label: &str, is_right: bool) -> Value {
 }
 
 /// What the first group of a pattern of the catalog finds, where `^` and `$` are those of a line.
-fn first_group(pattern: &str, text: &str) -> Option<String> {
+pub fn first_group(pattern: &str, text: &str) -> Option<String> {
     let pattern = regex_lite::Regex::new(&format!("(?m){pattern}")).expect("tests try them all");
     // JavaScript also ends a line before a carriage return.
     let text = text.replace('\r', "\n");

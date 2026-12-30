@@ -1,0 +1,10 @@
+{
+  "ai-settings.test.mjs": [
+    "a run applies the saved choices, backs up, records what it wrote, and then checks installed",
+    "a run notes that it put the line after a clone in, and a later one leaves it out once taken out",
+    "a run removes the old backups of its kind, and a failed one removes none (#410)",
+    "with nothing saved one run does it all: nothing is chosen or typed first",
+    "a Codex CLI installed earlier in the same run gets its rules and skills (#216)",
+    "a PC that saved a mode and kept rows runs like any other, and the saved choices are gone (#114)"
+  ]
+}

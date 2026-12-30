@@ -40,7 +40,7 @@ function windowsApp(id, folder, program) {
       return new Response('', { status: 404 });
     };
   async function press(runner, update = false) {
-    runner.start({ items: [id], mode: 'check', update });
+    await runner.start({ items: [id], mode: 'check', update });
     await until(() => runner.progress().phase !== 'running');
     return itemOf(runner.progress(), id);
   }

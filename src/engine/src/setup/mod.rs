@@ -5,10 +5,16 @@
 mod asked_check;
 mod check;
 mod computer;
+mod downloads;
+// Only tests get there as long as Node installs: until every kind of install is here (#443, ADR-062).
+#[allow(dead_code)]
+mod install;
+mod latest;
 mod log;
 mod node;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
+mod stop;
 
 use std::{env, error::Error, path::Path, thread};
 
@@ -27,7 +33,8 @@ use crate::{
 pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
     computer::start(data_folder);
     // A second engine does not get here, so what is there was left by one that went down in a run.
-    computer::no_run();
+    // One that stays only costs a question when quitting.
+    let _ = computer::mark_run(false);
     #[cfg(feature = "stand-ins")]
     stand_ins::hold_login();
     Ok(())
@@ -37,8 +44,10 @@ pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
 /// and still asks `answer` meanwhile: what must not be cut off is not begun any more.
 pub fn end() {
     let check = thread::spawn(asked_check::end);
+    let install = thread::spawn(install::end);
     node::end();
     let _ = check.join();
+    let _ = install.join();
 }
 
 /// `--setup-check`: one check of this computer without the app, printed as a line (SPEC 3.4). The ids
@@ -54,6 +63,12 @@ pub fn answer_check() -> Result<(), Box<dyn Error>> {
 
 pub fn answer(asked: &mut Asked) -> Answered {
     let own = asked.path.strip_prefix("/api/v1/setup").unwrap_or_default();
+    #[cfg(feature = "stand-ins")]
+    if stand_ins::installs_here() {
+        if let Some(answer) = install::answer(own, asked) {
+            return answer;
+        }
+    }
     let body = match (asked.method, own) {
         ("GET", "") => return Ok((200, computer::overview())),
         ("GET", "/run") => return Ok((200, json!({ "run": node::run() }))),

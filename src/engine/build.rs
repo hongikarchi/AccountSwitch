@@ -1,5 +1,6 @@
 //! Puts the built page into the program: lists the files of `dist/ui` for `src/page_files.rs`. And
-//! what the engine knows of the setup without asking Node, for `src/setup` (ADR-059).
+//! for `src/setup` what the app ships for the AI programs (`setup-content`, ADR-062) and what the
+//! engine knows of the setup without asking Node (ADR-059).
 //!
 //! Without a built page the list is empty, so that a fresh checkout can be checked and tested. What is
 //! built to be installed needs it, as for `scripts/build-exe.mjs`.
@@ -26,6 +27,9 @@ fn main() -> io::Result<()> {
     let out = variable("OUT_DIR");
     let out = Path::new(&out);
     fs::write(out.join("page_files.rs"), format!("&[{files}]"))?;
+    let mut content = String::new();
+    list(&root.join("setup-content"), "", &mut content)?;
+    fs::write(out.join("setup_content.rs"), format!("&[{content}]"))?;
     fs::write(out.join("setup_facts.json"), setup_facts(&root)?)
 }
 

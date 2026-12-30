@@ -57,6 +57,14 @@ pub fn is_older(version: &str, than: &str) -> bool {
     compare(version, than).is_lt()
 }
 
+/// Whether both are plain versions and the first is the newer one.
+pub fn is_newer(version: &str, than: &str) -> bool {
+    let (version, than) = (plain(version), plain(than));
+    version
+        .zip(than)
+        .is_some_and(|(version, than)| is_older(&than, &version))
+}
+
 /// `2.56.1.windows.2` (what git says) and `2.56.1.2` (what its installer is named) are the same, and
 /// `.windows.1` is the plain version. `None`: not a plain version, such as a preview.
 pub fn plain(text: &str) -> Option<String> {

@@ -6,7 +6,16 @@ import { PASEO_PLUGIN, RETIRED_SETTINGS, skillsOf } from '../src/core/setup/ai-s
 import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
 import { sha256Hex } from '../src/core/setup/edit-file.ts';
 import { HOSTS, MAX_REDIRECTS } from '../src/core/setup/install-download.ts';
+import { KNOWN, LOOK, TERMINALS } from '../src/core/setup/install-in-use.ts';
 import { NODE_FILES, RELEASES } from '../src/core/setup/install-latest.ts';
+import { findSigned } from '../src/core/setup/install-signed.ts';
+import {
+  BROADCAST_SETTING_CHANGE,
+  READ_USER_PATH,
+  SET_EXECUTION_POLICY,
+  SET_USER_VARIABLE,
+  WRITE_USER_PATH,
+} from '../src/core/setup/install-windows.ts';
 import {
   BLENDER_PLACE,
   catalogFor,
@@ -20,7 +29,7 @@ import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
 import { PROGRAMS, SPOKEN, WRITTEN } from '../src/core/setup/shared-mcp.ts';
 import { previousRhino } from '../src/core/setup/window-control.ts';
 import { SNAPSHOT_SCRIPT } from '../src/core/system/environment.ts';
-import { MAC_FOLDERS } from '../src/core/system/program-places.ts';
+import { MAC_FOLDERS, NODE_FOLDERS } from '../src/core/system/program-places.ts';
 
 const switchOf = ({ script, hooks }) => ({
   script: script.join('/'),
@@ -74,6 +83,18 @@ const facts = {
       retiredSettings: RETIRED_SETTINGS,
       retiredFiles: RETIRED_SKILL_FILES,
     },
+  },
+  install: {
+    nodeFolders: { win32: NODE_FOLDERS, darwin: MAC_FOLDERS },
+    inUse: { look: LOOK, known: KNOWN, terminals: TERMINALS },
+    userSettings: {
+      readPath: READ_USER_PATH,
+      writePath: WRITE_USER_PATH,
+      broadcast: BROADCAST_SETTING_CHANGE,
+      setVariable: SET_USER_VARIABLE,
+      setPolicy: SET_EXECUTION_POLICY,
+    },
+    signed: { 'ego-mac': findSigned('ego-mac') },
   },
 };
 process.stdout.write(JSON.stringify(facts));
