@@ -1,34 +1,24 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { executable } from '../src/core/cli.ts';
-import { SecretStore } from '../src/core/secret-store.ts';
-import { setHooks } from '../src/core/setup/hook-switch.ts';
-import { QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
+import { openPage, startEngine } from '../tests/helpers/engine/start-engine.mjs';
 
 // Waiting questions (SPEC 3.11, ADR-045) in real sessions of Claude Code, one after another:
 //
 //   node scripts/dev-question-news.mjs [rounds]     1 round when not given, 8 short sessions each
 //
-// It uses this computer's Claude Code and its sign-in (Haiku). The settings the switch writes are
-// handed over with `--settings`, so ~/.claude/settings.json is neither read for it nor changed; the
-// key, the repository and the receiver are made up and deleted at the end. A row each: how long the
-// question, the answer and the close took with the hooks (on) and without them (off), and what the
-// receiver got. `printed` must be empty. A turn is closed a second after its end, as a person does; at
-// once would take about half a second longer with the hooks on (ADR-045, Consequences).
+// The engine that `npm run test:rust` builds turns the switch, on a scratch home. Claude Code is
+// ACCOUNTSWITCH_CLAUDE_PATH or `claude` on the PATH, with its sign-in on this computer (Haiku). The
+// settings the switch writes are handed over with `--settings`, so ~/.claude/settings.json is neither
+// read for it nor changed; the key, the repository and the receiver are made up and deleted at the
+// end. A row each: how long the question, the answer and the close took with the hooks (on) and
+// without them (off), and what the receiver got. `printed` must be empty. A turn is closed a second
+// after its end, as a person does; at once would take about half a second longer with the hooks on
+// (ADR-045, Consequences).
 
 const WAYS = {
   answered: { behavior: 'allow' },
@@ -71,32 +61,39 @@ process.env.ACCOUNTSWITCH_NEWS_LOCAL_HTTP = '1';
 const security = resolve('tests/helpers/fake-security.mjs');
 process.env.FAKE_KEYCHAIN_FILE = join(root, 'keychain.json');
 if (platform === 'darwin') process.env.ACCOUNTSWITCH_SECRET_SECURITY = security;
-await new SecretStore({ directory: data, ...(platform === 'darwin' ? { security } : {}) }).save({
-  name: 'PROJECT_MANAGER_NEWS',
-  kind: 'key',
-  value: `http://127.0.0.1:${server.address().port}/#news_${'a'.repeat(43)}`,
-});
-
 for (const skill of ['project-manager', 'secret-store'])
   cpSync(`setup-content/claude/skills/${skill}`, join(home, '.claude', 'skills', skill), {
     recursive: true,
   });
-const files = {
-  read: (path) => (existsSync(path) ? readFileSync(path) : undefined),
-  write: (path, bytes) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, bytes);
-  },
+const claude = process.env.ACCOUNTSWITCH_CLAUDE_PATH || 'claude';
+const app = await startEngine({
+  directory: data,
+  home,
+  by: 'rust',
+  env: { ACCOUNTSWITCH_CLAUDE_PATH: claude === 'claude' ? '' : claude, PATH: process.env.PATH },
+  standIns: platform === 'darwin' ? { programs: { security } } : {},
+});
+const ask = await openPage(app);
+const key = {
+  name: 'PROJECT_MANAGER_NEWS',
+  kind: 'key',
+  value: `http://127.0.0.1:${server.address().port}/#news_${'a'.repeat(43)}`,
 };
-const deps = { files, platform, home, directory: data, now: () => new Date() };
-setHooks(deps, QUESTION_NEWS, true);
+for (const [method, path, body] of [
+  ['POST', '/api/v1/secrets', key],
+  ['PUT', '/api/v1/setup/question-news', { on: true }],
+]) {
+  const [status, answer] = await ask(method, path, body);
+  if (status !== 200) throw new Error(`${path}: ${status} ${JSON.stringify(answer)}`);
+}
+await app.close();
 const settings = { on: join(home, '.claude', 'settings.json'), off: join(root, 'off.json') };
 writeFileSync(settings.off, '{}');
 
 /** A session as a host such as Paseo runs it: the question comes here, and is met in one way. */
 async function session(way, hooks) {
   const child = spawn(
-    executable('claude-cli'),
+    claude,
     [
       ...['-p', '--model', 'haiku', '--verbose', '--no-session-persistence'],
       ...['--input-format', 'stream-json', '--output-format', 'stream-json'],
