@@ -2245,6 +2245,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
     'references/structure.md',
     'references/documents.md',
     'references/ai-access.md',
+    'references/design-system.md',
     'references/stages.md',
     'scripts/code-manager.mjs',
     'scripts/check-structure.mjs',
@@ -2356,6 +2357,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
   assert.match(skill, /never deletes/i);
   assert.ok(skill.includes('`references/languages.md`'));
   assert.ok(skill.includes('`references/ai-access.md`'));
+  assert.ok(skill.includes('`references/design-system.md`'));
   // The stages of app-level work: one page, pointed at by the skill and the documents page.
   assert.ok(skill.includes('`references/stages.md`'));
   const stages = real.get(base + 'references/stages.md');
