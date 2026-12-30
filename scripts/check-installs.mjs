@@ -142,6 +142,15 @@ function takeAway() {
 
 // --- The engine, asked as the page asks it.
 
+// A new connection for each question: looking around keeps this script busy for longer than the
+// engine holds an unused one open, and the next question would go to a closed one.
+const { fetch } = globalThis;
+globalThis.fetch = (url, { headers, ...rest }) =>
+  fetch(url, { ...rest, headers: { ...headers, Connection: 'close' } });
+
+/** The longest that the engine took to say how far the run is, which is no work for it. */
+let slowest = { ms: 0 };
+
 async function startEngine(env = {}) {
   const data = mkdtempSync(join(tmpdir(), 'check-installs-'));
   const child = spawn(engineFile, ['--desktop'], {
@@ -152,17 +161,8 @@ async function startEngine(env = {}) {
   const [line] = await once(createInterface({ input: child.stdout }), 'line');
   const launchUrl = line.replace(/^.*?: /, '');
   const page = await openPage({ url: new URL(launchUrl).origin, launchUrl });
-  let answered = Date.now();
   const ask = async (method, path, body) => {
-    const silence = Date.now() - answered;
-    const [status, answer] = await page(method, `/api/v1/setup${path}`, body).catch(
-      async (cause) => {
-        await setTimeout(1000); // The end of the engine is known only after a moment.
-        const engine = `the engine ${child.exitCode ?? child.signalCode ?? 'still runs'}`;
-        throw new Error(`${method} ${path}, ${silence} ms after an answer, ${engine}`, { cause });
-      },
-    );
-    answered = Date.now();
+    const [status, answer] = await page(method, `/api/v1/setup${path}`, body);
     assert.equal(status, 200, `${method} ${path}: ${JSON.stringify(answer)}`);
     return answer;
   };
@@ -183,7 +183,10 @@ async function startEngine(env = {}) {
 /** Asks about the run every second until `isDone`. */
 async function follow({ ask }, isDone, each = () => {}) {
   for (; ; await setTimeout(1000)) {
+    const from = Date.now();
     const { run } = await ask('GET', '/run');
+    const ms = Date.now() - from;
+    if (ms > slowest.ms) slowest = { ms, at: run.items.findLast(({ startedAt }) => startedAt)?.id };
     if (isDone(run)) return run;
     await each(run);
   }
@@ -294,7 +297,8 @@ async function cancelSlowInstall() {
   });
   const left = new Set(running().map(([id]) => id));
   expect(name, run.items[0].reason === 'CANCELLED', `the item ended ${run.items[0].reason}`);
-  expect(name, !tree.some(([id]) => left.has(id)), 'a program of the install still runs');
+  const alive = tree.filter(([id]) => left.has(id)).map(([, , it]) => it);
+  expect(name, !alive.length, `still runs: ${alive.join(', ')}`);
   expect(name, left.has(other.pid), 'a program of somebody else was ended');
   expect(name, !inNewShell('uv --version'), 'uv is there all the same');
   other.kill();
@@ -417,6 +421,7 @@ async function trial() {
   const rest = existsSync(downloads) ? readdirSync(downloads) : [];
   expect('downloads', !rest.length, `left behind: ${rest.join(', ')}`);
   await engine.close();
+  row('longest wait for an answer').after = `${slowest.ms} ms, at ${slowest.at}`;
 }
 
 try {
