@@ -13,7 +13,16 @@ on:
         description: What to run
         type: choice
         default: everything
-        options: [everything, tests, windows-tests, mac-tests, rust-tests, builds]
+        options:
+          - everything
+          - tests
+          - windows-tests
+          - mac-tests
+          - rust-tests
+          - builds
+          # Not a part of `everything`.
+          - installs-node
+          - installs-rust
 
 # Only the last job may write a release.
 permissions:
@@ -247,6 +256,34 @@ jobs:
             release/mac/AccountSwitch.dmg
             release/mac/AccountSwitch-mac.zip
             release/mac/appcast.xml
+
+  # The real installs of the setup, asked of the engine that was chosen. Only by hand, and nothing
+  # waits for it: it needs every publisher to answer.
+  installs:
+    if: startsWith(inputs.run, 'installs-')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: windows-latest
+            option: --without-winget
+          - os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build:exe
+      - run: node scripts/check-installs.mjs ${{ inputs.run == 'installs-rust' && 'rust' || 'node' }} ${{ matrix.option }}
 
   # The release, once both builds and every test passed, here or before on the same files. It is a
   # draft, which nobody else sees, until all files of both systems are in it. When this job fails,
