@@ -368,6 +368,19 @@ export function fakePc({
   return pc;
 }
 
+/** Every change of `path` that comes from the setup itself; a pretend program writes into `store`. */
+export function changesOf(pc, path) {
+  const changes = [];
+  for (const name of ['write', 'copy', 'copyTree', 'rename', 'remove', 'save', 'append']) {
+    const change = pc.files[name];
+    pc.files[name] = (...args) => {
+      if (args.slice(0, 2).includes(path)) changes.push(name);
+      return change(...args);
+    };
+  }
+  return changes;
+}
+
 export function commandName(request) {
   return win32
     .basename(request.program)

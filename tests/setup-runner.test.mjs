@@ -20,6 +20,7 @@ import { SetupService } from '../src/core/setup/service.ts';
 import {
   APPDATA,
   BIN,
+  changesOf,
   CLAUDE_CONFIG,
   commandName,
   exit,
@@ -1271,6 +1272,41 @@ test('정리: only what AccountSwitch wrote goes, saved first, inside the lock, 
         assert.ok(!text.includes(SECRET));
     },
   ));
+
+test('정리: only Claude Code changes ~/.claude.json, and what it leaves stays byte for byte', async () => {
+  // Nothing that writes JSON anew would leave this form.
+  const entry = (name) => `    "${name}":  ${JSON.stringify(OURS[name])},\r\n`;
+  const text = [
+    `{ "oauthAccount" : {"emailAddress":"${SECRET}", "name":"\\uD64D \\u0041/\\/"},\r\n`,
+    '  "started": 12345678901234567890.10, "same": 1, "same": 2,\r\n  "mcpServers": {\r\n',
+    entry('rhino'),
+    entry('cordyceps'),
+    `    "cad":\t${JSON.stringify(CAD)}\r\n  }\r\n}\r\n\r\n`,
+  ].join('');
+  for (const refused of [undefined, 'rhino', 'cordyceps']) {
+    let expected = text;
+    const on = ({ args }, _name, pc) => {
+      if (args[0] !== 'mcp') return undefined;
+      assert.ok(pc.lockHolders, 'inside the lock');
+      assert.equal(pc.files.read(CLAUDE_CONFIG).toString(), expected);
+      if (args.at(-1) === refused) return exit(1);
+      expected = expected.replace(entry(args.at(-1)), '');
+      pc.files.store.set(CLAUDE_CONFIG, Buffer.from(expected));
+      return ok();
+    };
+    const files = { [CLAUDE_CONFIG]: text };
+    await withRunner({ present: [CLAUDE], files, on }, async ({ runner, pc }) => {
+      const changes = changesOf(pc, CLAUDE_CONFIG);
+      await runner.start(confirmed);
+      await until(() => runner.progress().phase !== 'running');
+      const { status } = itemOf(runner.progress(), 'shared-mcp');
+      assert.equal(status, refused ? 'failed' : 'done');
+      assert.equal(mcpWrites(pc).length, refused === 'rhino' ? 1 : 2);
+      assert.equal(pc.files.read(CLAUDE_CONFIG).toString(), expected);
+      assert.deepEqual(changes, []);
+    });
+  }
+});
 
 test('정리: the Codex entry a project leans on stays, the rest goes, and the row says so', () => {
   const project = 'D:\\work\\.codex\\config.toml';
