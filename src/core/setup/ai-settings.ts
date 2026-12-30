@@ -1,7 +1,7 @@
 import { posix, win32 } from 'node:path';
 import type { AiContent } from './ai-content.ts';
 import type { AiPrefs } from './ai-settings-prefs.ts';
-import { sha256Hex } from './edit-file.ts';
+import { jsonLike, sha256Hex } from './edit-file.ts';
 import { isObject } from './json.ts';
 import { CLONE_HINT, hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
 import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
@@ -253,7 +253,7 @@ function settingsRow(reader: AiReader, places: Places, content: string, prefs: A
       apply: {
         kind: 'file',
         path,
-        text: JSON.stringify(addHooks(ours, reader, places, prefs).settings, null, 2) + '\n',
+        text: jsonLike(undefined, addHooks(ours, reader, places, prefs).settings),
       },
     } satisfies PlannedRow;
   let current: unknown;
@@ -286,12 +286,11 @@ function settingsRow(reader: AiReader, places: Places, content: string, prefs: A
   const { settings: complete, added } = addHooks(result, reader, places, prefs);
   changed.push(...added);
   if (!changed.length) return { ...base, action: 'same' } satisfies PlannedRow;
-  const indent = /^([ \t]+)"/m.exec(bytes.toString('utf8'))?.[1] ?? '  ';
   return {
     ...base,
     action: 'fill',
     detail: listed(changed),
-    apply: { kind: 'file', path, text: JSON.stringify(complete, null, indent) + '\n' },
+    apply: { kind: 'file', path, text: jsonLike(bytes, complete) },
   } satisfies PlannedRow;
 }
 

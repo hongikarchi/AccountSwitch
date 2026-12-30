@@ -65,6 +65,15 @@ export function writeWithBackup(files: InstallFiles, path: string, text: string)
   files.write(path, text);
 }
 
+/** JSON for the place of `bytes`, with the indentation, the line ends and the byte order mark of those. */
+export function jsonLike(bytes: Buffer | undefined, value: unknown) {
+  const source = bytes?.toString('utf8') ?? '';
+  const indent = /^([ \t]+)"/m.exec(source)?.[1] ?? '  ';
+  const text = JSON.stringify(value, null, indent) + '\n';
+  const mark = source.startsWith('\uFEFF') ? '\uFEFF' : '';
+  return mark + (source.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
+}
+
 export function sha256Hex(bytes: string | Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');
 }

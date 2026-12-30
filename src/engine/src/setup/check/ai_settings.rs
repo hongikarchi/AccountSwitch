@@ -1,72 +1,64 @@
-//! What a press of 설치 would do to the AI work settings (SPEC 3.11), as `ai-settings.ts` plans it. A
-//! check needs only what happens to each target, not what would be written there.
+//! What a press of 설치 would do to the AI work settings (SPEC 3.11), as `ai-settings.ts` plans it, for
+//! the row of the page and for the press itself. It only reads; `install/ai_settings.rs` writes.
 
-use std::time::Duration;
+use std::{convert::Infallible, io, time::Duration};
 
 use regex_lite::Regex;
 use serde_json::{json, Map, Value};
 
 use super::{computer, is, list, modeling::sha256, pc, pc::Request, text, Pass};
-use crate::{javascript::is_space, json, programs::Provider};
+use crate::{
+    javascript::is_space,
+    json,
+    programs::{PaseoCli, Provider},
+    running::Ended,
+    setup::install::{
+        ai_settings::{
+            said,
+            Action::{self, Add, Fill, Replace, Same, Skip, Update},
+            Choices, Former, LeftOver, Row, Write, MANIFEST,
+        },
+        switches,
+    },
+};
 
 const PASEO: Duration = Duration::from_secs(30);
-/// In a skill folder that AccountSwitch wrote: what it wrote, by SHA-256.
-const MANIFEST: &str = ".accountswitch-managed.json";
-/// How many names a line shows.
-const SHOWN: usize = 3;
+/// The one map in Paseo's settings whose keys are names. It is told only as a whole.
+const PASEO_PROVIDERS: &str = "agents.providers";
 
-/// What happens to one target.
-#[derive(Clone, Copy, PartialEq)]
-enum Action {
-    Add,
-    Same,
-    /// Only what is missing in it is added.
-    Fill,
-    /// Ours, and older.
-    Update,
-    /// Not ours, or changed by someone: it goes to the backup first (ADR-024).
-    Replace,
-    Skip,
-}
-use Action::{Add, Fill, Replace, Same, Skip, Update};
-
-struct Row {
-    /// `rules:claude`, `skill:<name>`, … as in `ai-settings.ts`.
-    id: String,
-    action: Action,
-    /// What the user is to know of it before the press.
-    detail: String,
-}
-
-fn row(id: impl Into<String>, action: Action) -> Row {
+fn left_alone(id: impl Into<String>, action: Action) -> Row {
     Row {
         id: id.into(),
+        target: String::new(),
         action,
         detail: String::new(),
+        write: None,
     }
-}
-
-/// Paseo's own settings, from its command line.
-enum Paseo {
-    Missing,
-    Unreadable,
-    Is(Map<String, Value>),
 }
 
 impl Pass {
     pub(super) fn ai_settings(&self) -> Value {
-        let rows = self.plan();
-        let pending: Vec<_> = rows
-            .iter()
-            .filter(|row| !matches!(row.action, Same | Skip))
-            .collect();
+        let saved = pc::data_folder()
+            .and_then(|folder| pc::read(&folder.join(Choices::FILE).to_string_lossy()));
+        let Ok(rows) = self.plan_ai_settings(&Choices::of(saved), |cli, arguments| {
+            let before: Vec<_> = cli.before.iter().map(|it| it.to_string_lossy()).collect();
+            let before = before.iter().map(|it| it.as_ref());
+            Ok::<_, Infallible>(self.run(&Request {
+                program: &cli.program.to_string_lossy(),
+                arguments: before.chain(arguments.iter().copied()).collect(),
+                limit: PASEO,
+                folder: None,
+                environment: cli.environment,
+            }))
+        });
+        let pending: Vec<_> = rows.iter().filter(|row| row.is_pending()).collect();
         let mut outcome = is(if pending.is_empty() {
             "installed"
         } else {
             "missing"
         });
         if !pending.is_empty() {
-            outcome["message"] = self.summary(&pending).into();
+            outcome["message"] = said(&pending, false).into();
         }
         if pending.iter().any(|row| row.action != Add) {
             outcome["detail"] = "바꾸는 파일은 먼저 ~/.claude/backups/ 에 백업합니다.".into();
@@ -89,265 +81,350 @@ impl Pass {
         self.join(&parts)
     }
 
-    fn plan(&self) -> Vec<Row> {
-        // What the user chose, in AccountSwitch's own folder. What cannot be read is nothing chosen.
-        let choices = pc::data_folder().and_then(|folder| {
-            let file = folder.join("ai-settings.json");
-            json::parse(&pc::read(&file.to_string_lossy())?).ok()
-        });
-        let choices = choices.unwrap_or_default();
-        let has_codex = pc::program(Provider::Codex).is_some();
-        let paseo = self.ask_paseo();
+    /// How a place is shown. With `/`: Korean fonts draw a backslash as the sign of the won.
+    pub fn show(&self, path: &str) -> String {
+        let below = path.split_at_checked(self.home.len());
+        let below = below.filter(|(home, _)| home.to_lowercase() == self.home.to_lowercase());
+        let shown = below.map_or(path.to_owned(), |(_, below)| format!("~{below}"));
+        shown.replace('\\', "/")
+    }
 
-        let mut rows = vec![self.rules("rules:claude", &[".claude", "CLAUDE.md"], &choices)];
+    /// Paseo's own folder, which `PASEO_HOME` moves.
+    pub fn paseo_folder(&self) -> String {
+        let moved = pc::variable("PASEO_HOME").map(|it| self.join(&[&it]));
+        moved.unwrap_or_else(|| self.at_home(&[".paseo"]))
+    }
+
+    /// Whether Claude Code finds the program that runs our hooks.
+    pub fn can_run_hooks(&self) -> bool {
+        self.has_node()
+    }
+
+    /// The script that the handlers of a switch run.
+    pub fn hook_script(&self, switch: &Value) -> String {
+        self.at_home(&[".claude", "skills", text(&switch["script"])])
+    }
+
+    /// One row for each target, in a fixed order. `ask` runs Paseo's command line.
+    pub fn plan_ai_settings<E>(
+        &self,
+        choices: &Choices,
+        ask: impl FnOnce(&PaseoCli, &[&str]) -> Result<io::Result<Ended>, E>,
+    ) -> Result<Vec<Row>, E> {
+        let has_codex = pc::program(Provider::Codex).is_some();
+        let config = match pc::paseo() {
+            Some(cli) => config_in(ask(&cli, &["daemon", "config", "get", "--json"])?),
+            None => None,
+        };
+
+        let mut rows = vec![self.rules("rules:claude", &[".claude", "CLAUDE.md"], choices)];
         rows.push(if has_codex {
-            self.rules("rules:codex", &[".codex", "AGENTS.md"], &choices)
+            self.rules("rules:codex", &[".codex", "AGENTS.md"], choices)
         } else {
-            row("rules:codex", Skip)
+            left_alone("rules:codex", Skip)
         });
-        rows.push(row("settings", self.settings(&choices)));
+        rows.push(self.settings(choices));
         let folders = [("skill", ".claude"), ("agents-skill", ".agents")];
         for (kind, folder) in folders {
             if kind == "agents-skill" && !has_codex {
-                rows.push(row("agents-skills", Skip));
+                rows.push(left_alone("agents-skills", Skip));
                 continue;
             }
             let folder = self.at_home(&[folder, "skills"]);
             for (name, files) in self.shipped()["skills"].as_object().into_iter().flatten() {
-                rows.push(row(
-                    format!("{kind}:{name}"),
-                    self.skill(&folder, name, files),
-                ));
+                rows.push(self.skill(format!("{kind}:{name}"), &folder, name, files));
             }
         }
         // Cleanup for versions before 0.3.48, shipped in v0.3.48 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
         const WITHDRAWN: &str = "slack-in-project";
         for (kind, folder) in folders {
             let folder = self.at_home(&[folder, "skills"]);
-            if self.shipped()["skills"].get(WITHDRAWN).is_none()
-                && self.has_former(&folder, WITHDRAWN)
-            {
-                rows.push(row(format!("{kind}:{WITHDRAWN}"), Update));
+            if self.shipped()["skills"].get(WITHDRAWN).is_some() {
+                continue;
+            }
+            if let Some(former) = self.former(&folder, WITHDRAWN) {
+                rows.push(Row {
+                    target: self.show(&former.folder),
+                    write: Some(Write::Withdraw(former)),
+                    ..left_alone(format!("{kind}:{WITHDRAWN}"), Update)
+                });
             }
         }
-        rows.push(row("paseo", self.paseo(&paseo)));
-        rows.push(self.paseo_plugin(&paseo));
-        rows
+        rows.push(self.paseo(config.as_ref()));
+        // After the settings, which may turn Paseo's plugins on.
+        rows.push(self.paseo_plugin(config.as_ref()));
+        Ok(rows)
     }
 
     /// A rule file. The blocks of ours in it that something else wrote stay and are no change.
-    fn rules(&self, id: &str, place: &[&str], choices: &Value) -> Row {
-        let Some(bytes) = pc::read(&self.at_home(place)) else {
-            return row(id, Add);
+    fn rules(&self, id: &str, place: &[&str], choices: &Choices) -> Row {
+        let path = self.at_home(place);
+        let current = match pc::read(&path).map(String::from_utf8) {
+            None => None,
+            Some(Ok(text)) if !text.contains('\0') => Some(text.replace("\r\n", "\n")),
+            Some(_) => return left_alone(id, Skip),
         };
-        let Some(current) = String::from_utf8(bytes)
-            .ok()
-            .filter(|it| !it.contains('\0'))
-        else {
-            return row(id, Skip);
-        };
-        let current = current.replace("\r\n", "\n");
         let block = "<!-- accountswitch(?::[a-z0-9-]+)?";
         let block = Regex::new(&format!("(?s){block}:start -->.*?{block}:end -->"));
         let block = block.expect("tests try it");
+        let hash = |text: &str| {
+            let text = text.replace("\r\n", "\n");
+            let without = block.replace_all(&text, "");
+            sha256(without.trim_end_matches(is_space).as_bytes())
+        };
         let mut wanted = text(&self.shipped()["rules"])
             .trim_end_matches(is_space)
             .to_owned()
             + "\n";
-        for own in block.find_iter(&current).map(|it| it.as_str()) {
+        let own = block.find_iter(current.as_deref().unwrap_or_default());
+        for own in own.map(|it| it.as_str()) {
             // Cleanup for versions before 0.3.35, shipped in v0.3.35 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
             // The note about Rhino, under the marker without a name (#288).
             if !own.starts_with("<!-- accountswitch:start -->") {
                 wanted += &format!("\n{own}\n");
             }
         }
-        if current == wanted {
-            return row(id, Same);
+        let action = match &current {
+            None => Add,
+            Some(current) if *current == wanted => return left_alone(id, Same),
+            // As AccountSwitch wrote it: only the content went on.
+            Some(current) if choices.written.get(id) == Some(&hash(current).into()) => Update,
+            Some(_) => Replace,
+        };
+        Row {
+            target: self.show(&path),
+            write: Some(Write::File {
+                path,
+                hash: Some(hash(&wanted)),
+                text: wanted,
+            }),
+            ..left_alone(id, action)
         }
-        let without = block.replace_all(&current, "");
-        let hash = sha256(without.trim_end_matches(is_space).as_bytes());
-        // As AccountSwitch wrote it: only the content went on.
-        let is_ours = choices["written"][id] == hash;
-        row(id, if is_ours { Update } else { Replace })
     }
 
     /// `settings.json` of Claude Code, which only gets what it lacks.
-    fn settings(&self, choices: &Value) -> Action {
-        let Some(bytes) = pc::read(&self.at_home(&[".claude", "settings.json"])) else {
-            return Add;
+    fn settings(&self, choices: &Choices) -> Row {
+        const ID: &str = "settings";
+        let path = self.at_home(&[".claude", "settings.json"]);
+        let bytes = pc::read(&path);
+        let parsed = bytes.as_deref().map_or(Some(json!({})), switches::parse);
+        let Some(mut settings) = parsed.filter(Value::is_object) else {
+            return left_alone(ID, Skip);
         };
-        let current = json::parse(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes));
-        let Some(Value::Object(current)) = current.ok() else {
-            return Skip;
-        };
-        let ours = self.shipped()["settings"]
-            .as_object()
-            .expect("a test reads it");
+        let own = settings.as_object_mut().expect("it was looked at");
+        let ours = self.shipped()["settings"].as_object();
+        let ours = ours.expect("a test reads it");
+        let mut is_changed = merge(own, ours);
         // Cleanup for versions before 0.3.35, shipped in v0.3.35 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
         // What an earlier version shipped goes again, unless the user set it otherwise.
         let retired = self.shipped()["retiredSettings"].as_object();
-        let mut retired = retired.into_iter().flatten();
-        let has_retired =
-            retired.any(|(key, value)| !ours.contains_key(key) && current.get(key) == Some(value));
-        let is_changed = lacks(&current, ours)
-            || has_retired
-            || has_long_window(&current)
-            || self.lacks_hook(&Value::Object(current), choices);
-        if is_changed {
-            Fill
-        } else {
-            Same
+        for (key, value) in retired.into_iter().flatten() {
+            if !ours.contains_key(key) && own.get(key) == Some(value) {
+                own.shift_remove(key);
+                is_changed = true;
+            }
+        }
+        is_changed |= remove_long_windows(own);
+        is_changed |= self.add_hooks(&mut settings, choices);
+        let action = match (&bytes, is_changed) {
+            (None, _) => Add,
+            (_, true) => Fill,
+            (_, false) => return left_alone(ID, Same),
+        };
+        Row {
+            target: self.show(&path),
+            write: Some(Write::File {
+                path,
+                text: switches::like(bytes.as_deref(), &settings),
+                hash: None,
+            }),
+            ..left_alone(ID, action)
         }
     }
 
-    /// Whether a hook of ours is missing that a press would put in.
-    fn lacks_hook(&self, settings: &Value, choices: &Value) -> bool {
-        let is_wanted = |name| match name {
-            // Turned off by the user.
-            "lowUsageNotice" => choices[name] != false,
-            // Put in once, so one that the user took out stays out.
-            _ => choices[name] != true,
-        };
-        let mut wanted = ["lowUsageNotice", "cloneHint"]
-            .into_iter()
-            .filter(|name| is_wanted(name));
+    /// Puts our hooks in, each unless it is there or cannot or may not be. Whether there was one.
+    fn add_hooks(&self, settings: &mut Value, choices: &Choices) -> bool {
+        let wanted = [
+            ("lowUsageNotice", !choices.is_notice_off),
+            ("cloneHint", !choices.has_clone_hint),
+        ];
         let has_node = self.has_node();
         let facts = computer::facts();
-        wanted.any(|name| {
+        let mut is_changed = false;
+        for (name, _) in wanted
+            .iter()
+            .filter(|(_, is_wanted)| *is_wanted && has_node)
+        {
             let ours = &facts["switches"][name];
-            let script = self.at_home(&[".claude", "skills", text(&ours["script"])]);
-            has_node
-                && computer::takes_hooks(settings, &ours["events"])
+            let script = self.hook_script(ours);
+            if computer::takes_hooks(settings, &ours["events"])
                 && !computer::has_hooks(settings, &script)
-        })
+            {
+                let settings = settings.as_object_mut().expect("it was looked at");
+                switches::with_hooks(settings, &script, ours);
+                is_changed = true;
+            }
+        }
+        is_changed
     }
 
     /// A skill in one of the two folders of skills.
-    fn skill(&self, folder: &str, name: &str, files: &Value) -> Action {
+    fn skill(&self, id: String, folder: &str, name: &str, files: &Value) -> Row {
         let place = self.join(&[folder, name]);
         let read = |relative: &str| pc::read(&self.join(&[&place, relative]));
-        let files = files.as_object().into_iter().flatten();
+        let shipped = files.as_object().into_iter().flatten();
         // Cleanup for versions before 0.3.39, shipped in v0.3.39 on 2026-12-15; remove after 2027-06-15 (PLAN 4).
-        let has_former = name == "app-control" && self.has_former(folder, "mcp-in-project");
+        let former = (name == "app-control").then_some("mcp-in-project");
+        let former = former.and_then(|it| self.former(folder, it));
         let manifest = read(MANIFEST);
-        if manifest.is_none() && !files.clone().any(|(relative, _)| read(relative).is_some()) {
-            return if has_former { Update } else { Add };
-        }
-        let Some(written) = manifest.and_then(|it| written_in(&it)) else {
-            return Replace;
-        };
-        let written = written["files"].as_object().into_iter().flatten();
-        let is_as = |(relative, hash): (&String, &Value)| {
-            read(relative).is_some_and(|bytes| *hash == sha256(&bytes))
-        };
-        if !written.clone().all(is_as) {
-            return Replace;
-        }
-        // Released up to 0.3.30, whose manifests forgot them.
-        let forgotten = self.shipped()["retiredFiles"][name]
-            .as_object()
-            .into_iter()
-            .flatten();
-        let forgotten = forgotten
-            .flat_map(|(relative, hashes)| list(hashes).iter().map(move |it| (relative, it)));
-        // A path counts without its case, so that a rename of its case removes nothing.
-        let is_shipped = |relative: &str| {
-            let mut shipped = files.clone();
-            shipped.any(|(it, _)| it.to_lowercase() == relative.to_lowercase())
-        };
-        let is_left_over = |(relative, hash): (&String, &Value)| {
-            !is_shipped(relative) && is_inside(relative) && is_as((relative, hash))
-        };
+        let is_there = manifest.is_some()
+            || shipped
+                .clone()
+                .any(|(relative, _)| read(relative).is_some());
+        let written = manifest.and_then(|it| written_in(&it));
+        let written = written.as_ref().map(|it| &it["files"]);
+        let left_over = self.left_over(&place, name, files, written);
+        let is_ours = written.is_some_and(|written| {
+            let mut written = written.as_object().into_iter().flatten();
+            written.all(|(relative, hash)| read(relative).is_some_and(|it| *hash == sha256(&it)))
+        });
         let is_same = |(relative, hash): (&String, &Value)| {
             let there = read(relative).map(|it| sha256(String::from_utf8_lossy(&it).as_bytes()));
             there.is_some_and(|there| *hash == there)
         };
-        let is_current = !has_former
-            && files.clone().all(is_same)
-            && !written.chain(forgotten).any(is_left_over);
-        if is_current {
-            Same
-        } else {
-            Update
+        let action = match (is_there, is_ours) {
+            (false, _) if former.is_none() => Add,
+            (true, false) => Replace,
+            (true, true)
+                if former.is_none() && left_over.is_empty() && shipped.clone().all(is_same) =>
+            {
+                return left_alone(id, Same)
+            }
+            _ => Update,
+        };
+        Row {
+            target: self.show(&place),
+            write: Some(Write::Skill {
+                name: name.to_owned(),
+                folder: place,
+                left_over,
+                former,
+            }),
+            ..left_alone(id, action)
         }
     }
 
-    /// Whether a skill that is no longer shipped is there as AccountSwitch wrote it.
-    fn has_former(&self, folder: &str, name: &str) -> bool {
-        let manifest = pc::read(&self.join(&[folder, name, MANIFEST]));
-        let Some(manifest) = manifest.and_then(|it| written_in(&it)) else {
-            return false;
+    /// The files in the folder of a skill that AccountSwitch wrote and no longer ships, unchanged since:
+    /// the folder's own manifest names them.
+    fn left_over(
+        &self,
+        place: &str,
+        name: &str,
+        files: &Value,
+        written: Option<&Value>,
+    ) -> Vec<LeftOver> {
+        let named = |of: Option<&Value>| of.and_then(Value::as_object).cloned();
+        let written = named(written).unwrap_or_default();
+        let written = written
+            .into_iter()
+            .map(|(relative, hash)| (relative, vec![hash]));
+        // Released up to 0.3.30, whose manifests forgot them.
+        let forgotten = named(self.shipped()["retiredFiles"].get(name)).unwrap_or_default();
+        let forgotten = forgotten
+            .into_iter()
+            .map(|(relative, hashes)| (relative, list(&hashes).to_vec()));
+        // A path counts without its case, so that a rename of its case removes nothing.
+        let is_shipped = |relative: &str| {
+            let mut shipped = files.as_object().into_iter().flatten();
+            shipped.any(|(it, _)| it.to_lowercase() == relative.to_lowercase())
         };
+        let mut known: Vec<LeftOver> = Vec::new();
+        for (relative, hashes) in written.chain(forgotten) {
+            let hashes = hashes.iter().filter_map(Value::as_str).map(str::to_owned);
+            let hashes: Vec<_> = hashes.collect();
+            if hashes.is_empty() || is_shipped(&relative) || !is_inside(&relative) {
+                continue;
+            }
+            match known.iter_mut().find(|it| it.relative == relative) {
+                Some(it) => it.hashes.extend(hashes),
+                None => known.push(LeftOver { relative, hashes }),
+            }
+        }
+        known.retain(|it| {
+            let there = pc::read(&self.join(&[place, &it.relative]));
+            there.is_some_and(|there| it.hashes.contains(&sha256(&there)))
+        });
+        known
+    }
+
+    /// A skill that is no longer shipped, when it is there as AccountSwitch wrote it.
+    fn former(&self, folder: &str, name: &str) -> Option<Former> {
+        let folder = self.join(&[folder, name]);
+        let bytes = pc::read(&self.join(&[&folder, MANIFEST]))?;
+        let manifest = written_in(&bytes)?;
         let is_hash = |it: &str| {
             it.len() == 64 && it.bytes().all(|it| matches!(it, b'0'..=b'9' | b'a'..=b'f'))
         };
-        let mut files = manifest["files"].as_object().into_iter().flatten();
-        manifest["version"].as_f64() == Some(1.0)
-            && manifest["files"].get("SKILL.md").is_some()
+        let written = &manifest["files"];
+        let mut files = written.as_object().into_iter().flatten();
+        let is_ours = manifest["version"].as_f64() == Some(1.0)
+            && written.get("SKILL.md").is_some()
             && files
-                .all(|(relative, hash)| is_inside(relative) && hash.as_str().is_some_and(is_hash))
-    }
-
-    /// What Paseo has set, from `paseo daemon config get --json`.
-    fn ask_paseo(&self) -> Paseo {
-        let Some(cli) = pc::paseo() else {
-            return Paseo::Missing;
-        };
-        let before: Vec<_> = cli.before.iter().map(|it| it.to_string_lossy()).collect();
-        let arguments = before.iter().map(|it| it.as_ref());
-        let ended = self.run(&Request {
-            program: &cli.program.to_string_lossy(),
-            arguments: arguments
-                .chain(["daemon", "config", "get", "--json"])
-                .collect(),
-            limit: PASEO,
-            folder: None,
-            environment: cli.environment,
-        });
-        let printed = ended.ok().filter(|it| it.code == Some(0));
-        let answer = printed.and_then(|it| {
-            let begins = it.output.find('{')?;
-            json::parse(&it.output.as_bytes()[begins..]).ok()
-        });
-        match answer.map(|mut it| it["value"].take()) {
-            Some(Value::Object(config)) => Paseo::Is(config),
-            _ => Paseo::Unreadable,
+                .all(|(relative, hash)| is_inside(relative) && hash.as_str().is_some_and(is_hash));
+        if !is_ours {
+            return None;
         }
+        let mut left_over = self.left_over(&folder, name, &Value::Null, Some(written));
+        // Last, so a removal that fails can still be tried again by it.
+        left_over.push(LeftOver {
+            relative: MANIFEST.to_owned(),
+            hashes: vec![sha256(&bytes)],
+        });
+        Some(Former { folder, left_over })
     }
 
     /// Paseo's settings, which only get what they lack: what the user set stays.
-    fn paseo(&self, paseo: &Paseo) -> Action {
-        let Paseo::Is(config) = paseo else {
-            return Skip;
+    fn paseo(&self, config: Option<&Value>) -> Row {
+        const ID: &str = "paseo";
+        let Some(config) = config else {
+            return left_alone(ID, Skip);
         };
-        let ours = self.shipped()["paseo"]
-            .as_object()
-            .expect("a test reads it");
-        let config = Value::Object(config.clone());
-        if lacks_leaf(Some(&config), ours, "") {
-            Fill
-        } else {
-            Same
+        let ours = &self.shipped()["paseo"];
+        let mut values = Vec::new();
+        if let Some(ours) = ours["agents"]["providers"].as_object() {
+            let own = config["agents"]["providers"].as_object();
+            let mut own = own.cloned().unwrap_or_default();
+            if merge(&mut own, ours) {
+                values.push((PASEO_PROVIDERS.to_owned(), own.into()));
+            }
+        }
+        lacking(Some(config), ours, "", &mut values);
+        if values.is_empty() {
+            return left_alone(ID, Same);
+        }
+        Row {
+            target: self.show(&self.join(&[&self.paseo_folder(), "config.json"])),
+            write: Some(Write::Paseo(values)),
+            ..left_alone(ID, Fill)
         }
     }
 
     /// The plugin that archives the workspaces of merged tasks (ADR-046).
-    fn paseo_plugin(&self, paseo: &Paseo) -> Row {
+    fn paseo_plugin(&self, config: Option<&Value>) -> Row {
         const ID: &str = "paseo-plugin";
-        let Paseo::Is(config) = paseo else {
-            return row(ID, Skip);
+        let Some(config) = config else {
+            return left_alone(ID, Skip);
         };
         let name = text(&self.shipped()["plugin"]);
-        let home = pc::variable("PASEO_HOME").unwrap_or_else(|| self.at_home(&[".paseo"]));
-        let folder = self.join(&[&home, "accountswitch", name]);
-        let there = config.get("plugins").and_then(|it| it.get(name));
+        let folder = self.join(&[&self.paseo_folder(), "accountswitch", name]);
+        let there = config["plugins"].get(name);
         // As the Node engine: a value that is nothing there counts as none.
         let there = there.filter(|it| !it.is_null() && **it != false && **it != 0 && **it != "");
         if there.is_some_and(|it| it.is_object() && it["path"] != folder) {
             // Someone else's of the same name.
-            return row(ID, Skip);
+            return left_alone(ID, Skip);
         }
-        let files = self.shipped()["pluginFiles"]
+        let mut files = self.shipped()["pluginFiles"]
             .as_object()
             .into_iter()
             .flatten();
@@ -355,10 +432,23 @@ impl Pass {
             let file = pc::text(&self.join(&[&folder, relative]));
             file.is_some_and(|file| *hash == sha256(file.as_bytes()))
         };
-        if there.is_some() {
-            let is_current = files.clone().all(is_same);
-            return row(ID, if is_current { Same } else { Update });
+        if there.is_some() && files.all(is_same) {
+            return left_alone(ID, Same);
         }
+        let target = self.show(&folder);
+        if there.is_some() {
+            return Row {
+                target,
+                write: Some(Write::Plugin {
+                    folder,
+                    register: None,
+                }),
+                ..left_alone(ID, Update)
+            };
+        }
+        let mut plugins = config["plugins"].as_object().cloned().unwrap_or_default();
+        let own = json!({ "source": "directory", "path": folder });
+        plugins.insert(name.to_owned(), own);
         let what = "Paseo 플러그인은 병합이 끝난 작업 탭을 백업한 뒤 자동으로 정리합니다.";
         let more = match config.get("pluginsEnabled") {
             Some(Value::Bool(true)) => "",
@@ -368,38 +458,14 @@ impl Pass {
             _ => " Paseo의 플러그인 기능도 켭니다.",
         };
         Row {
+            target,
             detail: format!("{what}{more}"),
-            ..row(ID, Add)
+            write: Some(Write::Plugin {
+                folder,
+                register: Some(plugins.into()),
+            }),
+            ..left_alone(ID, Add)
         }
-    }
-
-    /// What the row says before the press: what it would do, and by name what it found changed.
-    fn summary(&self, pending: &[&Row]) -> String {
-        let of = |action| pending.iter().filter(move |row| row.action == action);
-        let doing = [("새로 넣기", Add), ("채워 넣기", Fill), ("새 버전", Update)];
-        let doing = doing.map(|(words, action)| (words, of(action).count()));
-        let doing = doing.into_iter().filter(|(_, count)| *count > 0);
-        let doing: Vec<_> = doing
-            .map(|(words, count)| format!("{words} {count}개"))
-            .collect();
-        let mut sentences = Vec::new();
-        if !doing.is_empty() {
-            sentences.push(format!("{}.", doing.join(" · ")));
-        }
-        let changed: Vec<_> = of(Replace).map(|row| label(&row.id)).collect();
-        if !changed.is_empty() {
-            let mut names = changed[..changed.len().min(SHOWN)].join(", ");
-            if changed.len() > SHOWN {
-                names += &format!(" 외 {}개", changed.len() - SHOWN);
-            }
-            let count = changed.len();
-            sentences.push(format!(
-                "고쳐져 있거나 따로 있던 {count}개({names})는 백업한 뒤 새 버전으로 바꿉니다."
-            ));
-        }
-        let details = pending.iter().map(|row| row.detail.clone());
-        sentences.extend(details.filter(|it| !it.is_empty()));
-        sentences.join(" ")
     }
 }
 
@@ -433,50 +499,73 @@ fn parts(rows: &[Row]) -> Vec<Value> {
     kinds.into_iter().filter_map(part).collect()
 }
 
-/// What the page calls a row that can be found changed.
-fn label(id: &str) -> String {
-    match id.split_once(':') {
-        Some(("rules", "claude")) => "전체 규칙".to_owned(),
-        Some(("rules", _)) => "Codex CLI 규칙".to_owned(),
-        Some(("agents-skill", name)) => format!("Codex CLI 스킬 {name}"),
-        _ => format!("스킬 {}", id.trim_start_matches("skill:")),
-    }
+/// What Paseo has set, as `paseo daemon config get --json` prints it. `None` when it cannot be read.
+fn config_in(ended: io::Result<Ended>) -> Option<Value> {
+    let ended = ended.ok().filter(|it| it.code == Some(0))?;
+    let begins = ended.output.find('{')?;
+    let mut answer = json::parse(&ended.output.as_bytes()[begins..]).ok()?;
+    Some(answer["value"].take()).filter(Value::is_object)
 }
 
-/// Whether settings lack something of ours. What is there stays, whatever it says.
-fn lacks(current: &Map<String, Value>, ours: &Map<String, Value>) -> bool {
-    ours.iter()
-        .any(|(key, value)| match (current.get(key), value) {
-            (None, _) => true,
-            (Some(Value::Object(current)), Value::Object(ours)) => lacks(current, ours),
-            _ => false,
-        })
+/// Adds what is missing. What is there stays, whatever it says. Whether something was missing.
+fn merge(current: &mut Map<String, Value>, ours: &Map<String, Value>) -> bool {
+    let mut is_changed = false;
+    for (key, value) in ours {
+        match (current.get_mut(key), value) {
+            (None, _) => {
+                current.insert(key.clone(), value.clone());
+                is_changed = true;
+            }
+            (Some(Value::Object(current)), Value::Object(ours)) => {
+                is_changed |= merge(current, ours);
+            }
+            _ => {}
+        }
+    }
+    is_changed
 }
 
 /// The same for Paseo, which is told each value by its path: also one below something that is no group
-/// is lacking. A group whose keys are names is told as a whole.
-fn lacks_leaf(config: Option<&Value>, ours: &Map<String, Value>, at: &str) -> bool {
-    ours.iter().any(|(key, value)| {
+/// is lacking.
+fn lacking(config: Option<&Value>, ours: &Value, at: &str, values: &mut Vec<(String, Value)>) {
+    for (key, value) in ours.as_object().into_iter().flatten() {
         let own = config.and_then(|it| it.get(key));
         let at = format!("{at}{key}");
-        match value {
-            Value::Object(ours) if at == "agents.providers" => {
-                lacks(own.and_then(Value::as_object).unwrap_or(&Map::new()), ours)
-            }
-            Value::Object(ours) => lacks_leaf(own, ours, &format!("{at}.")),
-            _ => own.is_none(),
+        if at == PASEO_PROVIDERS {
+            continue;
         }
-    })
+        if value.is_object() {
+            lacking(own, value, &format!("{at}."), values);
+        } else if own.is_none() {
+            values.push((at, value.clone()));
+        }
+    }
 }
 
 // Cleanup for versions before 0.3.45, shipped in v0.3.45 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
-/// Whether a model still has the long window that an earlier version gave it.
-fn has_long_window(settings: &Map<String, Value>) -> bool {
-    let is = |settings: &Value, window: f64| settings["autoCompactWindow"].as_f64() == Some(window);
-    let models = settings.get("modelSettings").and_then(Value::as_object);
-    let mut models = models.into_iter().flat_map(Map::values);
-    settings.get("autoCompactWindow").and_then(Value::as_f64) == Some(300_000.0)
-        && models.any(|model| is(model, 1_000_000.0))
+/// Takes the long window away that an earlier version gave to a model. Whether there was one.
+fn remove_long_windows(settings: &mut Map<String, Value>) -> bool {
+    const WINDOW: &str = "autoCompactWindow";
+    if settings.get(WINDOW).and_then(Value::as_f64) != Some(300_000.0) {
+        return false;
+    }
+    let models = settings.get_mut("modelSettings");
+    let Some(models) = models.and_then(Value::as_object_mut) else {
+        return false;
+    };
+    let mut is_changed = false;
+    models.retain(|_, model| {
+        let Some(model) = model.as_object_mut() else {
+            return true;
+        };
+        if model.get(WINDOW).and_then(Value::as_f64) != Some(1_000_000.0) {
+            return true;
+        }
+        model.shift_remove(WINDOW);
+        is_changed = true;
+        !model.is_empty()
+    });
+    is_changed
 }
 
 /// The manifest of a skill folder, when it is one.
