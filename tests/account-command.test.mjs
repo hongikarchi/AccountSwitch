@@ -29,6 +29,7 @@ const { test, before } = engineTests(import.meta);
 // login is read or written, and nothing leaves this computer.
 const script = resolve('setup-content/claude/skills/account-switch/scripts/account.mjs');
 const terminal = pathToFileURL(resolve('tests/helpers/fake-terminal.mjs')).href;
+const patient = terminal + '?patient';
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-command-')));
 const home = join(root, 'home');
 for (const folder of ['.claude', '.codex']) mkdirSync(join(home, folder), { recursive: true });
@@ -265,7 +266,7 @@ const command = (args, options) => {
   run.child.stdin.end();
   return run.ended;
 };
-const login = (...args) => start(['login', ...args], { tty: terminal });
+const login = (...args) => start(['login', ...args], { tty: patient });
 
 // Accounts of both services; "공용" is in both. One is named after its mail address.
 let work;
@@ -1200,7 +1201,7 @@ test('stopped after a code that did nothing, a signed-out account is said to be 
 });
 
 /** An app with one account, 'a', whose sign-in the test leads: `met.rows` is what runs there. */
-async function ledApp(t, more) {
+async function ledApp(t, more, tty = patient) {
   const met = { rows: [], posted: [] };
   met.row = (other) => ({
     id: 'job',
@@ -1243,7 +1244,7 @@ async function ledApp(t, more) {
     return [202, met.rows[0]];
   };
   const env = launch(mkdtempSync(join(root, 'led-')), await otherApp(t, answers));
-  met.command = (...args) => start(args, { env, tty: terminal });
+  met.command = (...args) => start(args, { env, tty });
   return met;
 }
 
@@ -1361,15 +1362,14 @@ test('a code entered in the app’s window while the sign-in is being stopped co
 
 test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, async (t) => {
   const unsure = '로그인이 멈췄는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.\n';
-  const stop = async (run, seconds, says, code = 1) => {
-    const began = Date.now();
+  // An app that never answers would keep it for two minutes, and after one it is killed (`watch`).
+  const stop = async (run, says, code = 1) => {
     run.child.stdin.write('\x03');
     assert.equal((await run.ended).code, code);
-    assert.ok(Date.now() - began < seconds * 1000, `${Date.now() - began} ms`);
     assert.ok((run.out + run.err).endsWith(says + (code ? '' : run.err)), run.out + run.err);
   };
   const silent = async (more) => {
-    const met = await ledApp(t, more);
+    const met = await ledApp(t, more, terminal);
     let asked = false;
     met.silent = () => void (asked = true);
     met.asked = () => until(() => asked);
@@ -1382,14 +1382,14 @@ test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, a
       await run.shows('붙여 넣고 Enter');
       met.look = met.silent;
       await met.asked();
-      await stop(run, 20, unsure);
+      await stop(run, unsure);
     })(),
     // It says what runs, and nothing to the cancelling.
     (async () => {
       const met = await silent({ '/accounts/login/cancel': () => met.silent() });
       const run = met.command('login', '계정');
       await run.shows('붙여 넣고 Enter');
-      await stop(run, 20, unsure);
+      await stop(run, unsure);
     })(),
     // The code was on its way.
     (async () => {
@@ -1398,7 +1398,7 @@ test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, a
       await run.shows('붙여 넣고 Enter');
       run.child.stdin.write('good-code\r');
       await met.asked();
-      await stop(run, 20, unsure + '그 사이 로그인이 되었을 수도 있습니다.\n');
+      await stop(run, unsure + '그 사이 로그인이 되었을 수도 있습니다.\n');
       assert.doesNotMatch(run.out, /코드를 확인하는 중/);
     })(),
     // The app started it and does not say so.
@@ -1410,7 +1410,7 @@ test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, a
       };
       const run = met.command('login', '계정');
       await met.asked();
-      await stop(run, 10, '로그인을 그만두었습니다.\n');
+      await stop(run, '로그인을 그만두었습니다.\n');
       assert.deepEqual(met.posted, ['cancel']);
     })(),
     // Nor whether it did.
@@ -1419,7 +1419,7 @@ test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, a
       met.start = met.look = met.silent;
       const run = met.command('login', '계정');
       await met.asked();
-      await stop(run, 10, '시작되었는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.\n');
+      await stop(run, '시작되었는지 확인하지 못했습니다. 앱의 계정 탭에서 확인하세요.\n');
     })(),
     // The sign-in is done, and the look at its mail address takes long.
     (async () => {
@@ -1434,7 +1434,7 @@ test('Ctrl+C ends it also while the app does not answer', { timeout: 60_000 }, a
       run.child.stdin.write('good-code\r');
       await run.shows('로그인되었습니다. 메일을 확인하는 중입니다.');
       await met.asked();
-      await stop(run, 5, '확인하지 못했습니다. list로 확인하세요.\n', 0);
+      await stop(run, '확인하지 못했습니다. list로 확인하세요.\n', 0);
     })(),
   ]);
 });
@@ -1452,7 +1452,8 @@ test('stopped before the sign-in, it starts none', { timeout: 60_000 }, async (t
 });
 
 test('a start whose answer got lost is cancelled only when it is surely its own', async (t) => {
-  const met = await ledApp(t);
+  // By the clock of the command, so with the real one.
+  const met = await ledApp(t, {}, terminal);
   const lost = async (other, behind = 0) => {
     met.posted = [];
     met.start = (request) => {

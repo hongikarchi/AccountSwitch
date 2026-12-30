@@ -29,7 +29,7 @@ export function paraMark(no: number): string {
 }
 
 /** ① → 1, <21> → 21, else null. */
-export function paraNumber(mark: string): number | null {
+function paraNumber(mark: string): number | null {
   const i = CIRCLED.indexOf(mark);
   if (i >= 0) return i + 1;
   const m = /^<(\d+)>$/.exec(mark);
@@ -41,7 +41,7 @@ export function docId(scheme: RefScheme, doc: string, region: string | null = nu
   return scheme === 'ordin' ? `ordin:${docKey(region)}/${docKey(doc)}` : `law:${docKey(doc)}`;
 }
 
-export function buildRef(
+function buildRef(
   scheme: RefScheme,
   doc: string,
   path: string[],

@@ -362,9 +362,9 @@ test('the skill ships the script, and both teardown lines point at it', () => {
   const inBundle = 'claude/skills/paseo-workflow/scripts/worktree-backup.mjs';
   assert.equal(content.get(inBundle), fs.readFileSync(SCRIPT, 'utf8'));
   // Other projects call the installed copy; the skill's `paseo.json` example names that path.
-  const skill = content.get('claude/skills/paseo-workflow/SKILL.md');
+  const setup = content.get('claude/skills/paseo-workflow/references/setup.md');
   assert.ok(
-    skill.includes(`homedir()+'/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs'`),
+    setup.includes(`homedir()+'/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs'`),
   );
   // This repository calls its own copy, by a path from the worktree's root.
   const root = fileURLToPath(new URL('..', import.meta.url));
@@ -381,7 +381,8 @@ test('the skill ships the script, and both teardown lines point at it', () => {
   assert.match(branchName.instructions, /^accountswitch_<task>/);
   assert.doesNotMatch(branchName.instructions, /same name as the title/i);
   // The skill's example for other projects and its naming table say the same.
-  const example = /```json\n([\s\S]*?)\n\s*```/.exec(skill)[1];
+  const skill = content.get('claude/skills/paseo-workflow/SKILL.md');
+  const example = /```json\n([\s\S]*?)\n\s*```/.exec(setup)[1];
   const generated = JSON.parse(example).metadataGeneration;
   assert.match(generated.title.instructions, /#<issue number> <short task>/);
   assert.match(generated.branchName.instructions, /^<prefix>_<task>/);

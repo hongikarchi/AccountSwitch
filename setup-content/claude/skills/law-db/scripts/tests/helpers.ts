@@ -20,7 +20,7 @@ export const LAW: DocumentEntry = {
   tier: 'core',
   category: '건축',
 };
-export const DEC: DocumentEntry = {
+const DEC: DocumentEntry = {
   docId: docId('law', '시험건축법 시행령'),
   kind: 'law',
   name: '시험건축법 시행령',
@@ -36,7 +36,7 @@ export const ORD: DocumentEntry = {
   tier: null,
   category: null,
 };
-export const ADM: DocumentEntry = {
+const ADM: DocumentEntry = {
   docId: docId('law', '시험조경기준'),
   kind: 'admrul',
   name: '시험조경기준',

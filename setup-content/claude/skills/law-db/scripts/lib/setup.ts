@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export const SKILL_DIR = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 
 /** Node 22.18 runs .ts files without a flag; node:sqlite needs no flag from 22.13. */
-export const NODE_FLOOR = [22, 18];
+const NODE_FLOOR = [22, 18];
 
 export function nodeTooOld(version: string = process.versions.node): boolean {
   const [major, minor] = version.split('.').map(Number);
@@ -67,7 +67,7 @@ export function dataPaths(root: string): Paths {
 export class KeyMissing extends Error {}
 
 /** Places of the secret-store reader: beside this skill, then the installed places. */
-export function secretReaders(): string[] {
+function secretReaders(): string[] {
   return [
     join(SKILL_DIR, '..', 'secret-store', 'scripts', 'secret.mjs'),
     join(homedir(), '.claude', 'skills', 'secret-store', 'scripts', 'secret.mjs'),

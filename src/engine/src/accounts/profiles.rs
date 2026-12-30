@@ -28,7 +28,7 @@ const PATH_INVALID: Failed = Failed::Known("PROFILE_PATH_INVALID");
 pub struct Profiles {
     /// The folder `profiles` as it is reached without a link.
     pub root: PathBuf,
-    /// What the file holds, in the order in which it came to be, as today's engine writes it.
+    /// What the file holds, in the order in which it came to be, as the Node engine writes it.
     data: Map<String, Value>,
 }
 

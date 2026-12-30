@@ -16,7 +16,7 @@ import type { Budget } from './budget.ts';
 /** eflaw: laws listed per effective date, staged and future versions included. */
 export type DrfTarget = 'law' | 'eflaw' | 'ordin' | 'admrul';
 
-export interface DrfClientOptions {
+interface DrfClientOptions {
   oc: string;
   budget: Budget;
   base?: string;
@@ -43,13 +43,13 @@ export interface SearchHit {
   kindLabel: string;
 }
 
-export interface SearchPage {
+interface SearchPage {
   total: number;
   page: number;
   hits: SearchHit[];
 }
 
-export const DRF_BASE = 'https://www.law.go.kr/DRF';
+const DRF_BASE = 'https://www.law.go.kr/DRF';
 export const HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
@@ -58,7 +58,7 @@ export const HEADERS = {
 };
 const RETRY_ON = new Set([404, 429, 500, 502, 503, 504]);
 
-export type DrfErrorCode = 'AUTH' | 'IP' | 'HTTP' | 'EMPTY' | 'NETWORK' | 'PARSE' | 'BUDGET';
+type DrfErrorCode = 'AUTH' | 'IP' | 'HTTP' | 'EMPTY' | 'NETWORK' | 'PARSE' | 'BUDGET';
 
 export class DrfError extends Error {
   readonly code: DrfErrorCode;

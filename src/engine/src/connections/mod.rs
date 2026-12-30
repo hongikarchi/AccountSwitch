@@ -86,7 +86,7 @@ mod tests {
         github, text, vercel,
     };
 
-    /// `tests/connection-answers.test.mjs` shows that today's engine takes the same from it.
+    /// `tests/connection-answers.test.mjs` shows that the Node engine takes the same from it.
     fn table() -> Value {
         let table = include_str!("../../../../tests/helpers/engine/connection-answers.json");
         serde_json::from_str(table).unwrap()

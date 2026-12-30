@@ -10,13 +10,13 @@ type State = 'running' | 'stopping' | 'succeeded' | 'failed' | 'cancelled';
  * address, Codex's one-time code, and whether Claude waits for the code shown after approval.
  * Held in memory only while the login runs; never written to files or logs.
  */
-export interface LoginPrompt {
+interface LoginPrompt {
   url?: string;
   code?: string;
   needsCode: boolean;
   codeSent?: boolean;
 }
-export interface LoginStatus {
+interface LoginStatus {
   id: string;
   provider: Provider;
   profileId: string;

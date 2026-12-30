@@ -15,7 +15,7 @@ import { docKey } from './text.ts';
 
 export type ArchiveKind = 'law' | 'ordin' | 'admrul' | 'notice';
 
-export interface ArchivedVersion {
+interface ArchivedVersion {
   /** YYYYMMDD */
   effective: string;
   promulgated: string;
@@ -103,7 +103,7 @@ export function docPath(entry: Pick<DocumentEntry, 'kind' | 'name' | 'region'>):
     : `${entry.kind}/${safeSegment(entry.name, '문서명')}`;
 }
 
-export interface RecordInfo {
+interface RecordInfo {
   effective: string;
   promulgated: string;
   promulgationNo: string;

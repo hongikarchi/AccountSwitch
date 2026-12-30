@@ -2,18 +2,89 @@ name: Release
 
 # A pushed version tag (v0.1.0, matching package.json) builds the app for Windows and macOS and
 # publishes it as a GitHub release; installed copies update themselves from the latest release.
-# Running it by hand, on a tag too, builds the same files as workflow artifacts without releasing.
+# Running it by hand, on a tag too, builds the same files as workflow artifacts without releasing, or
+# runs only the part that is asked for.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      run:
+        description: What to run
+        type: choice
+        default: everything
+        options: [everything, tests, windows-tests, mac-tests, rust-tests, builds]
 
 # Only the last job may write a release.
 permissions:
   contents: read
 
 jobs:
+  # A tag usually names files that a run by hand has already tested. Every test job that passed on
+  # exactly the same tree (the hash of all files) counts; when one is missing, or GitHub does not
+  # answer, `tested` stays empty and all tests run.
+  proof:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: repos/${{ github.repository }}
+        run: |
+          set +e
+          tree_of() { gh api "$API/git/commits/$1" --jq .tree.sha; }
+          tree=$(tree_of "$(gh api "$API/commits/$GITHUB_SHA" --jq .sha)")
+          [ -n "$tree" ] || exit 0
+          gh api "$API/actions/workflows/release.yml/runs?event=workflow_dispatch&status=completed&per_page=30" \
+            --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' > runs.txt
+          while read -r id sha; do
+            [ "$(tree_of "$sha")" = "$tree" ] || continue
+            echo "Run $id had the same files"
+            gh api --paginate "$API/actions/runs/$id/jobs" \
+              --jq '.jobs[] | select(.conclusion == "success") | .name' | tee -a passed.txt
+          done < runs.txt
+          for job in 'tests (windows-latest)' 'tests (macos-latest)' \
+            'engine (windows-latest)' 'engine (macos-latest)'; do
+            grep -Fxq "$job" passed.txt || { echo "Not proven: $job"; exit 0; }
+          done
+          echo 'tested=true' >> "$GITHUB_OUTPUT"
+
+  # Everything that needs no build; on macOS with the real login keychain.
+  tests:
+    needs: proof
+    if: >-
+      !cancelled() && needs.proof.outputs.tested != 'true' && (github.event_name == 'push' ||
+      contains(fromJSON('["everything", "tests", "windows-tests", "mac-tests"]'), inputs.run))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: >-
+          ${{ fromJSON(inputs.run == 'windows-tests' && '["windows-latest"]' ||
+          inputs.run == 'mac-tests' && '["macos-latest"]' || '["windows-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run check:structure
+      - run: npm test
+      - if: runner.os == 'macOS'
+        run: npm run test:mac
+
   windows:
+    if: github.event_name == 'push' || inputs.run == 'everything' || inputs.run == 'builds'
     runs-on: windows-latest
     env:
       REPO_URL: https://github.com/${{ github.repository }}
@@ -32,9 +103,6 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run check:structure
-      - run: npm test
       - run: dotnet tool restore
 
       - name: Check version
@@ -98,6 +166,10 @@ jobs:
   # The Rust engine (src/engine, #389), beside the other jobs: checked, and asked what the tests ask
   # the Node engine.
   engine:
+    needs: proof
+    if: >-
+      !cancelled() && needs.proof.outputs.tested != 'true' && (github.event_name == 'push' ||
+      contains(fromJSON('["everything", "tests", "rust-tests"]'), inputs.run))
     strategy:
       fail-fast: false
       matrix:
@@ -124,9 +196,10 @@ jobs:
         working-directory: src/engine
       - run: npm run test:rust
 
-  # macOS (Apple silicon): tests, including the real login keychain, both engines built, ad hoc
-  # signed and started once, and the menu bar app around them.
+  # macOS (Apple silicon): both engines built, ad hoc signed and started once, and the menu bar app
+  # around them.
   mac:
+    if: github.event_name == 'push' || inputs.run == 'everything' || inputs.run == 'builds'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v5
@@ -137,14 +210,11 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
       - run: npm run build:exe
 
       # The menu bar app with both engines inside, signed ad hoc; zipped with ditto so the bundle
       # keeps its links and permissions.
       - run: node scripts/build-mac.mjs
-      - run: npm run test:mac
 
       # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
       - name: Start the app server once
@@ -178,11 +248,16 @@ jobs:
             release/mac/AccountSwitch-mac.zip
             release/mac/appcast.xml
 
-  # The release, once every job above passed on both systems. It is a draft, which nobody else sees,
-  # until all files of both systems are in it. When this job fails, delete the draft before running
-  # it again: `gh release delete <tag>`. By hand it only looks whether the files are there.
+  # The release, once both builds and every test passed, here or before on the same files. It is a
+  # draft, which nobody else sees, until all files of both systems are in it. When this job fails,
+  # delete the draft before running it again: `gh release delete <tag>`. By hand it only looks
+  # whether the files are there.
   publish:
-    needs: [windows, engine, mac]
+    needs: [proof, tests, engine, windows, mac]
+    if: >-
+      !cancelled() && needs.windows.result == 'success' && needs.mac.result == 'success' &&
+      (github.event_name != 'push' || needs.proof.outputs.tested == 'true' ||
+      (needs.tests.result == 'success' && needs.engine.result == 'success'))
     runs-on: windows-latest
     permissions:
       contents: write

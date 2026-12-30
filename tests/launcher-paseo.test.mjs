@@ -263,7 +263,7 @@ test(
   },
 );
 
-// Today's engine ends once the command has: after 30 seconds, or when the PC program ends both.
+// The Node engine ends once the command has: after 30 seconds, or when the PC program ends both.
 const node = engine === 'node' && 'it waits for the command';
 test('a command that hangs ends with the engine', { skip: node || !windows }, async (t) => {
   const { app, folder, open, calls, opened } = await withPaseo(t, { status: null });

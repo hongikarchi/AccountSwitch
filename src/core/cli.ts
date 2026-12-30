@@ -30,7 +30,7 @@ export function codexEnvironment(source = process.env) {
   return env;
 }
 /** The environment for one account folder (undefined = the user's own CLI login). */
-export function accountEnvironment(provider: Provider, directory?: string) {
+function accountEnvironment(provider: Provider, directory?: string) {
   if (directory !== undefined && (!isAbsolute(directory) || directory.includes('\0')))
     throw new Error('INVALID_PROFILE_DIRECTORY');
   const env = provider === 'codex-cli' ? codexEnvironment() : subscriptionEnvironment();
