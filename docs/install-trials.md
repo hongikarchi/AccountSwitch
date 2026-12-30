@@ -1,0 +1,45 @@
+# Trying the real installs
+
+For issues #1 and #31 only: the steps of a first real install run. How to test anything else is in `PLAN.md`, section 2.
+
+## Windows (#1), in order
+
+Windows Sandbox proves (what has run and what has not is in the issue):
+
+1. The portable build with a scratch `ACCOUNTSWITCH_DATA`: a check reports everything missing and PATH comes from the registry.
+2. Base group in auto mode. winget is absent, so ENOENT leads to each fallback: Git, Node MSI, Python. One fallback passes its hash check on the real file.
+3. Node `spawn` of the Git and Python installers works, with no error 740 and no blocked hidden window. `/norestart` is accepted by the Python bundle; note its exit code when a restart is pending.
+4. Downloads pass the allowlist on the real redirects: github.com to release-assets, claude.ai to downloads.claude.ai, astral.sh.
+5. The `uv` and `claude` scripts work through `iex` on the saved copy with `-NonInteractive`. Record whether `claude.exe install` writes `~/.claude.json`; if it does not, drop the lock from that step (it can hold the account lock for up to 15 minutes, SPEC 3.7).
+6. `codex` installs through `node npm-cli.js`.
+7. `py-packages` installs. Note whether `rtree` builds on 3.13.
+8. `env`: the read-PATH script runs for real, the value stays `REG_EXPAND_SZ` with other entries untouched, the policy is `RemoteSigned`, `PYTHONUTF8=1`.
+9. A new `cmd` window finds git, node, uv, uvx, py, claude and codex.
+10. Blender group: on a PC without Blender check the MSI fallback. On one with 5.2 check that Blender and its preferences stay unchanged. Neither run installs an MCP add-on or startup script.
+11. No run registers an MCP server: `~/.claude.json` and `~/.codex/config.toml` hold the same servers before and after. On a PC set up by 0.3.27 or older, 정리 removes `rhino`, `cordyceps` and `blender` from both after its question, leaves every other server, and the backup holds the removed ones. With a project Codex CLI knows whose `.codex/config.toml` has only `[mcp_servers.rhino.env]`, Codex's `rhino` stays and the row names the project; after removing the old project entry, 정리 takes it and Codex CLI opens in the project.
+12. Rhino missing: `rhino` is `needs-user`, its settings are `skipped`, and the run finishes.
+13. Cancel during a slow install: the tree dies after the grace period, and only that tree. Quit during a run: the dialog, then a gentle stop.
+14. The log has no tokens and no environment values. Note timings.
+15. Paseo (#23): winget is absent, so the `Paseo-Setup-<version>-x64.exe /S /currentuser` fallback runs. It lands in `%LOCALAPPDATA%\Programs\Paseo` with no prompt and does not start Paseo. Start Paseo once, quit it, and `paseo-settings` then turns `keepRunningAfterQuit` on; Paseo's 설정 → 데몬 shows it on. With Paseo running, `paseo-settings` is `needs-user` and the file is unchanged.
+
+The Sandbox cannot prove these; they need the user on a real PC:
+
+- 아니요 on a real prompt for `msiexec` and the Python bundle (1602 or 1223, SPEC 3.6). Reports say the Sandbox runs without a prompt.
+- In a disposable Windows installation, test #318 with Rhino and Blender closed. Verify all backups before checking the removed Yak packages, Blender scripts and launcher. Check fast control still works.
+- Disable the add-on once and confirm the module name leaves `userpref.blend` (SPEC 3.3).
+
+## macOS (#31), in order
+
+The steps of SPEC 3.12; what has run and what has not is in the issue. No install is ever started on a development Mac by an agent: the user runs this, on a Mac (or a fresh user account on it) where the programs are missing.
+
+1. `npm run build:mac`, then open `release/mac/AccountSwitch.app` with a scratch `ACCOUNTSWITCH_DATA`. The 설치 tab shows the first screen ("이 Mac 준비"), then the cards Claude Code, Codex CLI and Paseo; Rhino and Blender are not there.
+2. 점검만: what is already on the Mac reads 설치됨 with its version, wherever it came from (Homebrew, nvm). No window from Apple opens during a check.
+3. Git on a Mac without the Command Line Tools: the check says missing, 설치 opens Apple's window, the row says to press 설치 there, and 다시 확인 afterwards reads 설치됨.
+4. `gh`, `node`, `uv`: each lands in `~/.local/bin` or `~/.local/node`, passes its hash check on the real file, and no password is asked. Downloads pass the host list on the real redirects (github.com to release-assets, claude.ai to downloads.claude.ai, astral.sh).
+5. `python`: `uv python install 3.13` puts `python3.13` in `~/.local/bin`; `python3` still answers what it did before.
+6. `py-packages`: `uv pip install --python … --break-system-packages` installs into the uv-managed 3.13, and the check then finds every package. Note the macOS version if `pyproj` or `rhino3dm` fails.
+7. `claude` and `codex`: installed, the 계정 tab finds both without a restart of the app, and `codex` is `~/.local/bin/codex`.
+8. `paseo`: `Paseo.app` is in `~/Applications`, opens without a Gatekeeper warning, and no disk image stays attached (`hdiutil info`). After one start and quit of Paseo, `paseo-settings` turns the setting on; with Paseo running it is `needs-user` and the file is unchanged.
+9. `env` and the PATH block: `~/.zshrc` has the block once, with a `.accountswitch-bak` of the file as it was; a second run changes nothing; a new Terminal window finds gh, node, uv, python3.13, claude and codex.
+10. Quit during a slow install (메뉴 막대의 종료 and ⌘Q): the question shows with 아니요 as the default; 아니요 keeps the run going; 끝내기 stops it gently. Closing the window asks nothing.
+11. The log has no tokens and no environment values.
