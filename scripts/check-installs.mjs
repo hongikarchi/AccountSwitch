@@ -231,15 +231,32 @@ const APPS = {
 };
 const python = mac ? 'python3.13' : 'py -3.13';
 const MODULES =
-  'openpyxl, pypdf, pdfplumber, pymupdf, PIL, numpy, requests, bs4, dotenv, shapefile, pyproj, shapely, rtree, rhino3dm, trimesh';
+  'openpyxl pypdf pdfplumber pymupdf PIL numpy requests bs4 dotenv shapefile pyproj shapely rtree rhino3dm trimesh';
 const COMMANDS = {
   uv: 'uv --version && uvx --version',
   python: `${python} --version`,
-  'py-packages': `${python} -c "import ${MODULES}; print('all of them')"`,
   blender: `"${process.env.ProgramFiles}\\Blender Foundation\\Blender 5.3\\blender.exe" --version`,
 };
 const plugin = (name) => () => inNewShell('claude plugin list')?.includes(`${name}@`) && 'listed';
+/** Loads each package, since one that is there can still miss a file of the system. */
+function lookAtPackages() {
+  const file = join(mkdtempSync(join(tmpdir(), 'check-installs-')), 'load.py');
+  writeFileSync(
+    file,
+    `import importlib
+for name in "${MODULES}".split():
+    try:
+        importlib.import_module(name)
+    except Exception as error:
+        print(name + ":", error)
+`,
+  );
+  const said = inNewShell(`${python} "${file}"`);
+  expect('py-packages', !said, said);
+  return said !== undefined && 'tried';
+}
 const LOOKS = {
+  'py-packages': lookAtPackages,
   figma: plugin('figma'),
   kordoc: plugin('kordoc'),
   env: () =>
@@ -477,7 +494,15 @@ const table = [
   '| item | before | after | seconds | wrong |',
   '|---|---|---|---|---|',
   ...[...rows].map(([name, one]) =>
-    ['', name, one.before, one.after, one.seconds, one.wrong.join('; ') || '-', ''].join(' | '),
+    [
+      '',
+      name,
+      one.before,
+      one.after,
+      one.seconds,
+      one.wrong.join('; ').replace(/\s+/g, ' ') || '-',
+      '',
+    ].join(' | '),
   ),
   '',
 ].join('\n');
