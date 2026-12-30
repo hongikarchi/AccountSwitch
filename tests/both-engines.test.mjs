@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { compareEngines } from './helpers/engine/both-engines.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
 
 const prepare = ({ directory, home }) => {

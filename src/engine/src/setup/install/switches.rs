@@ -144,14 +144,12 @@ fn settings_in(bytes: Option<&[u8]>, ours: &Value) -> Result<Value, Refused> {
     settings.filter(is_known).ok_or(conflict(UNREADABLE))
 }
 
-/// A JSON file that a person may have written.
+/// A JSON file that a person may have written; nothing when it is no JSON or no clean UTF-8, which would
+/// not come out the same after a change.
 pub fn parse(bytes: &[u8]) -> Option<Value> {
-    json::parse(
-        bytes
-            .strip_prefix(BYTE_ORDER_MARK.as_bytes())
-            .unwrap_or(bytes),
-    )
-    .ok()
+    let text = std::str::from_utf8(bytes).ok()?;
+    let text = text.strip_prefix(BYTE_ORDER_MARK).unwrap_or(text);
+    json::parse(text.as_bytes()).ok()
 }
 
 /// JSON for the place of `bytes`, with the indentation, the line ends and the byte order mark of those.

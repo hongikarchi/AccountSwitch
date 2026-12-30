@@ -7,7 +7,7 @@ import { confirmationsFor } from '../src/ui/setup/setup-sentences.ts';
 import { itemOf, ok, PROGRAMS, withRunner } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const BLENDER_FOLDER = `${PROGRAMS}\\Blender Foundation`;
 const other = (id) => ({ id, status: 'version-mismatch', pinnedVersion: 'x', foundVersion: '1.0' });

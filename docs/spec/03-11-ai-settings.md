@@ -109,7 +109,7 @@ What was written is kept in the data folder, `ai-settings.json`: `{ "version": 1
   - Different hash: it was changed since. It is 바꾸기, like a skill: backed up and replaced, and named on the row.
 - The same UTF-8 round-trip rule as 3.8 holds. A file that would not survive it is left alone, and its row says so.
 
-**`settings.json`.** Read as JSON; a file that does not parse is 건너뜀, never overwritten. Objects merge key by key, and anything else (strings, numbers, booleans, arrays) is one value.
+**`settings.json`.** Read as JSON; a file that does not parse, or is not clean UTF-8 by the rule above, is 건너뜀, never overwritten. Objects merge key by key, and anything else (strings, numbers, booleans, arrays) is one value.
 - Each key the file lacks is added.
 - The hooks of the notice about a short account and of the line after a clone are added beside the user's own hooks (below).
 - A key that is there keeps its value, whatever the content says.
@@ -187,7 +187,7 @@ It is never marked as required (`paseo plugin require`): Paseo does not start wi
 
 - **Off** removes exactly the handlers whose argument is that script's path, and the lists and the `hooks` object that turning on had to make (`newsMade` in `ai-settings.json`), once they are empty. Every other value of the file, the user's own hooks on the same events included, keeps its place.
 - **The state shown is the file's**: on when a handler of ours is in it. So a file changed by hand, or by another program, is never shown wrong.
-- **It cannot be turned on**, and says why, while the skill's script is not installed (AI 작업 설정 comes first), while Claude Code is older than 2.1.335 (an older one does not know `Interrupt` and opens a dialog at its start about a name it does not know), and during a run. A `settings.json` that is not JSON, or whose `hooks` have another form, is left alone.
+- **It cannot be turned on**, and says why, while the skill's script is not installed (AI 작업 설정 comes first), while Claude Code is older than 2.1.335 (an older one does not know `Interrupt` and opens a dialog at its start about a name it does not know), and during a run. A `settings.json` that is not JSON or not clean UTF-8, or whose `hooks` have another form, is left alone.
 - **Writing** is as above: a backup first (`accountswitch-question-news-…`), the form of the file as in `settings.json` above, one step. A running Claude Code may write the file at the same moment, so it is read again just before the write; when it changed, the change is worked out again, three times at most.
 - **Routes**: `GET /api/v1/setup/question-news` answers `{ on }`, and `PUT` with `{ on }` sets it and answers the same, or a code: `HOOKS_NOT_INSTALLED`, `QUESTION_NEWS_CLAUDE_OLD`, `HOOKS_SETTINGS_UNREADABLE`, `HOOKS_SETTINGS_BUSY`, `SETUP_RUN_ACTIVE`. The code is `src/core/setup/hook-switch.ts` and `own-hooks.ts`.
 

@@ -19,7 +19,7 @@ import { compareEngines } from './helpers/engine/both-engines.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 import { FAKE_SECURITY, openStore, writeStore } from './helpers/key-store.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
 const READER = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/secret.mjs', import.meta.url),

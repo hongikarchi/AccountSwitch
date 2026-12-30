@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { listen } from '../src/server/listen.ts';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // Quitting while an expired login is being renewed (SPEC 2.3). main.ts ends the process as soon as
 // close() resolves, so what is not on disk by then is lost. A scratch home, logins in files (never

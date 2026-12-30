@@ -1,7 +1,6 @@
 // `npm run test:rust`: builds the Rust engine (src/engine) and asks it what the tests ask the Node
 // engine. Only the files that start an engine run; the others do not depend on which one it is.
-// What it does not answer yet is in tests/helpers/engine/rust-not-yet/ and is skipped. Test files
-// named after the command run alone; other options go to `node --test`.
+// Test files named after the command run alone; other options go to `node --test`.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

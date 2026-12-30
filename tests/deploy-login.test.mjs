@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { changedFrom, engineTests, written } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here. What is taken
 // from the texts that wrangler and vercel print is in connection-answers.test.mjs.

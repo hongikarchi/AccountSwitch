@@ -2,7 +2,6 @@
 //! for each program says what was put where; a file that is not as its receipt says is never touched.
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use super::{
     files,
@@ -11,7 +10,7 @@ use super::{
 use crate::{
     json,
     setup::{
-        check::{text, Pass},
+        check::{paths::folder_of, sha256, text, Pass},
         stop::Stop,
     },
 };
@@ -403,15 +402,6 @@ fn put(
         return Err(failed("다른 연결 파일이 있어 덮어쓰지 않았습니다."));
     }
     Ok(existing)
-}
-
-fn folder_of(path: &str) -> &str {
-    path.rsplit_once('\\').map_or("", |(folder, _)| folder)
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    let hash = Sha256::digest(bytes);
-    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// A file of the fast control that this program brings. A test has its name in it.

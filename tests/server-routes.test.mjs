@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test, before } = engineTests(import.meta);
+const { test, before } = engineTests();
 
 // What the server says before an area gets a request: who is refused, in which order, and with
 // what words. What each area answers is in the test of that area.

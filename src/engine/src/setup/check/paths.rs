@@ -56,6 +56,11 @@ fn root_length(separator: char, path: &str) -> usize {
     length + usize::from(path[length..].starts_with(separator))
 }
 
+/// The folder that a Windows path is in.
+pub fn folder_of(path: &str) -> &str {
+    path.rsplit_once('\\').map_or("", |(folder, _)| folder)
+}
+
 /// The drive or the shared folder that a full path of Windows is on.
 pub fn drive(path: &str) -> &str {
     &path[..root_length('\\', path)]

@@ -12,7 +12,7 @@ import { SetupService } from '../src/core/setup/service.ts';
 import { answerFor } from './helpers/engine/pc-answers.mjs';
 import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // The switches that add our hooks to Claude Code's settings.json and take them out again (SPEC
 // 3.11, ADR-045, ADR-048), by the engine under test on a pretend PC: every file is in a map.

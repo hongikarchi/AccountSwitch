@@ -31,7 +31,7 @@ import {
 } from './helpers/engine/start-engine.mjs';
 import { writeStore } from './helpers/key-store.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const needsRust = { skip: engine === 'node' && 'asks the Rust engine too' };
 const windows = process.platform === 'win32';
 const SCRIPT = fileURLToPath(new URL('../scripts/compare-engines.mjs', import.meta.url));

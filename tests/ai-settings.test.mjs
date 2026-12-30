@@ -24,7 +24,7 @@ import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
 import { itemOf, until, withRunner } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const HOME = 'C:\\Users\\tester';
 const RULES = `${HOME}\\.claude\\CLAUDE.md`;

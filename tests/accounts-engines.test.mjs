@@ -21,7 +21,7 @@ import {
 import { compareEngines } from './helpers/engine/both-engines.mjs';
 import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const compared = { skip: engine === 'node' && 'asks the Rust engine too' };
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';

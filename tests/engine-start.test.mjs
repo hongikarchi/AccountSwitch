@@ -17,7 +17,7 @@ import {
   written,
 } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // What the PC program relies on when it starts an engine and ends it (SPEC 2.5), and that what the
 // tests hand to one (docs/PLAN.md section 2) does nothing in an installed one.

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { changedFrom, engineTests, written } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here. What is taken from the
 // texts that gh and git print is in connection-answers.test.mjs.

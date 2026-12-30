@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { CLAUDE, CODEX, MINUTE, claudeUsage, computer, get, until } from './helpers/accounts.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const updated = { skip: engine === 'node' && 'only the Rust engine counts' };
 const ENDED = { expiresAt: Date.now() - MINUTE, refreshToken: 'r', scopes: ['user:inference'] };
 const REFUSED = [400, { error: 'invalid_grant' }];

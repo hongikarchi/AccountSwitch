@@ -16,7 +16,7 @@ import { BIN as MAC_BIN, runItems, withMacRunner } from './helpers/setup-mac-hel
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const CLAUDE = `${BIN}\\claude.exe`;
 const FIGMA = 'figma@claude-plugins-official';

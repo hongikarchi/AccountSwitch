@@ -1,7 +1,7 @@
 import { posix, win32 } from 'node:path';
 import type { AiContent } from './ai-content.ts';
 import type { AiPrefs } from './ai-settings-prefs.ts';
-import { jsonLike, sha256Hex } from './edit-file.ts';
+import { isPlainText, jsonLike, parseJson, sha256Hex } from './edit-file.ts';
 import { isObject } from './json.ts';
 import { CLONE_HINT, hasHooks, LOW_USAGE_NOTICE, takesHooks, withHooks } from './own-hooks.ts';
 import { RETIRED_SKILL_FILES } from './retired-skill-files.ts';
@@ -182,10 +182,6 @@ export function placesOf(platform: string, home: string, paseoHome?: string): Pl
   };
 }
 
-/** A file that decodes and encodes back to the same bytes, with no NUL (SPEC 3.8's rule). */
-const plainText = (bytes: Buffer) =>
-  !bytes.includes(0) && Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes);
-
 function rulesRow(
   id: string,
   label: string,
@@ -201,7 +197,7 @@ function rulesRow(
     const text = composeRules(content, undefined);
     return { ...base, action: 'add', apply: { kind: 'file', path, text, hash: ruleHash(text) } };
   }
-  if (!plainText(bytes))
+  if (!isPlainText(bytes))
     return { ...base, action: 'skip', detail: `${label}이 UTF-8 파일이 아니라서 그대로 둡니다.` };
   const current = bytes.toString('utf8');
   const text = composeRules(content, current);
@@ -256,12 +252,7 @@ function settingsRow(reader: AiReader, places: Places, content: string, prefs: A
         text: jsonLike(undefined, addHooks(ours, reader, places, prefs).settings),
       },
     } satisfies PlannedRow;
-  let current: unknown;
-  try {
-    current = JSON.parse(bytes.toString('utf8').replace(/^﻿/, ''));
-  } catch {
-    current = undefined;
-  }
+  const current = parseJson(bytes);
   if (!isObject(current))
     return {
       ...base,

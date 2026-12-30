@@ -39,10 +39,26 @@ export function applyMarkedBlock(
 const BACKUP_SUFFIX = '.accountswitch-bak';
 
 /**
+ * Whether decoding and encoding again gives the same bytes. When it does not (UTF-16, CP949), a write
+ * would destroy the rest. A NUL byte counts too, because UTF-16 without a byte order mark can pass
+ * that test.
+ */
+export const isPlainText = (bytes: Buffer) =>
+  !bytes.includes(0) && Buffer.from(bytes.toString('utf8'), 'utf8').equals(bytes);
+
+/** A JSON file that a person may have written; undefined when it is no JSON or no plain text. */
+export function parseJson(bytes: Buffer): unknown {
+  if (!isPlainText(bytes)) return undefined;
+  try {
+    return JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * A file this code may rewrite. `missing` is only a file that does not exist; `read-error` could be
- * anything, and must not be taken for an empty file. `not-text`: decoding and encoding again would
- * not give the same bytes (UTF-16, CP949), so a write would destroy the rest. A NUL byte counts too,
- * because UTF-16 without a byte order mark can pass that test.
+ * anything, and must not be taken for an empty file. `not-text`: see isPlainText.
  */
 export function readForEdit(files: InstallFiles, path: string) {
   let bytes: Buffer | undefined;
@@ -52,10 +68,8 @@ export function readForEdit(files: InstallFiles, path: string) {
     return { state: 'read-error' as const };
   }
   if (!bytes) return { state: 'missing' as const };
-  const text = bytes.toString('utf8');
-  if (bytes.includes(0) || !Buffer.from(text, 'utf8').equals(bytes))
-    return { state: 'not-text' as const };
-  return { state: 'text' as const, text };
+  if (!isPlainText(bytes)) return { state: 'not-text' as const };
+  return { state: 'text' as const, text: bytes.toString('utf8') };
 }
 
 /** Only a change gets here. The backup is of the file before the first change, so it is kept after. */

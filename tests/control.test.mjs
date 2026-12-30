@@ -24,7 +24,7 @@ import {
   until,
 } from './helpers/setup-install-helpers.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const controls = catalog.items.filter((item) => item.check.kind === 'window-control');
 const rowOf = (host) => controls.find((item) => item.check.host === host);

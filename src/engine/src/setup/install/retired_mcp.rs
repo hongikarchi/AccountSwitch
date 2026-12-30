@@ -9,7 +9,7 @@ use super::{
 use crate::{
     javascript::now,
     setup::{
-        check::{pc, text},
+        check::{paths::folder_of, pc, text},
         computer, log,
         stop::Stop,
     },
@@ -109,10 +109,6 @@ fn stop_unless_closed(context: &Context) -> Result<(), Stop> {
         return Err(Stop::needs_user(reason, message));
     }
     Ok(())
-}
-
-fn folder_of(path: &str) -> &str {
-    path.rsplit_once('\\').map_or("", |(folder, _)| folder)
 }
 
 fn name_of(path: &str) -> &str {

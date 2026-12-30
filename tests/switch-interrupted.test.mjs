@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { CLAUDE, CODEX, computer } from './helpers/accounts.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 /** An account P beside the login of the terminal, with the token `mine`. */
 async function fixture(t, { provider = CLAUDE, ...options } = {}) {

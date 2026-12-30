@@ -27,7 +27,7 @@ import { runnerOn } from './helpers/engine/runs.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 import { APPDATA, exit, fakePc, HOME, LOCAL, ok } from './helpers/setup-install-helpers.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const windows = process.platform === 'win32';
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-ai-engines-')));
@@ -58,6 +58,12 @@ const OWN = {
 };
 const own = (indent) => JSON.stringify(OWN, null, indent) + '\n';
 
+/** The text as an old Korean editor saves it: JSON all the same, but for two bytes that are no UTF-8. */
+const inCp949 = (text) => {
+  const [before, after] = text.split('끝').map((part) => Buffer.from(part));
+  return Buffer.concat([before, Buffer.from([0xb3, 0xa1]), after]);
+};
+
 /** `settings.json` as it is before, by what is special about it. */
 const SETTINGS = {
   'three spaces': own(3),
@@ -79,6 +85,7 @@ const SETTINGS = {
   'hooks that are no object': '{\n  "hooks": []\n}\n',
   'event that is no list': '{\n  "hooks": { "Stop": {}, "UserPromptSubmit": "x" }\n}\n',
   'UTF-16': Buffer.from('\uFEFF' + own(2), 'utf16le'),
+  CP949: inCp949(own(2)),
 };
 
 /** The same for a rule file. */
@@ -157,6 +164,7 @@ async function compareSwitches(work) {
 const everySwitch = async (turn) => [
   await turn('PUT', 'low-usage-notice', { on: true }),
   await turn('GET', 'low-usage-notice'),
+  await turn('GET', 'question-news'),
   await turn('PUT', 'question-news', { on: false }),
   await turn('PUT', 'low-usage-notice', { on: false }),
   await turn('GET', 'low-usage-notice'),
@@ -166,7 +174,8 @@ test('the switches of both engines leave the same bytes in a settings.json as pe
   const left = await compareSwitches(async ({ turn, home, settings, choices }) => {
     const steps = {};
     const news = newsIn(join(home, '.claude', 'skills', ...QUESTION_NEWS.script));
-    for (const [name, content] of Object.entries({ ...SETTINGS, 'the news on': news })) {
+    const on = { 'the news on': news, 'the news on in CP949': inCp949(news) };
+    for (const [name, content] of Object.entries({ ...SETTINGS, ...on })) {
       rmSync(choices, { force: true });
       put(settings, content);
       steps[name] = await everySwitch(turn);
@@ -184,8 +193,13 @@ test('the switches of both engines leave the same bytes in a settings.json as pe
     );
   }
   assert.doesNotMatch(left['the news on'].at(-1)[1], /news\.mjs/);
-  for (const name of ['a list', 'a comment', 'a comma at the end', 'UTF-16'])
+  for (const name of ['a list', 'a comment', 'a comma at the end', 'UTF-16', 'CP949'])
     assert.equal(left[name].at(-1)[1], Buffer.from(SETTINGS[name]).toString('latin1'), name);
+  for (const name of ['UTF-16', 'CP949', 'the news on in CP949']) {
+    const [turned, , isOn] = left[name].map(([answer]) => answer);
+    assert.deepEqual(turned, [409, { code: 'HOOKS_SETTINGS_UNREADABLE' }], name);
+    assert.deepEqual(isOn, [200, { on: false }], name);
+  }
 });
 
 for (const what of ['file', 'folder'])
@@ -316,7 +330,7 @@ test(
     for (const name of ['CRLF', 'a byte order mark', 'a tab', 'the news on'])
       assert.match(answers[name][1], /autoCompactWindow/, name);
     assert.doesNotMatch(answers.CRLF[1], /[^\r]\n/);
-    for (const name of ['a list', 'a comment', 'a comma at the end', 'UTF-16'])
+    for (const name of ['a list', 'a comment', 'a comma at the end', 'UTF-16', 'CP949'])
       assert.equal(answers[name][1], Buffer.from(SETTINGS[name]).toString('latin1'), name);
   },
 );

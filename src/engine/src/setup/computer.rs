@@ -14,7 +14,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use super::{check::stuck_update, node};
+use super::{check::stuck_update, install::switches, node};
 use crate::{
     json,
     programs::{self, Provider},
@@ -272,10 +272,7 @@ fn copy(from: &Value, to: &mut Value, name: &str, is_right: fn(&Value) -> bool) 
 pub fn is_on(switch: &str) -> bool {
     let home = home();
     let settings = fs::read(home.join(".claude").join("settings.json"));
-    let settings = settings.ok().and_then(|settings| {
-        let text = settings.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&settings);
-        json::parse(text).ok()
-    });
+    let settings = settings.ok().and_then(|it| switches::parse(&it));
     let ours = facts()["switches"][switch].take();
     let script = ours["script"].as_str().unwrap_or_default();
     let script = format!("{}/{script}", home.join(".claude/skills").display());

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { CLAUDE, CODEX, codexLogin, computer, get, put, until } from './helpers/accounts.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const claudeLogin = (pc, id, token, account, extra = {}) => {
   const { credentials, config } = pc.files(pc.folder(id));

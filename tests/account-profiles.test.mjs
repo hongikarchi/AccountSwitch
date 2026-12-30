@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { CLAUDE, CODEX, computer, get, put } from './helpers/accounts.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const NOT_FOUND = ['PROFILE_NOT_FOUND', 404];
 const INVALID = ['INVALID_INPUT', 400];
