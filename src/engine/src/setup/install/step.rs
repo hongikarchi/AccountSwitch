@@ -26,7 +26,7 @@ use crate::{
 };
 
 /// The variable by which Claude Code knows that it runs within itself.
-const SESSION: &str = "CLAUDECODE";
+pub const SESSION: &str = "CLAUDECODE";
 /// Windows PowerShell by its full path, so nothing else called that can answer.
 pub const POWERSHELL: &str = "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 pub const REBOOT_NOTE: &str = "PC를 다시 시작해야 설치가 마무리됩니다.";

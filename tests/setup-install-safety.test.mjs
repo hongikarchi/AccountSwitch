@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { symlinkSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathExists, realCheckDeps } from '../src/core/setup/check-deps.ts';
@@ -118,6 +118,32 @@ test('the real read: undefined only for a missing file, and any other error reac
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test(
+  'the real write keeps the mode of a file that is there, also through a link',
+  { skip: process.platform === 'win32' && 'modes' },
+  async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'accountswitch-install-mode-'));
+    try {
+      const modeOf = async (path) => (await stat(path)).mode & 0o7777;
+      const [file, link, usual] = ['a.json', 'link.json', 'usual'].map((it) => join(folder, it));
+      realInstallFiles.write(file, '{}');
+      await writeFile(usual, '');
+      assert.equal(await modeOf(file), await modeOf(usual), 'a new file');
+      await symlink('a.json', link);
+      // The last is more than a umask leaves of it.
+      for (const mode of [0o600, 0o640, 0o666])
+        for (const path of [file, link]) {
+          await chmod(file, mode);
+          realInstallFiles.write(path, '[]');
+          assert.equal(await modeOf(file), mode, path);
+        }
+      assert.ok((await lstat(link)).isSymbolicLink());
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  },
+);
 
 // --- Finding 2: no restart on its own, and the user hears about a pending one
 

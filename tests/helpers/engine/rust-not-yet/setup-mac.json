@@ -1,33 +1,5 @@
 {
   "setup-runner.test.mjs": [
-    "py-packages installs only what the check found missing, in one pip call",
-    "the Python packages need Python, and all of them install at once when it is there",
     "a fresh PC in auto mode: base group, in order, nothing but the planned programs"
-  ],
-  "setup-mac.test.mjs": [
-    "installing Git opens Apple's window and leaves the rest to the user",
-    "gh: the newest zip is hashed, unpacked, and its program put in ~/.local/bin",
-    "gh: a download that does not match its hash is never unpacked",
-    "gh: an archive without the program installs nothing",
-    "node: the newest LTS tarball becomes ~/.local/node, and its bin goes on the terminal PATH",
-    "node: a ~/.local/node that already exists is never replaced",
-    "uv: the script is saved through the host list and run by sh, without editing profiles",
-    "python: uv installs 3.13, and an item without uv waits for it",
-    "a uv that went away since the check: the item says to install it first",
-    "packages are asked of the interpreter itself, and only the missing ones are installed",
-    "codex: npm runs as node with the npm script, under the prefix ~/.local",
-    "paseo: the disk image is hashed, attached read only, copied to ~/Applications and detached",
-    "paseo: a failed copy still detaches the image and leaves no half app",
-    "paseo: a download that does not match its hash is never attached",
-    "Design System installs in the user applications folder from the verified disk image",
-    "env: missing until the profile names ~/.local/bin; the run adds it after what is there",
-    "env: a second run writes nothing, and a later folder joins the same block",
-    "env: a profile with broken markers, or that is not UTF-8 text, is left alone",
-    "env: bash gets the file it reads, and an unknown shell gets nothing written",
-    "a run on an empty Mac goes in catalog order and holds back what waits for the user"
-  ],
-  "setup-ego-lite.test.mjs": [
-    "macOS: the image and its app are checked, the app copied, and the row says to open it once",
-    "macOS: an image of another signer is never attached, and another app in it never copied"
   ]
 }

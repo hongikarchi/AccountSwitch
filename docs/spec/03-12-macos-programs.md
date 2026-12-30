@@ -59,7 +59,7 @@ export PATH="$PATH:$HOME/.local/bin:$HOME/.local/node/bin"
 - The file is `~/.zshrc` for zsh, the default shell (`$ZDOTDIR/.zshrc` when that is set). For bash it is the first that exists of `~/.bash_profile`, `~/.bash_login`, `~/.profile`, and `~/.bash_profile` when none does. Any other login shell: nothing is written, and the `env` item ends `needs-user` (reason `SHELL_UNKNOWN`) naming the folder to add by hand.
 - Only what is missing is written, and never twice: a folder already on the terminal PATH is not added, the block exists once, and adding a folder rewrites that block's one line. Nothing outside the two marker lines is changed. A file with the markers more than once or out of order is left alone (`needs-user`, reason `PROFILE_OPEN`).
 - Appended to `$PATH`, not put in front, so nothing the user already runs changes.
-- The file rules of 3.8 apply: the UTF-8 round trip, a `.accountswitch-bak` copy before the first change, a symbolic link stays one, a missing file is created. Only an install run writes; a check only reads the file.
+- The file rules of 3.8 apply: the UTF-8 round trip, a `.accountswitch-bak` copy before the first change, a symbolic link stays one, a missing file is created. A file that is written again, this one or any other the setup changes, keeps its permissions (its mode; on Windows nothing sets them). Only an install run writes; a check only reads the file.
 - A terminal that is already open keeps its PATH; the `env` item's message says to open a new one. The engine itself does not need the profile (above).
 - The `env` item has no other part on macOS: there is no execution policy, and Python already reads and writes UTF-8 there.
 

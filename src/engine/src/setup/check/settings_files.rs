@@ -48,21 +48,31 @@ impl Pass {
     /// which is the login shell's, or by our block in the profile.
     pub(super) fn shell_path(&self, spec: &Value) -> Value {
         let profile = self.profile().and_then(|file| pc::text(&file));
-        let ours = profile_folders(&profile.unwrap_or_default(), &self.home);
-        let start = pc::start_path();
-        let has = |folder: &str| {
-            paths::mac_list_has(&start, folder) || paths::mac_list_has(&ours, folder)
-        };
-        let folders = texts(&spec["folders"]).map(|folder| self.path(folder));
-        of_parts(
-            folders
-                .map(|folder| part("user-path", "프로그램 경로", has(&folder)))
-                .collect(),
-        )
+        let profile = profile.unwrap_or_default();
+        let has = |folder| self.is_on_terminal_path(&self.path(folder), &profile);
+        let parts = texts(&spec["folders"]);
+        let parts = parts.map(|folder| part("user-path", "프로그램 경로", has(folder)));
+        of_parts(parts.collect())
+    }
+
+    /// Whether a new terminal finds this folder. `profile` is what is in the file of the shell.
+    pub fn is_on_terminal_path(&self, folder: &str, profile: &str) -> bool {
+        let ours = profile_folders(profile, &self.home).join(":");
+        paths::mac_list_has(&pc::start_path(), folder) || paths::mac_list_has(&ours, folder)
+    }
+
+    /// The same file with these folders in our block too, and nothing else of it changed. The error is
+    /// what the row says about one that must stay as it is.
+    pub fn profile_with(&self, profile: &str, more: &[String]) -> Result<String, &'static str> {
+        let folders = [&profile_folders(profile, &self.home), more].concat();
+        let line = profile_line(&folders, &self.home)
+            .ok_or("경로에 쓸 수 없는 글자가 있어서 터미널 설정 파일을 그대로 뒀습니다.")?;
+        with_our_line(profile, &line)
+            .ok_or("터미널 설정 파일의 AccountSwitch 표시가 예상과 달라서 그대로 뒀습니다.")
     }
 
     /// The file that the login shell reads for a new terminal; none for a shell we do not know.
-    fn profile(&self) -> Option<String> {
+    pub fn profile(&self) -> Option<String> {
         let shell = pc::variable("SHELL").unwrap_or("/bin/zsh".to_owned());
         match shell.trim_end_matches('/').rsplit('/').next()? {
             "zsh" => {
@@ -134,8 +144,8 @@ impl Pass {
     }
 }
 
-/// The folders that our block names, as a list like PATH; empty without a block.
-fn profile_folders(profile: &str, home: &str) -> String {
+/// The folders that our block names; none without a block.
+fn profile_folders(profile: &str, home: &str) -> Vec<String> {
     let block = profile.find(PROFILE_START).and_then(|start| {
         let end = profile.find(PROFILE_END)?;
         profile.get(start + PROFILE_START.len()..end)
@@ -147,11 +157,56 @@ fn profile_folders(profile: &str, home: &str) -> String {
         .map_or("", |it| it.get(1).map_or("", |it| it.as_str()));
     let folders = folders
         .split(':')
+        .filter(|folder| !folder.is_empty())
         .map(|folder| match folder.strip_prefix("$HOME") {
             Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{home}{rest}"),
             _ => folder.to_owned(),
         });
-    folders.collect::<Vec<_>>().join(":")
+    folders.collect()
+}
+
+/// The one line of our block. A folder under the home folder is written with `$HOME`. Within the quotes
+/// `$`, a backtick, `"` and `\` mean something to the shell, so a folder with anything but plain
+/// characters is refused: `None`.
+fn profile_line(folders: &[String], home: &str) -> Option<String> {
+    let is_plain = |it: char| it.is_ascii_alphanumeric() || "_./ -".contains(it);
+    let written = folders.iter().map(|folder| {
+        let in_home = folder.strip_prefix(home);
+        let in_home = in_home.filter(|rest| rest.is_empty() || rest.starts_with('/'));
+        let rest = in_home.unwrap_or(folder);
+        let is_safe = folder.starts_with('/') && rest.chars().all(is_plain);
+        let start = if in_home.is_some() { "$HOME" } else { "" };
+        is_safe.then(|| format!("{start}{rest}"))
+    });
+    let written = written.collect::<Option<Vec<_>>>()?.join(":");
+    Some(format!(r#"export PATH="$PATH:{written}""#))
+}
+
+/// Puts the line between our two marks, which come at the end when there are none (`applyMarkedBlock`
+/// of `edit-file.ts`). `None` when they are not one pair in order: what they mean is a guess then.
+fn with_our_line(profile: &str, line: &str) -> Option<String> {
+    let has_windows_lines = profile.contains("\r\n");
+    let newline = if has_windows_lines { "\r\n" } else { "\n" };
+    let count = |mark| profile.matches(mark).count();
+    let (before, after) = match (count(PROFILE_START), count(PROFILE_END)) {
+        (0, 0) => {
+            let gap = match profile {
+                "" => String::new(),
+                _ if profile.ends_with('\n') => newline.to_owned(),
+                _ => newline.repeat(2),
+            };
+            let after = format!("{PROFILE_END}{newline}");
+            (format!("{profile}{gap}{PROFILE_START}"), after)
+        }
+        (1, 1) => {
+            let (before, rest) = profile.split_once(PROFILE_START)?;
+            let (_, after) = rest.split_once(PROFILE_END)?;
+            let after = format!("{PROFILE_END}{after}");
+            (format!("{before}{PROFILE_START}"), after)
+        }
+        _ => return None,
+    };
+    Some(format!("{before}{newline}{line}{newline}{after}"))
 }
 
 #[cfg(test)]
@@ -161,7 +216,7 @@ mod tests {
     #[test]
     fn only_our_block_of_the_profile_counts() {
         let line = r#"export PATH="$PATH:$HOME/.local/bin:$HOMES/b:/opt/a""#;
-        let folders = |text: &str| profile_folders(text, "/Users/a");
+        let folders = |text: &str| profile_folders(text, "/Users/a").join(":");
         let ours = format!("x\n{PROFILE_START}\n{line}\n{PROFILE_END}\n");
         assert_eq!(folders(&ours), "/Users/a/.local/bin:$HOMES/b:/opt/a");
         assert_eq!(folders(line), "");
@@ -173,5 +228,53 @@ mod tests {
             folders(&format!("{PROFILE_START}\n# {line}\n{PROFILE_END}")),
             ""
         );
+    }
+
+    #[test]
+    fn a_folder_is_written_so_that_the_shell_reads_just_that() {
+        let line = |folder: &str| profile_line(&[folder.to_owned()], "/Users/가");
+        for (folder, written) in [
+            ("/Users/가", "$HOME"),
+            ("/Users/가/.local/bin", "$HOME/.local/bin"),
+            ("/opt/my tools/a-b_1", "/opt/my tools/a-b_1"),
+        ] {
+            let expected = format!(r#"export PATH="$PATH:{written}""#);
+            assert_eq!(line(folder), Some(expected));
+        }
+        for folder in [
+            "/a/$(rm -rf x)",
+            "/a/`x`",
+            "/a/\"b",
+            "/a\\b",
+            "relative/bin",
+            "/a:b",
+            "/a\nb",
+            "/Users/가나/bin",
+            "",
+        ] {
+            assert_eq!(line(folder), None, "{folder}");
+        }
+    }
+
+    #[test]
+    fn only_what_is_between_our_marks_is_written() {
+        let block = |line: &str| format!("{PROFILE_START}\n{line}\n{PROFILE_END}\n");
+        let changed = |profile: &str| with_our_line(profile, "new");
+        assert_eq!(changed(""), Some(block("new")));
+        assert_eq!(changed("a\n"), Some(format!("a\n\n{}", block("new"))));
+        assert_eq!(changed("a"), Some(format!("a\n\n{}", block("new"))));
+        let around = |line| format!("a\n{}b", block(line));
+        assert_eq!(changed(&around("old\nolder")), Some(around("new")));
+        let windows = |text: String| text.replace('\n', "\r\n");
+        let of_windows = changed(&windows(around("old")));
+        assert_eq!(of_windows, Some(windows(around("new"))));
+        for broken in [
+            PROFILE_START.to_owned(),
+            PROFILE_END.to_owned(),
+            format!("{PROFILE_END}\n{PROFILE_START}\n"),
+            block("a").repeat(2),
+        ] {
+            assert_eq!(changed(&broken), None, "{broken}");
+        }
     }
 }
