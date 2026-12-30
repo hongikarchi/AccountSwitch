@@ -2,7 +2,7 @@
 //! the run with its items, `step` what the steps share, and each kind of step has a file. Only tests
 //! get here as long as Node installs (ADR-062).
 
-mod ai_settings;
+pub mod ai_settings;
 mod backups;
 mod claude;
 mod content;
@@ -19,6 +19,7 @@ mod run;
 mod script;
 mod shared_mcp;
 mod step;
+pub mod switches;
 mod window_control;
 mod windows;
 mod winget;
@@ -31,13 +32,17 @@ use std::{
 
 use serde_json::{json, Value};
 
-use self::run::{limit, Run, Wanted};
+use self::{
+    run::{limit, Run, Wanted},
+    switches::Switch,
+};
 use super::{
     check::{list, text},
     computer,
 };
 use crate::{
     access::{Refused, INVALID_INPUT},
+    accounts,
     routes::{conflict, texts, Answered, Asked},
 };
 
@@ -63,6 +68,18 @@ pub fn answer(path: &str, asked: &mut Asked) -> Option<Answered> {
         ("POST", "/cancel") => {
             let cancelled = last().and_then(|run| run.cancel());
             cancelled.ok_or(conflict("SETUP_RUN_NOT_ACTIVE"))
+        }
+        ("PUT", "/question-news") => {
+            return Some(asked.json().and_then(|it| turn(Switch::QuestionNews, &it)))
+        }
+        ("PUT", "/low-usage-notice") => {
+            let turned = asked
+                .json()
+                .and_then(|it| turn(Switch::LowUsageNotice, &it));
+            if turned.is_ok() {
+                accounts::low_usage_turned();
+            }
+            return Some(turned);
         }
         _ => return None,
     };
@@ -108,6 +125,23 @@ fn start(input: &Value) -> Result<Value, Refused> {
     let progress = run.progress();
     thread::spawn(move || run.drive());
     Ok(progress)
+}
+
+/// The user's press of one of the two switches.
+fn turn(switch: Switch, input: &Value) -> Answered {
+    let fields = input.as_object().filter(|it| it.len() == 1);
+    let on = fields.and_then(|it| it.get("on")?.as_bool());
+    let on = on.ok_or(INVALID_INPUT)?;
+    if on {
+        switches::can_turn_on(switch)?;
+    }
+    // Held meanwhile, so that no run begins, which may write the same files.
+    let last = LAST.lock().unwrap();
+    if last.1 || last.0.as_ref().is_some_and(|run| run.is_active()) {
+        return Err(conflict("SETUP_RUN_ACTIVE"));
+    }
+    let on = switches::turn(switch, on)?;
+    Ok((200, json!({ "on": on })))
 }
 
 /// What the user says about an item that failed.

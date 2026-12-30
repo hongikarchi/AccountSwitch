@@ -23,7 +23,7 @@ import {
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // Quitting during an install run (SPEC 3.4). Every command here is a fake; nothing real starts.
 

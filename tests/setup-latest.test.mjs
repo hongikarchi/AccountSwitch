@@ -16,7 +16,7 @@ import {
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 /** A reader over the pretend publishers, with some answers changed. */
 const reader =

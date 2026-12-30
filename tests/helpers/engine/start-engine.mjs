@@ -2,21 +2,13 @@
 // own that says its address on standard output and ends when its input closes. What it may see of
 // this computer is only what is written here. ACCOUNTSWITCH_TEST_ENGINE=rust starts the Rust
 // engine instead of the Node one (docs/PLAN.md section 2).
-import test, { after, before } from 'node:test';
+import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-} from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, delimiter, join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -127,31 +119,11 @@ export const written = (file) =>
         .map((line) => JSON.parse(line))
     : [];
 
-/** A list for each part of the engine. */
-const notYet = readdirSync(here('rust-not-yet')).map((part) =>
-  JSON.parse(readFileSync(here(`rust-not-yet/${part}`), 'utf8')),
-);
-
 /**
- * `test` and `before` for the tests that ask an engine. With the Rust one, those that
- * a list in rust-not-yet/ has for their file ("*": all of them) are skipped; a name there that no
- * test has any more fails the file, so that the lists stay true.
+ * `test` and `before` for the tests that ask an engine. The name marks their files: `npm run test:rust`
+ * and `npm run test:changed` look for it, and run those with the Rust engine too.
  */
-export function engineTests({ filename }) {
-  if (engine === 'node') return { test, before };
-  const lists = notYet.map((part) => part[basename(filename)] ?? []);
-  const all = lists.includes('*');
-  const left = new Set(all ? [] : lists.flat());
-  after(() => assert.deepEqual([...left], [], 'in rust-not-yet/, but no test has this name'));
-  const skip = 'not yet in the Rust engine';
-  return {
-    test(name, options, work = options) {
-      const wait = left.delete(name) || all;
-      return test(name, { ...(work === options ? {} : options), ...(wait ? { skip } : {}) }, work);
-    },
-    before: (work) => (all ? undefined : before(work)),
-  };
-}
+export const engineTests = () => ({ test, before });
 
 /** The pretend PC `pc` for the checks that the Rust engine does itself, as node-engine.mjs makes it. */
 async function answersFor(pc, dataDirectory) {

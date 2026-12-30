@@ -36,6 +36,7 @@ use crate::{
     running::{Cancel, Ended},
 };
 pub use claude_update::stuck_update;
+pub use modeling::sha256;
 pub use pc::Request;
 pub use updates::updates;
 

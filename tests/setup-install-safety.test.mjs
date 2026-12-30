@@ -30,7 +30,7 @@ import {
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const NODE = `${PROGRAMS}\\nodejs\\node.exe`;

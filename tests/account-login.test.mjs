@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { CLAUDE, CODEX, computer, until } from './helpers/accounts.mjs';
 import { changedFrom, engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const PROVIDERS = [CLAUDE, CODEX];
 const IN_FILE = ['-c', 'cli_auth_credentials_store="file"', '-c', 'forced_login_method="chatgpt"'];

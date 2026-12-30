@@ -24,7 +24,7 @@ import {
   written,
 } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const { platform } = process;
 const windows = platform === 'win32';
 const FAILED = [500, { code: 'INTERNAL_ERROR' }];

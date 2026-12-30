@@ -227,7 +227,7 @@ fn is_reached(snapshot: &Value, program: &str) -> bool {
     com.contains(&program.to_lowercase())
 }
 
-pub(super) fn sha256(bytes: &[u8]) -> String {
+pub fn sha256(bytes: &[u8]) -> String {
     let hash = Sha256::digest(bytes);
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }

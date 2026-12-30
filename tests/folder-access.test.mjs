@@ -23,7 +23,7 @@ import { basename, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const windows = process.platform === 'win32';
 const onWindows = { skip: !windows && 'Windows permissions' };
 const USERS = '*S-1-5-32-545'; // the group Users, by SID

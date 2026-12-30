@@ -58,7 +58,7 @@ import { runChecks } from './helpers/engine/checks.mjs';
 import { lookupsOf } from './helpers/engine/lookups.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // The 설치 tab on macOS (SPEC 3.12). Every command, download and file here is a fake.
 

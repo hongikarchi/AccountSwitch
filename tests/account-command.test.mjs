@@ -22,7 +22,7 @@ import { LOW_USAGE_NOTICE, withHooks } from '../src/core/setup/own-hooks.ts';
 import { listen } from '../src/server/listen.ts';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test, before } = engineTests(import.meta);
+const { test, before } = engineTests();
 
 // The account-switch skill's command (SPEC 2.6, ADR-042) against the app's own engine: a scratch
 // home and data folder, invented accounts, stand-ins for both CLIs and for the providers. No real

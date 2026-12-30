@@ -27,7 +27,7 @@ import {
 } from './helpers/accounts.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 /** The switch of the notice: both engines look for the hook. */
 function notice(pc, on) {

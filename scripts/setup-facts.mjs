@@ -5,6 +5,7 @@ import { loadAiContent } from '../src/core/setup/ai-content.ts';
 import { PASEO_PLUGIN, RETIRED_SETTINGS, skillsOf } from '../src/core/setup/ai-settings.ts';
 import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
 import { sha256Hex } from '../src/core/setup/edit-file.ts';
+import { NEWS_CLAUDE } from '../src/core/setup/hook-switch.ts';
 import { HOSTS, MAX_REDIRECTS } from '../src/core/setup/install-download.ts';
 import { KNOWN, LOOK, TERMINALS } from '../src/core/setup/install-in-use.ts';
 import { NODE_FILES, RELEASES } from '../src/core/setup/install-latest.ts';
@@ -31,9 +32,11 @@ import { previousRhino } from '../src/core/setup/window-control.ts';
 import { SNAPSHOT_SCRIPT } from '../src/core/system/environment.ts';
 import { MAC_FOLDERS, NODE_FOLDERS } from '../src/core/system/program-places.ts';
 
-const switchOf = ({ script, hooks }) => ({
+const switchOf = ({ name, script, hooks }) => ({
+  name,
   script: script.join('/'),
   events: hooks.map(({ event }) => event),
+  hooks,
 });
 const content = loadAiContent();
 /** A check only compares the files, so their hashes do. */
@@ -50,7 +53,7 @@ const facts = {
   },
   macFolders: MAC_FOLDERS,
   switches: {
-    questionNews: switchOf(QUESTION_NEWS),
+    questionNews: { ...switchOf(QUESTION_NEWS), claude: NEWS_CLAUDE },
     lowUsageNotice: switchOf(LOW_USAGE_NOTICE),
     cloneHint: switchOf(CLONE_HINT),
   },

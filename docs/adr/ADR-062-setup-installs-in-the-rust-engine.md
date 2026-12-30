@@ -22,8 +22,6 @@ After the checks (ADR-061) the installs move to Rust: the run with its items, tw
 | `downloads.rs`, `latest.rs` | downloads through the host list, and the newest version of a publisher |
 | one file for each kind of step | `fn(&Context, step: &Value) -> Result<Outcome, Stop>`; without `step` where the item says it all |
 
-A kind that is not there yet gives `not_yet()`. Its tests are named in a list of `tests/helpers/engine/rust-not-yet/`, one list for each group of kinds that is written on its own, so two that are written at the same time share no file.
-
 - **A step ends in one of two ways.** `Outcome`: it did what it could, and a check says whether the item is there. `Stop`: the item ends here, or, with `fallback`, the next step may try. Node throws the second; here it is the error of a `Result`, so no step can forget it.
 - **A thread for each run**, and one more that sleeps until the current command may be killed. `cancel` ends downloads and the wait for the lock at once; `kill` ends the command later (SPEC 3.4).
 - **A run writes its progress, the log and the files while it holds its progress**, so what the page, the log and `setup-state.json` say has one order.

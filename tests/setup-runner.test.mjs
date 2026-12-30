@@ -46,7 +46,7 @@ import {
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const GH = `${PROGRAMS}\\GitHub CLI\\gh.exe`;
