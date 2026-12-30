@@ -6,7 +6,6 @@ import { macEnginePath } from '../src/core/system/environment.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { SetupService } from '../src/core/setup/service.ts';
 import {
   onTerminalPath,
   PROFILE_END,
@@ -771,6 +770,36 @@ test('paseo: a failed copy still detaches the image and leaves no half app', () 
     },
   ));
 
+test('paseo: a cancel while the app is copied still detaches the image, by force when it must', () => {
+  let running;
+  return withMacRunner(
+    {
+      on: async (request, name, pc) => {
+        if (name === 'ditto') {
+          await running.cancel();
+          return { ...exit(null), cancelled: true };
+        }
+        if (name === 'hdiutil' && request.args[0] === 'detach')
+          return request.args.includes('-force') ? ok() : exit(16, 'Resource busy');
+        return diskImage('Paseo.app/Contents/MacOS/Paseo')(request, name, pc);
+      },
+    },
+    async ({ runner, mac }) => {
+      running = runner;
+      const run = await runItems(runner, ['paseo']);
+      assert.equal(itemOf(run, 'paseo').reason, 'CANCELLED');
+      const [attach, ...detach] = mac.named('hdiutil').map((call) => call.args);
+      const mount = attach.at(-1);
+      assert.deepEqual(detach, [
+        ['detach', mount],
+        ['detach', mount, '-force'],
+      ]);
+      for (const left of [mount, attach[1], `${APPS}/Paseo.app`])
+        assert.equal(mac.has(left), false, left);
+    },
+  );
+});
+
 test('paseo: a download that does not match its hash is never attached', () =>
   withMacRunner(
     { fetch: async (url) => new Response(latestAnswer(url) ?? 'tampered') },
@@ -908,39 +937,38 @@ for (const scenario of ['in place', 'running', 'started during download', 'renam
         files: { [info]: designInfo('0.9.0') },
         running: scenario === 'running' ? ['DesignSystem'] : [],
       },
-      async ({ mac, directory }) => {
-        const service = new SetupService(directory, mac.check.exclusive, mac.check, mac.overrides);
-        try {
-          await service.check();
-          assert.deepEqual(await service.updates(), [
-            { id: 'design-system', installed: '0.9.0', latest: '0.10.0', ours: true },
-          ]);
-          assert.equal(mac.named('hdiutil').length, 0);
-          const rename = mac.files.rename;
-          if (scenario === 'rename fails')
-            mac.files.rename = (from, to) => {
-              if (to === app && from.includes('.installing-')) throw new Error('rename failed');
-              rename(from, to);
-            };
-          service.startRun({ mode: 'check', items: ['design-system'], update: true });
-          await until(() => service.runProgress().phase !== 'running');
-          const item = itemOf(service.runProgress(), 'design-system');
-          assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
-          if (scenario === 'running' || scenario === 'started during download') {
-            assert.equal(item.reason, 'IN_USE');
-            assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+      async ({ runner, mac }) => {
+        const rename = mac.files.rename;
+        if (scenario === 'rename fails')
+          mac.files.rename = (from, to) => {
+            if (to === app && from.includes('.installing-')) throw new Error('rename failed');
+            rename(from, to);
+          };
+        await runner.start({ mode: 'check', items: ['design-system'], update: true });
+        await until(() => runner.progress().phase !== 'running');
+        const item = itemOf(runner.progress(), 'design-system');
+        assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
+        if (scenario === 'running' || scenario === 'started during download') {
+          assert.equal(item.reason, 'IN_USE');
+          assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+          assert.equal(
+            mac.calls.some((call) => /kill/.test(call.program)),
+            false,
+          );
+        } else {
+          assert.equal(item.status, scenario === 'in place' ? 'done' : 'failed');
+        }
+        assert.equal(mac.text(info), designInfo(scenario === 'in place' ? '0.10.0' : '0.9.0'));
+        assert.equal(mac.has(`${APPS}/${DESIGN_APP}`), false);
+        // Neither the old app nor the new one is left under another name.
+        for (const folder of [APPS, '/Applications'])
+          for (const name of ['.installing-', '.previous-'])
             assert.equal(
-              mac.calls.some((call) => /kill/.test(call.program)),
+              [...mac.files.store.keys()].some((it) =>
+                it.startsWith(`${folder}/${DESIGN_APP}${name}`),
+              ),
               false,
             );
-          } else {
-            assert.equal(item.status, scenario === 'in place' ? 'done' : 'failed');
-          }
-          assert.equal(mac.text(info), designInfo(scenario === 'in place' ? '0.10.0' : '0.9.0'));
-          assert.equal(mac.has(`${APPS}/${DESIGN_APP}`), false);
-        } finally {
-          await service.close();
-        }
       },
     );
   });
