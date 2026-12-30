@@ -60,7 +60,7 @@ function ghExecutable() {
 }
 
 /** The environment gh runs with: the engine's, without token variables, never prompting. */
-export function ghEnvironment(source: NodeJS.ProcessEnv = process.env) {
+function ghEnvironment(source: NodeJS.ProcessEnv = process.env) {
   const env = { ...source };
   for (const key of Object.keys(env)) if (DROPPED.includes(key.toUpperCase())) delete env[key];
   return {

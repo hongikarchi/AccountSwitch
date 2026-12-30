@@ -66,7 +66,7 @@ pub fn mac_folders(own: &str) -> [PathBuf; 3] {
     ]
 }
 
-/// The folder for temporary files, by the same variables as in today's engine: Windows itself takes
+/// The folder for temporary files, by the same variables as in the Node engine: Windows itself takes
 /// `TMP` first.
 pub fn temporary_folder() -> PathBuf {
     let names = if cfg!(windows) {

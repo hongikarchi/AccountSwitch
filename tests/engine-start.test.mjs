@@ -179,7 +179,7 @@ test('the addresses that a test sets are nothing to an installed engine', async 
     // The same environment both times; only the engine under test looks at it.
     for (const [product, met, state, left] of [
       [false, 1, 'ok', []],
-      // Only today's engine says there whom it tried to reach (start-engine.mjs, `environment`).
+      // Only the Node engine says there whom it tried to reach (start-engine.mjs, `environment`).
       [true, 0, 'error', engine === 'rust' ? [] : ['chatgpt.com']],
     ]) {
       asked = 0;

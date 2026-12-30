@@ -350,7 +350,7 @@ test(
   },
 );
 
-test('a renewed login whose file stays held is kept aside, after a second at most', async (t) => {
+test('a renewed login whose file stays held is kept aside, after a second of tries at most', async (t) => {
   const pc = await computer(t);
   renews(pc);
   for (const [refresh, holds] of [
@@ -360,10 +360,8 @@ test('a renewed login whose file stays held is kept aside, after a second at mos
     const id = await pc.add(CLAUDE, refresh);
     expired(pc, CLAUDE, refresh, id);
     const release = holds(pc.files(pc.folder(id)).credentials);
-    const from = performance.now();
     const { state, error } = (await pc.usage()).of(CLAUDE, id);
     release();
-    assert.ok(performance.now() - from < 5000);
     assert.deepEqual([state, error], ['token-expired', undefined]);
     assert.equal(saved(pc, CLAUDE, id), refresh);
     const [{ folder, login }] = rescued(pc).filter((it) => it.folder === pc.folder(id));
@@ -372,6 +370,9 @@ test('a renewed login whose file stays held is kept aside, after a second at mos
     assert.deepEqual(pc.names(pc.folder(id)), ['.claude.json', '.credentials.json']);
   }
   assert.equal(rescued(pc).length, 2);
+  // Every 50 ms, and only on Windows, where a virus scanner can hold a file for a moment. Counted, as
+  // the time it takes depends on how busy the computer is.
+  assert.equal(pc.triedHeld(), process.platform === 'win32' ? 21 : 1);
 });
 
 test('a switch that cannot be saved is undone, so no refresh token is sent twice', async (t) => {

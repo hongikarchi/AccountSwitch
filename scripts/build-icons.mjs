@@ -80,7 +80,7 @@ export function geometryFor(size) {
 }
 
 /** The same mark drawn smaller inside a larger transparent canvas (the macOS icon grid). */
-export function insetGeometry(size, inset) {
+function insetGeometry(size, inset) {
   const inner = geometryFor(size - inset * 2);
   const move = ({ x, y, ...rest }) => ({ x: x + inset, y: y + inset, ...rest });
   return {
@@ -233,7 +233,7 @@ const pngFrom = (geometry, palette) =>
   encodePng(geometry.size, geometry.size, render(geometry, palette));
 
 /** Every generated file, by name in assets/brand. */
-export function buildAll() {
+function buildAll() {
   return {
     'accountswitch.ico': icoFrom(APP_ICON_SIZES, PALETTES.app),
     'tray-light-taskbar.ico': icoFrom(TRAY_ICON_SIZES, PALETTES.app),

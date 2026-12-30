@@ -1,6 +1,7 @@
 // `npm run test:rust`: builds the Rust engine (src/engine) and asks it what the tests ask the Node
 // engine. Only the files that start an engine run; the others do not depend on which one it is.
-// What it does not answer yet is in tests/helpers/engine/rust-not-yet/ and is skipped.
+// What it does not answer yet is in tests/helpers/engine/rust-not-yet/ and is skipped. Test files
+// named after the command run alone; other options go to `node --test`.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,8 +29,12 @@ run(process.execPath, [join('node_modules', 'vite', 'bin', 'vite.js'), 'build'])
 build();
 copyFileSync(RUST_ENGINE, RUST_PRODUCT);
 build('--features', 'stand-ins');
-const files = readdirSync(join(root, 'tests'))
-  .filter((name) => name.endsWith('.test.mjs'))
+const given = process.argv.slice(2);
+const isTest = (name) => name.endsWith('.test.mjs');
+const all = readdirSync(join(root, 'tests'))
+  .filter(isTest)
   .map((name) => join('tests', name))
   .filter((file) => readFileSync(join(root, file), 'utf8').includes('engineTests('));
-run(process.execPath, ['--test', ...files], { ACCOUNTSWITCH_TEST_ENGINE: 'rust' });
+const files = given.some(isTest) ? given.filter(isTest) : all;
+const options = given.filter((option) => !isTest(option));
+run(process.execPath, ['--test', ...options, ...files], { ACCOUNTSWITCH_TEST_ENGINE: 'rust' });

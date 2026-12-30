@@ -7,7 +7,7 @@
 import type { DrfClient, DrfTarget } from './drf.ts';
 import { matchKey } from './text.ts';
 
-export interface ProbeHit {
+interface ProbeHit {
   name: string;
   via: string;
   region: string | null;

@@ -1,6 +1,6 @@
-# AccountSwitch design (0.3)
+# AccountSwitch design
 
-Goal: a finished-looking black-and-white interface with a clear type hierarchy. Color appears only where it carries meaning: the provider identity (Claude, ChatGPT) and errors. The current UI reads as rough and generic; the fix is typography, spacing, and restraint, not decoration.
+Goal: a finished-looking black-and-white interface with a clear type hierarchy. Color appears only where it carries meaning: the provider identity (Claude, ChatGPT) and errors. It comes from typography, spacing and restraint, not decoration.
 
 ## 1. References
 

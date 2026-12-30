@@ -1,4 +1,4 @@
-// `tests/helpers/engine/connection-answers.json` says what today's engine takes from the texts that gh,
+// `tests/helpers/engine/connection-answers.json` says what the Node engine takes from the texts that gh,
 // wrangler, vercel and git print (SPEC 8.6, 8.7), and which settings of git it then writes.
 // `src/engine/src/connections` is tested against the same table, so this shows that the table is true.
 import assert from 'node:assert/strict';
