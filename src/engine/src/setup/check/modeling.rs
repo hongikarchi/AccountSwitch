@@ -95,8 +95,8 @@ impl Pass {
     /// ZWCAD from the registry alone: it is never started. The release that COM starts is the one that
     /// is reached, so it counts before a newer one.
     pub(super) fn zwcad(&self, spec: &Value) -> Value {
-        let installs = self.snapshot.as_ref().map(|it| &it["zwcadInstalls"]);
-        let Some(installs) = installs.and_then(Value::as_array) else {
+        let snapshot = self.snapshot.as_ref().unwrap_or(&Value::Null);
+        let Some(installs) = snapshot["zwcadInstalls"].as_array() else {
             return error("ZWCAD가 있는지 확인하지 못했습니다. 다시 확인해 보세요.");
         };
         let program = |it: &Value| {
@@ -105,7 +105,9 @@ impl Pass {
         };
         let there = installs.iter().filter(|it| pc::exists(&program(it)));
         let version = |it: &&Value| text(&it["version"]).to_owned();
-        let reached = there.clone().filter(|it| self.is_reached(&program(it)));
+        let reached = there
+            .clone()
+            .filter(|it| is_reached(snapshot, &program(it)));
         let Some(found) = versions::newest(reached, |it| text(&it["version"]))
             .or_else(|| versions::newest(there, |it| text(&it["version"])))
         else {
@@ -127,45 +129,53 @@ impl Pass {
         outcome
     }
 
-    /// Whether Windows starts this program for the COM name of ZWCAD.
-    fn is_reached(&self, program: &str) -> bool {
-        let com = self.snapshot.as_ref().map(|it| text(&it["zwcadCom"]));
-        com.is_some_and(|com| com.to_lowercase().contains(&program.to_lowercase()))
-    }
-
     /// Whether the fast control of a program is there: its receipt, and each file as the receipt has
     /// it. `None`: a receipt that is none of ours.
     pub(super) fn window_control(&self, host: &str) -> Option<Value> {
-        let Some(receipt) = pc::read(&self.path(&format!("{CONTROL}\\{host}.json"))) else {
+        let Some(receipt) = pc::read(&self.receipt_of_control(host)) else {
             return Some(is("missing"));
         };
         let receipt = json::parse(&receipt).ok()?;
-        let version = &receipt["version"];
-        let is_current = *version == self.facts["control"][host];
-        // Its update is the row's own step.
-        let is_previous = host == "rhino" && *version == self.facts["previousRhino"];
-        let hashes = receipt["hashes"]
-            .as_array()
-            .filter(|_| is_current || is_previous)?;
-        let files = self.files_of_control(host);
+        if !self.is_receipt(host, &receipt) {
+            return None;
+        }
+        let version = text(&self.facts["control"][host]);
+        let files = self.files_of_control(host, version);
         let is_same = |(at, file): (usize, &String)| {
-            let bytes = pc::read(file);
-            bytes.is_some_and(|bytes| hashes.get(at).is_some_and(|hash| *hash == sha256(&bytes)))
+            pc::read(file).is_some_and(|bytes| receipt["hashes"][at] == sha256(&bytes))
         };
-        let is_there = is_current
+        // The update of a version before this one is the row's own step.
+        let is_there = receipt["version"] == version
             && (host != "zwcad" || self.is_loaded_by_zwcad(&files[1]))
             && files.iter().enumerate().all(is_same);
         Some(is(if is_there { "installed" } else { "missing" }))
     }
 
-    /// In the order of the receipt's hashes.
-    fn files_of_control(&self, host: &str) -> Vec<String> {
-        let mut files = vec![self.path(&format!("{CONTROL}\\control.exe"))];
+    /// Where an install of the fast control writes down what it put where.
+    pub fn receipt_of_control(&self, host: &str) -> String {
+        self.in_control(&format!("{host}.json"))
+    }
+
+    /// Something in the folder that the rows of the fast control share.
+    pub fn in_control(&self, name: &str) -> String {
+        self.path(&format!("{CONTROL}\\{name}"))
+    }
+
+    /// Whether this is what such an install wrote down.
+    pub fn is_receipt(&self, host: &str, receipt: &Value) -> bool {
+        let version = &receipt["version"];
+        let is_previous = host == "rhino" && *version == self.facts["previousRhino"];
+        receipt["hashes"].is_array() && (is_previous || *version == self.facts["control"][host])
+    }
+
+    /// The files of this version, in the order of the receipt's hashes: first the program that the rows
+    /// share.
+    pub fn files_of_control(&self, host: &str, version: &str) -> Vec<String> {
+        let mut files = vec![self.in_control("control.exe")];
         match host {
             "rhino" => {
                 let folder = "%APPDATA%\\McNeel\\Rhinoceros\\packages\\8.0\\accountswitch-control";
                 let folder = self.path(folder);
-                let version = text(&self.facts["control"][host]);
                 files.push(join(true, &[&folder, version, "net8.0", "Control.rhp"]));
                 files.push(join(true, &[&folder, version, "manifest.yml"]));
                 files.push(join(true, &[&folder, "manifest.txt"]));
@@ -179,21 +189,28 @@ impl Pass {
                      accountswitch_control.py"
                 )));
             }
-            _ => files.push(self.path(&format!("{CONTROL}\\AccountSwitch.Zwcad.dll"))),
+            _ => files.push(self.in_control("AccountSwitch.Zwcad.dll")),
         }
         files
     }
 
     /// Whether the ZWCAD that is reached loads this file at its start.
     fn is_loaded_by_zwcad(&self, file: &str) -> bool {
-        let installs = self.snapshot.as_ref().map(|it| list(&it["zwcadInstalls"]));
-        let program = |it: &Value| join(true, &[text(&it["location"]), "ZWCAD.exe"]);
-        let reached = installs
-            .unwrap_or_default()
-            .iter()
-            .find(|it| self.is_reached(&program(it)));
+        let reached = self.snapshot.as_ref().and_then(Self::reached_zwcad);
         reached.is_some_and(|it| it["control"] == file)
     }
+
+    /// The ZWCAD that Windows starts for its COM name.
+    pub fn reached_zwcad(snapshot: &Value) -> Option<&Value> {
+        let program = |it: &Value| join(true, &[text(&it["location"]), "ZWCAD.exe"]);
+        let mut installs = list(&snapshot["zwcadInstalls"]).iter();
+        installs.find(|it| is_reached(snapshot, &program(it)))
+    }
+}
+
+fn is_reached(snapshot: &Value, program: &str) -> bool {
+    let com = text(&snapshot["zwcadCom"]).to_lowercase();
+    com.contains(&program.to_lowercase())
 }
 
 pub(super) fn sha256(bytes: &[u8]) -> String {

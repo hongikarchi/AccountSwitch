@@ -1,12 +1,30 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { controlInstalled, installControl } from '../src/core/setup/window-control.ts';
 import { expandPath } from '../src/core/system/environment.ts';
 import { actionFor, installAll, installPlan, missingItems } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor, stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
-import { APPDATA, exit, LOCAL, memoryFiles, HOME, ok } from './helpers/setup-install-helpers.mjs';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { runnerOn } from './helpers/engine/runs.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import {
+  APPDATA,
+  exit,
+  HOME,
+  itemOf,
+  LOCAL,
+  memoryFiles,
+  ok,
+  PROGRAMS,
+  until,
+} from './helpers/setup-install-helpers.mjs';
+
+const { test } = engineTests(import.meta);
 
 const controls = catalog.items.filter((item) => item.check.kind === 'window-control');
 const rowOf = (host) => controls.find((item) => item.check.host === host);
@@ -50,7 +68,8 @@ test('only the three explicit control rows can install or remove the listeners',
   }
 });
 
-function pc() {
+/** The step on a pretend PC, by the engine under test. `t` is the test, which closes it. */
+function pc(t) {
   const files = memoryFiles();
   const entry = {
     location: 'C:\\cad',
@@ -62,6 +81,7 @@ function pc() {
   const snapshot = {
     zwcadInstalls: [entry],
     zwcadCom: 'C:\\cad\\ZWCAD.exe',
+    blenderInstalls: [{ name: 'Blender', version: '5.2.0', location: '' }],
     machinePath: null,
     userPath: null,
     pythonUtf8: null,
@@ -70,40 +90,114 @@ function pc() {
   };
   /** What answers with an error: `snapshot`, `compiler` or `registry`. */
   const broken = new Set();
-  const path = (name) => expandPath(name, {}, HOME);
-  const check = {
-    env: {},
+  const exec = async ({ program, args, env }) => {
+    if (broken.has(program.endsWith('csc.exe') ? 'compiler' : 'registry')) return exit(1);
+    if (program.endsWith('csc.exe')) {
+      assert.ok(args.includes('/r:C:\\cad\\ZwManaged.dll'));
+      files.write(args.find((x) => x.startsWith('/out:')).slice(5), 'fixture');
+    } else {
+      assert.match(
+        env.AS_CONTROL_KEY,
+        /^Software\\ZWSOFT\\ZWCAD\\2023\\ko-KR\\Applications\\AccountSwitchControl$/,
+      );
+      entry.control = args.at(-1).includes('DeleteSubKey') ? '' : env.AS_CONTROL_DLL;
+    }
+    return ok();
+  };
+  const fake = { files, broken, entry, snapshot, exec };
+  return { files, broken, ...(engine === 'rust' ? rustSteps(t, fake) : nodeSteps(fake)) };
+}
+
+const programs = new Set([PROGRAMS + '\\Rhino 8\\System\\Rhino.exe', 'C:\\cad\\ZWCAD.exe']);
+
+/** What a check sees. `before` answers instead of the PC, for as long as it gives something. */
+function checkOn({ files, broken, snapshot, exec }, before = () => undefined) {
+  return realCheckDeps({
+    platform: 'win32',
+    env: { ProgramFiles: PROGRAMS },
     home: HOME,
-    run: async () => (broken.has('snapshot') ? exit(1) : ok(JSON.stringify(snapshot))),
-    exists: (file) => files.store.has(file),
-    listFolders: () => [],
-    readFile: files.read,
-  };
-  const ctx = {
-    deps: { files, check },
-    path,
-    childEnv: () => ({}),
-    exec: async ({ program, args, env }) => {
-      if (broken.has(program.endsWith('csc.exe') ? 'compiler' : 'registry')) return exit(1);
-      if (program.endsWith('csc.exe')) {
-        assert.ok(args.includes('/r:C:\\cad\\ZwManaged.dll'));
-        files.write(args.find((x) => x.startsWith('/out:')).slice(5), 'fixture');
-      } else {
-        assert.match(
-          env.AS_CONTROL_KEY,
-          /^Software\\ZWSOFT\\ZWCAD\\2023\\ko-KR\\Applications\\AccountSwitchControl$/,
-        );
-        entry.control = args.at(-1).includes('DeleteSubKey') ? '' : env.AS_CONTROL_DLL;
-      }
-      return ok();
+    run: async (request) => {
+      if (!request.args.at(-1).includes('GetFolderPath')) return exec(request);
+      const early = before();
+      if (!early && broken.has('snapshot')) return exit(1);
+      return ok(JSON.stringify(early?.snapshot ?? snapshot));
     },
-  };
+    exists: (file) => programs.has(file) || files.store.has(file),
+    listFolders: () => [],
+    listFiles: () => [],
+    readFile: (file) => {
+      const early = before();
+      return early ? early.readFile(file) : files.read(file);
+    },
+    executable: () => undefined,
+    exclusive: (task) => task(),
+  });
+}
+
+function nodeSteps(fake) {
+  const { files, snapshot, exec } = fake;
+  const check = checkOn(fake);
+  const path = (name) => expandPath(name, {}, HOME);
+  const ctx = { deps: { files, check }, path, childEnv: () => ({}), exec };
   return {
-    files,
-    broken,
     apply: (item, replace = false) =>
       installControl({ ...ctx, item, replace }, (name) => Buffer.from(name)),
-    installed: (item) => controlInstalled(item.check.host, check, path, snapshot),
+    installed: async (item) => controlInstalled(item.check.host, check, path, snapshot),
+  };
+}
+
+/**
+ * The Rust engine does the step only in a run, which looks at the row first and begins only when it
+ * is as its button needs it. So until the step reads its first file, the row looks like that.
+ */
+function rustSteps(t, fake) {
+  const { files, entry, snapshot } = fake;
+  const directory = mkdtempSync(join(tmpdir(), 'accountswitch-control-'));
+  let early;
+  let log = '';
+  const own = Object.assign(Object.create(files), {
+    read(file) {
+      early = undefined;
+      return files.read(file);
+    },
+    append: (_file, text) => (log += text),
+  });
+  const check = checkOn(fake, () => early);
+  let runner;
+  t.after(async (t) => {
+    await (await runner)?.close();
+    rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+  return {
+    async apply(item, replace = false) {
+      runner ??= runnerOn({ check, overrides: { files: own } }, directory);
+      const run = await runner;
+      early = replace ? looksInstalled(item, entry, snapshot) : { readFile: () => undefined };
+      log = '';
+      await run.start({ mode: 'auto', items: [item.id], replace: replace ? [item.id] : [] });
+      await until(() => run.progress().phase !== 'running', 'the end of the step');
+      assert.equal(early, undefined, 'the step did not begin: ' + JSON.stringify(run.progress()));
+      const { status, reason, message } = itemOf(run.progress(), item.id);
+      if (status === 'done') return;
+      await run.skip(item.id);
+      await run.settled();
+      const unexpected = /뜻밖의 오류: (.*)/.exec(log)?.[1];
+      throw Object.assign(new Error(unexpected ?? reason), { userMessage: message });
+    },
+    async installed(item) {
+      const { results } = await runChecks(check, [item]);
+      return results[0].status === 'installed';
+    },
+  };
+}
+
+function looksInstalled({ check: { host } }, entry, snapshot) {
+  const content = Buffer.from('any');
+  const hashes = Array(4).fill(createHash('sha256').update(content).digest('hex'));
+  const receipt = Buffer.from(JSON.stringify({ version: PINS.control[host], hashes }));
+  return {
+    readFile: (file) => (file === `${CONTROL}\\${host}.json` ? receipt : content),
+    snapshot: { ...snapshot, zwcadInstalls: [{ ...entry, control: CAD_LIBRARY }] },
   };
 }
 
@@ -135,8 +229,8 @@ const writes = (paths) => paths.map((file) => `write ${file}`);
 const removals = (paths) => paths.map((file) => `remove ${file}`);
 
 /** A PC whose Rhino row an earlier version, 1.0.0, installed. */
-async function releasedRhino() {
-  const fake = pc();
+async function releasedRhino(t) {
+  const fake = pc(t);
   const { files } = fake;
   await fake.apply(rowOf('blender'));
   files.write(OLD_PLUGIN, 'loaded');
@@ -147,24 +241,24 @@ async function releasedRhino() {
   return fake;
 }
 
-test('install, verify and remove on a fake PC, keeping sibling hosts and unrelated files', async () => {
-  const { files, apply, installed } = pc();
+test('install, verify and remove on a fake PC, keeping sibling hosts and unrelated files', async (t) => {
+  const { files, apply, installed } = pc(t);
   files.write('other.py', 'leave alone');
   for (const item of controls) {
-    assert.equal(installed(item), false);
+    assert.equal(await installed(item), false);
     await apply(item);
-    assert.ok(installed(item));
+    assert.ok(await installed(item));
   }
   for (const [i, item] of controls.entries()) {
     await apply(item, true);
-    assert.equal(installed(item), false);
-    for (const other of controls.slice(i + 1)) assert.ok(installed(other));
+    assert.equal(await installed(item), false);
+    for (const other of controls.slice(i + 1)) assert.ok(await installed(other));
   }
   assert.deepEqual([...files.store.keys()], ['other.py']);
 });
 
-test('a matching file without an install receipt remains unowned', async () => {
-  const { files, apply } = pc();
+test('a matching file without an install receipt remains unowned', async (t) => {
+  const { files, apply } = pc(t);
   const item = controls.find((x) => x.group === 'rhino');
   const path = expandPath('%LOCALAPPDATA%\\AccountSwitch\\control\\control.exe', {}, HOME);
   files.write(path, 'control.exe');
@@ -172,11 +266,11 @@ test('a matching file without an install receipt remains unowned', async () => {
   assert.deepEqual([...files.store.keys()], [path]);
 });
 
-test('upgrade the released Rhino package beside a loaded copy and roll back a failed switch', async () => {
-  const { files, apply, installed } = await releasedRhino();
+test('upgrade the released Rhino package beside a loaded copy and roll back a failed switch', async (t) => {
+  const { files, apply, installed } = await releasedRhino(t);
   const rhino = rowOf('rhino');
   const blender = rowOf('blender');
-  assert.equal(installed(rhino), false);
+  assert.equal(await installed(rhino), false);
 
   const before = new Map(files.store);
   files.write(POINTER, 'other\n');
@@ -186,7 +280,7 @@ test('upgrade the released Rhino package beside a loaded copy and roll back a fa
 
   const write = files.write;
   files.write = (file, data) => {
-    if (file === RECEIPT && data !== before.get(RECEIPT)) throw new Error('locked');
+    if (file === RECEIPT && String(data) !== String(before.get(RECEIPT))) throw new Error('locked');
     write(file, data);
   };
   await assert.rejects(apply(rhino), /locked/);
@@ -194,17 +288,17 @@ test('upgrade the released Rhino package beside a loaded copy and roll back a fa
   files.write = write;
 
   await apply(rhino);
-  assert.ok(installed(rhino));
+  assert.ok(await installed(rhino));
   assert.equal(files.read(POINTER).toString(), PINS.control.rhino + '\n');
   assert.equal(files.read(OLD_PLUGIN).toString(), 'loaded');
   await apply(rhino, true);
-  assert.ok(installed(blender));
+  assert.ok(await installed(blender));
   await apply(blender, true);
   assert.equal(files.store.size, 0);
 });
 
-test('a failed install removes what it wrote, the newest first', async () => {
-  const { files, apply } = pc();
+test('a failed install removes what it wrote, the newest first', async (t) => {
+  const { files, apply } = pc(t);
   const steps = [SENDER, PLUGIN, METADATA, POINTER, RECEIPT];
   for (const refuse of steps.keys()) {
     const { error, changes } = await failing(files, () => apply(rowOf('rhino')), refuse);
@@ -215,16 +309,16 @@ test('a failed install removes what it wrote, the newest first', async () => {
   }
 });
 
-test('a failed install leaves the sender of another row', async () => {
-  const { files, apply, installed } = pc();
+test('a failed install leaves the sender of another row', async (t) => {
+  const { files, apply, installed } = pc(t);
   await apply(rowOf('blender'));
   const { changes } = await failing(files, () => apply(rowOf('rhino')), 1);
   assert.deepEqual(changes, [`write ${PLUGIN}`, `remove ${PLUGIN}`]);
-  assert.ok(installed(rowOf('blender')));
+  assert.ok(await installed(rowOf('blender')));
 });
 
-test('a failed ZWCAD registration removes the files and puts an earlier receipt back', async () => {
-  const { files, apply, installed, broken } = pc();
+test('a failed ZWCAD registration removes the files and puts an earlier receipt back', async (t) => {
+  const { files, apply, installed, broken } = pc(t);
   const cad = rowOf('zwcad');
   const register = async () => {
     const { error, changes } = await failing(files, () => apply(cad));
@@ -252,11 +346,11 @@ test('a failed ZWCAD registration removes the files and puts an earlier receipt 
 
   broken.clear();
   await apply(cad);
-  assert.ok(installed(cad));
+  assert.ok(await installed(cad));
 });
 
-test('without ZWCAD or its compiler nothing is installed', async () => {
-  const { files, apply, broken } = pc();
+test('without ZWCAD or its compiler nothing is installed', async (t) => {
+  const { files, apply, broken } = pc(t);
   for (const [part, message] of [
     ['snapshot', '설치된 ZWCAD 전문가판을 찾지 못했습니다.'],
     ['compiler', '이 ZWCAD 버전에 맞는 연결 파일을 만들지 못했습니다.'],
@@ -269,8 +363,8 @@ test('without ZWCAD or its compiler nothing is installed', async () => {
   }
 });
 
-test('a receipt of an unknown version stops its own row and the others', async () => {
-  const { files, apply } = pc();
+test('a receipt of an unknown version stops its own row and the others', async (t) => {
+  const { files, apply } = pc(t);
   files.write(RECEIPT, JSON.stringify({ version: '9.9.9', hashes: [] }));
   for (const item of controls)
     for (const replace of [false, true]) {
@@ -280,8 +374,8 @@ test('a receipt of an unknown version stops its own row and the others', async (
     }
 });
 
-test('a failed upgrade puts the pointer back first, then removes its files, then the receipt', async () => {
-  const { files, apply } = await releasedRhino();
+test('a failed upgrade puts the pointer back first, then removes its files, then the receipt', async (t) => {
+  const { files, apply } = await releasedRhino(t);
   const before = new Map(files.store);
   const steps = [PLUGIN, METADATA, POINTER, RECEIPT];
   const undone = [
@@ -302,8 +396,8 @@ test('a failed upgrade puts the pointer back first, then removes its files, then
   }
 });
 
-test('an upgrade keeps a file it did not write and one that was changed', async () => {
-  const { files, apply } = await releasedRhino();
+test('an upgrade keeps a file it did not write and one that was changed', async (t) => {
+  const { files, apply } = await releasedRhino(t);
   files.write(METADATA, 'mine');
   let before = new Map(files.store);
   const foreign = await failing(files, () => apply(rowOf('rhino')));
@@ -320,11 +414,11 @@ test('an upgrade keeps a file it did not write and one that was changed', async 
   assert.deepEqual(files.store, before);
 });
 
-test('a failed removal puts back what was removed, in the same order', async () => {
+test('a failed removal puts back what was removed, in the same order', async (t) => {
   const CLOSE = '프로그램을 닫은 뒤 빠른 연결 제거를 다시 시도하세요.';
-  const rhino = await releasedRhino();
+  const rhino = await releasedRhino(t);
   await rhino.apply(rowOf('rhino'));
-  const cad = pc();
+  const cad = pc(t);
   await cad.apply(rowOf('zwcad'));
   for (const [{ files, apply, installed }, item, steps] of [
     // The sender stays for Blender's row. The files of 1.0.0 go with the row that replaced them.
@@ -338,7 +432,7 @@ test('a failed removal puts back what was removed, in the same order', async () 
       const removed = steps.slice(0, refuse);
       assert.deepEqual(changes, [...removals(removed), ...writes(removed)]);
       assert.deepEqual(files.store, before);
-      assert.ok(installed(item));
+      assert.ok(await installed(item));
     }
   }
 
@@ -347,11 +441,11 @@ test('a failed removal puts back what was removed, in the same order', async () 
   const { error, changes } = await failing(cad.files, () => cad.apply(rowOf('zwcad'), true));
   assert.equal(error.userMessage, CLOSE);
   assert.deepEqual(changes, [...removals(steps), ...writes(steps)]);
-  assert.ok(cad.installed(rowOf('zwcad')));
+  assert.ok(await cad.installed(rowOf('zwcad')));
 });
 
-test('a locked library leaves the complete installation in place', async () => {
-  const { files, apply, installed } = pc();
+test('a locked library leaves the complete installation in place', async (t) => {
+  const { files, apply, installed } = pc(t);
   const item = controls.find((x) => x.group === 'zwcad');
   await apply(item);
   const remove = files.remove;
@@ -360,11 +454,11 @@ test('a locked library leaves the complete installation in place', async () => {
     remove(file);
   };
   await assert.rejects(apply(item, true));
-  assert.ok(installed(item));
+  assert.ok(await installed(item));
 });
 
-test('a modified plugin is not deleted', async () => {
-  const { files, apply } = pc();
+test('a modified plugin is not deleted', async (t) => {
+  const { files, apply } = pc(t);
   const item = controls.find((x) => x.group === 'rhino');
   await apply(item);
   const name = [...files.store.keys()].find((p) => p.endsWith('.rhp'));

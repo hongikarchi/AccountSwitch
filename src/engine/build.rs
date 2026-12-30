@@ -1,9 +1,11 @@
 //! Puts the built page into the program: lists the files of `dist/ui` for `src/page_files.rs`. And
 //! for `src/setup` what the app ships for the AI programs (`setup-content`, ADR-062) and what the
-//! engine knows of the setup without asking Node (ADR-059).
+//! engine knows of the setup without asking Node (ADR-059), and the files of the fast control (SPEC 3.3),
+//! which `scripts/build-control.mjs` makes.
 //!
 //! Without a built page the list is empty, so that a fresh checkout can be checked and tested. What is
-//! built to be installed needs it, as for `scripts/build-exe.mjs`.
+//! built to be installed needs it, as for `scripts/build-exe.mjs`. So is the list of the fast control,
+//! which is for Windows alone.
 
 use std::{
     env, fs, io,
@@ -30,7 +32,36 @@ fn main() -> io::Result<()> {
     let mut content = String::new();
     list(&root.join("setup-content"), "", &mut content)?;
     fs::write(out.join("setup_content.rs"), format!("&[{content}]"))?;
+    let is_release = variable("PROFILE") == "release";
+    let control = match env::var("CARGO_CFG_WINDOWS") {
+        Ok(_) => control_files(&root, is_release),
+        Err(_) => String::new(),
+    };
+    fs::write(out.join("control_files.rs"), format!("&[{control}]"))?;
     fs::write(out.join("setup_facts.json"), setup_facts(&root)?)
+}
+
+/// Lists the files of the fast control that are built.
+fn control_files(root: &Path, is_release: bool) -> String {
+    let mut files = String::new();
+    for name in [
+        "control.exe",
+        "Control.rhp",
+        "control.py",
+        "plugin.cs",
+        "pipe.cs",
+    ] {
+        let path = root.join(".build/control").join(name);
+        let is_there = path.exists();
+        // To wait for one that is missing makes cargo run this every time.
+        if is_there || is_release {
+            println!("cargo::rerun-if-changed={}", path.display());
+        }
+        if is_there {
+            files += &format!("({name:?}, include_bytes!({path:?})),\n");
+        }
+    }
+    files
 }
 
 /// The facts of the setup that are in the TypeScript, so that they stay in one place.
