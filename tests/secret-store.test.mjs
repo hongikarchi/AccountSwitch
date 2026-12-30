@@ -20,7 +20,7 @@ import {
 } from '../src/ui/keys/secrets-logic.ts';
 import { errors } from '../src/ui/shared/gateway.ts';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // The 키 store (SPEC 8, ADR-026). Every value here is made up for the test.
 

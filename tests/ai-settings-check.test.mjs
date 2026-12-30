@@ -17,7 +17,7 @@ import { catalogFor } from '../src/core/setup/manifest.ts';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const content = loadAiContent();
 const SKILLS = skillsOf(content).length;

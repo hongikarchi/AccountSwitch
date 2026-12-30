@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { CLAUDE, CODEX, MINUTE, claudeUsage, computer, until } from './helpers/accounts.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 /** Two Claude accounts, `a` of the terminal and `b`, whose use of the week the test sets. */
 async function accounts(t, used) {

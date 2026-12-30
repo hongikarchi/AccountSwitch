@@ -6,7 +6,7 @@ import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { initialPicks, installAll } from '../src/ui/setup/setup-logic.ts';
 import { stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
-import { lookupsOf } from './helpers/engine/lookups.mjs';
+import { setupOn } from './helpers/engine/runs.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 import {
   itemOf,
@@ -18,7 +18,7 @@ import {
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const GIT = PROGRAMS + '\\Git\\cmd\\git.exe';
 
 function windowsApp(id, folder, program) {
@@ -128,7 +128,7 @@ test('a fixed asset needs a stable tag, a matching release URL and the published
 test('Windows: only a known older sq.version has news, and the app is never started', async () => {
   for (const app of [design, reader])
     await withRunner({ ...app.old, fetch: app.release() }, async ({ pc, directory }) => {
-      const service = await lookupsOf(pc, directory);
+      const service = await setupOn(pc, directory);
       try {
         await service.check();
         assert.deepEqual(await service.updates(), [

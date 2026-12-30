@@ -73,7 +73,7 @@ fn alone(program: &OsStr, windows_flags: u32) -> Command {
 
 /// Starts a program that is not to outlive this engine. On Windows it ends also when the engine is
 /// killed or crashes; macOS has nothing like it, for the Node engine neither.
-pub fn start_ours(command: &mut Command) -> io::Result<Child> {
+fn start_ours(command: &mut Command) -> io::Result<Child> {
     let program = command.spawn()?;
     #[cfg(windows)]
     crate::native::end_with_this_engine(&program);
@@ -249,7 +249,7 @@ impl Drop for Started {
 
 /// Waits until nothing of a group of processes is left, and ends it by force when this time comes.
 #[cfg(unix)]
-pub fn end_group(id: u32, until: Instant) {
+fn end_group(id: u32, until: Instant) {
     let is_told = |signal| {
         let mut kill = hidden("/bin/kill");
         kill.args([signal, "--", &format!("-{id}")]);
@@ -323,7 +323,7 @@ pub fn end_running() {
 
 /// Ends programs that `hidden` made, and everything they started, by their process ids, all at once.
 /// The systems' own commands do that, as in `killOwnedProcess` of `src/core/cli.ts`.
-pub fn end_all(ids: &[u32]) {
+fn end_all(ids: &[u32]) {
     let mut end = if cfg!(windows) {
         let mut end = hidden("taskkill.exe");
         end.args(["/T", "/F"]);

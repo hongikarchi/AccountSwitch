@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { engineTests, written } from './helpers/engine/start-engine.mjs';
 import { signedInServer } from './helpers/signed-in-server.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const helper = (name) => new URL(`./helpers/${name}.mjs`, import.meta.url);
 const windows = process.platform === 'win32';
 const SCRIPTS = { wrangler: 'wrangler/bin/wrangler.js', vercel: 'vercel/dist/vc.js' };

@@ -18,7 +18,7 @@ import {
 } from './helpers/accounts.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const windows = process.platform === 'win32';
 const RENEWAL = { [CLAUDE]: 'claude renewal', [CODEX]: 'codex renewal' };
 

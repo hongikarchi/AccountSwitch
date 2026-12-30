@@ -1,5 +1,5 @@
-//! What a test hands to the setup: its Node engine, and the pretend PC of
-//! `tests/helpers/engine/pretend-pc.mjs`, of which this engine sees what it looks at itself.
+//! What a test hands to the setup: the pretend PC of `tests/helpers/engine/pretend-pc.mjs`, which
+//! answers in the test's own process.
 
 use std::{
     cell::RefCell,
@@ -7,7 +7,6 @@ use std::{
     io::{self, BufRead, BufReader, ErrorKind, Write},
     net::TcpStream,
     path::PathBuf,
-    process::Command,
     thread,
     time::Duration,
 };
@@ -20,27 +19,9 @@ use crate::{
     json,
     login_lock::hold,
     programs::{PaseoCli, Provider, PASEO_AS_NODE},
-    running::{hidden, is_one_of, Cancel, Ended, LOOK_AGAIN},
+    running::{is_one_of, Cancel, Ended, LOOK_AGAIN},
     stand_ins::given,
 };
-
-/// The script that Node runs as the engine beside this one.
-pub fn node_engine() -> Option<Command> {
-    let given = given();
-    let mut command = hidden(given["node"].as_str()?);
-    command.arg(given["nodeEngine"].as_str()?);
-    Some(command)
-}
-
-/// How long nothing is asked before the process may go.
-pub fn idle() -> Option<Duration> {
-    given()["setupIdle"].as_u64().map(Duration::from_millis)
-}
-
-/// How often a process that has the login is asked for a sign of life.
-pub fn sign_of_life() -> Option<Duration> {
-    given()["setupSign"].as_u64().map(Duration::from_millis)
-}
 
 /// Has the login of Claude Code to itself, as a switch of an account does, while the file that the
 /// test names is there; the same name with `.held` says that it has it.
@@ -123,7 +104,7 @@ fn ask_until(question: Value, cancel: &Cancel) -> Option<Value> {
 /// Has the test do something with its files: one of `InstallFiles`. `None` when it has none, and so
 /// the real ones count.
 pub fn file(name: &str, arguments: &[&str]) -> Option<io::Result<Value>> {
-    if !installs_here() {
+    if !has_files() {
         return None;
     }
     let mut done = ask(json!({ "ask": "file", "name": name, "args": arguments }))?;
@@ -134,10 +115,9 @@ pub fn file(name: &str, arguments: &[&str]) -> Option<io::Result<Value>> {
     })
 }
 
-/// Whether installs run in this engine, which so far only a test asks for (ADR-062). It has files of
-/// its own then, which stand for the real ones.
-pub fn installs_here() -> bool {
-    pc().is_some_and(|pc| pc["installsHere"] == true)
+/// Whether the test's computer has files of its own, which stand for the real ones.
+pub fn has_files() -> bool {
+    pc().is_some_and(|pc| pc["files"] == true)
 }
 
 /// The time here as `native::local_time` says it, for a test that has one of its own.

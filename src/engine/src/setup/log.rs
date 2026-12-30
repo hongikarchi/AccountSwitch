@@ -37,7 +37,6 @@ pub fn line(text: &str) {
     }
     let _ = fs::create_dir_all(data_folder().join("logs"));
     let log = File::options().create(true).append(true).open(file);
-    // At once, since the Node engine may be writing as well.
     let _ = log.and_then(|mut it| it.write_all(line.as_bytes()));
 }
 

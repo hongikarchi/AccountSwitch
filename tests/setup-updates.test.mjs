@@ -19,7 +19,7 @@ import {
   stepFromRun,
 } from '../src/ui/setup/setup-sentences.ts';
 import { parseUpdates } from '../src/ui/setup/setup-answers.ts';
-import { lookupsOf, nodeSetup } from './helpers/engine/lookups.mjs';
+import { setupOn } from './helpers/engine/runs.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 import {
   APPDATA,
@@ -35,7 +35,7 @@ import {
   until,
 } from './helpers/setup-install-helpers.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const WITH_NEWS = [
   'git',
   'gh',
@@ -110,7 +110,7 @@ test('the lookups pass the host list, and nothing beside them does', () => {
     assert.equal(isAllowedDownload(url), false, url);
 });
 
-// --- The lookups, by the engine under test
+// --- The lookups
 
 const PRESENT = [
   `${PROGRAMS}\\Git\\cmd\\git.exe`,
@@ -143,7 +143,6 @@ async function withUpdates(
     on = () => undefined,
   },
   body,
-  setupOf = nodeSetup,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-updates-'));
   const asked = [];
@@ -170,7 +169,7 @@ async function withUpdates(
   });
   Object.assign(pc.env, env);
   Object.assign(pc.versions, { gh: 'gh version 2.50.0 (2026-01-01)', ...versions });
-  const service = await setupOf(pc, directory);
+  const service = await setupOn(pc, directory);
   const wait = (minutes) => (clock += minutes * 60_000);
   try {
     await body({ service, pc, asked, wait, answers, directory });
@@ -179,12 +178,11 @@ async function withUpdates(
     await rm(directory, { recursive: true, force: true });
   }
 }
-const withLookups = (options, body) => withUpdates(options, body, lookupsOf);
 const SUMS_24 = 'https://nodejs.org/dist/v24.22.3/SHASUMS256.txt';
 const NODE_24 = { [SUMS_24]: `${'a'.repeat(64)}  node-v24.22.3-x64.msi` };
 
 test('only what is older is news, and Node stays in its major version', () =>
-  withLookups({ answers: NODE_24 }, async ({ service }) => {
+  withUpdates({ answers: NODE_24 }, async ({ service }) => {
     await service.check();
     const news = await service.updates();
     assert.deepEqual(
@@ -203,14 +201,14 @@ test('only what is older is news, and Node stays in its major version', () =>
   }));
 
 test('a check asks nobody, and without a check there is nothing to look up', () =>
-  withLookups({ answers: NODE_24 }, async ({ service, asked }) => {
+  withUpdates({ answers: NODE_24 }, async ({ service, asked }) => {
     assert.deepEqual(await service.updates(), []);
     await service.check();
     assert.deepEqual(asked, []);
   }));
 
 test('what is not installed is not looked up', () =>
-  withLookups({ present: [`${BIN}\\uv.exe`, `${BIN}\\uvx.exe`] }, async ({ service, asked }) => {
+  withUpdates({ present: [`${BIN}\\uv.exe`, `${BIN}\\uvx.exe`] }, async ({ service, asked }) => {
     await service.check();
     assert.deepEqual(
       (await service.updates()).map((news) => news.id),
@@ -220,7 +218,7 @@ test('what is not installed is not looked up', () =>
   }));
 
 test('an answer is kept six hours, or ten minutes when the user asks again', () =>
-  withLookups({ answers: NODE_24 }, async ({ service, asked, wait }) => {
+  withUpdates({ answers: NODE_24 }, async ({ service, asked, wait }) => {
     await service.check();
     await service.updates();
     const once = asked.length;
@@ -236,7 +234,7 @@ test('an answer is kept six hours, or ten minutes when the user asks again', () 
   }));
 
 test('a lookup that fails shows nothing, is logged, and is not repeated at once', () =>
-  withLookups(
+  withUpdates(
     {
       present: PRESENT.filter((path) => /uv|npm/.test(path)),
       answers: {
@@ -247,10 +245,10 @@ test('a lookup that fails shows nothing, is logged, and is not repeated at once'
         }),
       },
     },
-    async ({ service, asked, wait, answers }) => {
+    async ({ service, pc, asked, wait, answers }) => {
       await service.check();
       assert.deepEqual(await service.updates(), []);
-      const log = await service.log();
+      const log = pc.log();
       assert.match(log, /^\[\d\d:\d\d:\d\d\] codex: 새 버전 확인 실패 \(DOWNLOAD_FAILED\)$/m);
       assert.match(log, /uv: 새 버전 확인 실패 \(LATEST_UNKNOWN\)/);
       assert.match(log, /vercel: 새 버전 확인 실패 \(LATEST_UNKNOWN\)/);
@@ -275,7 +273,7 @@ test('a redirect to an address of the host list is followed', () => {
   const asset = 'https://release-assets.githubusercontent.com/uv.json?part=1';
   const answers = { [UV]: { to: asset }, [asset]: ANSWERS[UV], [CODEX]: { to: '/vercel/latest' } };
   const present = [...ONLY_CODEX.present, `${BIN}\\uv.exe`, `${BIN}\\uvx.exe`];
-  return withLookups({ present, answers }, async ({ service, asked }) => {
+  return withUpdates({ present, answers }, async ({ service, asked }) => {
     await service.check();
     assert.deepEqual(
       (await service.updates()).map(({ id, latest }) => [id, latest]),
@@ -299,14 +297,14 @@ test('nobody is asked at an address that is not on it, and no more than five red
     'https://api.github.com/repositories/1/releases/latest',
     '/left-pad/latest',
   ];
-  return withLookups(ONLY_CODEX, async ({ service, asked, wait, answers }) => {
+  return withUpdates(ONLY_CODEX, async ({ service, pc, asked, wait, answers }) => {
     await service.check();
     const lookUp = async (to) => {
       asked.length = 0;
       answers[CODEX] = { to };
       assert.deepEqual(await service.updates(), [], to);
       wait(11);
-      const reasons = [...(await service.log()).matchAll(/codex: 새 버전 확인 실패 \((\w+)\)/g)];
+      const reasons = [...pc.log().matchAll(/codex: 새 버전 확인 실패 \((\w+)\)/g)];
       return reasons.at(-1)[1];
     };
     for (const to of beside) {
@@ -325,7 +323,7 @@ test('an installer without a hash, or that is somewhere else, is no news', () =>
     Object.assign(answer.assets[1], change);
     return { [url]: JSON.stringify(answer) };
   };
-  return withLookups(
+  return withUpdates(
     {
       answers: {
         ...changed('git-for-windows/git', { digest: null }),
@@ -334,12 +332,10 @@ test('an installer without a hash, or that is somewhere else, is no news', () =>
       },
       present: PRESENT.filter((path) => path.startsWith(PROGRAMS)),
     },
-    async ({ service }) => {
+    async ({ service, pc }) => {
       await service.check();
       assert.deepEqual(await service.updates(), []);
-      const failed = [
-        ...(await service.log()).matchAll(/(\w+): 새 버전 확인 실패 \(LATEST_UNKNOWN\)/g),
-      ];
+      const failed = [...pc.log().matchAll(/(\w+): 새 버전 확인 실패 \(LATEST_UNKNOWN\)/g)];
       assert.deepEqual(failed.map(([, id]) => id).sort(), ['gh', 'git', 'node']);
     },
   );
@@ -347,14 +343,14 @@ test('an installer without a hash, or that is somewhere else, is no news', () =>
 
 test('a program found elsewhere, and a Node that nvm runs, are news but not ours', async () => {
   const scoop = 'C:\\Windows\\System32\\gh.exe';
-  await withLookups({ present: [scoop] }, async ({ service }) => {
+  await withUpdates({ present: [scoop] }, async ({ service }) => {
     await service.check();
     assert.deepEqual(
       (await service.updates()).map(({ id, ours }) => [id, ours]),
       [['gh', false]],
     );
   });
-  await withLookups(
+  await withUpdates(
     {
       present: [`${PROGRAMS}\\nodejs\\node.exe`],
       answers: NODE_24,
@@ -409,9 +405,9 @@ const NODE_24_REAL = { [SUMS_24]: hashed('node-v24.22.3-x64.msi') };
 
 /** Runs one update to its end, or to where it waits on a failed item. */
 async function update(service, ...items) {
-  service.startRun({ items, mode: 'check', update: true });
-  await until(() => service.runProgress().phase !== 'running');
-  return service.runProgress();
+  await service.start({ items, mode: 'check', update: true });
+  await until(() => service.progress().phase !== 'running');
+  return service.progress();
 }
 const looks = (pc) => pc.calls.filter((call) => call.env?.ACCOUNTSWITCH_PATHS);
 /** The programs an update starts, without the looks and the version checks. */
@@ -446,6 +442,27 @@ test('Node: the newest of its major version, told to close nothing, after two lo
       assert.equal(pc.named('winget').length, 0);
       // setup-state.json is about what is installed.
       assert.equal(existsSync(join(directory, 'setup-state.json')), false);
+    },
+  ));
+
+test('after an update the next check knows it, and it is no news any more', () =>
+  withUpdates(
+    {
+      present: [`${BIN}\\uv.exe`, `${BIN}\\uvx.exe`],
+      on: (request, _name, pc) => {
+        if (request.args.join(' ') === 'self update') pc.versions.uv = 'uv 0.13.15';
+      },
+    },
+    async ({ service }) => {
+      const uv = ({ results }) => results.find(({ id }) => id === 'uv').foundVersion;
+      assert.equal(uv(await service.check()), '0.9.0');
+      assert.deepEqual(
+        (await service.updates()).map(({ id }) => id),
+        ['uv'],
+      );
+      assert.equal(itemOf(await update(service, 'uv'), 'uv').status, 'done');
+      assert.equal(uv(await service.check()), '0.13.15');
+      assert.deepEqual(await service.updates(), []);
     },
   ));
 
@@ -593,21 +610,21 @@ test('a hash that differs, 아니요 in the permission window and a cancel end a
       assert.equal(itemOf(await update(t.service, 'gh'), 'gh').reason, 'ELEVATION_DECLINED'),
   );
   await withUpdates({}, async ({ service }) => {
-    service.startRun({ items: ['gh', 'uv'], mode: 'check', update: true });
-    service.cancelRun();
-    await until(() => service.runProgress().phase === 'cancelled');
-    assert.match(itemOf(service.runProgress(), 'uv').message, /업데이트하지 않았습니다/);
+    await service.start({ items: ['gh', 'uv'], mode: 'check', update: true });
+    await service.cancel();
+    await until(() => service.progress().phase === 'cancelled');
+    assert.match(itemOf(service.progress(), 'uv').message, /업데이트하지 않았습니다/);
   });
 });
 
 test('only programs with an update are taken, and never with a replace', () =>
-  withUpdates({}, ({ service }) => {
+  withUpdates({}, async ({ service }) => {
     for (const request of [
       { items: ['claude'], update: true },
       { items: ['git', 'env'], update: true },
       { items: ['git'], update: true, replace: ['shared-mcp'] },
     ])
-      assert.throws(() => service.startRun({ mode: 'check', ...request }), {
+      await assert.rejects(service.start({ mode: 'check', ...request }), {
         code: 'INVALID_INPUT',
       });
   }));

@@ -26,7 +26,7 @@ test('what every test stands on, and what nobody knows, runs all of them', () =>
   ]) {
     const { node, rust } = chosen(file);
     assert.equal(node.length, all, file);
-    holds(rust, 'account-login', 'secret-store', 'setup-bridge', 'server');
+    holds(rust, 'account-login', 'secret-store', 'setup-engine', 'server');
   }
 });
 

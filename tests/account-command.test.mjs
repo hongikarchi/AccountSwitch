@@ -15,14 +15,14 @@ import {
 import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { LOW_USAGE_NOTICE, withHooks } from '../src/core/setup/own-hooks.ts';
 import { listen } from '../src/server/listen.ts';
-import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { engineTests, startEngine, SYSTEM_PATH } from './helpers/engine/start-engine.mjs';
 
-const { test, before } = engineTests(import.meta);
+const { test, before } = engineTests();
 
 // The account-switch skill's command (SPEC 2.6, ADR-042) against the app's own engine: a scratch
 // home and data folder, invented accounts, stand-ins for both CLIs and for the providers. No real
@@ -171,6 +171,8 @@ before(async () => {
     env: {
       ACCOUNTSWITCH_CLAUDE_PATH: process.execPath,
       ACCOUNTSWITCH_CODEX_PATH: process.execPath,
+      // Our hooks need Node there.
+      PATH: [dirname(process.execPath), ...SYSTEM_PATH].join(delimiter),
     },
     standIns: {
       logins: 'files',
@@ -353,6 +355,11 @@ test('while the account in use runs short, the hook has the AI say it (SPEC 3.11
   assert.ok(existsSync(file));
   await page('/setup/low-usage-notice', { on: false }, 'PUT');
   assert.equal(existsSync(file), false);
+  mkdirSync(dirname(hook), { recursive: true });
+  put(hook, {});
+  assert.deepEqual(await page('/setup/low-usage-notice', { on: true }, 'PUT'), { on: true });
+  assert.ok(existsSync(file));
+  await page('/setup/low-usage-notice', { on: false }, 'PUT');
   await command(['use', 'fourthperson@example.com']);
 });
 

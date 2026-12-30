@@ -24,8 +24,8 @@ import {
   startEngine,
 } from './helpers/engine/start-engine.mjs';
 
-const { test: engineTest } = engineTests(import.meta);
-/** The Rust engine checks without a process (ADR-061); its own tests are in setup-bridge.test.mjs. */
+const { test: engineTest } = engineTests();
+/** The Rust engine checks without a process (ADR-061); its own tests are in setup-engine.test.mjs. */
 const nodeTest = tested === 'rust' ? test.skip : test;
 
 // A setup check in a process of its own (SPEC 3.4, ADR-053): with a stand-in for that process, then

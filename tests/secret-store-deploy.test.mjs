@@ -21,7 +21,7 @@ import {
   nameProblem,
 } from '../src/ui/keys/secrets-logic.ts';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const SCRIPTS = new URL('../setup-content/claude/skills/secret-store/scripts/', import.meta.url);
 const READER = fileURLToPath(new URL('secret.mjs', SCRIPTS));

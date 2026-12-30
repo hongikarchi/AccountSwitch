@@ -21,7 +21,7 @@ import {
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const byId = new Map(catalog.items.map((item) => [item.id, item]));
 const MINE = `${LOCAL}\\Programs\\Paseo\\Paseo.exe`;

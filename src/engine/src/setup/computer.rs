@@ -1,5 +1,5 @@
-//! What the engine knows of the setup without Node: what is on this computer, and the facts of the
-//! TypeScript that `build.rs` put in.
+//! What the setup knows of this computer without a check, what it keeps in the data folder, and the
+//! facts of the TypeScript that `build.rs` put in.
 
 use std::{
     env,
@@ -7,18 +7,21 @@ use std::{
     fs::{self, FileType},
     io,
     path::{Path, PathBuf},
-    process::Command,
-    sync::{Once, OnceLock},
+    sync::{Mutex, Once, OnceLock},
     time::Duration,
 };
 
 use serde_json::{json, Value};
 
-use super::{check::stuck_update, node};
+use super::{
+    asked_check,
+    check::stuck_update,
+    install::{self, switches},
+};
 use crate::{
     json,
     programs::{self, Provider},
-    running::{hidden, of_system, output_of},
+    running::{of_system, output_of},
     whole_file::write_whole,
 };
 
@@ -71,22 +74,6 @@ pub fn mark_run(goes_on: bool) -> io::Result<()> {
     }
 }
 
-/// The Node engine, which is beside this one.
-pub fn node_engine() -> Command {
-    let beside = || {
-        let name = format!("AccountSwitch-setup{}", env::consts::EXE_SUFFIX);
-        hidden(env::current_exe().unwrap_or_default().with_file_name(name))
-    };
-    #[cfg(feature = "stand-ins")]
-    let mut command = super::stand_ins::node_engine().unwrap_or_else(beside);
-    #[cfg(not(feature = "stand-ins"))]
-    let mut command = beside();
-    if let Some(path) = START_PATH.get() {
-        command.env("PATH", path);
-    }
-    command
-}
-
 pub fn facts() -> Value {
     serde_json::from_str(FACTS).expect("made by JSON.stringify")
 }
@@ -113,10 +100,10 @@ pub fn overview() -> Value {
         "platform": platform,
         "supported": known,
         "catalog": catalog(&mut facts, &platform),
-        "lastCheck": node::last_check(),
+        "lastCheck": asked_check::last(),
         "state": state,
         "stateFile": state_file,
-        "runActive": node::is_active(&node::run()),
+        "runActive": install::is_active(),
         "autoOpen": {
             "open": platform == "win32" && !state_file_exists && !claude_installed,
             "stateFileExists": state_file_exists,
@@ -179,10 +166,12 @@ fn state_file() -> PathBuf {
 }
 
 /// Writes down what a check found, beside what is known of other items, as `recordCheck` of
-/// `state.ts`. Nothing else may write the file meanwhile.
+/// `state.ts`.
 pub fn record(report: &Value) -> io::Result<()> {
     let finished = Some(&report["finishedAt"]);
-    change_state("check", finished, |items| add_results(items, report))
+    change_state(&state_file(), "check", finished, |items| {
+        add_results(items, report)
+    })
 }
 
 fn add_results(items: &mut Value, report: &Value) {
@@ -199,22 +188,25 @@ fn add_results(items: &mut Value, report: &Value) {
     }
 }
 
-/// After an item of a run: keeps what is known of the others, and the run has not finished yet. As
-/// `record`, nothing else may write the file meanwhile.
+/// After an item of a run: keeps what is known of the others, and the run has not finished yet.
 pub fn record_item(mode: &str, id: &str, entry: Value) -> io::Result<()> {
-    change_state(mode, None, |items| items[id] = entry)
+    change_state(&state_file(), mode, None, |items| items[id] = entry)
 }
 
 pub fn finish_state(mode: &str, at: &Value) -> io::Result<()> {
-    change_state(mode, Some(at), |_| ())
+    change_state(&state_file(), mode, Some(at), |_| ())
 }
 
 fn change_state(
+    file: &Path,
     mode: &str,
     finished: Option<&Value>,
     change: impl FnOnce(&mut Value),
 ) -> io::Result<()> {
-    let (_, mut state) = state_in(&state_file());
+    // A check can end in the middle of a run, and neither may lose what the other wrote.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap();
+    let (_, mut state) = state_in(file);
     let mut items = state.get_mut("items").map_or(json!({}), Value::take);
     change(&mut items);
     let mut state = json!({ "version": 1, "mode": mode });
@@ -222,7 +214,7 @@ fn change_state(
         state["finishedAt"] = at.clone();
     }
     state["items"] = items;
-    write_whole(&state_file(), &(json::pretty(&state) + "\n"))
+    write_whole(file, &(json::pretty(&state) + "\n"))
 }
 
 /// What `state.ts` calls the file, and what is in it. A damaged one belongs to someone who has been
@@ -272,10 +264,7 @@ fn copy(from: &Value, to: &mut Value, name: &str, is_right: fn(&Value) -> bool) 
 pub fn is_on(switch: &str) -> bool {
     let home = home();
     let settings = fs::read(home.join(".claude").join("settings.json"));
-    let settings = settings.ok().and_then(|settings| {
-        let text = settings.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&settings);
-        json::parse(text).ok()
-    });
+    let settings = settings.ok().and_then(|it| switches::parse(&it));
     let ours = facts()["switches"][switch].take();
     let script = ours["script"].as_str().unwrap_or_default();
     let script = format!("{}/{script}", home.join(".claude/skills").display());
@@ -391,6 +380,29 @@ mod tests {
             let mut state = state.clone();
             state[name] = wrong;
             assert!(known_state(&state).is_none(), "{state}");
+        }
+    }
+
+    #[test]
+    fn a_check_and_a_run_that_write_at_once_keep_what_the_other_wrote() {
+        let name = format!("accountswitch-state-{}.json", std::process::id());
+        let file = env::temp_dir().join(name);
+        let entry = json!({ "status": "done", "at": "t" });
+        let ids = |of: &str| (0..20).map(|it| format!("{of}-{it}")).collect::<Vec<_>>();
+        std::thread::scope(|threads| {
+            for (mode, of) in [("check", "checked"), ("auto", "installed")] {
+                let (file, entry) = (&file, &entry);
+                threads.spawn(move || {
+                    for id in ids(of) {
+                        change_state(file, mode, None, |items| items[id] = entry.clone()).unwrap();
+                    }
+                });
+            }
+        });
+        let (_, state) = state_in(&file);
+        fs::remove_file(&file).unwrap();
+        for id in [ids("checked"), ids("installed")].concat() {
+            assert_eq!(state["items"][&id], entry, "{id}");
         }
     }
 

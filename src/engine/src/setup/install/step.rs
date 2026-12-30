@@ -288,11 +288,6 @@ impl Context<'_> {
     }
 }
 
-/// For the kinds that only Node installs so far (#443).
-pub fn not_yet() -> Stop {
-    Stop::unexpected("this engine does not install it yet")
-}
-
 /// Where downloads go until they have run.
 pub fn downloads_folder() -> PathBuf {
     computer::data_folder().join("downloads")

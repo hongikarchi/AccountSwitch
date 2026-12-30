@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
 import { SECRET } from './helpers/setup-install-helpers.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const FAKE_PASEO = fileURLToPath(new URL('./helpers/fake-paseo.mjs', import.meta.url));
 
 test('the API needs the launch token session, this origin for writes, and this address', async () => {

@@ -7,7 +7,7 @@ import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const HOME = 'C:\\Users\\tester';
 const APPDATA = `${HOME}\\AppData\\Roaming`;

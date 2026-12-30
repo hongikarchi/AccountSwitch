@@ -3,6 +3,7 @@ import { DomainError } from '../errors.ts';
 import { placesOf } from './ai-settings.ts';
 import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
 import { backupFolderOf, removeOldBackups } from './install-ai-settings.ts';
+import { jsonLike, parseJson } from './edit-file.ts';
 import type { InstallFiles } from './install-deps.ts';
 import { isObject } from './json.ts';
 import { hasHooks, takesHooks, withHooks, withoutHooks, type OwnHooks } from './own-hooks.ts';
@@ -16,12 +17,7 @@ export const NEWS_CLAUDE = '2.1.335';
 
 /** The settings of a file; no file is no settings. Throws when it has a form we do not know. */
 function settingsOf(bytes: Buffer | undefined, ours: OwnHooks) {
-  let settings: unknown;
-  try {
-    settings = bytes ? JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, '')) : {};
-  } catch {
-    // Not JSON: below.
-  }
+  const settings = bytes ? parseJson(bytes) : {};
   if (!isObject(settings) || !takesHooks(settings, ours))
     throw new DomainError('HOOKS_SETTINGS_UNREADABLE');
   return settings;
@@ -76,10 +72,9 @@ export function setHooks(deps: HookDeps, ours: OwnHooks, on: boolean) {
     const next = on ? withHooks(without, script, ours) : { settings: without, made: [] };
     if (next.settings !== current) {
       if (bytes) files.write(places.join(folder, 'claude', 'settings.json'), bytes);
-      const indent = /^([ \t]+)"/m.exec(bytes?.toString('utf8') ?? '')?.[1] ?? '  ';
       const again = readSettings(deps, places.settings);
       if (bytes ? !again?.equals(bytes) : again) continue;
-      files.write(places.settings, JSON.stringify(next.settings, null, indent) + '\n');
+      files.write(places.settings, jsonLike(bytes, next.settings));
     }
     const kept = prefsText({ ...prefs, ...ours.prefs(on, next.made) });
     if (kept !== prefsText(prefs)) files.write(prefsPath, kept);

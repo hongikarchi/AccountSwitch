@@ -2,7 +2,6 @@
 //! for each program says what was put where; a file that is not as its receipt says is never touched.
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use super::{
     files,
@@ -11,7 +10,7 @@ use super::{
 use crate::{
     json,
     setup::{
-        check::{text, Pass},
+        check::{paths::folder_of, sha256, text, Pass},
         stop::Stop,
     },
 };
@@ -405,19 +404,10 @@ fn put(
     Ok(existing)
 }
 
-fn folder_of(path: &str) -> &str {
-    path.rsplit_once('\\').map_or("", |(folder, _)| folder)
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    let hash = Sha256::digest(bytes);
-    hash.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 /// A file of the fast control that this program brings. A test has its name in it.
 fn shipped(name: &str) -> Result<Vec<u8>, Stop> {
     #[cfg(feature = "stand-ins")]
-    if crate::setup::stand_ins::installs_here() {
+    if crate::setup::stand_ins::has_files() {
         return Ok(name.into());
     }
     let missing = || Stop::unexpected(format!("control/{name} is not in this program"));

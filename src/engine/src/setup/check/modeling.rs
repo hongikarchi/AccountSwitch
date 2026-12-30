@@ -1,7 +1,5 @@
 //! Blender, ZWCAD, and the fast control of the programs (SPEC 3.3). None of the programs is opened.
 
-use std::hint::black_box;
-
 use regex_lite::Regex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -137,9 +135,6 @@ impl Pass {
     /// Whether the fast control of a program is there: its receipt, and each file as the receipt has
     /// it. `None`: a receipt that is none of ours.
     pub(super) fn window_control(&self, host: &str) -> Option<Value> {
-        // The product does not get to the installs yet, so the linker would leave the files out, and
-        // `scripts/build-exe.mjs` looks for them. Goes with the switch-over (ADR-062).
-        black_box(SHIPPED);
         let Some(receipt) = pc::read(&self.receipt_of_control(host)) else {
             return Some(is("missing"));
         };
@@ -227,7 +222,7 @@ fn is_reached(snapshot: &Value, program: &str) -> bool {
     com.contains(&program.to_lowercase())
 }
 
-pub(super) fn sha256(bytes: &[u8]) -> String {
+pub fn sha256(bytes: &[u8]) -> String {
     let hash = Sha256::digest(bytes);
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }

@@ -13,7 +13,7 @@ import {
   written,
 } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // "Paseo 열기" (SPEC 4.1), asked as the page asks it. Paseo's CLI is a fake here and its window is
 // written down: the real Paseo is never touched by these tests.

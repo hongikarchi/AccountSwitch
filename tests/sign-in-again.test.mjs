@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // "다시 로그인" on the account in use (SPEC 2.1). A scratch home, logins in files (never the macOS
 // keychain) and a stand-in for Claude Code: no real login is read or written.

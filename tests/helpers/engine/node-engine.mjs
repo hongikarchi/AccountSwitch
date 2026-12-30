@@ -12,7 +12,6 @@ import { promisify } from 'node:util';
 import './no-network.mjs';
 import { keepToUser as setPermissions } from '../../../src/server/folder-access.ts';
 import { startServer as start } from '../../../src/server/server.ts';
-import { answerSetup as answer } from '../../../src/server/setup-process.ts';
 
 const MAIN = new URL('../../../src/server/main.ts', import.meta.url).href;
 const {
@@ -29,18 +28,10 @@ const {
   ports = [],
   programs = {},
   setupCheck,
-  started,
   terminals = {},
   tried,
   writes,
 } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
-
-// Each start of this program goes into the file `started`: for the setup, how often and until when
-// the Rust engine has it (ADR-059).
-if (started) {
-  const line = JSON.stringify({ pid: process.pid, options: process.argv.slice(2) });
-  fs.appendFileSync(started, line + '\n');
-}
 
 // The providers' addresses: { "https://api.anthropic.com": "http://127.0.0.1:<port>" }.
 const { fetch } = globalThis;
@@ -173,7 +164,6 @@ const LOGINS_AS = { files: { value: 'win32' }, keychain: { value: 'darwin' } };
 if (LOGINS_AS[logins] && process.argv.includes('--restore-default-login'))
   Object.defineProperty(process, 'platform', LOGINS_AS[logins]);
 
-/** Of the setup, for the server and for the process of it alone (ADR-059). */
 async function setupOptions({ setupCheckProgram }) {
   const setup = pc && (await import('./pretend-pc.mjs')).pretendPc(pc);
   return {
@@ -182,11 +172,6 @@ async function setupOptions({ setupCheckProgram }) {
     setupChecks: { platform: process.platform, ...setup?.checks },
     setupInstall: setup?.install,
   };
-}
-
-/** What main.ts gets for `./setup-process.ts`. */
-export async function answerSetup(options) {
-  answer({ ...options, ...(await setupOptions(options)) });
 }
 
 /** One that no test named is missing, never the real one; 'installed' is looked for as always. */
@@ -232,7 +217,7 @@ export async function keepToUser(...where) {
   }
 }
 
-const REPLACED = ['./server.ts', './folder-access.ts', './setup-process.ts'];
+const REPLACED = ['./server.ts', './folder-access.ts'];
 const replaced = new Set();
 registerHooks({
   resolve(specifier, context, next) {

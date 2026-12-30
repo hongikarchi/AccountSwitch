@@ -1,6 +1,6 @@
 # ADR-061 The checks of the setup are in the Rust engine
 
-Status: accepted, 2026-12-31 (#443, part of #389). Amends ADR-059, whose Node process keeps only what installs or writes. ADR-053 holds for the Node engine, which stays the way back. What `https::ask_once` did is a part of the downloads since ADR-062.
+Status: accepted, 2026-12-31 (#443, part of #389). Amended ADR-059, whose Node process kept only what installs or writes. Since ADR-062 there is no such process: who writes `setup-state.json` is said there, and what `https::ask_once` did is a part of the downloads. ADR-053 holds for the Node engine, which stays the way back.
 
 ## Context
 

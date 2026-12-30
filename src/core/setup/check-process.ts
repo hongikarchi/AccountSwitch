@@ -127,7 +127,7 @@ export function checkInOwnProcess(
 }
 
 /** One line for the engine that started this process. `readline` ends one at these two as well. */
-export const say = (line: object) =>
+const say = (line: object) =>
   process.stdout.write(
     JSON.stringify(line).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029') + '\n',
   );

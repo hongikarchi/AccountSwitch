@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { compareEngines } from './helpers/engine/both-engines.mjs';
 import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
 const fake = (name) => fileURLToPath(new URL(`./helpers/fake-${name}.mjs`, import.meta.url));
 const programs = Object.fromEntries(

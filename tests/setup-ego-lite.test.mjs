@@ -25,7 +25,7 @@ import {
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 const ID = 'ego-lite';
 const LINK = 'https://github.com/citrolabs/ego-lite';

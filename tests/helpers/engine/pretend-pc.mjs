@@ -58,7 +58,7 @@ function forInstalls({ winget, platform, calls, finish, ...options }) {
   });
   // The account lock stays the server's own, so a registration really queues with switches.
   const { exclusive: _fakeLock, ...checks } = pc.check;
-  // The log is a real file: the engine that shows it may be another one than the one that installs.
+  // The log is a real file, which the Rust engine reads itself for the page.
   const { append, tail } = realInstallFiles;
   const install = { ...pc.overrides, files: { ...pc.overrides.files, append, tail } };
   return { checks: { ...checks, ...(platform ? { platform } : {}) }, install };
@@ -95,8 +95,8 @@ function forChecks({ platform, home, listings = {}, claude, realFiles, newPath }
 }
 
 /**
- * `plugins: 'hangs'`: Claude Code's list of plugins, which it is asked for with its login held, comes
- * once the file `finish` is there.
+ * `hangs: 'plugin'` or `'mcp'`: that command of Claude Code, which works with its login held, goes on
+ * until the file `finish` is there.
  */
 export function pretendPc({ installs, ...description }) {
   const pc = installs ? forInstalls(description) : forChecks(description);
@@ -105,8 +105,7 @@ export function pretendPc({ installs, ...description }) {
     if (!description.calls) throw new Error('nothing may start here');
     const { program, args } = request;
     appendFileSync(description.calls, JSON.stringify({ program, args }) + '\n');
-    if (args[0] === 'plugin' && description.plugins === 'hangs')
-      return untilFinish(request, description, 'claude');
+    if (args[0] === description.hangs) return untilFinish(request, description, 'claude');
     return run(request);
   };
   return pc;

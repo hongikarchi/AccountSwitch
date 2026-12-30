@@ -55,10 +55,10 @@ import {
   ZSHRC,
 } from './helpers/setup-mac-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
-import { lookupsOf } from './helpers/engine/lookups.mjs';
+import { setupOn } from './helpers/engine/runs.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // The 설치 tab on macOS (SPEC 3.12). Every command, download and file here is a fake.
 
@@ -923,7 +923,7 @@ test('Design System on Mac: an older one has news', () =>
       files: { [`/Applications/${DESIGN_APP}/Contents/Info.plist`]: designInfo('0.9.0') },
     },
     async ({ mac, directory }) => {
-      const service = await lookupsOf(mac, directory);
+      const service = await setupOn(mac, directory);
       try {
         await service.check();
         assert.deepEqual(await service.updates(), [

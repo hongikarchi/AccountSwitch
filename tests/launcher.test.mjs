@@ -21,7 +21,7 @@ import {
   written,
 } from './helpers/engine/start-engine.mjs';
 
-const { test } = engineTests(import.meta);
+const { test } = engineTests();
 
 // "터미널 열기" (SPEC 4), asked as the page asks it. What would open a terminal is written down.
 
