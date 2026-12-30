@@ -212,7 +212,11 @@ pub fn local_time() -> String {
 /// The same on a Mac.
 #[cfg(unix)]
 pub fn local_time() -> String {
-    let told = crate::running::hidden("/bin/date").arg("+%F %T").output();
+    let mut date = crate::running::hidden("/bin/date");
+    let told = date
+        .arg("+%F %T")
+        .stdout(std::process::Stdio::piped())
+        .output();
     let told = told.map(|it| it.stdout).unwrap_or_default();
     String::from_utf8_lossy(&told).trim().to_owned()
 }
