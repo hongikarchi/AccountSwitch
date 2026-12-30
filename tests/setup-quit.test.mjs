@@ -418,15 +418,10 @@ test('the waits fit inside what the PC program allows', () => {
   const allowed = 1000 * Number(/Engine\(\) : this\(.+, .+Seconds\((\d+)\)\)/.exec(shell)[1]);
   assert.equal(allowed, 15000);
   assert.ok(CLOSE_WAIT_MS < allowed);
-  // The same for the setup process of the Rust engine, inside what that engine gives its parts.
+  // The same for the Rust engine, inside what it gives its parts.
   const number = (file, pattern) =>
     Number(pattern.exec(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'))[1]);
-  const grace = number('server/setup-process.ts', /STOP_GRACE_MS = (\d+);/);
-  const process = number('engine/src/setup/node.rs', /STOP_LIMIT: .*from_millis\((\d+)\)/);
   const parts = number('engine/src/main.rs', /PARTS_END: .*from_secs\((\d+)\)/);
-  assert.ok(grace + CLOSE_WAIT_MS - STOP_GRACE_MS < process);
-  assert.ok(process < parts * 1000);
-  // And for a run in the Rust engine itself.
   const seconds = (name) =>
     number('engine/src/setup/install/mod.rs', new RegExp(name + ': .*from_secs\\((\\d+)\\)'));
   assert.ok(seconds('STOP_GRACE') + seconds('STOP_MARGIN') < parts);

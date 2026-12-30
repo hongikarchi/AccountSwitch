@@ -124,7 +124,7 @@ jobs:
       # first), window/tray shell and Velopack packages in release/installer.
       - run: npm run build:installer
 
-      # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
+      # The Rust engine answers everything, the setup too, and starts no other.
       - name: Start the app server once
         run: node scripts/check-app.mjs server
 
@@ -216,12 +216,12 @@ jobs:
       # keeps its links and permissions.
       - run: node scripts/build-mac.mjs
 
-      # Both engines, each doing its part: the Rust one answers and starts the Node one for the setup.
+      # The Rust engine answers everything, the setup too, and starts no other.
       - name: Start the app server once
         run: node scripts/check-app.mjs server
 
       # Open the app as Finder would: the Rust engine starts and answers, the window shows the page,
-      # and quitting stops it and the setup part.
+      # and quitting stops it.
       - name: Open the app once
         run: node scripts/check-app.mjs app
 

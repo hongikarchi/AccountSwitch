@@ -41,11 +41,6 @@ function giveMemoryBack() {
   runInNewContext('gc')({ type: 'major', execution: 'sync', flavor: 'last-resort' });
 }
 
-/** What the Rust engine keeps from one setup process to the next (ADR-059). */
-export interface SetupMemory {
-  unconfirmed: string[];
-}
-
 export class SetupService {
   private deps: CheckDeps;
   private directory: string;
@@ -59,8 +54,6 @@ export class SetupService {
   private pathReady: Promise<unknown> | undefined;
   private closing = false;
   private finder = new UpdateFinder();
-  /** The runner's (SPEC 3.4). */
-  private unconfirmed = new Set<string>();
   /** Aborted when the engine closes: stops the lookups and the process of a check. */
   private stopping = new AbortController();
 
@@ -91,17 +84,7 @@ export class SetupService {
   private runner() {
     return (this.installer ??= new SetupRunner(
       buildInstallDeps(this.deps, this.directory, this.installOverrides),
-      this.unconfirmed,
     ));
-  }
-
-  memory(): SetupMemory {
-    return { unconfirmed: [...this.unconfirmed] };
-  }
-
-  /** Goes on where an earlier process of the same engine ended; a first one gets nothing. */
-  remember({ unconfirmed = [] }: Partial<SetupMemory>) {
-    for (const id of unconfirmed) this.unconfirmed.add(id);
   }
 
   startRun(request: RunRequest): RunProgress {

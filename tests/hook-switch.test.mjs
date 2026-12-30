@@ -106,11 +106,11 @@ function nodeSetup(pc, check, directory) {
 }
 
 async function rustSetup(pc, check, directory) {
-  const answers = await answerFor(check, undefined, { files: pc.files, told() {} });
+  const answers = await answerFor(check, undefined, { files: pc.files });
   const clock = `${directory}.clock`;
   const app = await startEngine({
     directory,
-    standIns: { pc: { ...answers.pc, installsHere: true }, clock },
+    standIns: { pc: answers.pc, clock },
   });
   const page = await openPage(app);
   const ask = async (method, path, data) => {

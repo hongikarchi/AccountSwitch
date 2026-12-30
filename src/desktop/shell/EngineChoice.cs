@@ -4,7 +4,7 @@ namespace AccountSwitch.Desktop
     {
         /// <summary>AccountSwitch-engine.exe, the first choice.</summary>
         Rust,
-        /// <summary>AccountSwitch-setup.exe. The Rust engine starts it for the setup; here it is the way back.</summary>
+        /// <summary>AccountSwitch-setup.exe, the way back.</summary>
         Node,
     }
 

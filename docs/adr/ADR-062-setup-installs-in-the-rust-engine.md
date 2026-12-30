@@ -1,16 +1,29 @@
-# ADR-062 The installs of the setup in the Rust engine, first behind the tests
+# ADR-062 The installs of the setup are in the Rust engine
 
-Status: accepted, 2026-12-31 (#443, part of #389). Builds on ADR-061. Until the last part of it is there, installing, updating and the two switches stay with Node as ADR-059 has them.
+Status: accepted, 2026-12-31 (#443, part of #389). Builds on ADR-061 and supersedes ADR-059: the Rust engine starts the Node engine for nothing any more. That one is only the way back (ADR-060).
 
 ## Context
 
-After the checks (ADR-061) the installs move to Rust: the run with its items, two dozen kinds of steps, and the switches. That is too much for one pull request, and half of it is of no use to anyone: a run that can only do some items would have to hand the others to Node, with two writers of `setup-state.json` and two runs to cancel.
+After the checks (ADR-061) the installs moved to Rust: the run with its items, two dozen kinds of steps, and the switches. That was too much for one pull request, and half of it of no use to anyone: a run that can only do some items would have had to hand the others to Node, with two writers of `setup-state.json` and two runs to cancel.
 
 ## Decision
 
-- **Everything goes over at once, at the end.** `POST /run`, `/run/skip`, `/run/retry`, `/cancel` and both `PUT` are asked of Node until every kind of step is in Rust, and then of Rust in one pull request. `setup-state.json` keeps one writer the whole time.
-- **Until then only tests reach the new code.** `setup::answer` asks `install::answer` first when the engine is built with `stand-ins` and the test says `installsHere`. The product has neither, so `mod install` may hold what nothing calls yet (`allow(dead_code)`, which goes with the switch-over).
+- **Everything went over at once, at the end.** `POST /run`, `/run/skip`, `/run/retry`, `/cancel` and both `PUT` were asked of Node until every kind of step was in Rust; until then only tests reached the new code. One pull request then gave all of them to `install::answer` and took out the process of ADR-059, on both sides.
 - **The rules and texts stay those of `src/core/setup/`.** As long as both engines are there, a change of an install is made in both.
+
+### What the process held
+
+| What | Where it is now |
+|---|---|
+| the run that goes on, or how the last one ended | `install/mod.rs`, for as long as the engine runs |
+| the last check | `asked_check.rs` |
+| which installs were not confirmed (SPEC 3.4) | `install/run.rs` |
+| the lock of SPEC 3.7 | nobody lends it any more: a step holds `login_lock` itself, for as long as its value lives, also when the step fails |
+| PATH | the engine's own, which a check and an install set at once (SPEC 3.5) |
+
+- **`setup-state.json` has one writer, the engine**, and in it one at a time: a check that is written down and a run both read the file, add their items and replace it, and hold one lock from the first to the last of that (`change_state` in `computer.rs`). So neither loses what the other wrote.
+- **A fault in a step ends its item, not the engine.** The run catches it, and the user can try again or skip, as after any other failure.
+- **When the engine is killed**, Windows ends the commands of a run with it (`start_ours`). On macOS the current one goes on until it is done, as with the Node engine: the process of ADR-059 saw its input close and ended them, and there is no such process any more. Nothing begins after it.
 
 ### The parts
 
@@ -36,7 +49,7 @@ After the checks (ADR-061) the installs move to Rust: the run with its items, tw
 
 ### The same cases for both engines
 
-`runnerOn` of `tests/helpers/engine/runs.mjs` gives a test the runner of the engine under test, on the pretend computer that the test made. With Rust it starts an engine that asks the test's process for whatever a run looks at, starts or writes, tells it each change of the run, and downloads from a stand-in for the publishers. So a test sees what has happened up to now, as with Node. A test that asks the engine to stop waits for it: a Rust engine stops a run only when it ends itself.
+`runnerOn` of `tests/helpers/engine/runs.mjs` gives a test the runner of the engine under test, on the pretend computer that the test made; `setupOn` gives it with the check and the list of updates. With Rust it starts an engine that asks the test's process for whatever a run looks at, starts or writes, tells it each change of the run, and downloads from a stand-in for the publishers. So a test sees what has happened up to now, as with Node. A test that asks the engine to stop waits for it: a Rust engine stops a run only when it ends itself.
 
 ## Rejected
 

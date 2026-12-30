@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::{ai_settings::Choices, backups, files};
 use crate::{
-    access::Refused,
+    access::{Refused, FAILED},
     javascript::lines,
     json,
     routes::conflict,
@@ -14,7 +14,6 @@ use crate::{
     setup::{
         check::{self, list, text, versions, Pass},
         computer,
-        node::FAILED,
     },
 };
 

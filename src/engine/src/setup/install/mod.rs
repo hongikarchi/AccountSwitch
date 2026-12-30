@@ -1,6 +1,5 @@
 //! Installing and updating (SPEC 3.3 to 3.13), as `runner.ts` and the `install-*.ts` do it: `run` is
-//! the run with its items, `step` what the steps share, and each kind of step has a file. Only tests
-//! get here as long as Node installs (ADR-062).
+//! the run with its items, `step` what the steps share, and each kind of step has a file.
 
 pub mod ai_settings;
 mod backups;
@@ -41,7 +40,7 @@ use super::{
     computer,
 };
 use crate::{
-    access::{Refused, INVALID_INPUT},
+    access::{Refused, INVALID_INPUT, NOT_FOUND},
     accounts,
     routes::{conflict, texts, Answered, Asked},
 };
@@ -58,32 +57,31 @@ fn last() -> Option<Arc<Run>> {
     LAST.lock().unwrap().0.clone()
 }
 
-/// `path` is what follows `/api/v1/setup`. `None` when it is about something else.
-pub fn answer(path: &str, asked: &mut Asked) -> Option<Answered> {
+/// Whether a run goes on, or waits for the user.
+pub fn is_active() -> bool {
+    last().is_some_and(|run| run.is_active())
+}
+
+/// `path` is what follows `/api/v1/setup`.
+pub fn answer(path: &str, asked: &mut Asked) -> Answered {
     let run = match (asked.method, path) {
-        ("GET", "/run") => Ok(last().map(|run| run.progress()).unwrap_or_default()),
-        ("POST", "/run") => asked.json().and_then(|input| start(&input)),
-        ("POST", "/run/skip") => asked.json().and_then(|input| decide(&input, Run::skip)),
-        ("POST", "/run/retry") => asked.json().and_then(|input| decide(&input, Run::retry)),
+        ("GET", "/run") => last().map(|run| run.progress()).unwrap_or_default(),
+        ("POST", "/run") => start(&asked.json()?)?,
+        ("POST", "/run/skip") => decide(&asked.json()?, Run::skip)?,
+        ("POST", "/run/retry") => decide(&asked.json()?, Run::retry)?,
         ("POST", "/cancel") => {
             let cancelled = last().and_then(|run| run.cancel());
-            cancelled.ok_or(conflict("SETUP_RUN_NOT_ACTIVE"))
+            cancelled.ok_or(conflict("SETUP_RUN_NOT_ACTIVE"))?
         }
-        ("PUT", "/question-news") => {
-            return Some(asked.json().and_then(|it| turn(Switch::QuestionNews, &it)))
-        }
+        ("PUT", "/question-news") => return turn(Switch::QuestionNews, &asked.json()?),
         ("PUT", "/low-usage-notice") => {
-            let turned = asked
-                .json()
-                .and_then(|it| turn(Switch::LowUsageNotice, &it));
-            if turned.is_ok() {
-                accounts::low_usage_turned();
-            }
-            return Some(turned);
+            let turned = turn(Switch::LowUsageNotice, &asked.json()?)?;
+            accounts::low_usage_turned();
+            return Ok(turned);
         }
-        _ => return None,
+        _ => return Err(NOT_FOUND),
     };
-    Some(run.map(|run| (200, json!({ "run": run }))))
+    Ok((200, json!({ "run": run })))
 }
 
 /// Stops the run that goes on, and waits for it no longer than the engine can (SPEC 3.4).
@@ -118,6 +116,11 @@ fn start(input: &Value) -> Result<Value, Refused> {
     }
     if last.0.as_ref().is_some_and(|run| run.is_active()) {
         return Err(conflict("SETUP_RUN_ACTIVE"));
+    }
+    // A test installs nothing on the computer that it runs on.
+    #[cfg(feature = "stand-ins")]
+    if !super::stand_ins::has_files() {
+        return Err(crate::access::FAILED);
     }
     let run = Arc::new(Run::new(wanted, catalog));
     last.0 = Some(run.clone());

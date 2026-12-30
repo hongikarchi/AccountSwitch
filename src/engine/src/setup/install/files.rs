@@ -220,7 +220,7 @@ pub fn hash(path: &str) -> io::Result<String> {
 /// wrong a file that was there stays, and nothing of the new one is left.
 pub fn save(path: &str, feed: impl FnOnce(Take) -> Result<(), Stop>) -> Result<(), Stop> {
     #[cfg(feature = "stand-ins")]
-    if stand_ins::installs_here() {
+    if stand_ins::has_files() {
         let mut bytes = Vec::new();
         feed(&mut |part| {
             bytes.extend_from_slice(part);

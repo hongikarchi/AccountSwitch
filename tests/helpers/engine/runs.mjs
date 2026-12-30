@@ -1,19 +1,25 @@
-// The runs of the setup by the engine under test (ADR-062), on the pretend computer of a test: `fakePc`
-// or its like for a Mac. The Rust engine runs in a process of its own and asks for everything that a run
+// The setup by the engine under test (ADR-062), on the pretend computer of a test: `fakePc` or its like
+// for a Mac. The Rust engine runs in a process of its own and asks for everything that a run
 // looks at, starts, downloads or writes (pc-answers.mjs, stand_ins.rs); only `setup-state.json` and the
 // marker file are real ones in `directory`.
 import { once } from 'node:events';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { HOSTS } from '../../../src/core/setup/install-download.ts';
 import { buildInstallDeps } from '../../../src/core/setup/install-deps.ts';
 import { SetupRunner } from '../../../src/core/setup/runner.ts';
+import { SetupService } from '../../../src/core/setup/service.ts';
 import { answerFor } from './pc-answers.mjs';
 import { engine, openPage, startEngine } from './start-engine.mjs';
 
 /** A `SetupRunner` that answers later, also to `stop`; only its look at the run is at once. */
-export const runnerOn = engine === 'rust' ? rustRunner : nodeRunner;
+export const runnerOn = engine === 'rust' ? rustSetup : nodeRunner;
+/** What the page can ask of the setup: its runs as `runnerOn` has them, `check` and `updates`. */
+export const setupOn = engine === 'rust' ? rustSetup : nodeSetup;
 
 function nodeRunner({ check, overrides }, directory) {
   const runner = new SetupRunner(buildInstallDeps(check, directory, overrides));
@@ -33,6 +39,18 @@ function nodeRunner({ check, overrides }, directory) {
   };
 }
 
+function nodeSetup({ check, overrides }, directory) {
+  const service = new SetupService(directory, check.exclusive, check, overrides);
+  return {
+    check: () => service.check(),
+    updates: (options) => service.updates(options),
+    start: async (request) => service.startRun(request),
+    cancel: async () => service.cancelRun(),
+    progress: () => service.runProgress(),
+    close: () => service.close(),
+  };
+}
+
 const isActive = (run) => ['running', 'waiting'].includes(run?.phase);
 const two = (number) => String(number).padStart(2, '0');
 const localTime = (at) =>
@@ -40,7 +58,7 @@ const localTime = (at) =>
   ' ' +
   [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join(':');
 
-async function rustRunner({ check, overrides }, directory) {
+async function rustSetup({ check, overrides }, directory) {
   const { files, now, itemTimeoutMs, cancelGraceMs, stopGraceMs } = overrides;
   const publishers = await publishersOf(overrides);
   let progress = null;
@@ -55,13 +73,17 @@ async function rustRunner({ check, overrides }, directory) {
       waiting = waiting.filter(({ is }) => !is(run));
     },
   });
+  const scratch = mkdtempSync(join(tmpdir(), 'accountswitch-clock-'));
+  const clock = join(scratch, 'clock');
+  const setClock = () => now && writeFileSync(clock, String(now().getTime() - Date.now()));
+  setClock();
   const app = await startEngine({
     directory,
     standIns: {
       addresses: publishers.addresses,
+      clock,
       pc: {
         ...answers.pc,
-        installsHere: true,
         itemTimeoutMs,
         cancelGraceMs,
         stopGraceMs,
@@ -70,16 +92,21 @@ async function rustRunner({ check, overrides }, directory) {
     },
   });
   const page = await openPage(app);
-  const ask = async (path, data) => {
-    const [status, answer] = await page('POST', '/api/v1/setup' + path, data);
-    if (status === 200) return answer.run;
+  const ask = async (method, path, data) => {
+    setClock();
+    const [status, answer] = await page(method, '/api/v1/setup' + path, data);
+    if (status === 200) return answer;
     throw Object.assign(new Error(answer.code), answer);
   };
+  const run = async (path, data) => (await ask('POST', path, data)).run;
   return {
-    start: (request) => ask('/run', request),
-    skip: (item) => ask('/run/skip', { item }),
-    retry: (item) => ask('/run/retry', { item }),
-    cancel: () => ask('/cancel'),
+    check: () => ask('POST', '/check', {}),
+    updates: async ({ fresh } = {}) =>
+      (await ask('GET', '/updates' + (fresh ? '?fresh=1' : ''))).updates,
+    start: (request) => run('/run', request),
+    skip: (item) => run('/run/skip', { item }),
+    retry: (item) => run('/run/retry', { item }),
+    cancel: () => run('/cancel'),
     progress: () => structuredClone(progress),
     active: () => isActive(progress),
     settled: () => until((run) => !isActive(run)),
@@ -96,6 +123,7 @@ async function rustRunner({ check, overrides }, directory) {
       } finally {
         answers.close();
         publishers.close();
+        rmSync(scratch, { recursive: true, force: true });
       }
     },
   };
