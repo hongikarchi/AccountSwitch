@@ -21,6 +21,7 @@ import {
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { buildControl } from './build-control.mjs';
 import { cargoBuild } from './cargo.mjs';
 import { ENGINE_BUNDLE } from './engine-bundle.mjs';
 
@@ -47,6 +48,8 @@ const exe = join(out, 'AccountSwitch-setup' + suffix);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
 
+// SPEC 3.3: the fast control, which is for Windows alone. Both engines hold its files.
+const control = mac ? {} : buildControl();
 buildRustEngine();
 
 await build({ ...ENGINE_BUNDLE, outfile: join(work, 'main.cjs') });
@@ -70,10 +73,7 @@ for (const path of contentFiles) assets[`setup-content/${path}`] = join(content,
 const contentIndex = join(work, 'setup-content-index.json');
 writeFileSync(contentIndex, JSON.stringify(contentFiles));
 assets['setup-content/index.json'] = contentIndex;
-if (!mac) {
-  const { buildControl } = await import('./build-control.mjs');
-  Object.assign(assets, buildControl());
-}
+Object.assign(assets, control);
 const config = join(work, 'sea-config.json');
 writeFileSync(
   config,
@@ -138,14 +138,21 @@ function buildRustEngine() {
   );
   copyFileSync(join(root, target, 'release', 'accountswitch-engine' + suffix), rustExe);
   const built = readFileSync(rustExe);
+  const unfit = (why) => {
+    console.error(`The Rust engine is not fit to be installed: ${why}.`);
+    process.exit(1);
+  };
+  for (const [name, file] of Object.entries(control)) {
+    const content = readFileSync(file);
+    const at = built.indexOf(content);
+    if (at < 0) unfit(`${name} is not in it as it was built`);
+    built.fill(0, at, at + content.length); // What follows looks at the engine alone.
+  }
   for (const [trace, why] of [
     ['ACCOUNTSWITCH_TEST', 'it reads what only the tests may set (ADR-052)'],
     ['VCRUNTIME140', 'it needs vcruntime140.dll, which a fresh Windows PC does not have'],
   ])
-    if (built.includes(trace)) {
-      console.error(`The Rust engine is not fit to be installed: ${why}.`);
-      process.exit(1);
-    }
+    if (built.includes(trace)) unfit(why);
 }
 
 /** signtool.exe: SIGNTOOL, PATH, or the newest x64 one of the Windows 10/11 SDK. */

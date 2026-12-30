@@ -414,14 +414,12 @@ fn sha256(bytes: &[u8]) -> String {
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// A file of the fast control that this program brings (build.rs). A test has its name in it.
+/// A file of the fast control that this program brings. A test has its name in it.
 fn shipped(name: &str) -> Result<Vec<u8>, Stop> {
     #[cfg(feature = "stand-ins")]
     if crate::setup::stand_ins::installs_here() {
         return Ok(name.into());
     }
-    let all: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/control_files.rs"));
-    let found = all.iter().find(|(own, _)| *own == name);
     let missing = || Stop::unexpected(format!("control/{name} is not in this program"));
-    Ok(found.ok_or_else(missing)?.1.to_vec())
+    Ok(Pass::shipped_control(name).ok_or_else(missing)?.to_vec())
 }

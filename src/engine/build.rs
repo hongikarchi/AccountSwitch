@@ -4,8 +4,8 @@
 //! which `scripts/build-control.mjs` makes.
 //!
 //! Without a built page the list is empty, so that a fresh checkout can be checked and tested. What is
-//! built to be installed needs it, as for `scripts/build-exe.mjs`. So is the list of the fast control,
-//! which is for Windows alone.
+//! built to be installed needs it, as for `scripts/build-exe.mjs`. The same goes for the files of the
+//! fast control, which is for Windows alone.
 
 use std::{
     env, fs, io,
@@ -18,12 +18,13 @@ fn main() -> io::Result<()> {
     let root = Path::new(&variable("CARGO_MANIFEST_DIR")).join("../..");
     let page = root.join("dist/ui");
     println!("cargo::rerun-if-changed={}", page.display());
+    let is_release = variable("PROFILE") == "release";
     let mut files = String::new();
     if page.is_dir() {
         list(&page, "", &mut files)?;
     }
     assert!(
-        page.join("index.html").exists() || variable("PROFILE") != "release",
+        page.join("index.html").exists() || !is_release,
         "dist/ui/index.html is missing; run `npm run build:web` first."
     );
     let out = variable("OUT_DIR");
@@ -32,7 +33,6 @@ fn main() -> io::Result<()> {
     let mut content = String::new();
     list(&root.join("setup-content"), "", &mut content)?;
     fs::write(out.join("setup_content.rs"), format!("&[{content}]"))?;
-    let is_release = variable("PROFILE") == "release";
     let control = match env::var("CARGO_CFG_WINDOWS") {
         Ok(_) => control_files(&root, is_release),
         Err(_) => String::new(),
@@ -52,13 +52,14 @@ fn control_files(root: &Path, is_release: bool) -> String {
         "pipe.cs",
     ] {
         let path = root.join(".build/control").join(name);
-        let is_there = path.exists();
-        // To wait for one that is missing makes cargo run this every time.
-        if is_there || is_release {
+        if path.exists() {
             println!("cargo::rerun-if-changed={}", path.display());
-        }
-        if is_there {
             files += &format!("({name:?}, include_bytes!({path:?})),\n");
+        } else {
+            assert!(
+                !is_release,
+                ".build/control/{name} is missing; run `npm run build:control` first."
+            );
         }
     }
     files

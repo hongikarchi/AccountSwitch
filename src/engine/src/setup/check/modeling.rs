@@ -1,5 +1,7 @@
 //! Blender, ZWCAD, and the fast control of the programs (SPEC 3.3). None of the programs is opened.
 
+use std::hint::black_box;
+
 use regex_lite::Regex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -12,6 +14,9 @@ use crate::json;
 
 /// Where the receipts of the fast control are, and the program that all of them share.
 const CONTROL: &str = "%LOCALAPPDATA%\\AccountSwitch\\control";
+
+/// The files of the fast control that this program brings (build.rs).
+static SHIPPED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/control_files.rs"));
 
 struct Blender {
     series: String,
@@ -132,6 +137,9 @@ impl Pass {
     /// Whether the fast control of a program is there: its receipt, and each file as the receipt has
     /// it. `None`: a receipt that is none of ours.
     pub(super) fn window_control(&self, host: &str) -> Option<Value> {
+        // The product does not get to the installs yet, so the linker would leave the files out, and
+        // `scripts/build-exe.mjs` looks for them. Goes with the switch-over (ADR-062).
+        black_box(SHIPPED);
         let Some(receipt) = pc::read(&self.receipt_of_control(host)) else {
             return Some(is("missing"));
         };
@@ -149,6 +157,12 @@ impl Pass {
             && (host != "zwcad" || self.is_loaded_by_zwcad(&files[1]))
             && files.iter().enumerate().all(is_same);
         Some(is(if is_there { "installed" } else { "missing" }))
+    }
+
+    /// What an install of the fast control puts there.
+    pub fn shipped_control(name: &str) -> Option<&'static [u8]> {
+        let found = SHIPPED.iter().find(|(own, _)| *own == name);
+        found.map(|(_, content)| *content)
     }
 
     /// Where an install of the fast control writes down what it put where.
