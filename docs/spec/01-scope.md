@@ -11,4 +11,4 @@
 
 macOS has the accounts, the 키 tab and the 설치 tab with the items of the catalog that apply to `darwin`: the AI work settings (3.11), and the base programs, Claude Code, Codex CLI and Paseo, installed the Mac way (3.12). The Rhino, Blender and ZWCAD groups are Windows-only. The launcher stays hidden there (`navigator.userAgent` contains `Mac OS X`, or the engine reports `platform !== 'win32'`).
 
-Not in the app: AutoCAD (ADR-004), VS Code.
+Not in the app: AutoCAD (ADR-004), VS Code, browser extensions.
