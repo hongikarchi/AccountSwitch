@@ -22,7 +22,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { buildControl } from './build-control.mjs';
-import { cargoBuild } from './cargo.mjs';
+import { cargoBuild, WITH_C_RUNTIME } from './cargo.mjs';
 import { ENGINE_BUNDLE } from './engine-bundle.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -128,29 +128,25 @@ for (const file of [rustExe, exe])
 function buildRustEngine() {
   const target = join('.build', 'engine-target');
   // Never with the feature `stand-ins`, which is for the tests (ADR-052).
-  cargoBuild(
-    'src/engine',
-    target,
-    '--release',
-    // With the C runtime inside: a fresh Windows PC does not have vcruntime140.dll.
-    '--config',
-    "target.x86_64-pc-windows-msvc.rustflags=['-Ctarget-feature=+crt-static']",
-  );
+  cargoBuild('src/engine', target, '--release', ...WITH_C_RUNTIME);
   copyFileSync(join(root, target, 'release', 'accountswitch-engine' + suffix), rustExe);
   const built = readFileSync(rustExe);
+  const C_RUNTIME = 'VCRUNTIME140';
+  const needsIt = 'needs vcruntime140.dll, which a fresh Windows PC does not have';
   const unfit = (why) => {
     console.error(`The Rust engine is not fit to be installed: ${why}.`);
     process.exit(1);
   };
   for (const [name, file] of Object.entries(control)) {
     const content = readFileSync(file);
+    if (content.includes(C_RUNTIME)) unfit(`${name} ${needsIt}`);
     const at = built.indexOf(content);
     if (at < 0) unfit(`${name} is not in it as it was built`);
     built.fill(0, at, at + content.length); // What follows looks at the engine alone.
   }
   for (const [trace, why] of [
     ['ACCOUNTSWITCH_TEST', 'it reads what only the tests may set (ADR-052)'],
-    ['VCRUNTIME140', 'it needs vcruntime140.dll, which a fresh Windows PC does not have'],
+    [C_RUNTIME, `it ${needsIt}`],
   ])
     if (built.includes(trace)) unfit(why);
 }

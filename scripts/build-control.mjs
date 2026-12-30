@@ -2,13 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cargoBuild } from './cargo.mjs';
+import { cargoBuild, WITH_C_RUNTIME } from './cargo.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 export function buildControl() {
   const source = join(root, 'src', 'control');
   const out = join(root, '.build', 'control');
   mkdirSync(out, { recursive: true });
-  cargoBuild('src/control/sender', '.build/control/cargo', '--release');
+  cargoBuild('src/control/sender', '.build/control/cargo', '--release', ...WITH_C_RUNTIME);
   execFileSync(
     'dotnet',
     ['build', 'rhino/control.csproj', '-c', 'Release', '-o', join(out, 'rhino')],
