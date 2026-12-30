@@ -11,7 +11,10 @@ import { listen } from '../src/server/listen.ts';
 // Whatever the script of the waiting questions waits for, it ends, and leaves no process (SPEC
 // 3.11, ADR-045). A file of its own because one wait takes 30 seconds. All data is made up.
 
-const SKILLS = fileURLToPath(new URL('../setup-content/claude/skills/', import.meta.url));
+const SCRIPTS = [
+  '../setup-content/claude/skills/project-manager/scripts/news.mjs',
+  '../setup-content/claude/skills/secret-store/scripts/secret.mjs',
+];
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-news-limits-')));
 const servers = [];
@@ -60,9 +63,10 @@ async function setUp(name, answer = (_request, response) => response.end()) {
   const data = join(home, 'data');
   const repo = join(home, 'repo');
   for (const folder of [data, repo]) mkdirSync(folder, { recursive: true });
-  for (const script of ['project-manager/scripts/news.mjs', 'secret-store/scripts/secret.mjs']) {
-    mkdirSync(dirname(join(home, script)), { recursive: true });
-    cpSync(join(SKILLS, script), join(home, script));
+  for (const script of SCRIPTS) {
+    const to = join(home, script.split('/skills/')[1]);
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(fileURLToPath(new URL(script, import.meta.url)), to);
   }
   const git = (...args) =>
     execFileSync('git', args, { cwd: repo, stdio: 'ignore', windowsHide: true });

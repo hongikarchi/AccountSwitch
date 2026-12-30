@@ -4,7 +4,8 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
 
 ## 1. Checks before a pull request
 
-1. The commands of CLAUDE.md, "Before reporting work done".
+1. The commands of CLAUDE.md, "Before reporting work done". `npm run test:changed` ([`scripts/test-changed.mjs`](../scripts/test-changed.mjs)) runs only the tests that the files changed since `origin/main` can break, on the Rust engine too when a change can reach it, and all of them when it is not sure. `npm run test:changed -- --list` shows the choice; other options go to `node --test`, such as `--test-concurrency=2` on a busy computer.
+   A pull request therefore no longer checks: the other tests, the other operating system, the installers and the start of the built app. The run of section 3, step 3 checks all of these once before every release. A change that only one system can show, or that only GitHub's computers can try, is run there from its branch with just that part: `gh workflow run release.yml --ref <branch> -f run=mac-tests` (`windows-tests`, `rust-tests`, `tests`, `builds`).
 2. For a change of a screen or the shell: `npm run build:desktop`, open the window (§2) and look at it in light and dark, at 480 px and 1100 px, compared with DESIGN.
 3. For a change of the launcher: Paseo 열기 and 터미널 열기 on a scratch git folder whose name has Korean letters, spaces and `&` (SPEC 4). Delete the test workspaces and projects afterwards.
 4. For ZWCAD (#8, ADR-004), on a PC with ZWCAD Professional: the card says 설치됨 and the row its release, with ZWCAD closed before and after the check; with `ISAVEBAK` 0 saved, the row says so; in a project with the `zwcad` entry a new conversation reads the open drawing and changes it, saves only when told, and asks before closing.
@@ -94,19 +95,21 @@ The steps of SPEC 3.12; what has run and what has not is in the issue. No instal
 
 Who releases, when, and what is asked first: CLAUDE.md, "Merging and releasing". The steps:
 
-1. Everything the release holds is merged to `main`, and the checks of CLAUDE.md passed on it.
+1. Everything the release holds is merged to `main`.
 2. For a change of account switching, on a portable build over a copy of the data folder: the accounts are listed, 사용 switches, an expired account signs in again, a signed-out added account is removed, the auto switch turns on and off, the usage bars show.
-3. Raise `version` in `package.json` and `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`) through a pull request, and merge it. README changes only when what a newcomer needs to know changed.
-4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, tests and builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`).
+3. Raise `version` in `package.json` and `package-lock.json` (`npm version <x.y.z> --no-git-tag-version`) through a pull request. README changes only when what a newcomer needs to know changed. Run everything on that branch (`gh workflow run release.yml --ref <branch>`), and merge it when the run passed and `main` has not moved since: its files are then the ones that are tagged.
+4. Tag that commit `v<x.y.z>` and push the tag. `.github/workflows/release.yml` refuses a tag that differs from `package.json`, builds on Windows and macOS, and publishes one release with the installers and the update packages of both (Velopack; Sparkle's `appcast.xml`).
 
    | Job | What it does |
    |---|---|
-   | `windows`, `mac` | test, build, start what was built, keep the files as artifacts |
+   | `proof` | looks whether every test job has already passed, in a run by hand, on exactly the same files (the same git tree). If so, `tests` and `engine` are left out; if it cannot tell, they run |
+   | `tests` | types, folder rules and all tests on both systems |
    | `engine` | checks `src/engine` on both systems |
+   | `windows`, `mac` | build, start what was built, keep the files as artifacts |
    | `publish` | waits for all of them, puts the files of both systems into a draft, which nobody else sees, compares every file with the one that was built, and only then publishes |
 
-   The first three run side by side; when one fails, nothing is released. When `publish` fails halfway it leaves the draft: delete it with `gh release delete <tag>`, and run that job again.
-5. Wait for the run. `windows` and `mac` open the app once as it is and once without the Rust engine, and keep a picture of the screen each time (artifacts `windows-window` and `macos-window`): look at them. On Windows the step fails when the window shows no page within a minute. `windows` also has Defender scan both engines and the installer with today's list. That stops nothing: read what it says in the step "Scan with Defender". All of this can be done before the tag by running the workflow by hand, on a branch too, which builds the same files and releases nothing.
+   All but the last run side by side; when one fails, nothing is released. When `publish` fails halfway it leaves the draft: delete it with `gh release delete <tag>`, and run that job again.
+5. Wait for the run. `windows` and `mac` open the app once as it is and once without the Rust engine, and keep a picture of the screen each time (artifacts `windows-window` and `macos-window`): look at them. On Windows the step fails when the window shows no page within a minute. `windows` also has Defender scan both engines and the installer with today's list. That stops nothing: read what it says in the step "Scan with Defender". The run by hand of step 3 keeps the same pictures and releases nothing.
 6. Installed copies update by themselves within about six hours (SPEC 2.4), so a faulty release reaches everyone: a fix is a new version, never a moved tag.
 7. Tell the user what changed and what to do.
 
