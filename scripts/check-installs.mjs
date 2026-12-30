@@ -2,7 +2,7 @@
 // GitHub throws away afterwards: it first removes Git, Node and Python. The runs `installs-*` of
 // .github/workflows/release.yml start it (docs/PLAN.md section 1); what is left for a person is in
 // docs/install-trials.md.
-//   node scripts/try-installs.mjs node|rust [--without-winget]
+//   node scripts/check-installs.mjs node|rust [--without-winget]
 // `node` or `rust` is the engine that is asked, as built by `npm run build:exe`.
 import assert from 'node:assert/strict';
 import { execFileSync, execSync, spawn } from 'node:child_process';
@@ -48,7 +48,7 @@ const NEEDS_USER = {
 };
 const ALREADY = '이미 설치됨';
 /** In the environment of the engine, so of all it starts. The log must never show it. */
-const CANARY = 'canary-of-try-installs';
+const CANARY = 'canary-of-check-installs';
 const TOKENS = /\b(sk-[\w-]{8,}|gh[pousr]_\w{8,}|eyJ[\w-]{8,}\.[\w-]{8,}\.)/;
 
 /** What a sign-in gives every program: nothing of GitHub's, and not the PATH of this script. */
@@ -143,7 +143,7 @@ function takeAway() {
 // --- The engine, asked as the page asks it.
 
 async function startEngine(env = {}) {
-  const data = mkdtempSync(join(tmpdir(), 'try-installs-'));
+  const data = mkdtempSync(join(tmpdir(), 'check-installs-'));
   const child = spawn(engineFile, ['--desktop'], {
     env: { ...signedIn, PATH: newPath(), TRY_INSTALLS: CANARY, ACCOUNTSWITCH_DATA: data, ...env },
     stdio: ['pipe', 'pipe', 'inherit'],

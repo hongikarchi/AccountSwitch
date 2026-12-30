@@ -283,7 +283,7 @@ jobs:
 
       - run: npm ci
       - run: npm run build:exe
-      - run: node scripts/try-installs.mjs ${{ inputs.run == 'installs-rust' && 'rust' || 'node' }} ${{ matrix.option }}
+      - run: node scripts/check-installs.mjs ${{ inputs.run == 'installs-rust' && 'rust' || 'node' }} ${{ matrix.option }}
 
   # The release, once both builds and every test passed, here or before on the same files. It is a
   # draft, which nobody else sees, until all files of both systems are in it. When this job fails,
