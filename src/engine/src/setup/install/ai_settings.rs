@@ -42,6 +42,19 @@ pub enum Action {
     Replace,
     Skip,
 }
+
+impl Action {
+    pub fn name(self) -> &'static str {
+        match self {
+            Add => "add",
+            Same => "same",
+            Fill => "fill",
+            Update => "update",
+            Replace => "replace",
+            Skip => "skip",
+        }
+    }
+}
 use Action::{Add, Fill, Replace, Same, Skip, Update};
 
 /// One target of the plan.
@@ -98,6 +111,10 @@ pub struct LeftOver {
 impl Row {
     pub fn is_pending(&self) -> bool {
         !matches!(self.action, Same | Skip)
+    }
+
+    pub fn failure(&self) -> String {
+        format!("{}을(를) 넣지 못했습니다.", self.label())
     }
 
     /// What the page and the log call it.
@@ -233,21 +250,63 @@ pub fn apply(context: &Context) -> Result<Outcome, Stop> {
     if !rows.iter().any(Row::is_pending) {
         return Ok(Outcome::ran());
     }
+    let written = write_rows(context, rows.iter(), &mut choices, log::line);
+    let settings = files::read(&pass.join(&[&pass.home, ".claude", "settings.json"]))?;
+    let hint = computer::facts()["switches"]["cloneHint"]["script"].take();
+    let hint = text(&hint).rsplit('/').next().unwrap_or_default();
+    // From now on that hook is the user's to take out (ADR-050).
+    choices.has_clone_hint |=
+        settings.is_some_and(|it| String::from_utf8_lossy(&it).contains(hint));
+    choices.save()?;
+    if !written.failed.is_empty() {
+        let failed: Vec<_> = written.failed.iter().map(|row| row.failure()).collect();
+        return Ok(Outcome {
+            failure: Some(Stop::failed("AI_SETTINGS_FAILED", failed.join(" "))),
+            ..Outcome::ran()
+        });
+    }
+    backups::remove_old(pass, "ai-settings", &written.backup);
+    let mut note = said(&written.done, true);
+    if written.is_backed_up {
+        note += &format!(" 백업은 {} 에 있습니다.", pass.show(&written.backup));
+    }
+    Ok(Outcome {
+        note: Some(note),
+        ..Outcome::ran()
+    })
+}
+
+/// What came of the rows that were to be written.
+pub struct Written<'a> {
+    pub done: Vec<&'a Row>,
+    pub failed: Vec<&'a Row>,
+    /// The folder for what was replaced, and whether something was.
+    pub backup: String,
+    pub is_backed_up: bool,
+}
+
+/// Writes what these rows have to be written, and puts the hashes of the rule files among the choices,
+/// which it does not save.
+pub fn write_rows<'a>(
+    context: &Context,
+    rows: impl Iterator<Item = &'a Row>,
+    choices: &mut Choices,
+    log: fn(&str),
+) -> Written<'a> {
     let mut writer = Writer {
         context,
+        log,
         paseo: pc::paseo(),
-        backup: backups::folder_of(pass, "ai-settings"),
+        backup: backups::folder_of(&context.pass, "ai-settings"),
         is_backed_up: false,
     };
     let (mut done, mut failed) = (Vec::new(), Vec::new());
-    for row in &rows {
+    for row in rows {
         let Some(write) = &row.write else { continue };
-        let label = row.label();
         if let Err(stop) = writer.write(write) {
-            let message = format!("{label}을(를) 넣지 못했습니다.");
             let why = stop.unexpected.unwrap_or(stop.message);
-            log::line(&format!("{message} {why}"));
-            failed.push(message);
+            log(&format!("{} {why}", row.failure()));
+            failed.push(row);
             continue;
         }
         if let Write::File {
@@ -256,38 +315,16 @@ pub fn apply(context: &Context) -> Result<Outcome, Stop> {
         {
             choices.written.insert(row.id.clone(), hash.as_str().into());
         }
-        let action = match row.action {
-            Add => "add",
-            Fill => "fill",
-            Update => "update",
-            Replace => "replace",
-            Same | Skip => unreachable!("nothing to write"),
-        };
-        log::line(&format!("{label}: {action} ({})", row.target));
+        let (label, action) = (row.label(), row.action.name());
+        log(&format!("{label}: {action} ({})", row.target));
         done.push(row);
     }
-    let settings = files::read(&pass.join(&[&pass.home, ".claude", "settings.json"]))?;
-    let hint = computer::facts()["switches"]["cloneHint"]["script"].take();
-    let hint = text(&hint).rsplit('/').next().unwrap_or_default();
-    // From now on that hook is the user's to take out (ADR-050).
-    choices.has_clone_hint |=
-        settings.is_some_and(|it| String::from_utf8_lossy(&it).contains(hint));
-    choices.save()?;
-    if !failed.is_empty() {
-        return Ok(Outcome {
-            failure: Some(Stop::failed("AI_SETTINGS_FAILED", failed.join(" "))),
-            ..Outcome::ran()
-        });
+    Written {
+        done,
+        failed,
+        backup: writer.backup,
+        is_backed_up: writer.is_backed_up,
     }
-    backups::remove_old(pass, "ai-settings", &writer.backup);
-    let mut note = said(&done, true);
-    if writer.is_backed_up {
-        note += &format!(" 백업은 {} 에 있습니다.", pass.show(&writer.backup));
-    }
-    Ok(Outcome {
-        note: Some(note),
-        ..Outcome::ran()
-    })
 }
 
 /// Paseo's command line. What it prints does not go into the log.
@@ -311,6 +348,7 @@ fn shipped(path: &str) -> &'static [u8] {
 
 struct Writer<'a> {
     context: &'a Context<'a>,
+    log: fn(&str),
     paseo: Option<PaseoCli>,
     /// The folder for what this run replaces.
     backup: String,
@@ -365,7 +403,7 @@ impl<'a> Writer<'a> {
                 }
                 // One that is not running reads the file when it starts.
                 if !self.tell_paseo(&["reload"])? {
-                    log::line("Paseo가 켜져 있지 않아서 다음에 켤 때 적용됩니다.");
+                    (self.log)("Paseo가 켜져 있지 않아서 다음에 켤 때 적용됩니다.");
                 }
             }
             Write::Plugin { folder, register } => {
@@ -382,7 +420,7 @@ impl<'a> Writer<'a> {
                 };
                 // Paseo is closed, or its plugins are off: it reads the files when it starts.
                 if !is_told {
-                    log::line("Paseo 플러그인은 Paseo를 다음에 켤 때 적용됩니다.");
+                    (self.log)("Paseo 플러그인은 Paseo를 다음에 켤 때 적용됩니다.");
                     if let Some(plugins) = register {
                         self.set_paseo("plugins", plugins)?;
                     }
@@ -458,7 +496,7 @@ impl<'a> Writer<'a> {
                 Ok(hash) if !hashes.contains(&hash) => continue,
                 Ok(_) => files::remove(&path)?,
             }
-            log::line(&format!("지움: {}", self.pass().show(&path)));
+            (self.log)(&format!("지움: {}", self.pass().show(&path)));
             let mut above = relative.as_str();
             while let Some((parent, _)) = above.rsplit_once('/') {
                 files::remove_empty_folder(&self.pass().join(&[folder, parent]));
