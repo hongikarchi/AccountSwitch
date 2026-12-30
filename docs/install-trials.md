@@ -12,7 +12,14 @@ gh workflow run release.yml --ref <branch> -f run=installs-node
 
 `installs-rust` asks the Rust engine instead. Three computers work at the same time: Windows with winget, Windows without it (each program's own download) and macOS. The table is in the summary of the run; the log of the setup is in the job when something is wrong.
 
-It leaves out Rhino, ZWCAD, fast control and the old MCP items, and signs in nowhere. Its Windows is a Windows Server whose user is an administrator without prompts; its Mac has Apple's developer tools. So the rest is for a person.
+It leaves out Rhino, ZWCAD, their fast control and the old MCP items, and signs in nowhere. The rest is for a person, because of what these computers are:
+
+| On GitHub's computers | So |
+|---|---|
+| The items from GitHub (`gh`, Paseo, Design System and others) can fail with `DOWNLOAD_FAILED`: GitHub tells an address its newest versions 60 times an hour, and the computers share addresses | not a fault when the row "GitHub's answers left" is at 0 or near it; run it again |
+| Windows Server, and an administrator without prompts | nothing about Windows 11 or a pressed 아니요 |
+| No window is opened | `paseo-settings` stays `needs-user`, and without winget `ego-lite` too; the table counts both as right |
+| The Mac has Apple's developer tools | `git` is left out there |
 
 ## Windows (#1), for a person
 
