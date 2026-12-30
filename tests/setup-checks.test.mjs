@@ -344,7 +344,7 @@ test('connections of an earlier version are found inside the lock; nothing start
   const seenInLock = [];
   const { readFile } = pc.deps;
   pc.deps.readFile = (path) => {
-    if (path === CLAUDE_CONFIG) seenInLock.push(inLock);
+    if (path === CLAUDE_CONFIG) seenInLock.push(inLock > 0);
     return readFile(path);
   };
   pc.deps.exclusive = async (task) => {
@@ -359,7 +359,7 @@ test('connections of an earlier version are found inside the lock; nothing start
   const found = statusOf(report, 'shared-mcp');
   assert.equal(found.status, 'version-mismatch');
   assert.equal(found.message, 'Rhino·Grasshopper·Blender의 이전 공통 연결을 지웁니다.');
-  assert.deepEqual(seenInLock, [1]);
+  assert.deepEqual(seenInLock, [true]);
   // `claude mcp get` would start the server, and uvx could download it.
   assert.equal(pc.calls.filter((call) => call.args[0] === 'mcp').length, 0);
   assert.equal(pc.calls.filter((call) => /uvx/i.test(call.program)).length, 0);
