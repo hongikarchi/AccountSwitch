@@ -11,6 +11,7 @@ use std::{
 
 use regex_lite::Regex;
 use serde_json::{json, Value};
+use url::Url;
 
 use super::{first_group, list, paths, pc, text, texts, versions, Pass};
 use crate::{
@@ -183,13 +184,13 @@ impl Pass {
     fn read(&self, url: &str) -> Result<Vec<u8>, &'static str> {
         let until = Instant::now() + LIMIT;
         let rules = &self.facts["downloads"];
-        let mut url = url.to_owned();
+        let mut url = Url::parse(url).map_err(|_| FAILED)?;
         for _ in 0..=rules["redirects"].as_u64().unwrap_or(0) {
             if !is_allowed(&rules["hosts"], &url) {
                 return Err("DOWNLOAD_BLOCKED");
             }
             let left = until.saturating_duration_since(Instant::now());
-            let answer = https::ask_once(&url, left).map_err(|error| {
+            let answer = https::ask_once(url.as_str(), left).map_err(|error| {
                 let inner = error.get_ref().and_then(|it| it.downcast_ref());
                 match inner {
                     Some(ureq::Error::Timeout(_)) => "TIMEOUT",
@@ -198,7 +199,7 @@ impl Pass {
             })?;
             url = match (answer.status, answer.location) {
                 (200..=299, _) => return Ok(answer.body),
-                (300..=399, Some(location)) => led_to(&url, &location),
+                (300..=399, Some(location)) => url.join(&location).map_err(|_| FAILED)?,
                 _ => break,
             };
         }
@@ -244,32 +245,15 @@ fn is_inside(file: &str, folder: &str) -> bool {
 
 /// `isAllowedDownload` of `install-download.ts`. `hosts` is its list: the paths of each host, as a
 /// pattern.
-fn is_allowed(hosts: &Value, url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
-    let path = path.split(['?', '#']).next().unwrap_or_default();
-    // Node looks where such a path leads. No publisher has one, so here it is out.
-    let goes_back = path.contains("..") || path.to_lowercase().contains("%2e");
-    let paths = hosts[host].as_str().filter(|_| !goes_back);
-    paths.is_some_and(|it| Regex::new(it).expect("a test tries them").is_match(path))
-}
-
-/// The address that a redirect from `url` names, which may be only its end.
-fn led_to(url: &str, location: &str) -> String {
-    let start = "https://".len();
-    let page = url.split(['?', '#']).next().unwrap_or(url);
-    let kept = if location.starts_with("//") {
-        "https:".len()
-    } else if location.starts_with('/') {
-        page[start..].find('/').map_or(page.len(), |it| start + it)
-    } else if location.contains("://") {
-        0
-    } else {
-        page.rfind('/').map_or(0, |it| it + 1)
-    };
-    page[..kept].to_owned() + location
+fn is_allowed(hosts: &Value, url: &Url) -> bool {
+    let is_plain = url.username().is_empty() && url.password().is_none() && url.port().is_none();
+    let paths = hosts[url.host_str().unwrap_or_default()].as_str();
+    let paths = paths.filter(|_| url.scheme() == "https" && is_plain);
+    paths.is_some_and(|it| {
+        Regex::new(it)
+            .expect("a test tries them")
+            .is_match(url.path())
+    })
 }
 
 fn release_of(repository: &str) -> String {
@@ -317,29 +301,9 @@ mod tests {
             ("https://nodejs.org/dist/../index.json", false),
             ("https://nodejs.org/dist/%2E%2e/index.json", false),
             ("https://nodejs.org", false),
-            ("nodejs.org/dist/index.json", false),
-            ("", false),
         ] {
-            assert_eq!(is_allowed(&hosts, url), allowed, "{url}");
+            assert_eq!(is_allowed(&hosts, &url.parse().unwrap()), allowed, "{url}");
         }
-    }
-
-    #[test]
-    fn a_redirect_may_name_only_the_end_of_an_address() {
-        let from = "https://nodejs.org/dist/index.json?a=/b";
-        for (location, to) in [
-            ("https://astral.sh/uv/", "https://astral.sh/uv/"),
-            ("http://nodejs.org/", "http://nodejs.org/"),
-            ("//astral.sh/uv/", "https://astral.sh/uv/"),
-            (
-                "/dist/new?c=http://d",
-                "https://nodejs.org/dist/new?c=http://d",
-            ),
-            ("new.json", "https://nodejs.org/dist/new.json"),
-        ] {
-            assert_eq!(led_to(from, location), to);
-        }
-        assert_eq!(led_to("https://a.example", "/b"), "https://a.example/b");
     }
 
     #[test]
