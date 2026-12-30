@@ -95,7 +95,7 @@ impl Pass {
         outcome
     }
 
-    fn app_version(&self, app: &str, version: &Value) -> Option<String> {
+    pub fn app_version(&self, app: &str, version: &Value) -> Option<String> {
         if version == "velopack" {
             let folder = app.rsplit_once(['\\', '/'])?.0;
             let about = pc::text(&self.join(&[folder, "sq.version"]))?;

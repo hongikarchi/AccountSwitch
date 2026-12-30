@@ -6,8 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { realCheckDeps } from '../../src/core/setup/check-deps.ts';
 import { FIND_PACKAGES } from '../../src/core/setup/checks.ts';
-import { buildInstallDeps } from '../../src/core/setup/install-deps.ts';
-import { SetupRunner } from '../../src/core/setup/runner.ts';
+import { runnerOn } from './engine/runs.mjs';
 
 export const HOME = '/Users/tester';
 export const BIN = `${HOME}/.local/bin`;
@@ -250,19 +249,18 @@ function inTime(promise, ms = 20000) {
 export async function withMacRunner(options, body) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-mac-'));
   const mac = fakeMac(options);
-  const runner = new SetupRunner(buildInstallDeps(mac.check, directory, mac.overrides));
+  const runner = await runnerOn(mac, directory);
   try {
     await inTime(body({ runner, mac, directory }));
   } finally {
-    runner.stop();
-    await inTime(runner.settled());
+    await inTime(runner.close());
     await rm(directory, { recursive: true, force: true });
   }
 }
 
 /** Start a run of these items and wait until it ends, or waits on a failed item. */
 export async function runItems(runner, items, mode = 'check') {
-  runner.start({ items, mode });
+  await runner.start({ items, mode });
   const limit = Date.now() + 10000;
   while (runner.progress().phase === 'running') {
     if (Date.now() > limit) throw new Error('still running');

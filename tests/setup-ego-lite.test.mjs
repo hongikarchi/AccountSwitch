@@ -110,7 +110,7 @@ test('only ego’s one address passes the host list, and it needs no lookup', ()
 test('Windows: an ego in either place counts, and nothing runs for it', async () => {
   for (const place of WINDOWS_PLACES)
     await withRunner({ present: [place] }, async ({ runner, pc }) => {
-      runner.start(check(ID));
+      await runner.start(check(ID));
       await runner.settled();
       assert.equal(itemOf(runner.progress(), ID).status, 'done', place);
       assert.equal(pc.named('winget').length, 0);
@@ -126,7 +126,7 @@ test('Windows: winget installs it, nothing is downloaded by us, and ego is never
       },
     },
     async ({ runner, pc }) => {
-      runner.start(check(ID));
+      await runner.start(check(ID));
       await runner.settled();
       assert.equal(itemOf(runner.progress(), ID).status, 'done');
       const [winget] = pc.named('winget');
@@ -149,7 +149,7 @@ test('Windows: when winget cannot install it, the user gets the link and nothing
     await withRunner(
       { on: (_request, name) => (name === 'winget' ? answerOf() : undefined) },
       async ({ runner, pc }) => {
-        runner.start(check(ID));
+        await runner.start(check(ID));
         await runner.settled();
         const item = itemOf(runner.progress(), ID);
         assert.deepEqual([item.status, item.reason], ['needs-user', 'MANUAL']);
@@ -162,7 +162,7 @@ test('Windows: when winget cannot install it, the user gets the link and nothing
 
 test('Windows: an ego that is running somewhere the check does not look is left alone', () =>
   withRunner({ running: ['ego.exe'] }, async ({ runner, pc }) => {
-    runner.start(check(ID));
+    await runner.start(check(ID));
     await runner.settled();
     const item = itemOf(runner.progress(), ID);
     assert.deepEqual([item.status, item.reason], ['needs-user', 'APP_RUNNING']);

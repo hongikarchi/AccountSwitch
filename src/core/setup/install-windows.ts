@@ -35,7 +35,7 @@ export function appendPathEntry(
   return { value, changed: true };
 }
 
-const READ_USER_PATH = [
+export const READ_USER_PATH = [
   "$ErrorActionPreference='Stop'",
   '[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)',
   "$k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')",
@@ -45,24 +45,24 @@ const READ_USER_PATH = [
 ].join(';');
 
 // The value travels in the environment, so no quoting can break it. Never `setx`: it truncates.
-const WRITE_USER_PATH = [
+export const WRITE_USER_PATH = [
   "$ErrorActionPreference='Stop'",
   "$k=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')",
   "$k.SetValue('Path',$env:ACCOUNTSWITCH_VALUE,[Microsoft.Win32.RegistryValueKind]::ExpandString)",
   '$k.Close()',
 ].join(';');
 
-const BROADCAST_SETTING_CHANGE = [
+export const BROADCAST_SETTING_CHANGE = [
   "$ErrorActionPreference='Stop'",
   'Add-Type -Namespace AccountSwitch -Name Native -MemberDefinition \'[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,string l,uint f,uint t,out UIntPtr r);\'',
   '$r=[UIntPtr]::Zero',
   "[void][AccountSwitch.Native]::SendMessageTimeout([IntPtr]0xffff,0x1A,[UIntPtr]::Zero,'Environment',2,5000,[ref]$r)",
 ].join(';');
 
-const SET_USER_VARIABLE =
+export const SET_USER_VARIABLE =
   "$ErrorActionPreference='Stop';[Environment]::SetEnvironmentVariable($env:ACCOUNTSWITCH_NAME,$env:ACCOUNTSWITCH_VALUE,'User')";
 
-const SET_EXECUTION_POLICY =
+export const SET_EXECUTION_POLICY =
   "$ErrorActionPreference='Stop';Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy $env:ACCOUNTSWITCH_VALUE -Force";
 
 const rawPathSchema = z.object({ value: z.string().nullable() });

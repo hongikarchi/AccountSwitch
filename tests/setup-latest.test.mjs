@@ -1,6 +1,5 @@
 // SPEC 3.3, latest by default (#25): the newest installers with their publisher's hash, Node 22 or
 // newer left alone.
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { versionMatches } from '../src/core/setup/checks.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
@@ -15,6 +14,9 @@ import {
   until,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 /** A reader over the pretend publishers, with some answers changed. */
 const reader =
@@ -125,7 +127,7 @@ test('a lookup that answers nonsense ends the item before anything is downloaded
       fetch: async () => new Response('<html>not the index</html>'),
     },
     async ({ runner, pc }) => {
-      runner.start({ items: ['node'], mode: 'auto' });
+      await runner.start({ items: ['node'], mode: 'auto' });
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'node').reason, 'LATEST_UNKNOWN');
       assert.equal(pc.named('msiexec').length, 0);
@@ -140,7 +142,7 @@ test('the newest installer still has to match the hash it was announced with', (
       fetch: async (url) => new Response(latestAnswer(url) ?? `not ${PRETEND_INSTALLER}`),
     },
     async ({ runner, pc }) => {
-      runner.start({ items: ['gh'], mode: 'auto' });
+      await runner.start({ items: ['gh'], mode: 'auto' });
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'gh').reason, 'HASH_MISMATCH');
       assert.equal(pc.named('msiexec').length, 0);

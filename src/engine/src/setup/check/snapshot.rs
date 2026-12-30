@@ -37,7 +37,7 @@ impl Pass {
         "registry"
     }
 
-    fn read_snapshot(&self) -> Option<Value> {
+    pub fn read_snapshot(&self) -> Option<Value> {
         let ended = pc::run(
             &pc::Request {
                 // By its full path, so nothing else called that can answer.

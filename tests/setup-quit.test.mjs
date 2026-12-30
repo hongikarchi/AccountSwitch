@@ -11,7 +11,7 @@ import {
 import { runMarkerFile } from '../src/core/setup/run-marker.ts';
 import { CLOSE_WAIT_MS, SetupService } from '../src/core/setup/service.ts';
 import { readSetupState, setupStateFile } from '../src/core/setup/state.ts';
-import { engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
+import { engine, engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
 import {
   commandName,
   exit,
@@ -64,7 +64,7 @@ async function withFolder(body) {
 test('the marker exists from the start of a run until it ends, and holds nothing', () =>
   withRunner({ on: hangingWinget }, async ({ runner, pc, directory }) => {
     assert.equal(markerThere(directory), false);
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     assert.equal(markerThere(directory), true);
     await until(() => pc.finishCommand, 'winget started');
     assert.equal(markerThere(directory), true);
@@ -80,10 +80,10 @@ test('a run waiting on a failed item is still active, so the marker stays', () =
   withRunner(
     { on: (request, name) => (name === 'winget' ? exit(1) : undefined) },
     async ({ runner, directory }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting', 'waiting');
       assert.equal(markerThere(directory), true);
-      runner.skip('git');
+      await runner.skip('git');
       await runner.settled();
       assert.equal(markerThere(directory), false);
     },
@@ -91,9 +91,9 @@ test('a run waiting on a failed item is still active, so the marker stays', () =
 
 test('a user cancel removes the marker too', () =>
   withRunner({ on: hangingWinget, cancelGraceMs: 5 }, async ({ runner, pc, directory }) => {
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     await until(() => pc.finishCommand, 'winget started');
-    runner.cancel();
+    await runner.cancel();
     await runner.settled();
     assert.equal(runner.progress().phase, 'cancelled');
     assert.equal(markerThere(directory), false);
@@ -104,7 +104,7 @@ test('a marker that cannot be written is logged and the run goes on', () =>
     // A folder where the file should be: writing and removing the marker both fail.
     await rm(directory, { recursive: true, force: true });
     await mkdir(runMarkerFile(directory), { recursive: true });
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     await runner.settled();
     assert.equal(runner.progress().phase, 'finished');
     assert.equal(statusOf(runner.progress(), 'git'), 'done');
@@ -115,9 +115,9 @@ test('a marker that cannot be written is logged and the run goes on', () =>
 
 test('stop lets the current command end, starts nothing after it, and does not kill', () =>
   withRunner({ on: hangingWinget, stopGraceMs: FOREVER }, async ({ runner, pc, directory }) => {
-    runner.start(auto('git', 'uv'));
+    await runner.start(auto('git', 'uv'));
     await until(() => pc.finishCommand, 'winget started');
-    runner.stop();
+    await runner.stop();
     const during = runner.progress();
     assert.equal(during.phase, 'running');
     assert.equal(during.cancelling, true);
@@ -138,9 +138,9 @@ test('stop lets the current command end, starts nothing after it, and does not k
 
 test('what outlasts the grace period is killed through its own signal, not by a new command', () =>
   withRunner({ on: hangingWinget, stopGraceMs: 5 }, async ({ runner, pc, directory }) => {
-    runner.start(auto('git', 'uv'));
+    await runner.start(auto('git', 'uv'));
     await until(() => pc.finishCommand, 'winget started');
-    runner.stop();
+    await runner.stop();
     await runner.settled();
     assert.equal(pc.named('winget')[0].signal.aborted, true);
     assert.equal(pc.calls.filter((call) => /taskkill|tskill/i.test(call.program)).length, 0);
@@ -158,10 +158,10 @@ test('a stop during a cancel replaces its long grace period with the short one',
   withRunner(
     { on: hangingWinget, cancelGraceMs: FOREVER, stopGraceMs: 5 },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => pc.finishCommand, 'winget started');
-      runner.cancel();
-      runner.stop();
+      await runner.cancel();
+      await runner.stop();
       await runner.settled();
       assert.equal(pc.named('winget')[0].signal.aborted, true);
     },
@@ -169,10 +169,10 @@ test('a stop during a cancel replaces its long grace period with the short one',
 
 test('a second stop changes nothing: the engine hears both end and close of its input', () =>
   withRunner({ on: hangingWinget, stopGraceMs: FOREVER }, async ({ runner, pc }) => {
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     await until(() => pc.finishCommand, 'winget started');
-    runner.stop();
-    runner.stop();
+    await runner.stop();
+    await runner.stop();
     assert.equal(pc.log().match(/프로그램을 끝내는 중/g).length, 1);
     pc.finishCommand();
     await runner.settled();
@@ -182,9 +182,9 @@ test('a stop while waiting on a failed item ends the run at once', () =>
   withRunner(
     { on: (request, name) => (name === 'winget' ? exit(1) : undefined), stopGraceMs: FOREVER },
     async ({ runner, directory }) => {
-      runner.start(auto('git', 'uv'));
+      await runner.start(auto('git', 'uv'));
       await until(() => runner.progress().phase === 'waiting', 'waiting');
-      runner.stop();
+      await runner.stop();
       await runner.settled();
       assert.equal(runner.progress().phase, 'cancelled');
       const items = stateItems(directory);
@@ -196,11 +196,11 @@ test('a stop while waiting on a failed item ends the run at once', () =>
 
 test('stop with no active run does nothing', () =>
   withRunner({ present: [GIT] }, async ({ runner, directory }) => {
-    runner.stop();
-    runner.start(auto('git'));
+    if (engine === 'node') await runner.stop(); // The Rust engine ends with it.
+    await runner.start(auto('git'));
     await runner.settled();
     const before = readFileSync(setupStateFile(directory), 'utf8');
-    runner.stop();
+    await runner.stop();
     assert.equal(runner.progress().phase, 'finished');
     assert.equal(readFileSync(setupStateFile(directory), 'utf8'), before);
   }));
@@ -209,10 +209,10 @@ test('stop with no active run does nothing', () =>
 
 test('from the stop on, the state file is right even if the engine never gets further', () =>
   withRunner({ on: hangingWinget, stopGraceMs: FOREVER }, async ({ runner, pc, directory }) => {
-    runner.start(auto('git', 'uv'));
+    await runner.start(auto('git', 'uv'));
     await until(() => pc.finishCommand, 'winget started');
     assert.equal(stateItems(directory).git, undefined);
-    runner.stop();
+    await runner.stop();
     const items = stateItems(directory);
     assert.equal(items.git.status, 'cancelled');
     assert.equal(items.uv.status, 'cancelled');
@@ -228,16 +228,16 @@ test('from the stop on, the state file is right even if the engine never gets fu
 
 test('a user cancel still writes nothing for items not reached', () =>
   withRunner({ on: hangingWinget, cancelGraceMs: 5 }, async ({ runner, pc, directory }) => {
-    runner.start(auto('git', 'uv'));
+    await runner.start(auto('git', 'uv'));
     await until(() => pc.finishCommand, 'winget started');
-    runner.cancel();
+    await runner.cancel();
     await runner.settled();
     assert.equal(stateItems(directory).uv, undefined);
   }));
 
 test('no item is ever stored as running', () =>
   withRunner({ on: hangingWinget }, async ({ runner, pc, directory }) => {
-    runner.start(auto('git', 'uv'));
+    await runner.start(auto('git', 'uv'));
     await until(() => pc.finishCommand, 'winget started');
     assert.equal(statusOf(runner.progress(), 'git'), 'running');
     assert.deepEqual(stateItems(directory), {});
@@ -245,7 +245,7 @@ test('no item is ever stored as running', () =>
     pc.finishCommand();
     await until(() => stateItems(directory).git, 'git written');
     assert.equal(stateItems(directory).git.status, 'done');
-    runner.stop();
+    await runner.stop();
     await runner.settled();
     for (const item of Object.values(stateItems(directory)))
       assert.notEqual(item.status, 'running');
@@ -414,8 +414,8 @@ test('the waits fit inside what the PC program allows', () => {
   assert.equal(STOP_GRACE_MS, 10 * 1000);
   assert.equal(CLOSE_WAIT_MS, 12 * 1000);
   assert.ok(STOP_GRACE_MS < CANCEL_GRACE_MS);
-  const engine = readFileSync(new URL('../src/desktop/shell/Engine.cs', import.meta.url), 'utf8');
-  const allowed = 1000 * Number(/Engine\(\) : this\(.+, .+Seconds\((\d+)\)\)/.exec(engine)[1]);
+  const shell = readFileSync(new URL('../src/desktop/shell/Engine.cs', import.meta.url), 'utf8');
+  const allowed = 1000 * Number(/Engine\(\) : this\(.+, .+Seconds\((\d+)\)\)/.exec(shell)[1]);
   assert.equal(allowed, 15000);
   assert.ok(CLOSE_WAIT_MS < allowed);
   // The same for the setup process of the Rust engine, inside what that engine gives its parts.
@@ -426,6 +426,10 @@ test('the waits fit inside what the PC program allows', () => {
   const parts = number('engine/src/main.rs', /PARTS_END: .*from_secs\((\d+)\)/);
   assert.ok(grace + CLOSE_WAIT_MS - STOP_GRACE_MS < process);
   assert.ok(process < parts * 1000);
+  // And for a run in the Rust engine itself.
+  const seconds = (name) =>
+    number('engine/src/setup/install/mod.rs', new RegExp(name + ': .*from_secs\\((\\d+)\\)'));
+  assert.ok(seconds('STOP_GRACE') + seconds('STOP_MARGIN') < parts);
   const pc = fakePc();
   const { stopGraceMs, ...rest } = pc.overrides;
   assert.equal(stopGraceMs, 5);

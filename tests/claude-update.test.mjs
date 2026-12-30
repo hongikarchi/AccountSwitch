@@ -101,7 +101,7 @@ test('a plain missing Claude Code has no such message', async () => {
 
 test('installing puts the build back, removes the leftovers, and downloads nothing', () =>
   withRunner(stuckPc, async ({ runner, pc }) => {
-    runner.start({ items: ['claude'], mode: 'auto' });
+    await runner.start({ items: ['claude'], mode: 'auto' });
     await runner.settled();
     const item = itemOf(runner.progress(), 'claude');
     assert.equal(item.status, 'done');
@@ -124,7 +124,7 @@ test('a leftover a running Claude Code holds stays, and the repair still counts'
       if (path === OLD) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
       remove(path);
     };
-    runner.start({ items: ['claude'], mode: 'auto' });
+    await runner.start({ items: ['claude'], mode: 'auto' });
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'claude'), 'done');
     assert.ok(pc.has(OLD));
@@ -142,7 +142,7 @@ test('a placed build that does not answer is taken out again, and the install sc
       },
     },
     async ({ runner, pc }) => {
-      runner.start({ items: ['claude'], mode: 'auto' });
+      await runner.start({ items: ['claude'], mode: 'auto' });
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'claude'), 'done');
       assert.equal(scriptRan(pc), true);
@@ -158,7 +158,7 @@ test('a build that cannot be copied falls back to the install script', () =>
     pc.files.copy = () => {
       throw Object.assign(new Error('denied'), { code: 'EACCES' });
     };
-    runner.start({ items: ['claude'], mode: 'auto' });
+    await runner.start({ items: ['claude'], mode: 'auto' });
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'claude'), 'done');
     assert.equal(scriptRan(pc), true);
@@ -173,7 +173,7 @@ test('a claude.exe that appears meanwhile is kept, and the copy removed', () =>
       pc.files.store.set(CLAUDE, Buffer.from('put there by someone else'));
       pc.add(CLAUDE);
     };
-    runner.start({ items: ['claude'], mode: 'auto' });
+    await runner.start({ items: ['claude'], mode: 'auto' });
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'claude'), 'done');
     assert.equal(pc.files.store.get(CLAUDE).toString(), 'put there by someone else');
@@ -185,7 +185,7 @@ test('when nothing stopped midway, the install script runs as before and nothing
   withRunner(
     { present: [BUILD], files: stuckPc.files, on: scriptPutsClaude },
     async ({ runner, pc }) => {
-      runner.start({ items: ['claude'], mode: 'auto' });
+      await runner.start({ items: ['claude'], mode: 'auto' });
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'claude'), 'done');
       assert.equal(scriptRan(pc), true);

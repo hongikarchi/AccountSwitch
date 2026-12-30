@@ -66,7 +66,7 @@ test('a Rhino settings file that cannot be read is not called missing, and nothi
     async ({ runner, pc }) => {
       pc.add(SETTINGS);
       failingRead(pc, SETTINGS, 'EBUSY');
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'rhino-settings');
       assert.equal(item.status, 'needs-user');
@@ -89,7 +89,7 @@ test('a Rhino backup that cannot be read is not overwritten with a later state',
     },
     async ({ runner, pc }) => {
       failingRead(pc, SETTINGS_BACKUP, 'EBUSY');
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(pc.files.store.get(SETTINGS_BACKUP).toString(), 'the first backup');
       assert.equal(pc.files.store.get(SETTINGS).toString(), XML('False'));
@@ -101,7 +101,7 @@ test('a Rhino settings file in UTF-16 is left alone', () => {
   return withRunner(
     { present: [RHINO, CLAUDE], files: { [SETTINGS]: bytes, [NOTE]: '# Mine\n' } },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.deepEqual(pc.files.read(SETTINGS), bytes);
       assert.equal(pc.files.read(SETTINGS_BACKUP), undefined);
@@ -149,7 +149,7 @@ test('exit 3010 with the program there: done, and the message asks for a restart
       },
     },
     async ({ runner }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.status, 'done');
@@ -169,7 +169,7 @@ test('exit 1641: the message says to save open files', () =>
       },
     },
     async ({ runner }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.match(itemOf(runner.progress(), 'node').message, /저장하세요/);
     },
@@ -179,7 +179,7 @@ test('exit 3010 with the program not found yet: needs-user, and the run goes on'
   withRunner(
     { on: (request, name) => (name === 'winget' ? exit(3010) : undefined) },
     async ({ runner, pc }) => {
-      runner.start(auto('node', 'env'));
+      await runner.start(auto('node', 'env'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.status, 'needs-user');
@@ -268,7 +268,7 @@ test('auto mode keeps a Blender found in the registry and winget never runs', ()
   withRunner(
     { present: ['D:\\프로그램\\Blender\\blender.exe'], blenderInstalls: [elsewhere()] },
     async ({ runner, pc }) => {
-      runner.start(auto('blender'));
+      await runner.start(auto('blender'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'blender');
       assert.equal(item.status, 'skipped');
@@ -333,7 +333,7 @@ test('winget exit 0, then Blender does not answer: failed, and the MSI does not 
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('blender'));
+      await runner.start(auto('blender'));
       await until(() => runner.progress().phase === 'waiting');
       const item = itemOf(runner.progress(), 'blender');
       assert.equal(item.status, 'failed');
@@ -356,7 +356,7 @@ test('a check that errors after a step is the same as one that times out', () =>
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('blender'));
+      await runner.start(auto('blender'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'blender').reason, 'CHECK_FAILED');
       assert.equal(pc.named('msiexec').length, 0);
@@ -391,7 +391,7 @@ for (const [hex, unsigned, reason, status, message] of STOPS) {
       await withRunner(
         { on: (request, command) => (command === 'winget' ? exit(code) : undefined) },
         async ({ runner, pc }) => {
-          runner.start(auto('node'));
+          await runner.start(auto('node'));
           await until(() => runner.progress().items[0].status === status);
           const item = itemOf(runner.progress(), 'node');
           assert.equal(item.reason, reason);
@@ -415,7 +415,7 @@ test('already installed and no applicable upgrade are checked again, and that ca
         },
       },
       async ({ runner }) => {
-        runner.start(auto('node'));
+        await runner.start(auto('node'));
         await runner.settled();
         const item = itemOf(runner.progress(), 'node');
         assert.equal(item.status, 'done');
@@ -435,7 +435,7 @@ test('restart needed to finish, with the program there: done, and it says to res
       },
     },
     async ({ runner }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.status, 'done');
@@ -447,7 +447,7 @@ test('a policy block leaves the run going; an install in progress stops to offer
   await withRunner(
     { on: (request, name) => (name === 'winget' ? exit(2316632335) : undefined) },
     async ({ runner }) => {
-      runner.start(auto('node', 'env'));
+      await runner.start(auto('node', 'env'));
       await runner.settled();
       assert.equal(runner.progress().phase, 'finished');
     },
@@ -455,7 +455,7 @@ test('a policy block leaves the run going; an install in progress stops to offer
   await withRunner(
     { on: (request, name) => (name === 'winget' ? exit(2316632322) : undefined) },
     async ({ runner }) => {
-      runner.start(auto('node', 'env'));
+      await runner.start(auto('node', 'env'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(statusOf(runner.progress(), 'env'), 'pending');
     },
@@ -474,7 +474,7 @@ test('a code off the list still falls back, and the declined code still ends it 
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.equal(pc.named('msiexec').length, 1);
     },
@@ -482,7 +482,7 @@ test('a code off the list still falls back, and the declined code still ends it 
   await withRunner(
     { on: (request, name) => (name === 'winget' ? exit(2316632332) : undefined) },
     async ({ runner, pc }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'node').reason, 'ELEVATION_DECLINED');
       assert.equal(pc.named('msiexec').length, 0);
@@ -519,7 +519,7 @@ test('a download that does not match its hash never runs, and is not left behind
       fetch: async (url) => new Response(latestAnswer(url) ?? 'tampered bytes'),
     },
     async ({ runner, pc }) => {
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.status, 'failed');
@@ -541,7 +541,7 @@ test('the hash is of the file on disk after it was saved, not of what came over 
         await save(path, ...rest);
         pc.files.store.set(path, Buffer.from('changed on disk'));
       };
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'node').reason, 'HASH_MISMATCH');
       assert.equal(pc.named('msiexec').length, 0);
@@ -555,7 +555,7 @@ test('a file that cannot be hashed does not run either', () =>
       pc.files.hash = async () => {
         throw errno('EBUSY');
       };
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       const item = itemOf(runner.progress(), 'node');
       assert.equal(item.reason, 'HASH_MISMATCH');
@@ -570,10 +570,10 @@ test('a cancel while the hash is being checked starts nothing', () =>
     async ({ runner, pc }) => {
       const hash = pc.files.hash;
       pc.files.hash = async (path) => {
-        runner.cancel();
+        await runner.cancel();
         return hash(path);
       };
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.equal(runner.progress().phase, 'cancelled');
       assert.equal(pc.named('msiexec').length, 0);
@@ -613,7 +613,7 @@ test('an installer that timed out and still holds its file stays a TIMEOUT', () 
     },
     async ({ runner, pc }) => {
       stuckFile(pc);
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'node').reason, 'TIMEOUT');
       assert.match(pc.log(), /임시 파일 지우기 실패/);
@@ -633,7 +633,7 @@ test('an installer that worked stays done when its file cannot be removed', () =
     },
     async ({ runner, pc }) => {
       stuckFile(pc);
-      runner.start(auto('node'));
+      await runner.start(auto('node'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'node'), 'done');
     },
@@ -650,7 +650,7 @@ test('a script that timed out and cannot be removed stays a TIMEOUT', () =>
     },
     async ({ runner, pc }) => {
       stuckFile(pc);
-      runner.start(auto('uv'));
+      await runner.start(auto('uv'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'uv').reason, 'TIMEOUT');
     },
@@ -660,7 +660,7 @@ const isScript = (request) => !!request.env?.ACCOUNTSWITCH_SCRIPT;
 
 test('a script runs by PowerShell’s full path from its saved copy, and the log names its address', () =>
   withRunner({}, async ({ runner, pc }) => {
-    runner.start(auto('uv'));
+    await runner.start(auto('uv'));
     await until(() => runner.progress().phase === 'waiting');
     const [script, ...more] = pc.calls.filter(isScript);
     assert.deepEqual(more, []);
@@ -684,8 +684,8 @@ for (const [how, end, reason] of [
   ['timed out', timedOut, 'TIMEOUT'],
   [
     'was killed by a cancel',
-    (runner) => {
-      runner.cancel();
+    async (runner) => {
+      await runner.cancel();
       return { ...exit(null), cancelled: true };
     },
     'CANCELLED',
@@ -705,7 +705,7 @@ for (const [how, end, reason] of [
       },
       async ({ runner, pc }) => {
         running = runner;
-        runner.start(auto('uv'));
+        await runner.start(auto('uv'));
         await until(() => runner.progress().phase !== 'running');
         assert.equal(itemOf(runner.progress(), 'uv').reason, reason);
         assert.ok(saved);
@@ -720,9 +720,9 @@ test('a cancel while a script waits for the account lock runs nothing and remove
   return withRunner({ exclusive: (task) => held.then(task) }, async ({ runner, pc }) => {
     const script = () =>
       [...pc.files.store.keys()].find((path) => path.endsWith('claude-install.ps1'));
-    runner.start(auto('claude'));
+    await runner.start(auto('claude'));
     await until(script, 'script saved');
-    runner.cancel();
+    await runner.cancel();
     await runner.settled();
     assert.equal(itemOf(runner.progress(), 'claude').reason, 'CANCELLED');
     assert.equal(script(), undefined);
@@ -769,7 +769,7 @@ const brokenGit = (over) => (request, name, pc) => {
 
 test('git.exe there but git --version failing: the install is not done', () =>
   withRunner({ on: brokenGit() }, async ({ runner, pc }) => {
-    runner.start(auto('git'));
+    await runner.start(auto('git'));
     await until(() => runner.progress().phase === 'waiting');
     const item = itemOf(runner.progress(), 'git');
     assert.equal(item.status, 'failed');
@@ -795,17 +795,17 @@ test('a retry of that is not fooled by the file either, and a working Git then c
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
       const before = pc.named('winget').length;
-      runner.retry('git');
+      await runner.retry('git');
       await until(
         () =>
           runner.progress().phase === 'waiting' && statusOf(runner.progress(), 'git') === 'failed',
       );
       assert.ok(pc.named('winget').length > before, 'it tried again, not "already installed"');
       fixed = true;
-      runner.retry('git');
+      await runner.retry('git');
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'git'), 'done');
     },
@@ -824,7 +824,7 @@ test('a git --version that does not answer after an install is unknown, not done
       },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await until(() => runner.progress().phase === 'waiting');
       assert.equal(itemOf(runner.progress(), 'git').reason, 'CHECK_FAILED');
       assert.equal(pc.downloads.length, 0);
@@ -841,7 +841,7 @@ test('for an existing user nothing changes: the plain check and a first run acce
   await withRunner(
     { present: [GIT], on: (request, name) => (name === 'git' ? exit(1) : undefined) },
     async ({ runner, pc: runnerPc }) => {
-      runner.start(auto('git'));
+      await runner.start(auto('git'));
       await runner.settled();
       assert.equal(statusOf(runner.progress(), 'git'), 'done');
       assert.equal(runnerPc.named('winget').length, 0);
@@ -871,7 +871,7 @@ test('rhino-settings writes neither rule file, whatever they hold', () => {
       files: { [SETTINGS]: XML('True'), [NOTE]: bytes },
     },
     async ({ runner, pc }) => {
-      runner.start(auto('rhino', 'rhino-settings'));
+      await runner.start(auto('rhino', 'rhino-settings'));
       await runner.settled();
       assert.equal(itemOf(runner.progress(), 'rhino-settings').status, 'done');
       assert.deepEqual(pc.files.read(NOTE), bytes);

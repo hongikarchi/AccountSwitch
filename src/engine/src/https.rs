@@ -1,15 +1,16 @@
 //! Asking a service over HTTPS (ADR-055): one question, one answer, and no connection that stays.
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     time::{Duration, Instant},
 };
 
 use ureq::{
     config::RedirectAuthHeaders,
-    http::Request,
+    http::{Request, Response},
     tls::{parse_pem, PemItem, RootCerts, TlsConfig, TlsProvider},
-    Agent, Error, Proxy, ProxyProtocol,
+    Agent, Body, Error, Proxy, ProxyProtocol,
 };
 
 use crate::programs::variable;
@@ -39,10 +40,12 @@ pub fn ask(
     })
 }
 
-/// As `ask` with GET and no headers, but a redirect is the answer: nothing goes where it leads.
-pub fn ask_once(url: &str, limit: Duration) -> io::Result<Answer> {
+/// As `ask` with GET and no headers, but a redirect is the answer: nothing goes where it leads. What a
+/// success sends goes `into` something as it comes, however long it is, and `body` stays empty. A part
+/// can have gone there when this fails.
+pub fn save_once(url: &str, limit: Duration, into: &mut dyn Write) -> io::Result<Answer> {
     with_settings(url, |url, more_roots, proxy| {
-        ask_through(0, url, &[], None, limit, more_roots, proxy)
+        save_through(url, limit, into, more_roots, proxy)
     })
 }
 
@@ -116,8 +119,42 @@ fn ask_through(
     more_roots: &[u8],
     proxy: Option<Proxy>,
 ) -> Result<Answer, Error> {
+    let read = |answer: &mut Response<Body>| answer.body_mut().read_to_vec();
+    ask_and_read(
+        redirects, url, headers, json, limit, more_roots, proxy, read,
+    )
+}
+
+fn save_through(
+    url: &str,
+    limit: Duration,
+    into: &mut dyn Write,
+    more_roots: &[u8],
+    proxy: Option<Proxy>,
+) -> Result<Answer, Error> {
+    let save = |answer: &mut Response<Body>| {
+        if answer.status().is_success() {
+            io::copy(&mut answer.body_mut().as_reader(), into)?;
+        }
+        Ok(Vec::new())
+    };
+    ask_and_read(0, url, &[], None, limit, more_roots, proxy, save)
+}
+
+/// `read` gives the body of the answer, within the same limit.
+#[allow(clippy::too_many_arguments)]
+fn ask_and_read(
+    redirects: u32,
+    url: &str,
+    headers: &[(&str, &str)],
+    json: Option<&str>,
+    limit: Duration,
+    more_roots: &[u8],
+    proxy: Option<Proxy>,
+    mut read: impl FnMut(&mut Response<Body>) -> Result<Vec<u8>, Error>,
+) -> Result<Answer, Error> {
     let until = Instant::now() + limit;
-    let ask = |roots| {
+    let mut ask = |roots| {
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(roots)
@@ -152,7 +189,7 @@ fn ask_through(
             status: answer.status().as_u16(),
             retry_after: header("retry-after"),
             location: header("location"),
-            body: answer.body_mut().read_to_vec()?,
+            body: read(&mut answer)?,
         })
     };
     let answer = ask(RootCerts::PlatformVerifier);
@@ -297,6 +334,56 @@ mod tests {
         assert_eq!(given_back.status, 302);
         assert_eq!(given_back.location, Some(other + "/new"));
         assert!(asked_other.try_recv().is_err());
+    }
+
+    #[test]
+    fn what_a_success_sends_is_saved_as_it_comes_and_nothing_else() {
+        // More than an answer that is read into memory may have.
+        let long = "0123456789abcdef".repeat(1024 * 1024);
+        let refused = answer("404 Not Found", "", "no such file");
+        let moved = answer("302 Found", "Location: https://a.invalid/b\r\n", "moved");
+        let cut = "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nbegun".to_owned();
+        let slow = cut.clone() + "…";
+        let (url, asked) = service(vec![answer("200 OK", "", &long), refused, moved, cut, slow]);
+        let save = |limit| {
+            let mut saved = Vec::new();
+            let answer = save_through(&url, limit, &mut saved, &[], None);
+            (answer, saved)
+        };
+        let (whole, saved) = save(LONG);
+        let whole = whole.unwrap();
+        assert_eq!((whole.status, whole.body.len()), (200, 0));
+        assert!(saved == long.as_bytes());
+        let question = asked.recv().unwrap().to_lowercase();
+        assert!(question.starts_with("get / http/1.1\r\n"));
+        assert!(question.contains("\r\nuser-agent: node\r\n"));
+
+        let (refused, saved) = save(LONG);
+        assert_eq!((refused.unwrap().status, saved.len()), (404, 0));
+        let (moved, saved) = save(LONG);
+        assert_eq!(moved.unwrap().location.unwrap(), "https://a.invalid/b");
+        assert!(saved.is_empty());
+        // One that ends too early is no success.
+        assert!(save(LONG).0.is_err());
+        let (late, saved) = save(Duration::from_millis(700));
+        assert!(matches!(late, Err(Error::Timeout(_))), "{late:?}");
+        assert_eq!(saved, b"begun");
+    }
+
+    #[test]
+    fn a_save_ends_when_what_it_goes_into_takes_no_more() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::other("full"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let (url, _asked) = service(vec![answer("200 OK", "", "some")]);
+        let failed = save_through(&url, LONG, &mut Full, &[], None).unwrap_err();
+        assert_eq!(failed.into_io().to_string(), "full");
     }
 
     #[test]

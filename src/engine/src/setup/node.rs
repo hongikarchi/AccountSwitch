@@ -389,7 +389,8 @@ fn ended(id: u32, mut process: Child) {
         if is_active(&setup.run) {
             setup.run = Value::Null;
         }
-        computer::no_run();
+        // One that stays only costs a question when quitting.
+        let _ = computer::mark_run(false);
     }
     setup.node = None;
 }

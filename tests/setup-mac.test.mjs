@@ -474,8 +474,8 @@ for (const [how, end, reason] of [
   ['timed out', () => ({ ...exit(null), timedOut: true }), 'TIMEOUT'],
   [
     'was killed by a cancel',
-    (runner) => {
-      runner.cancel();
+    async (runner) => {
+      await runner.cancel();
       return { ...exit(null), cancelled: true };
     },
     'CANCELLED',
@@ -523,9 +523,9 @@ test('a cancel while a script waits for the account lock runs nothing and remove
     mac.check.exclusive = (task) => held.then(task);
     const script = () =>
       [...mac.files.store.keys()].find((path) => path.endsWith('claude-install.sh'));
-    runner.start({ items: ['claude'], mode: 'check' });
+    await runner.start({ items: ['claude'], mode: 'check' });
     await until(script, 'script saved');
-    runner.cancel();
+    await runner.cancel();
     await runner.settled();
     assert.equal(itemOf(runner.progress(), 'claude').reason, 'CANCELLED');
     assert.equal(script(), undefined);

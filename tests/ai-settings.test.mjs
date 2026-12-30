@@ -1,5 +1,4 @@
 // SPEC 3.11: the AI work settings, planned against a pretend PC and applied with backups.
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join, posix, win32 } from 'node:path';
@@ -23,6 +22,9 @@ import { paseoCli } from '../src/core/system/paseo-cli.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
 import { itemOf, until, withRunner } from './helpers/setup-install-helpers.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const HOME = 'C:\\Users\\tester';
 const RULES = `${HOME}\\.claude\\CLAUDE.md`;
@@ -1041,7 +1043,7 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
       Buffer.from(JSON.stringify({ branchPrefix: 'team', mode: 'fill', newsMade: ['hooks'] })),
     );
     pc.files.store.set(RULES, Buffer.from('## 언어\n- 한국어\n'));
-    runner.start({ items: ['ai-settings'], mode: 'check' });
+    await runner.start({ items: ['ai-settings'], mode: 'check' });
     await runner.settled();
     const item = itemOf(runner.progress(), 'ai-settings');
     assert.equal(item.status, 'done', JSON.stringify(item));
@@ -1083,7 +1085,7 @@ test('a run notes that it put the line after a clone in, and a later one leaves 
       const json = (path) => JSON.parse(pc.files.store.get(path).toString());
       const prefsPath = join(directory, 'ai-settings.json');
       const press = async () => {
-        runner.start({ items: ['ai-settings'], mode: 'check' });
+        await runner.start({ items: ['ai-settings'], mode: 'check' });
         await runner.settled();
         assert.equal(itemOf(runner.progress(), 'ai-settings').status, 'done');
         assert.equal(json(prefsPath).cloneHint, true);
@@ -1120,7 +1122,7 @@ test('a run removes the old backups of its kind, and a failed one removes none (
         if (fails && path.startsWith(SKILLS)) throw new Error('disk full');
         write(path, data);
       };
-      runner.start({ items: ['ai-settings'], mode: 'check' });
+      await runner.start({ items: ['ai-settings'], mode: 'check' });
       await until(() =>
         ['done', 'failed'].includes(itemOf(runner.progress(), 'ai-settings').status),
       );
@@ -1154,7 +1156,7 @@ test('the backups are found in the home folder of Windows and of macOS (#410)', 
 test('with nothing saved one run does it all: nothing is chosen or typed first', () =>
   withRunner({}, async ({ runner, pc, directory }) => {
     pc.check.dataDirectory = directory;
-    runner.start({ items: ['ai-settings'], mode: 'check' });
+    await runner.start({ items: ['ai-settings'], mode: 'check' });
     await runner.settled();
     const item = itemOf(runner.progress(), 'ai-settings');
     assert.equal(item.status, 'done', JSON.stringify(item));
@@ -1184,10 +1186,10 @@ test('a Codex CLI installed earlier in the same run gets its rules and skills (#
     async ({ runner, pc, directory }) => {
       pc.check.dataDirectory = directory;
       // Applied once without Codex CLI, so the item is installed when the next run starts.
-      runner.start({ items: ['ai-settings'], mode: 'check' });
+      await runner.start({ items: ['ai-settings'], mode: 'check' });
       await runner.settled();
       assert.equal(pc.files.store.has(AGENTS), false);
-      runner.start({ items: ['codex', 'ai-settings'], mode: 'check' });
+      await runner.start({ items: ['codex', 'ai-settings'], mode: 'check' });
       await runner.settled();
       const run = runner.progress();
       assert.equal(itemOf(run, 'codex').status, 'done', JSON.stringify(run.items));
@@ -1219,7 +1221,7 @@ test('a PC that saved a mode and kept rows runs like any other, and the saved ch
           }),
         ),
       );
-      runner.start({ items: ['ai-settings'], mode: 'check' });
+      await runner.start({ items: ['ai-settings'], mode: 'check' });
       await runner.settled();
       const item = itemOf(runner.progress(), 'ai-settings');
       assert.equal(item.status, 'done', JSON.stringify(item));
