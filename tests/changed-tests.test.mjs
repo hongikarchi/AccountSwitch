@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { testsFor } from '../scripts/test-changed.mjs';
+import { testsFor } from '../scripts/changed-tests.mjs';
 
 // Which tests a pull request runs (docs/PLAN.md section 1). Too many cost minutes; one too few lets
 // a fault through until the release.

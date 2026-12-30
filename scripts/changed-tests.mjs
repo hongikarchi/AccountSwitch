@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 /** A change of these can break any test. */
 const SHARED =
-  /^(package(-lock)?\.json|tsconfig.*\.json|scripts\/test-changed\.mjs|tests\/helpers\/engine\/.*)$/;
+  /^(package(-lock)?\.json|tsconfig.*\.json|scripts\/changed-tests\.mjs|tests\/helpers\/engine\/.*)$/;
 /** Nothing runs these. A test that reads one of them names it, and is then chosen for that. */
 const NOT_RUN =
   /^(docs\/|assets\/|contracts\/|\.github\/|\.claude\/|src\/(ui|desktop|control)\/|scripts\/|vite\.config\.ts$|[^/]*\.md$|LICENSE$|\.[^/]+$|(paseo|structure)\.json$)/;
@@ -62,7 +62,7 @@ const listed = (folder) =>
     );
 
 /** Their files are made up, or examples, and named like the ones here. */
-const MADE_UP = /^tests\/(code-manager|test-changed)\./;
+const MADE_UP = /^tests\/(code-manager|changed-tests)\./;
 const known = new Map();
 /** The files and folders that `file` names: what it imports, starts or reads. */
 function named(file) {
