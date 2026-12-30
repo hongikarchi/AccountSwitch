@@ -13,7 +13,7 @@ import { kordoc } from './attachments.ts';
 import type { Converter } from './attachments.ts';
 import { entryFor } from './collect.ts';
 
-export interface NoticeInput {
+interface NoticeInput {
   file: string;
   name: string;
   /** YYYYMMDD or YYYY-MM-DD */
@@ -22,7 +22,7 @@ export interface NoticeInput {
   number?: string;
 }
 
-export function noticeBody(input: NoticeInput, text: string, md5: string): Record<string, unknown> {
+function noticeBody(input: NoticeInput, text: string, md5: string): Record<string, unknown> {
   return {
     NoticeImport: {
       고시기본정보: {

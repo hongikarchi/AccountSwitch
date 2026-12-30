@@ -604,7 +604,7 @@ fn ask_at(address: &str, provider: Provider, login: &Login) -> Result<Vec<u8>, N
         }
     };
     let answer = answer.map_err(|error| {
-        // In the words of today's engine; the error itself could name what was sent.
+        // In the words of the Node engine; the error itself could name what was sent.
         let is_late = error.to_string().starts_with("timeout");
         let text = match is_late {
             true => "The operation was aborted due to timeout",

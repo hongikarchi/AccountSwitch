@@ -9,13 +9,13 @@ import type { AccountUsageService } from './account-usage.ts';
 // as pressing 사용, so running CLIs pick it up the same way. At most one switch per service every
 // ten minutes, unless the account in use cannot be used at all.
 
-export interface AutoSwitchEvent {
+interface AutoSwitchEvent {
   provider: Provider;
   from: string;
   to: string;
   at: string;
 }
-export interface AutoSwitchFailure {
+interface AutoSwitchFailure {
   provider: Provider;
   to: string;
   code: string;

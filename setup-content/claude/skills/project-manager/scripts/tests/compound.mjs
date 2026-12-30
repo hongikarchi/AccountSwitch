@@ -118,7 +118,7 @@ export function properties(skip, list) {
 
 export const wide = (text) => Buffer.from(text, 'utf16le');
 
-export function fileTime(iso) {
+function fileTime(iso) {
   const b = Buffer.alloc(8);
   b.writeBigUInt64LE(BigInt(Date.parse(iso) + 11644473600000) * 10000n);
   return b;

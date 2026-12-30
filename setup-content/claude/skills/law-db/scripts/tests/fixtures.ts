@@ -12,7 +12,7 @@ const lawArticle = (no: number, title: string, body: string, extra: J = {}): J =
   ...extra,
 });
 
-export interface LawVariant {
+interface LawVariant {
   effective: string;
   promulgated: string;
   promulgationNo: string;
@@ -21,7 +21,7 @@ export interface LawVariant {
 }
 
 /** The made-up law 「시험건축법」. */
-export function testLaw(v: LawVariant): J {
+function testLaw(v: LawVariant): J {
   return {
     법령: {
       기본정보: {

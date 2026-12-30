@@ -2,7 +2,7 @@
 // answer with different roots and field names. A notice imported by hand (notice.ts) is stored in a
 // shape of its own: { NoticeImport: { 고시기본정보: {…}, 본문: <text> } }.
 
-export type RawShape = 'law' | 'ordin' | 'admrul' | 'notice';
+type RawShape = 'law' | 'ordin' | 'admrul' | 'notice';
 
 export interface RawMeta {
   shape: RawShape;
@@ -23,7 +23,7 @@ const s = (x: unknown): string => {
   return x == null ? '' : String(x).trim();
 };
 
-export function rawRoot(raw: Record<string, unknown>): Record<string, unknown> {
+function rawRoot(raw: Record<string, unknown>): Record<string, unknown> {
   return (raw['법령'] ??
     raw.LawService ??
     raw.AdmRulService ??

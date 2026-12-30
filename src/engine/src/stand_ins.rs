@@ -60,7 +60,7 @@ pub fn permissions_done() -> Option<PathBuf> {
 }
 
 /// Where a question for a service goes. One that the test names no address for is refused and written
-/// down, as `no-network.mjs` does for today's engine.
+/// down, as `no-network.mjs` does for the Node engine.
 pub fn address(url: &str) -> io::Result<String> {
     let host = url.split('/').nth(2).unwrap_or_default();
     let given = given();

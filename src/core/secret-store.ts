@@ -30,7 +30,7 @@ interface Known {
 const VWORLD_KEY_PAGE = 'https://www.vworld.kr/mypo/mypo_apiKey_i001.do';
 
 /** Entries shipped with an explanation and no value (SPEC 8.1). */
-export const KNOWN_SECRETS: readonly Known[] = [
+const KNOWN_SECRETS: readonly Known[] = [
   {
     name: 'VWORLD_KEY',
     kind: 'key',
