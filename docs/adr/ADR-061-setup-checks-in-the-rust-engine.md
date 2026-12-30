@@ -1,0 +1,32 @@
+# ADR-061 The checks of the setup are in the Rust engine
+
+Status: accepted, 2026-12-31 (#443, part of #389). Amends ADR-059, whose Node process keeps only what installs or writes. ADR-053 holds for the Node engine, which stays the way back. It comes in steps: first the checks and `--setup-check`, then the switch-over. Until then the app asks the Node process as before.
+
+## Context
+
+The 설치 tab checks when it is opened and after a press. With ADR-059 each check starts two processes of Node: the setup process, which stays for a minute, and in it the one that checks. The user decided that everything goes to Rust (#443). Installing is a later step, so for a while Rust checks and Node installs.
+
+## Decision
+
+- **The Rust engine runs a check itself**, in threads (`src/engine/src/setup/check/`), without a process of its own. ADR-053 made one because V8 keeps the memory a check took. Rust gives it back, and a check inside the engine needs no protocol, and has the lock of SPEC 3.7 and PATH at hand. Installing will need the same checks in the engine too.
+- **The rules stay those of `src/core/setup/`**: what is looked at, in which order, with which limits, and every text the page shows. As long as both engines are there, a change of a check is made in both.
+- **`AccountSwitch-engine --setup-check`** runs one check, prints `{"report": …}` and ends. It is for comparing the two engines on a computer (`scripts/compare-checks.mjs`), and what the tests start. It asks nobody for the lock of SPEC 3.7, so it is not for use while an account is switched: the script gives Claude Code a copy to write to.
+
+### One place for each fact
+
+`scripts/setup-facts.mjs` (ADR-059) gives Rust more of the TypeScript when it is built: beside the catalog also the script that reads the registry, the forms of the connections that earlier versions wrote, the hooks, and the AI work settings. Of a skill's files a check only tells whether they are the same, so the engine holds their SHA-256 and not their text; the rules and the two settings files are there as text. Nothing is copied by hand. Building the engine again after a change of `setup-content/` is seen to by `build.rs`.
+
+### Regular expressions
+
+The manifest finds versions with regular expressions, so Rust needs them as well: `regex-lite`, the small one of the two crates of the Rust project. It knows only ASCII for `\d`, `\w` and `\s`, as JavaScript does for the first two; what it is asked for here has nothing else.
+
+### The same cases for both engines
+
+The tests of the checks give a computer made of functions (`exists`, `readFile`, `run`, …). `tests/helpers/engine/checks.mjs` gives the same functions to the Rust engine: it listens on a port of this computer, starts the engine with `--setup-check`, and answers what the engine would ask the computer. Only a build with the feature `stand-ins` asks (ADR-052). So there is one list of cases, and `npm run test:rust` runs it a second time.
+
+## Rejected
+
+- **A process of its own for a check in Rust, with the lines of ADR-053.** Both sides of the protocol again, for memory that Rust gives back anyway.
+- **Asking the Node process for what a check needs.** Then Node would start for every check, which is what this ends.
+- **The texts of the skills in the engine.** 3.8 MB more in the program, to compare them.
+- **The whole `regex` crate.** It is made for speed and all of Unicode, and adds about a megabyte.

@@ -33,6 +33,15 @@ What is open, and in which order it comes, is in the GitHub issues (`gh issue li
   - It reads each file once and changes none, and it cannot renew a login: both engines get a copy in which every token of a login is made up of x and the stored keys stay encrypted, the Rust engine is asked without its server (`--show-accounts`, `--show-keys`, which take nothing but such a copy), and the code of the Node engine has nothing to ask a service with. `tests/compare-engines.test.mjs` shows it.
   - It compares what the engines make of the files. Whether a service still takes a login is not asked, and on macOS the script reads the keychain, not the engines.
   - On a person's own data only after their yes.
+- **Whether both engines find the same of the setup** (SPEC 3.4, ADR-061), after a change of a check and on a computer with other programs or another system than the last one:
+
+  ```
+  node scripts/compare-checks.mjs [--engine <Rust engine>]
+  ```
+
+  - It ends with 0, 1 and 2 as the script above, and prints the items, their states and the names of the fields that differ. The app may stay open.
+  - It changes nothing on the computer. Claude Code's list of plugins, which writes its own settings, gets a copy, and Blender is not started: its item is left out. To leave its folder out of `ProgramFiles` does not help, since Windows sets that variable anew for every program.
+- The cases of the checks run against both engines through `runChecks` of [`checks.mjs`](../tests/helpers/engine/checks.mjs), which takes the pretend computer of a test (ADR-061).
 
 - For Windows window control (SPEC 3.3), build with stable Rust (MSVC), the Windows SDK and .NET 8 SDK. Before trying the install rows from source run `npm run build:control`. Desktop builds include this step. Run the checks listed in `structure.json` from each component's root. For live changes use only user-designated disposable documents and verify the original object count after a single undo. Check a separate instance by PID. Leave host startup and shutdown to the user.
 - After installing the Rhino row and restarting Rhino with a document, before opening the script editor, set `ACCOUNTSWITCH_TEST_RHINO_PID` to the target PID from the [installed sender](../setup-content/claude/skills/app-control/SKILL.md). Run `node --test tests/control-rhino.test.mjs` to check Python 3 and C# read-only, then unset the variable.

@@ -1,9 +1,7 @@
 // SPEC 3.3 and 3.12, ego lite (#200, ADR-031): the default browser of the global rules. Found
 // wherever its installer puts it and left alone; installed by winget alone on Windows, and from its
 // signed disk image on macOS (#263). Everything is a fake.
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runChecks } from '../src/core/setup/run-checks.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { developerIdRequirement, findSigned } from '../src/core/setup/install-signed.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
@@ -24,6 +22,10 @@ import {
   runItems,
   withMacRunner,
 } from './helpers/setup-mac-helpers.mjs';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const ID = 'ego-lite';
 const LINK = 'https://github.com/citrolabs/ego-lite';

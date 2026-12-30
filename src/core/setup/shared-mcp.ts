@@ -16,7 +16,7 @@ interface Server {
 }
 
 /** The programs by the names of their connections, as the user knows them. */
-const PROGRAMS: Record<string, string> = {
+export const PROGRAMS: Record<string, string> = {
   rhino: 'Rhino',
   cordyceps: 'Grasshopper',
   blender: 'Blender',
@@ -25,7 +25,7 @@ const PROGRAMS: Record<string, string> = {
 export const CORDYCEPS_URL = 'http://127.0.0.1:26929/mcp';
 
 /** The same as the user says them to Claude ("라이노 이전 MCP 연결을 지워 주세요"). */
-const SPOKEN: Record<string, string> = {
+export const SPOKEN: Record<string, string> = {
   rhino: '라이노',
   cordyceps: '그래스호퍼',
   blender: '블렌더',
@@ -37,7 +37,7 @@ const BLENDER_ENV = { DISABLE_TELEMETRY: 'true' };
 const BLENDER_PACKAGE = 'blender-mcp@1.5.5';
 
 /** Every form a released version wrote. The launcher's path may hold %NAME% variables. */
-const WRITTEN: Record<string, Server[]> = {
+export const WRITTEN: Record<string, Server[]> = {
   rhino: [
     { command: 'uv', args: [...LAUNCHER_RUN, RHINOMCP_LAUNCHER], env: RHINO_ENV },
     // 0.3.5

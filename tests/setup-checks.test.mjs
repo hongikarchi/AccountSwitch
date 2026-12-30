@@ -1,11 +1,13 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import { DEFAULT_TIMEOUTS, refreshEnginePath } from '../src/core/setup/check-deps.ts';
 import { versionMatches } from '../src/core/setup/checks.ts';
-import { runChecks } from '../src/core/setup/run-checks.ts';
 import { expandPath, pathHasFolder, rebuildPath } from '../src/core/system/environment.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const HOME = 'C:\\Users\\tester';
 const APPDATA = `${HOME}\\AppData\\Roaming`;
@@ -536,9 +538,10 @@ test('a drive that never answers holds up neither the check nor the other drives
   };
   const files = { 'D:\\a': ENV_ONLY };
   assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
-  // The second folder there is not asked, and neither is the drive in the next check.
+  // The second folder there is not asked, and neither is the drive in the next check. (Here the Rust
+  // engine is another process for each check; that part is a test of its own in shared_mcp.rs.)
   assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
-  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, 1);
+  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, engine === 'rust' ? 2 : 1);
   answer(undefined);
   await new Promise((resolve) => setImmediate(resolve));
   const back = { ...files, 'Q:\\next': ENV_ONLY };

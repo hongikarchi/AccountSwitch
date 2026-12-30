@@ -259,8 +259,6 @@ engineTest("the engine's program checks everything and ends", real, async () => 
     CLAUDE_CONFIG_DIR: join(home, 'claude'),
     CODEX_HOME: join(home, 'codex'),
     ACCOUNTSWITCH_DATA: directory,
-    // The Rust engine hands it on to the one beside it (ADR-059).
-    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({ node: process.execPath, nodeEngine: MAIN }),
   };
   const program = tested === 'rust' ? [RUST_ENGINE] : [process.execPath, MAIN];
   program.push('--setup-check');

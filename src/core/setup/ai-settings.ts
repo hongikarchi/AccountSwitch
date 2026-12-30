@@ -486,7 +486,7 @@ function withoutPaths(value: Record<string, unknown>, paths: string[]): Record<s
 }
 
 /** Skill folders of the content, each with its files (relative to the folder) and their text. */
-function skillsOf(content: AiContent) {
+export function skillsOf(content: AiContent) {
   const skills = new Map<string, [string, string][]>();
   for (const [path, text] of content) {
     const match = /^claude\/skills\/([^/]+)\/(.+)$/.exec(path);

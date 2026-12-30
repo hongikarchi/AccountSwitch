@@ -2,26 +2,30 @@
 //! (`node`); what the page asks at its start or again and again is answered from `computer`
 //! (ADR-059).
 
+mod check;
 mod computer;
 mod node;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
 
-use std::{error::Error, path::Path, process, process::Stdio};
+use std::{env, error::Error, path::Path};
 
 use serde_json::json;
 
 use crate::{
     access::NOT_FOUND,
     accounts,
+    data_folder::data_folder,
     routes::{Answered, Asked},
-    running::start_ours,
+    running::Cancel,
 };
 
 /// Called once, before the first question. An error ends the engine. What takes long goes into a
 /// thread.
 pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
     computer::start(data_folder);
+    // A second engine does not get here, so what is there was left by one that went down in a run.
+    computer::no_run();
     #[cfg(feature = "stand-ins")]
     stand_ins::hold_login();
     Ok(())
@@ -33,17 +37,15 @@ pub fn end() {
     node::end();
 }
 
-/// `--setup-check`: what today's engine starts itself with (SPEC 3.4). The Node engine does it, on
-/// the streams of this one.
+/// `--setup-check`: one check of this computer without the app, printed as a line (SPEC 3.4). The ids
+/// after `--without` are left out: `scripts/compare-checks.mjs` starts no Blender.
 pub fn answer_check() -> Result<(), Box<dyn Error>> {
-    let mut command = computer::node_engine();
-    command
-        .arg("--setup-check")
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit());
-    let status = start_ours(&mut command)?.wait()?;
-    process::exit(status.code().unwrap_or(1))
+    computer::start(&data_folder()?);
+    let without: Vec<_> = env::args().skip_while(|it| it != "--without").collect();
+    let report =
+        check::run(&Cancel::default(), &without).map_err(|why| format!("no report: {why:?}"))?;
+    println!("{}", json!({ "report": report }));
+    Ok(())
 }
 
 pub fn answer(asked: &mut Asked) -> Answered {

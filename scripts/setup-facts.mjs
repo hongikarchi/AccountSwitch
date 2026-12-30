@@ -1,13 +1,34 @@
-// What the Rust engine knows of the setup without asking Node (ADR-059), as JSON. src/engine/build.rs
-// runs this and puts the answer into the program, so that each fact stays where it is.
-import { catalogFor } from '../src/core/setup/manifest.ts';
-import { LOW_USAGE_NOTICE, QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
+// What the Rust engine knows of the setup without asking Node (ADR-059, ADR-061), as JSON.
+// src/engine/build.rs runs this and puts the answer into the program, so that each fact stays where
+// it is.
+import { loadAiContent } from '../src/core/setup/ai-content.ts';
+import { PASEO_PLUGIN, RETIRED_SETTINGS, skillsOf } from '../src/core/setup/ai-settings.ts';
+import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
+import { sha256Hex } from '../src/core/setup/edit-file.ts';
+import {
+  BLENDER_PLACE,
+  catalogFor,
+  PINS,
+  RHINO_SETTINGS,
+  RHINOMCP_LAUNCHER,
+} from '../src/core/setup/manifest.ts';
+import { CLONE_HINT, LOW_USAGE_NOTICE, QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
+import { RETIRED_SKILL_FILES } from '../src/core/setup/retired-skill-files.ts';
+import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
+import { PROGRAMS, SPOKEN, WRITTEN } from '../src/core/setup/shared-mcp.ts';
+import { previousRhino } from '../src/core/setup/window-control.ts';
+import { SNAPSHOT_SCRIPT } from '../src/core/system/environment.ts';
 import { MAC_FOLDERS } from '../src/core/system/program-places.ts';
 
 const switchOf = ({ script, hooks }) => ({
   script: script.join('/'),
   events: hooks.map(({ event }) => event),
 });
+const content = loadAiContent();
+/** A check only compares the files, so their hashes do. */
+const hashes = (files) =>
+  Object.fromEntries(files.map(([relative, text]) => [relative, sha256Hex(text)]));
+const plugin = `paseo/plugins/${PASEO_PLUGIN}/`;
 const facts = {
   catalogs: {
     win32: catalogFor('win32'),
@@ -18,6 +39,32 @@ const facts = {
   switches: {
     questionNews: switchOf(QUESTION_NEWS),
     lowUsageNotice: switchOf(LOW_USAGE_NOTICE),
+    cloneHint: switchOf(CLONE_HINT),
+  },
+  check: {
+    snapshotScript: SNAPSHOT_SCRIPT,
+    findPackages: FIND_PACKAGES,
+    blenderPlace: BLENDER_PLACE,
+    rhinoSettings: RHINO_SETTINGS,
+    control: PINS.control,
+    previousRhino,
+    rhinomcpLauncher: RHINOMCP_LAUNCHER,
+    trayCommand: CLOSE_TRAY_COMMAND,
+    sharedMcp: { written: WRITTEN, programs: PROGRAMS, spoken: SPOKEN },
+    ai: {
+      rules: content.get('claude/CLAUDE.md'),
+      settings: JSON.parse(content.get('claude/settings.json')),
+      paseo: JSON.parse(content.get('paseo/config.json')),
+      skills: Object.fromEntries(skillsOf(content).map(([name, files]) => [name, hashes(files)])),
+      plugin: PASEO_PLUGIN,
+      pluginFiles: hashes(
+        [...content].flatMap(([path, text]) =>
+          path.startsWith(plugin) ? [[path.slice(plugin.length), text]] : [],
+        ),
+      ),
+      retiredSettings: RETIRED_SETTINGS,
+      retiredFiles: RETIRED_SKILL_FILES,
+    },
   },
 };
 process.stdout.write(JSON.stringify(facts));

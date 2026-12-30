@@ -3,8 +3,8 @@
 
 use std::{
     env,
-    ffi::OsString,
-    fs,
+    ffi::{OsStr, OsString},
+    fs::{self, FileType},
     path::{Path, PathBuf},
     process::Command,
     sync::{Once, OnceLock},
@@ -13,7 +13,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use super::node;
+use super::{check::stuck_update, node};
 use crate::{
     json,
     programs::{self, Provider},
@@ -38,8 +38,6 @@ static START_PATH: OnceLock<OsString> = OnceLock::new();
 
 pub fn start(data_folder: &Path) {
     DATA_FOLDER.get_or_init(|| data_folder.to_owned());
-    // A second engine does not get here, so what is there was left by one that went down in a run.
-    no_run();
     if cfg!(target_os = "macos") {
         let path = env::var_os("PATH").unwrap_or_default();
         // SPEC 3.12: from the start, so the accounts find a `codex` that asks for `node`.
@@ -49,8 +47,13 @@ pub fn start(data_folder: &Path) {
     }
 }
 
-fn data_folder() -> &'static Path {
+pub fn data_folder() -> &'static Path {
     DATA_FOLDER.get().expect("the engine started")
+}
+
+/// macOS: the PATH that a new terminal has, from which the engine was started.
+pub fn start_path() -> &'static OsStr {
+    START_PATH.get().map_or(OsStr::new(""), OsString::as_os_str)
 }
 
 /// Takes away the file that tells the PC program that a run goes on (SPEC 3.4).
@@ -75,8 +78,15 @@ pub fn node_engine() -> Command {
     command
 }
 
-fn facts() -> Value {
+pub fn facts() -> Value {
     serde_json::from_str(FACTS).expect("made by JSON.stringify")
+}
+
+/// The items for a system, and their groups; for one that the setup does not know, everything.
+pub fn catalog(facts: &mut Value, platform: &str) -> Value {
+    let catalogs = &mut facts["catalogs"];
+    let known = catalogs.get(platform).is_some();
+    catalogs[if known { platform } else { "other" }].take()
 }
 
 /// As `SetupService.overview`.
@@ -85,16 +95,15 @@ pub fn overview() -> Value {
     // Once per engine, so that the wizard does not open because of a PATH from before an install.
     static PATH_READ: Once = Once::new();
     PATH_READ.call_once(read_registry_path);
-    let mut catalogs = facts()["catalogs"].take();
-    let known = catalogs.get(&platform).is_some();
-    let catalog = catalogs[if known { &platform } else { "other" }].take();
+    let mut facts = facts();
+    let known = facts["catalogs"].get(&platform).is_some();
     let (state_file, state) = state_in(&data_folder().join("setup-state.json"));
     let state_file_exists = state_file != "missing";
     let claude_installed = is_claude_there();
     json!({
         "platform": platform,
         "supported": known,
-        "catalog": catalog,
+        "catalog": catalog(&mut facts, &platform),
         "lastCheck": node::last_check(),
         "state": state,
         "stateFile": state_file,
@@ -126,7 +135,7 @@ fn read_registry_path() {
 }
 
 /// The folders of a PATH of Windows, each only where it comes first.
-fn each_once(path: &str) -> String {
+pub fn each_once(path: &str) -> String {
     let mut folders: Vec<&str> = Vec::new();
     for folder in path.split(';').map(str::trim) {
         let quoted = folder.strip_prefix('"').and_then(|it| it.strip_suffix('"'));
@@ -140,7 +149,7 @@ fn each_once(path: &str) -> String {
 }
 
 /// SPEC 3.12: the folders where programs get installed go after what the user has.
-fn mac_path(start: &str, home: &Path) -> String {
+pub fn mac_path(start: &str, home: &Path) -> String {
     let facts = facts();
     let more = facts["macFolders"].as_array().into_iter().flatten();
     let more = more.filter_map(Value::as_str);
@@ -210,58 +219,38 @@ pub fn is_on(switch: &str) -> bool {
     let ours = facts()["switches"][switch].take();
     let script = ours["script"].as_str().unwrap_or_default();
     let script = format!("{}/{script}", home.join(".claude/skills").display());
-    settings.is_some_and(|settings| has_handler(&settings, &ours["events"], &script))
+    settings.is_some_and(|it| takes_hooks(&it, &ours["events"]) && has_hooks(&it, &script))
 }
 
-fn has_handler(settings: &Value, events: &Value, script: &str) -> bool {
-    let Some(hooks) = settings["hooks"].as_object() else {
-        return false;
-    };
-    // The lists that ours go into have a form that we do not know: then none is ours.
-    let events = events.as_array().into_iter().flatten();
-    let lists = events.filter_map(|event| hooks.get(event.as_str()?));
-    if !lists.clone().all(|list| list.is_array() || list.is_null()) {
-        return false;
-    }
+/// Whether the lists that our handlers go into have the form that we know.
+pub fn takes_hooks(settings: &Value, events: &Value) -> bool {
+    let hooks = &settings["hooks"];
+    let mut lists = events.as_array().into_iter().flatten();
+    let is_known = |list: &Value| list.is_array() || list.is_null();
+    hooks.is_null()
+        || hooks.is_object() && lists.all(|event| is_known(&hooks[event.as_str().unwrap_or("")]))
+}
+
+/// Whether a handler runs this script of ours.
+pub fn has_hooks(settings: &Value, script: &str) -> bool {
     let plain = |path: &str| path.replace('\\', "/").to_lowercase();
     let script = plain(script);
     let is_ours = |argument: &Value| argument.as_str().is_some_and(|it| plain(it) == script);
     let each = |list: &Value| list.as_array().cloned().unwrap_or_default();
+    let hooks = settings["hooks"].as_object().into_iter().flatten();
     hooks
-        .values()
-        .flat_map(each)
+        .flat_map(|(_, list)| each(list))
         .flat_map(|group| each(&group["hooks"]))
         .any(|handler| each(&handler["args"]).iter().any(is_ours))
 }
 
-/// An update of Claude Code that stopped after moving the old program aside and before putting the
-/// new one in its place (`claude-update.ts`).
+/// Whether Claude Code is missing only because its update stopped midway (SPEC 3.10).
 pub fn is_claude_stuck() -> bool {
-    if platform() != "win32" || is_claude_there() {
-        return false;
-    }
-    let home = home();
-    // Written out, because a test pretends to be Windows on a Mac.
-    let bin = format!("{}\\.local\\bin", home.display());
-    let versions = format!("{}\\.local\\share\\claude\\versions", home.display());
-    let is_left_over = |name: &String| {
-        let name = name.to_ascii_lowercase();
-        let rest = name.strip_prefix("claude.exe.").unwrap_or_default();
-        rest.starts_with("new.") || rest.starts_with("old.")
-    };
-    // Only a finished build is named by its version alone.
-    let is_build = |name: &String| {
-        let numbers: Vec<_> = name.split('.').collect();
-        let is_number = |it: &&str| !it.is_empty() && it.bytes().all(|it| it.is_ascii_digit());
-        numbers.len() == 3 && numbers.iter().all(is_number)
-    };
-    fs::symlink_metadata(format!("{bin}\\claude.exe")).is_err()
-        && files_in(&bin).iter().any(is_left_over)
-        && files_in(&versions).iter().any(is_build)
+    platform() == "win32" && !is_claude_there() && stuck_update(&home().to_string_lossy()).is_some()
 }
 
-/// The names of the files directly in a folder; none when it cannot be read.
-fn files_in(folder: &str) -> Vec<String> {
+/// The names of what is directly in a folder and of this kind; none when it cannot be read.
+pub fn names_in(folder: &str, is_kind: fn(&FileType) -> bool) -> Vec<String> {
     #[cfg(feature = "stand-ins")]
     if let Some(pc) = super::stand_ins::pc() {
         let names = pc["listings"][folder].as_array().into_iter().flatten();
@@ -269,12 +258,12 @@ fn files_in(folder: &str) -> Vec<String> {
     }
     let entries = fs::read_dir(folder).into_iter().flatten().flatten();
     entries
-        .filter(|entry| entry.file_type().is_ok_and(|it| it.is_file()))
+        .filter(|entry| entry.file_type().is_ok_and(|it| is_kind(&it)))
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect()
 }
 
-fn platform() -> String {
+pub fn platform() -> String {
     #[cfg(feature = "stand-ins")]
     if let Some(pc) = super::stand_ins::pc() {
         if let Some(platform) = pc["platform"].as_str() {
@@ -287,7 +276,7 @@ fn platform() -> String {
     programs::platform().to_owned()
 }
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     #[cfg(feature = "stand-ins")]
     if let Some(pc) = super::stand_ins::pc() {
         return pc["home"].as_str().unwrap_or("C:\\Users\\tester").into();
@@ -348,7 +337,10 @@ mod tests {
     #[test]
     fn a_switch_is_on_when_a_handler_runs_its_script() {
         let events = json!(["Stop"]);
-        let is_on = |settings: Value| has_handler(&settings, &events, "C:\\Users\\A/b/news.mjs");
+        let is_on = |settings: Value| {
+            let script = "C:\\Users\\A/b/news.mjs";
+            takes_hooks(&settings, &events) && has_hooks(&settings, script)
+        };
         let ours = json!([{ "hooks": [{ "args": ["c:/users/a/B/news.mjs"] }] }]);
         let others = json!([{ "hooks": [{ "args": ["other.mjs", 1] }, 2] }, 3]);
         assert!(is_on(json!({ "hooks": { "Stop": ours } })));

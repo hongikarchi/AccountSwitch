@@ -32,7 +32,7 @@ fn main() -> io::Result<()> {
 /// The facts of the setup that are in the TypeScript, so that they stay in one place.
 fn setup_facts(root: &Path) -> io::Result<Vec<u8>> {
     let script = root.join("scripts/setup-facts.mjs");
-    for read in [&script, &root.join("src/core")] {
+    for read in [&script, &root.join("src/core"), &root.join("setup-content")] {
         println!("cargo::rerun-if-changed={}", read.display());
     }
     let made = Command::new("node")

@@ -83,14 +83,17 @@ pub fn start_ours(command: &mut Command) -> io::Result<Child> {
 /// Gives the program this engine's environment without `names`, in any letter case. A name that ends
 /// with `_` stands for all that begin with it.
 pub fn environment_without<'a>(command: &'a mut Command, names: &[&str]) -> &'a mut Command {
-    let stays = |(name, _): &(OsString, OsString)| {
-        let name = name.to_string_lossy().to_ascii_uppercase();
-        !names.iter().any(|it| {
-            let it = it.to_ascii_uppercase();
-            name == it || (it.ends_with('_') && name.starts_with(&it))
-        })
-    };
+    let stays = |(name, _): &(OsString, OsString)| !is_one_of(&name.to_string_lossy(), names);
     command.env_clear().envs(env::vars_os().filter(stays))
+}
+
+/// Whether `environment_without` leaves this variable out.
+pub fn is_one_of(name: &str, names: &[&str]) -> bool {
+    let name = name.to_ascii_uppercase();
+    names.iter().any(|it| {
+        let it = it.to_ascii_uppercase();
+        name == it || (it.ends_with('_') && name.starts_with(&it))
+    })
 }
 
 /// Runs a program to its end and gives what it printed. When the time is up it is ended with
