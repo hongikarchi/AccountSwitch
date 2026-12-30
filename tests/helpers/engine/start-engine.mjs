@@ -41,7 +41,8 @@ const PRODUCT = {
 const KEPT =
   /^(systemroot|systemdrive|windir|comspec|pathext|temp|tmp|tmpdir|lang|lc_\w+|fake_\w+)$/i;
 const system = process.env.SystemRoot ?? 'C:\\Windows';
-const PATH = windows
+/** What an engine of a test has as its PATH. */
+export const SYSTEM_PATH = windows
   ? [`${system}\\System32`, system, `${system}\\System32\\WindowsPowerShell\\v1.0`]
   : ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 // Nothing listens there, for a program that would go around the refusal of the network.
@@ -57,7 +58,7 @@ function environment({ directory, home, standIns, env = {}, by }) {
         ([name]) => KEPT.test(name) && !given.has(name.toLowerCase()),
       ),
     ),
-    PATH: PATH.join(delimiter),
+    PATH: SYSTEM_PATH.join(delimiter),
     HOME: home,
     USERPROFILE: home,
     APPDATA: join(home, 'AppData', 'Roaming'),
@@ -73,13 +74,8 @@ function environment({ directory, home, standIns, env = {}, by }) {
     ACCOUNTSWITCH_DATA: directory,
     ACCOUNTSWITCH_CLAUDE_PATH: missing,
     ACCOUNTSWITCH_CODEX_PATH: missing,
-    // `node` runs the stand-in programs, which are scripts, and beside the Rust engine
-    // `nodeEngine`, which does the setup for it (ADR-059).
-    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({
-      node: process.execPath,
-      ...(by === 'rust' ? { nodeEngine: here('node-engine.mjs') } : {}),
-      ...standIns,
-    }),
+    // `node` runs the stand-in programs, which are scripts.
+    ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({ node: process.execPath, ...standIns }),
     // Under the test runner no real install starts (install-deps.ts).
     NODE_TEST_CONTEXT: 'child',
     ...env,
@@ -125,14 +121,18 @@ export const written = (file) =>
  */
 export const engineTests = () => ({ test, before });
 
-/** The pretend PC `pc` for the checks that the Rust engine does itself, as node-engine.mjs makes it. */
+/** The pretend PC `pc` for the Rust engine, as node-engine.mjs makes it for its own. */
 async function answersFor(pc, dataDirectory) {
   const [{ pretendPc }, { realCheckDeps }, { answerFor }] = await Promise.all([
     import('./pretend-pc.mjs'),
     import('../../../src/core/setup/check-deps.ts'),
     import('./pc-answers.mjs'),
   ]);
-  return answerFor(realCheckDeps({ dataDirectory, ...pretendPc(pc).checks }));
+  const { checks, install } = pretendPc(pc);
+  const deps = realCheckDeps({ dataDirectory, ...checks });
+  const answers = await answerFor(deps, undefined, { files: install?.files });
+  Object.assign(answers.pc, { stopGraceMs: install?.stopGraceMs });
+  return answers;
 }
 
 /**

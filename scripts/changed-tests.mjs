@@ -40,7 +40,7 @@ const PARTS = {
     tests: /^launcher/,
   },
   setup: {
-    files: /^src\/(core\/setup\/|server\/setup-(process|routes)\.ts$|engine\/src\/setup\/)/,
+    files: /^src\/(core\/setup\/|server\/setup-routes\.ts$|engine\/src\/setup\/)/,
     tests: /^setup-/,
   },
 };
@@ -145,7 +145,7 @@ export function testsFor(changed) {
       });
       const isRust = file.startsWith('src/engine/');
       if (!isRust) add(asks);
-      // The Rust engine starts the Node one for the setup, and some tests compare the two.
+      // The Rust engine is built with facts of the setup in TypeScript, and some tests compare the two.
       const both = isRust || !parts || parts.has('setup');
       for (const test of asks) if (both || reach.get(test).has(BOTH_ENGINES)) rust.add(test);
     }

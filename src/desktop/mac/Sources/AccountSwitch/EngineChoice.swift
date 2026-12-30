@@ -4,7 +4,7 @@ struct EngineChoice {
     enum Kind: String {
         /// `AccountSwitch-engine`, the first choice.
         case rust = "Rust"
-        /// `AccountSwitch-setup`. The Rust engine starts it for the setup; here it is the way back.
+        /// `AccountSwitch-setup`, the way back.
         case node = "Node"
     }
 

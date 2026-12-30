@@ -128,11 +128,11 @@ async function compareSwitches(work) {
         const { checks } = pretendPc(pcOf(home));
         const env = { PATH: tools, USERPROFILE: home, HOME: home };
         const deps = realCheckDeps({ dataDirectory: directory, ...checks, env });
-        answers = await answerFor(deps, undefined, { files: realInstallFiles, told() {} });
+        answers = await answerFor(deps, undefined, { files: realInstallFiles });
       },
       options: ({ home }) => ({
         env: { PATH: tools },
-        standIns: { pc: { ...answers.pc, ...pcOf(home), installsHere: true } },
+        standIns: { pc: { ...answers.pc, ...pcOf(home) } },
       }),
       async work({ ask, home, directory, app, by }) {
         const settings = join(home, SETTINGS_FILE);

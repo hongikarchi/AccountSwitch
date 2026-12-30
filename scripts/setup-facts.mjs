@@ -1,4 +1,4 @@
-// What the Rust engine knows of the setup without asking Node (ADR-059, ADR-061), as JSON.
+// What the Rust engine takes from the TypeScript of the setup (ADR-061), as JSON.
 // src/engine/build.rs runs this and puts the answer into the program, so that each fact stays where
 // it is.
 import { loadAiContent } from '../src/core/setup/ai-content.ts';

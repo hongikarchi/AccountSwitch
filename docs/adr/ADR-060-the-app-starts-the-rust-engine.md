@@ -1,6 +1,6 @@
 # ADR-060 The app starts the Rust engine, and the Node engine is the way back
 
-Status: accepted, 2026-12-28 (#442, part of #389). How it behaves: SPEC 2.7. It replaces what ADR-059 says of a setup process that hangs. The way back goes when the Rust engine has proved itself and the setup is in it (#443).
+Status: accepted, 2026-12-28 (#442, part of #389). How it behaves: SPEC 2.7. Since ADR-062 the setup is in the Rust engine too: what this says of a setup process no longer happens, and the Node engine is there only as the way back. That goes when the Rust engine has proved itself (#443).
 
 ## Context
 

@@ -1,17 +1,13 @@
-//! The 설치 tab (SPEC 3). What only looks is done here (`check`, ADR-061), and what the page asks at
-//! its start or again and again is answered from `computer`. Node installs and turns the switches, in
-//! a process that is there only while it is needed (`node`, ADR-059).
+//! The 설치 tab (SPEC 3): `check` looks (ADR-061), `install` installs, updates and turns the switches
+//! (ADR-062), and what the page asks at its start or again and again is answered from `computer`.
 
 mod asked_check;
 mod check;
 mod computer;
 mod downloads;
-// Only tests get there as long as Node installs: until every kind of install is here (#443, ADR-062).
-#[allow(dead_code)]
 mod install;
 mod latest;
 mod log;
-mod node;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
 mod stop;
@@ -21,8 +17,7 @@ use std::{env, error::Error, path::Path, thread};
 use serde_json::{json, Value};
 
 use crate::{
-    access::{Refused, INVALID_INPUT, NOT_FOUND},
-    accounts,
+    access::{Refused, INVALID_INPUT},
     data_folder::data_folder,
     routes::{Answered, Asked},
     running::Cancel,
@@ -44,10 +39,8 @@ pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
 /// and still asks `answer` meanwhile: what must not be cut off is not begun any more.
 pub fn end() {
     let check = thread::spawn(asked_check::end);
-    let install = thread::spawn(install::end);
-    node::end();
+    install::end();
     let _ = check.join();
-    let _ = install.join();
 }
 
 /// `--setup-check`: one check of this computer without the app, printed as a line (SPEC 3.4). The ids
@@ -63,37 +56,19 @@ pub fn answer_check() -> Result<(), Box<dyn Error>> {
 
 pub fn answer(asked: &mut Asked) -> Answered {
     let own = asked.path.strip_prefix("/api/v1/setup").unwrap_or_default();
-    #[cfg(feature = "stand-ins")]
-    if stand_ins::installs_here() {
-        if let Some(answer) = install::answer(own, asked) {
-            return answer;
-        }
-    }
-    let body = match (asked.method, own) {
-        ("GET", "") => return Ok((200, computer::overview())),
-        ("GET", "/run") => return Ok((200, json!({ "run": node::run() }))),
-        ("GET", "/question-news") => {
-            return Ok((200, json!({ "on": computer::is_on("questionNews") })))
-        }
-        ("GET", "/low-usage-notice") => return Ok((200, json!({ "on": low_usage_notice() }))),
+    let answer = match (asked.method, own) {
+        ("GET", "") => computer::overview(),
+        ("GET", "/question-news") => json!({ "on": computer::is_on("questionNews") }),
+        ("GET", "/low-usage-notice") => json!({ "on": low_usage_notice() }),
         ("GET", "/updates") => {
             let fresh = asked.in_query("fresh") == Some("1");
-            let updates = check::updates(&node::last_check(), fresh);
-            return Ok((200, json!({ "updates": updates })));
+            json!({ "updates": check::updates(&asked_check::last(), fresh) })
         }
-        ("GET", "/log") => return Ok((200, json!({ "text": log::tail() }))),
+        ("GET", "/log") => json!({ "text": log::tail() }),
         ("POST", "/check") => return asked_check::answer(record_in(asked.json_if_sent()?)?),
-        ("POST", "/cancel") => None,
-        ("POST", "/run" | "/run/skip" | "/run/retry")
-        | ("PUT", "/question-news" | "/low-usage-notice") => Some(asked.json()?),
-        _ => return Err(NOT_FOUND),
+        _ => return install::answer(own, asked),
     };
-    let target = format!("{}?{}", asked.path, asked.query);
-    let answer = node::ask(asked.method, &target, body.as_ref())?;
-    if (asked.method, own, answer.0) == ("PUT", "/low-usage-notice", 200) {
-        accounts::low_usage_turned();
-    }
-    Ok(answer)
+    Ok((200, answer))
 }
 
 /// Whether what a check finds is to be written down, which the page says when the user chose 점검만.

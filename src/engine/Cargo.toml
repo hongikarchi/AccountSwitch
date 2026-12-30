@@ -1,5 +1,5 @@
-# The engine that the app runs all day (docs/spec/02-unchanged-behavior.md, 2.7). src/server does the
-# setup for it and is the way back.
+# The engine that the app runs all day (docs/spec/02-unchanged-behavior.md, 2.7). src/server is the way
+# back.
 [package]
 name = "accountswitch-engine"
 version = "0.0.0"

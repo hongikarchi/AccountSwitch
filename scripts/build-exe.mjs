@@ -1,7 +1,7 @@
 // Build the two app servers into release/engine, as they lie side by side in the installed app:
 // - AccountSwitch-engine(.exe): the Rust engine (src/engine), which the PC program starts first.
-// - AccountSwitch-setup(.exe): the Node engine (src/server). The Rust engine starts it for the setup
-//   (ADR-059), and the PC program starts it in place of a Rust engine that does not run.
+// - AccountSwitch-setup(.exe): the Node engine (src/server), which the PC program starts in place of a
+//   Rust engine that does not run.
 // Either opens the page in the browser when it is started alone. The Node engine is the server
 // bundled into one CommonJS script, the built page (dist/ui) embedded as assets, injected into a copy
 // of the Node runtime running this script (Node single executable application). Run

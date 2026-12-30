@@ -407,7 +407,7 @@ fn put(
 /// A file of the fast control that this program brings. A test has its name in it.
 fn shipped(name: &str) -> Result<Vec<u8>, Stop> {
     #[cfg(feature = "stand-ins")]
-    if crate::setup::stand_ins::installs_here() {
+    if crate::setup::stand_ins::has_files() {
         return Ok(name.into());
     }
     let missing = || Stop::unexpected(format!("control/{name} is not in this program"));

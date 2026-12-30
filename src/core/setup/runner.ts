@@ -114,11 +114,10 @@ export class SetupRunner {
   private deps: InstallDeps;
   private run: Run | undefined;
   /** An install ran and the item's own command did not then answer: a file alone won't do (SPEC 3.4). */
-  private unconfirmed: Set<string>;
+  private unconfirmed = new Set<string>();
 
-  constructor(deps: InstallDeps, unconfirmed = new Set<string>()) {
+  constructor(deps: InstallDeps) {
     this.deps = deps;
-    this.unconfirmed = unconfirmed;
   }
 
   /** The item as this platform has it: macOS installs the same ids another way (SPEC 3.12). */

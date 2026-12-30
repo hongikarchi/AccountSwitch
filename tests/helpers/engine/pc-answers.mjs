@@ -1,6 +1,6 @@
 // The pretend computer of a test for the Rust engine, which runs in a process of its own: it asks over
-// a connection for what the Node engine calls, the `deps` of a check. Each question is a line, and so
-// is its answer (src/engine/src/setup/stand_ins.rs).
+// a connection for what the Node engine calls, the `deps` of a check and the files of an install. Each
+// question is a line, and so is its answer (src/engine/src/setup/stand_ins.rs).
 import { once } from 'node:events';
 import net from 'node:net';
 import { createInterface } from 'node:readline';
@@ -10,15 +10,23 @@ import { paseoCli } from '../../../src/core/system/paseo-cli.ts';
 
 /**
  * Answers for `deps` on the port `pc.port`; `pc` is what the engine gets as its stand-in. `failed`
- * says whether a question failed. Nothing here keeps the test's process alive. Installs also need
- * `run`: the `files` they work with (`InstallFiles`), and `told`, which hears how the run stands.
+ * says whether a question failed. Nothing here keeps the test's process alive. `run` is for installs:
+ * the `files` they work with (`InstallFiles`), without which the engine has the real ones, and `told`,
+ * which hears how the run stands.
  */
-export async function answerFor(deps, asked = { items: catalogFor(deps.platform).items }, run) {
+export async function answerFor(
+  deps,
+  asked = { items: catalogFor(deps.platform).items },
+  { files, told = () => {} } = {},
+) {
   let failed = false;
+  // One with the variables of this process stands for those of the engine, which sets its PATH itself.
+  const isOwn = deps.env === process.env;
+  if (isOwn) deps = { ...deps, env: { ...process.env } };
   const lines = new Set();
   const server = net.createServer((line) => {
     lines.add(line.unref());
-    const answers = { ...answersOf(deps, asked), ...answersOfRun(run) };
+    const answers = { ...answersOf(deps, asked, isOwn), ...answersOfRun({ files, told }) };
     line.on('error', () => {}); // The engine was killed.
     line.on('close', () => {
       lines.delete(line);
@@ -44,7 +52,14 @@ export async function answerFor(deps, asked = { items: catalogFor(deps.platform)
   await once(server.listen(0, '127.0.0.1').unref(), 'listening');
   const { concurrency, home, platform, timeouts } = deps;
   return {
-    pc: { port: server.address().port, platform, home, concurrency, ...timeouts },
+    pc: {
+      port: server.address().port,
+      platform,
+      home,
+      concurrency,
+      ...timeouts,
+      files: !!files,
+    },
     failed: () => failed,
     close() {
       server.close();
@@ -53,7 +68,7 @@ export async function answerFor(deps, asked = { items: catalogFor(deps.platform)
   };
 }
 
-function answersOf(deps, asked) {
+function answersOf(deps, asked, isOwn) {
   let ended = false;
   let giveBack = () => {};
   let held;
@@ -61,11 +76,9 @@ function answersOf(deps, asked) {
   return {
     items: () => asked,
     variable: ({ name }) => getEnv(deps.env, name) || undefined,
-    // The PATH of this process is the engine's own, which sets it itself.
     takePath: ({ path }) => {
-      if (deps.env === process.env) return false;
       setEnginePath(deps.env, path);
-      return true;
+      return !isOwn;
     },
     startPath: () => deps.startPath,
     dataDirectory: () => deps.dataDirectory,
@@ -111,7 +124,7 @@ function answersOf(deps, asked) {
 }
 
 /** What only a run asks. Bytes go as base64, and an error of a file is an answer too. */
-function answersOfRun({ files, told } = {}) {
+function answersOfRun({ files, told }) {
   const bytes = (text) => Buffer.from(text, 'base64');
   const changes = {
     read: async (path) => (await files.read(path))?.toString('base64'),

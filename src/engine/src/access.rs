@@ -54,6 +54,7 @@ const FORBIDDEN: Refused = (403, "FORBIDDEN");
 const UNAUTHORIZED: Refused = (401, "UNAUTHORIZED");
 pub const NOT_FOUND: Refused = (404, "NOT_FOUND");
 pub const INVALID_INPUT: Refused = (400, "INVALID_INPUT");
+pub const FAILED: Refused = (500, "INTERNAL_ERROR");
 
 pub struct Access {
     authority: String,

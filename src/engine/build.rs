@@ -1,6 +1,6 @@
 //! Puts the built page into the program: lists the files of `dist/ui` for `src/page_files.rs`. And
 //! for `src/setup` what the app ships for the AI programs (`setup-content`, ADR-062) and what the
-//! engine knows of the setup without asking Node (ADR-059), and the files of the fast control (SPEC 3.3),
+//! engine takes from the TypeScript of the setup (ADR-061), and the files of the fast control (SPEC 3.3),
 //! which `scripts/build-control.mjs` makes.
 //!
 //! Without a built page the list is empty, so that a fresh checkout can be checked and tested. What is
