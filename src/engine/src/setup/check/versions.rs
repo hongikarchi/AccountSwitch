@@ -57,6 +57,17 @@ pub fn is_older(version: &str, than: &str) -> bool {
     compare(version, than).is_lt()
 }
 
+/// `2.56.1.windows.2` (what git says) and `2.56.1.2` (what its installer is named) are the same, and
+/// `.windows.1` is the plain version. `None`: not a plain version, such as a preview.
+pub fn plain(text: &str) -> Option<String> {
+    let pattern = r"^v?(\d+\.\d+\.\d+(?:\.\d+)?)(?:\.windows\.(\d+))?$";
+    let pattern = regex_lite::Regex::new(pattern).expect("a test tries it");
+    let found = pattern.captures(text.trim())?;
+    let build = found.get(2).filter(|it| it.as_str() != "1");
+    let build = build.map(|it| format!(".{}", it.as_str()));
+    Some(found[1].to_owned() + &build.unwrap_or_default())
+}
+
 /// Whether a found version satisfies a pin: none, `latest`, `24.x`, `>=22`, or an exact version.
 pub fn matches(pinned: Option<&str>, found: &str) -> bool {
     match pinned {
@@ -85,6 +96,22 @@ mod tests {
             }
         }
         assert_eq!(compare("1.02", "1.2"), Ordering::Equal);
+    }
+
+    #[test]
+    fn only_a_plain_version_is_one() {
+        for (text, version) in [
+            ("2.56.1.windows.2", Some("2.56.1.2")),
+            ("2.56.1.windows.1", Some("2.56.1")),
+            (" v24.24.0\n", Some("24.24.0")),
+            ("", None),
+            ("2.56", None),
+            ("1.2.3-beta.1", None),
+            ("1.2.3.4.5", None),
+            ("x1.2.3", None),
+        ] {
+            assert_eq!(plain(text).as_deref(), version, "{text}");
+        }
     }
 
     #[test]

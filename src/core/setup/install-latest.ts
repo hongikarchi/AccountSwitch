@@ -28,7 +28,7 @@ function json(bytes: Buffer): unknown {
 }
 
 /** The file of one Node release, by platform (SPEC 3.3, 3.12). */
-const NODE_FILES = {
+export const NODE_FILES = {
   'node-lts': (version: string) => `node-v${version}-x64.msi`,
   'node-lts-mac': (version: string) => `node-v${version}-darwin-arm64.tar.gz`,
 };
@@ -64,7 +64,7 @@ async function nodeLts(
 
 type GithubSource = Exclude<LatestSource, NodeSource>;
 
-const RELEASES: Record<Extract<GithubSource, string>, { repo: string; asset: RegExp }> = {
+export const RELEASES: Record<Extract<GithubSource, string>, { repo: string; asset: RegExp }> = {
   // A build after the first of one Git version has a fourth number: v2.56.1.windows.2 is 2.56.1.2.
   'git-for-windows': {
     repo: 'git-for-windows/git',

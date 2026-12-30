@@ -190,7 +190,8 @@ export async function startEngine({
   };
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
-  if (by === 'rust' && standIns.pc) {
+  // One with a port is answered for by the test itself.
+  if (by === 'rust' && standIns.pc && !standIns.pc.port) {
     answers = await answersFor(standIns.pc, directory);
     standIns = { ...standIns, pc: { ...standIns.pc, ...answers.pc } };
   }

@@ -44,6 +44,7 @@ import {
   ZSHRC,
 } from './helpers/setup-mac-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
+import { lookupsOf } from './helpers/engine/lookups.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests(import.meta);
@@ -870,6 +871,26 @@ test('Design System installs in the user applications folder from the verified d
     assert.equal(mac.text(`${APPS}/${DESIGN_APP}/Contents/Info.plist`), designInfo('0.10.0'));
     assert.equal(mac.named('hdiutil').at(-1).args[0], 'detach');
   }));
+
+test('Design System on Mac: an older one has news', () =>
+  withMacRunner(
+    {
+      ...designMac,
+      present: [...designMac.present, `/Applications/${DESIGN_APP}/Contents/MacOS/DesignSystem`],
+      files: { [`/Applications/${DESIGN_APP}/Contents/Info.plist`]: designInfo('0.9.0') },
+    },
+    async ({ mac, directory }) => {
+      const service = await lookupsOf(mac, directory);
+      try {
+        await service.check();
+        assert.deepEqual(await service.updates(), [
+          { id: 'design-system', installed: '0.9.0', latest: '0.10.0', ours: true },
+        ]);
+      } finally {
+        await service.close();
+      }
+    },
+  ));
 
 for (const scenario of ['in place', 'running', 'started during download', 'rename fails']) {
   test(`Design System update on Mac: ${scenario}`, () => {

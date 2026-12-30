@@ -28,6 +28,9 @@ const { test } = engineTests(import.meta);
 const { platform } = process;
 const windows = platform === 'win32';
 const FAILED = [500, { code: 'INTERNAL_ERROR' }];
+/** A question that only the process answers, and its answer when nothing runs. */
+const FOR_PROCESS = ['POST', '/cancel'];
+const NO_RUN = [409, { code: 'SETUP_RUN_NOT_ACTIVE' }];
 const GIT_RUN = { items: ['git'], mode: 'auto' };
 /** A computer whose Claude Code works with its login until the file `finish` is there. */
 const PLUGINS_HANG = {
@@ -138,7 +141,7 @@ describe('the setup of the Rust engine and its process', options, () => {
       assert.deepEqual(await setup('POST', '/check', { record: true }), FAILED);
       assert.equal((await setup('GET', ''))[1].lastCheck.results[0].id, 'git');
       assert.equal(readFileSync(path, 'utf8'), '{}');
-      await setup('GET', '/log');
+      await setup(...FOR_PROCESS);
     }
   });
 
@@ -155,19 +158,6 @@ describe('the setup of the Rust engine and its process', options, () => {
     const { mode, items } = state();
     assert.deepEqual([mode, items.git.status, items.uv.status], ['auto', 'done', 'missing']);
     assert.equal(starts().length, 1);
-  });
-
-  test('what looks for newer versions knows the last check', async (t) => {
-    const pc = { installs: true, present: ['C:\\Program Files\\Git\\cmd\\git.exe'] };
-    const { setup, starts } = await rustEngine(t, { idle: 300, pc });
-    const news = async () => (await setup('GET', '/updates'))[1].updates.map(({ id }) => id);
-    assert.deepEqual(await news(), []);
-    // One that is there is told of a check, and the next one gets it at its start.
-    await setup('POST', '/check', {});
-    assert.deepEqual(await news(), ['git']);
-    await until(() => !alive(starts()[0].pid), 'the process is gone');
-    assert.deepEqual(await news(), ['git']);
-    assert.equal(starts().length, 2);
   });
 
   test('the engine and its programs find what a check finds in a new PATH', async (t) => {
@@ -196,18 +186,13 @@ describe('the setup of the Rust engine and its process', options, () => {
     assert.deepEqual(await setup('GET', '/question-news'), [200, { on: false }]);
     assert.deepEqual(await setup('GET', '/low-usage-notice'), [200, { on: false }]);
     assert.deepEqual(await setup('POST', '/run', undefined), [400, { code: 'INVALID_INPUT' }]);
+    const [, report] = await setup('POST', '/check', {});
+    assert.deepEqual(await setup('GET', '/updates?fresh=1'), [200, { updates: [] }]);
+    assert.deepEqual(await setup('GET', '/log'), [200, { text: '' }]);
     assert.deepEqual(starts(), []);
 
-    const answers = await Promise.all([
-      setup('GET', '/log'),
-      setup('GET', '/updates?fresh=1'),
-      setup('POST', '/cancel'),
-    ]);
-    const [, report] = await setup('POST', '/check', {});
-    assert.deepEqual(
-      answers.map(([status]) => status),
-      [200, 200, 409],
-    );
+    const answers = await Promise.all([setup(...FOR_PROCESS), setup(...FOR_PROCESS)]);
+    assert.deepEqual(answers, [NO_RUN, NO_RUN]);
     const [{ pid, options }, ...others] = starts();
     assert.deepEqual([options, others], [['--setup'], []]);
     assert.equal(alive(pid), true);
@@ -216,7 +201,7 @@ describe('the setup of the Rust engine and its process', options, () => {
     // What it knew is not lost, neither for the page nor for the next one.
     assert.deepEqual((await setup('GET', ''))[1].lastCheck, report);
     assert.equal(starts().length, 1);
-    assert.deepEqual(await setup('GET', '/log'), [200, { text: '' }]);
+    assert.deepEqual(await setup(...FOR_PROCESS), NO_RUN);
     assert.deepEqual((await setup('GET', ''))[1].lastCheck, report);
     assert.equal(starts().length, 2);
   });
@@ -241,7 +226,7 @@ describe('the setup of the Rust engine and its process', options, () => {
     assert.equal(starts().length, 1);
 
     // The next process had no run, which changes nothing about how that one ended.
-    await setup('GET', '/log');
+    await setup(...FOR_PROCESS);
     assert.deepEqual(await setup('GET', '/run'), [200, { run }]);
     await until(() => !alive(starts()[1].pid), 'the second process is gone');
     assert.deepEqual(await setup('GET', '/run'), [200, { run }]);
@@ -279,7 +264,7 @@ describe('the setup of the Rust engine and its process', options, () => {
     await until(isTaken, 'the switch has the login');
     await until(() => /The setup process ended by itself/.test(app.log()), 'why is told');
     assert.deepEqual(await setup('GET', '/run'), [200, { run: null }]);
-    assert.equal((await setup('GET', '/log'))[0], 200);
+    assert.deepEqual(await setup(...FOR_PROCESS), NO_RUN);
     assert.equal(starts().length, 2);
   });
 
@@ -304,7 +289,7 @@ describe('the setup of the Rust engine and its process', options, () => {
       });`,
     );
     const hangs = await rustEngine(t, { nodeEngine, setupSign });
-    assert.deepEqual(await hangs.setup('GET', '/log'), FAILED);
+    assert.deepEqual(await hangs.setup(...FOR_PROCESS), FAILED);
     assert.match(hangs.app.log(), /The setup process hangs while it has the login/);
     assert.equal(alive(hangs.starts()[0].pid), false);
     hangs.take();
@@ -336,7 +321,7 @@ describe('the setup of the Rust engine and its process', options, () => {
       [{ nodeEngine: join(root, 'nothing.mjs') }, /The setup process ended by itself/],
     ]) {
       const { setup, app } = await rustEngine(t, given);
-      assert.deepEqual(await setup('GET', '/log'), FAILED);
+      assert.deepEqual(await setup(...FOR_PROCESS), FAILED);
       assert.match(app.log(), why);
       assert.equal((await setup('GET', ''))[0], 200);
       assert.deepEqual(await setup('GET', '/run'), [200, { run: null }]);
@@ -362,7 +347,7 @@ describe('the setup of the Rust engine and its process', options, () => {
       setInterval(() => {}, 1000);`;
     writeFileSync(nodeEngine, says);
     const { setup, starts, app } = await rustEngine(t, { nodeEngine });
-    void setup('GET', '/log').catch(() => {});
+    void setup(...FOR_PROCESS).catch(() => {});
     const [{ pid }] = await until(() => starts().length && starts(), 'it is there');
     const before = Date.now();
     await app.close();
@@ -414,6 +399,14 @@ describe('the setup of the Rust engine and its process', options, () => {
         const state = { items, mode: 'auto', version: 1, more: true };
         writeFileSync(join(directory, 'setup-state.json'), JSON.stringify(state));
         writeFileSync(join(directory, 'setup-running'), '');
+        // Longer than what the page gets, which would begin in the middle of a character.
+        const today = new Date();
+        const day = [today.getMonth() + 1, today.getDate()].map((it) =>
+          String(it).padStart(2, '0'),
+        );
+        const log = `setup-${[today.getFullYear(), ...day].join('-')}.log`;
+        mkdirSync(join(directory, 'logs'));
+        writeFileSync(join(directory, 'logs', log), '가'.repeat(30_000) + '\n');
       },
       // On a pretend PC the Rust engine does not read PATH itself, so the calls are not compared.
       options: ({ home }) => ({
@@ -428,7 +421,6 @@ describe('the setup of the Rust engine and its process', options, () => {
           ['GET', '/updates'],
           ['POST', '/check', {}],
           ['GET', ''],
-          ['GET', '/updates'],
           ['GET', '/run'],
           ['GET', '/log'],
           ['POST', '/check', { record: true }],

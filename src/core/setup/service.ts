@@ -21,7 +21,7 @@ import { setRunMarker } from './run-marker.ts';
 import { SetupRunner } from './runner.ts';
 import { readSetupState, recordCheck, shouldAutoOpen } from './state.ts';
 import type { CheckReport, RunProgress, RunRequest, SetupOverview, UpdateNews } from './types.ts';
-import { UpdateFinder, type Known } from './updates.ts';
+import { UpdateFinder } from './updates.ts';
 import { isNewer } from './versions.ts';
 
 // What /api/v1/setup answers from. Nothing here starts a program until a route asks.
@@ -43,9 +43,7 @@ function giveMemoryBack() {
 
 /** What the Rust engine keeps from one setup process to the next (ADR-059). */
 export interface SetupMemory {
-  last: CheckReport | null;
   unconfirmed: string[];
-  newest: [string, Known][];
 }
 
 export class SetupService {
@@ -98,18 +96,12 @@ export class SetupService {
   }
 
   memory(): SetupMemory {
-    return {
-      last: this.last,
-      unconfirmed: [...this.unconfirmed],
-      newest: [...this.finder.known],
-    };
+    return { unconfirmed: [...this.unconfirmed] };
   }
 
   /** Goes on where an earlier process of the same engine ended; a first one gets nothing. */
-  remember({ last = null, unconfirmed = [], newest = [] }: Partial<SetupMemory>) {
-    this.last = last;
+  remember({ unconfirmed = [] }: Partial<SetupMemory>) {
     for (const id of unconfirmed) this.unconfirmed.add(id);
-    for (const [key, known] of newest) this.finder.known.set(key, known);
   }
 
   startRun(request: RunRequest): RunProgress {
@@ -267,14 +259,9 @@ export class SetupService {
       this.running = undefined;
     });
     const report = await this.running;
-    this.keepCheck(report, record);
-    return report;
-  }
-
-  /** Also one that the Rust engine did, which lets nobody else write the file (ADR-061). */
-  keepCheck(report: CheckReport, record: boolean) {
     this.last = report;
     if (record && report.supported) recordCheck(this.directory, report);
+    return report;
   }
 
   /**

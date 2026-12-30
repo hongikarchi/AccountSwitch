@@ -1,10 +1,11 @@
-//! The 설치 tab (SPEC 3). The checks are done here (`check`, ADR-061), and what the page asks at its
-//! start or again and again is answered from `computer`. Node does the rest, in a process that is
-//! there only while it is needed (`node`, ADR-059).
+//! The 설치 tab (SPEC 3). What only looks is done here (`check`, ADR-061), and what the page asks at
+//! its start or again and again is answered from `computer`. Node installs and turns the switches, in
+//! a process that is there only while it is needed (`node`, ADR-059).
 
 mod asked_check;
 mod check;
 mod computer;
+mod log;
 mod node;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
@@ -60,8 +61,14 @@ pub fn answer(asked: &mut Asked) -> Answered {
             return Ok((200, json!({ "on": computer::is_on("questionNews") })))
         }
         ("GET", "/low-usage-notice") => return Ok((200, json!({ "on": low_usage_notice() }))),
-        ("GET", "/updates" | "/log") | ("POST", "/cancel") => None,
+        ("GET", "/updates") => {
+            let fresh = asked.in_query("fresh") == Some("1");
+            let updates = check::updates(&node::last_check(), fresh);
+            return Ok((200, json!({ "updates": updates })));
+        }
+        ("GET", "/log") => return Ok((200, json!({ "text": log::tail() }))),
         ("POST", "/check") => return asked_check::answer(record_in(asked.json_if_sent()?)?),
+        ("POST", "/cancel") => None,
         ("POST", "/run" | "/run/skip" | "/run/retry")
         | ("PUT", "/question-news" | "/low-usage-notice") => Some(asked.json()?),
         _ => return Err(NOT_FOUND),

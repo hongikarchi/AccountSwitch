@@ -1,5 +1,4 @@
 // SPEC 3.13: newer versions of installed programs, found after a check and shown on their rows.
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -9,7 +8,6 @@ import { join } from 'node:path';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
-import { SetupService } from '../src/core/setup/service.ts';
 import { isInside } from '../src/core/setup/updates.ts';
 import { isNewer, plainVersion } from '../src/core/setup/versions.ts';
 import { newsById, runRequest, updatable } from '../src/ui/setup/setup-logic.ts';
@@ -21,6 +19,8 @@ import {
   stepFromRun,
 } from '../src/ui/setup/setup-sentences.ts';
 import { parseUpdates } from '../src/ui/setup/setup-answers.ts';
+import { lookupsOf, nodeSetup } from './helpers/engine/lookups.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import {
   APPDATA,
   BIN,
@@ -35,6 +35,7 @@ import {
   until,
 } from './helpers/setup-install-helpers.mjs';
 
+const { test } = engineTests(import.meta);
 const WITH_NEWS = [
   'git',
   'gh',
@@ -109,7 +110,7 @@ test('the lookups pass the host list, and nothing beside them does', () => {
     assert.equal(isAllowedDownload(url), false, url);
 });
 
-// --- The service
+// --- The lookups, by the engine under test
 
 const PRESENT = [
   `${PROGRAMS}\\Git\\cmd\\git.exe`,
@@ -142,6 +143,7 @@ async function withUpdates(
     on = () => undefined,
   },
   body,
+  setupOf = nodeSetup,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-updates-'));
   const asked = [];
@@ -167,7 +169,7 @@ async function withUpdates(
   });
   Object.assign(pc.env, env);
   Object.assign(pc.versions, { gh: 'gh version 2.50.0 (2026-01-01)', ...versions });
-  const service = new SetupService(directory, (task) => task(), pc.check, pc.overrides);
+  const service = await setupOf(pc, directory);
   const wait = (minutes) => (clock += minutes * 60_000);
   try {
     await body({ service, pc, asked, wait, answers, directory });
@@ -176,11 +178,12 @@ async function withUpdates(
     await rm(directory, { recursive: true, force: true });
   }
 }
+const withLookups = (options, body) => withUpdates(options, body, lookupsOf);
 const SUMS_24 = 'https://nodejs.org/dist/v24.22.3/SHASUMS256.txt';
 const NODE_24 = { [SUMS_24]: `${'a'.repeat(64)}  node-v24.22.3-x64.msi` };
 
 test('only what is older is news, and Node stays in its major version', () =>
-  withUpdates({ answers: NODE_24 }, async ({ service }) => {
+  withLookups({ answers: NODE_24 }, async ({ service }) => {
     await service.check();
     const news = await service.updates();
     assert.deepEqual(
@@ -199,14 +202,14 @@ test('only what is older is news, and Node stays in its major version', () =>
   }));
 
 test('a check asks nobody, and without a check there is nothing to look up', () =>
-  withUpdates({ answers: NODE_24 }, async ({ service, asked }) => {
+  withLookups({ answers: NODE_24 }, async ({ service, asked }) => {
     assert.deepEqual(await service.updates(), []);
     await service.check();
     assert.deepEqual(asked, []);
   }));
 
 test('what is not installed is not looked up', () =>
-  withUpdates({ present: [`${BIN}\\uv.exe`, `${BIN}\\uvx.exe`] }, async ({ service, asked }) => {
+  withLookups({ present: [`${BIN}\\uv.exe`, `${BIN}\\uvx.exe`] }, async ({ service, asked }) => {
     await service.check();
     assert.deepEqual(
       (await service.updates()).map((news) => news.id),
@@ -216,7 +219,7 @@ test('what is not installed is not looked up', () =>
   }));
 
 test('an answer is kept six hours, or ten minutes when the user asks again', () =>
-  withUpdates({ answers: NODE_24 }, async ({ service, asked, wait }) => {
+  withLookups({ answers: NODE_24 }, async ({ service, asked, wait }) => {
     await service.check();
     await service.updates();
     const once = asked.length;
@@ -232,7 +235,7 @@ test('an answer is kept six hours, or ten minutes when the user asks again', () 
   }));
 
 test('a lookup that fails shows nothing, is logged, and is not repeated at once', () =>
-  withUpdates(
+  withLookups(
     {
       present: PRESENT.filter((path) => /uv|npm/.test(path)),
       answers: {
@@ -243,11 +246,13 @@ test('a lookup that fails shows nothing, is logged, and is not repeated at once'
         }),
       },
     },
-    async ({ service, asked, pc, wait, answers }) => {
+    async ({ service, asked, wait, answers }) => {
       await service.check();
       assert.deepEqual(await service.updates(), []);
-      assert.match(pc.log(), /codex: 새 버전 확인 실패 \(DOWNLOAD_FAILED\)/);
-      assert.match(pc.log(), /uv: 새 버전 확인 실패/);
+      const log = await service.log();
+      assert.match(log, /^\[\d\d:\d\d:\d\d\] codex: 새 버전 확인 실패 \(DOWNLOAD_FAILED\)$/m);
+      assert.match(log, /uv: 새 버전 확인 실패 \(LATEST_UNKNOWN\)/);
+      assert.match(log, /vercel: 새 버전 확인 실패 \(LATEST_UNKNOWN\)/);
       const once = asked.length;
       await service.updates({ fresh: true });
       assert.equal(asked.length, once);
@@ -260,16 +265,43 @@ test('a lookup that fails shows nothing, is logged, and is not repeated at once'
     },
   ));
 
+test('an installer without a hash, or that is somewhere else, is no news', () => {
+  const changed = (repository, change) => {
+    const url = `https://api.github.com/repos/${repository}/releases/latest`;
+    const answer = JSON.parse(latestAnswer(url));
+    Object.assign(answer.assets[1], change);
+    return { [url]: JSON.stringify(answer) };
+  };
+  return withLookups(
+    {
+      answers: {
+        ...changed('git-for-windows/git', { digest: null }),
+        ...changed('cli/cli', { browser_download_url: 'https://example.com/gh.msi' }),
+        [SUMS_24]: `${'a'.repeat(64)}  node-v24.22.3-arm64.msi`,
+      },
+      present: PRESENT.filter((path) => path.startsWith(PROGRAMS)),
+    },
+    async ({ service }) => {
+      await service.check();
+      assert.deepEqual(await service.updates(), []);
+      const failed = [
+        ...(await service.log()).matchAll(/(\w+): 새 버전 확인 실패 \(LATEST_UNKNOWN\)/g),
+      ];
+      assert.deepEqual(failed.map(([, id]) => id).sort(), ['gh', 'git', 'node']);
+    },
+  );
+});
+
 test('a program found elsewhere, and a Node that nvm runs, are news but not ours', async () => {
   const scoop = 'C:\\Windows\\System32\\gh.exe';
-  await withUpdates({ present: [scoop] }, async ({ service }) => {
+  await withLookups({ present: [scoop] }, async ({ service }) => {
     await service.check();
     assert.deepEqual(
       (await service.updates()).map(({ id, ours }) => [id, ours]),
       [['gh', false]],
     );
   });
-  await withUpdates(
+  await withLookups(
     {
       present: [`${PROGRAMS}\\nodejs\\node.exe`],
       answers: NODE_24,

@@ -16,7 +16,7 @@ Design System and 알것 also update themselves. If the installed version change
 
 **Looking.** `GET /api/v1/setup/updates` answers `{ "updates": [{ "id", "installed", "latest", "ours" }] }`, only the items with news. The page asks for it after a check has answered and shown its rows, so the check takes no longer.
 
-- Only items the last check found installed, with a version it could read, are looked up, all at once, each with at most 5 s. The addresses pass the host list of 3.3. Only a version number is asked for; nothing about the PC or an account is sent.
+- Only items the last check found installed, with a version it could read, are looked up, all at once, each with at most 5 s. The addresses pass the host list of 3.3. Only a version number is asked for; nothing about the PC or an account is sent. The Rust engine asks the same fixed addresses, and follows a redirect of theirs wherever it leads (ADR-061): a version number is all that comes of it, and an update looks again, with the list at every step.
 - An answer is kept in memory for six hours. 다시 확인 sends `?fresh=1` and looks again only when the answer is older than ten minutes, since GitHub answers 60 such questions an hour. A lookup that failed is not repeated for ten minutes either.
 - **Newer** means higher in every reading: both versions must be `X.Y.Z`, or `X.Y.Z.N` (Git's `2.56.1.windows.2` is `2.56.1.2`, and its `.windows.1` is the plain version), compared number by number. Anything else, such as a preview version, is no news.
 - A lookup that fails, for whatever reason, shows nothing. It is one line in the log of 3.4.

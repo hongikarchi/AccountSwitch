@@ -16,15 +16,22 @@ The 설치 tab checks when it is opened and after a press. With ADR-059 each che
 
 A check that is written down (점검만) and an install run both write the file, and each keeps what the other wrote: they read, add and replace. Two processes at once could lose an item.
 
-- **While the Node process is there it is the only writer.** The engine gives it the finished check as one more question (`KEEP`), and it writes between two items of a run. The process also needs the last check itself, to look for newer versions (SPEC 3.13), and the PATH that the check found.
+- **While the Node process is there it is the only writer.** The engine gives it the finished check as one more question (`KEEP`), and it writes between two items of a run. With it comes the PATH that the check found, also when nothing is to be written.
 - **Otherwise the engine writes**, and holds what a process would be started under, so none can begin meanwhile. A process that ends before it answered is gone for good, and the engine writes then.
-- **The last check belongs to the engine.** A process gets it at its start and with each check, and what it gives back of it at its end is not taken.
+- **The last check belongs to the engine**, and the process does not know it.
 
 A lock file was the other way. It would have to outlive a crash of either side, and Node's part goes with the installs anyway.
 
+### Newer versions and the log
+
+The page asks for newer versions (SPEC 3.13) right after every check, so with that question at Node its process would still start each time. It only reads, so the engine answers it (`check/updates.rs`), and with it `GET /setup/log`.
+
+- **A redirect is followed without the host list.** `https.rs` asks all services of the engine and follows redirects of a GET itself. The lookups send no login, their addresses are fixed when the engine is built, and only a version number is taken from the answer. What is then downloaded and started is looked up again by Node, with the list at every step. Following by hand would need a second way to ask beside `https.rs`, with its own proxy and certificates.
+- **A lookup that failed is a line in the log**, which both write by adding whole lines. The engine only writes texts of its own there, so it needs nothing that takes secrets out. The day in the file's name is the local one, which the standard library does not know: `native.rs` asks the system.
+
 ### One place for each fact
 
-`scripts/setup-facts.mjs` (ADR-059) gives Rust more of the TypeScript when it is built: beside the catalog also the script that reads the registry, the forms of the connections that earlier versions wrote, the hooks, and the AI work settings. Of a skill's files a check only tells whether they are the same, so the engine holds their SHA-256 and not their text; the rules and the two settings files are there as text. Nothing is copied by hand. Building the engine again after a change of `setup-content/` is seen to by `build.rs`.
+`scripts/setup-facts.mjs` (ADR-059) gives Rust more of the TypeScript when it is built: beside the catalog also the script that reads the registry, the forms of the connections that earlier versions wrote, the hooks, how publishers name their installers, and the AI work settings. Of a skill's files a check only tells whether they are the same, so the engine holds their SHA-256 and not their text; the rules and the two settings files are there as text. Nothing is copied by hand. Building the engine again after a change of `setup-content/` is seen to by `build.rs`.
 
 ### Regular expressions
 

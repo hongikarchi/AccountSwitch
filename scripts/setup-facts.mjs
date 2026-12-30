@@ -5,6 +5,7 @@ import { loadAiContent } from '../src/core/setup/ai-content.ts';
 import { PASEO_PLUGIN, RETIRED_SETTINGS, skillsOf } from '../src/core/setup/ai-settings.ts';
 import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
 import { sha256Hex } from '../src/core/setup/edit-file.ts';
+import { NODE_FILES, RELEASES } from '../src/core/setup/install-latest.ts';
 import {
   BLENDER_PLACE,
   catalogFor,
@@ -28,6 +29,8 @@ const content = loadAiContent();
 /** A check only compares the files, so their hashes do. */
 const hashes = (files) =>
   Object.fromEntries(files.map(([relative, text]) => [relative, sha256Hex(text)]));
+const mapped = (of, value) =>
+  Object.fromEntries(Object.entries(of).map(([name, it]) => [name, value(it)]));
 const plugin = `paseo/plugins/${PASEO_PLUGIN}/`;
 const facts = {
   catalogs: {
@@ -50,6 +53,10 @@ const facts = {
     previousRhino,
     rhinomcpLauncher: RHINOMCP_LAUNCHER,
     trayCommand: CLOSE_TRAY_COMMAND,
+    installers: {
+      ...mapped(NODE_FILES, (file) => ({ file: file('*') })),
+      ...mapped(RELEASES, ({ repo, asset }) => ({ repo, pattern: asset.source })),
+    },
     sharedMcp: { written: WRITTEN, programs: PROGRAMS, spoken: SPOKEN },
     ai: {
       rules: content.get('claude/CLAUDE.md'),

@@ -1,13 +1,13 @@
 // SPEC 3.2, 3.3 and 3.13: Design System and 알것 on a pretend Windows PC.
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { SetupService } from '../src/core/setup/service.ts';
 import { initialPicks, installAll } from '../src/ui/setup/setup-logic.ts';
 import { stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
+import { lookupsOf } from './helpers/engine/lookups.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import {
   itemOf,
   LOCAL,
@@ -18,6 +18,7 @@ import {
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
 
+const { test } = engineTests(import.meta);
 const GIT = PROGRAMS + '\\Git\\cmd\\git.exe';
 
 function windowsApp(id, folder, program) {
@@ -127,7 +128,7 @@ test('a fixed asset needs a stable tag, a matching release URL and the published
 test('Windows: only a known older sq.version has news, and the app is never started', async () => {
   for (const app of [design, reader])
     await withRunner({ ...app.old, fetch: app.release() }, async ({ pc, directory }) => {
-      const service = new SetupService(directory, pc.check.exclusive, pc.check, pc.overrides);
+      const service = await lookupsOf(pc, directory);
       try {
         await service.check();
         assert.deepEqual(await service.updates(), [
