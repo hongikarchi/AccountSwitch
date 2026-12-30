@@ -37,7 +37,7 @@ pub fn variable(name: &str) -> Option<String> {
 /// The engine and the commands it starts find programs here from now on.
 pub fn take_path(path: &str) {
     #[cfg(feature = "stand-ins")]
-    if ask(json!({ "ask": "takePath", "path": path })).is_some() {
+    if ask(json!({ "ask": "takePath", "path": path })).is_some_and(|it| it == true) {
         return;
     }
     env::set_var("PATH", path);

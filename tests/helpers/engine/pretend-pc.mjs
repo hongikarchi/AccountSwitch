@@ -8,6 +8,20 @@ const ended = (code, stdout = '') => ({ code, stdout, stderr: '', timedOut: fals
 const DECLINED_CODE = 2316632332;
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 
+/** Ends when the file `finish` is there, or when its own signal kills it. */
+const untilFinish = ({ signal }, { calls, finish }, name) =>
+  new Promise((resolve) => {
+    const look = setInterval(() => existsSync(finish) && end(ended(0)), 5);
+    const end = (result) => {
+      clearInterval(look);
+      resolve(result);
+    };
+    signal?.addEventListener('abort', () => {
+      appendFileSync(calls, JSON.stringify({ aborted: name }) + '\n');
+      end({ ...ended(null), cancelled: true });
+    });
+  });
+
 /** What winget does on a pretend PC; without one of these it "succeeds" and changes nothing. */
 const WINGET = {
   'installs git': (_request, pc) => {
@@ -26,23 +40,12 @@ const WINGET = {
     pc.add(GIT);
     return ended(0);
   },
-  /** Ends when the file `finish` is there, with git installed, or when its own signal kills it. */
-  hangs: (request, pc, { calls, finish }) =>
-    new Promise((resolve) => {
-      const look = setInterval(() => {
-        if (!existsSync(finish)) return;
-        pc.add(GIT);
-        end(ended(0));
-      }, 5);
-      const end = (result) => {
-        clearInterval(look);
-        resolve(result);
-      };
-      request.signal.addEventListener('abort', () => {
-        appendFileSync(calls, JSON.stringify({ aborted: 'winget' }) + '\n');
-        end({ ...ended(null), cancelled: true });
-      });
-    }),
+  /** Git is installed in the end. */
+  hangs: async (request, pc, files) => {
+    const result = await untilFinish(request, files, 'winget');
+    if (result.code === 0) pc.add(GIT);
+    return result;
+  },
 };
 
 /** A PC for whole install runs: every command, download and file lands in `fakePc`. */
@@ -57,14 +60,17 @@ function forInstalls({ winget, platform, calls, finish, ...options }) {
   return { checks: { ...checks, ...(platform ? { platform } : {}) }, install: pc.overrides };
 }
 
-/** A PC for checks: nothing is there but what the test names, and PATH stays as it is. */
-function forChecks({ platform, home, listings = {}, claude, realFiles }) {
+/**
+ * A PC for checks: nothing is there but what the test names. PATH stays as it is; with `newPath` it is
+ * the engine's own, and a check finds this one.
+ */
+function forChecks({ platform, home, listings = {}, claude, realFiles, newPath }) {
   return {
     checks: {
       ...(platform ? { platform } : {}),
-      env: { PATH: 'C:\\stale', USERPROFILE: 'C:\\Users\\tester' },
+      env: newPath ? process.env : { PATH: 'C:\\stale', USERPROFILE: 'C:\\Users\\tester' },
       home: home ?? 'C:\\Users\\tester',
-      exists: () => false,
+      exists: (path) => !!newPath && path.startsWith(newPath) && existsSync(path),
       listFolders: () => [],
       listFiles: (path) => listings[path] ?? [],
       ...(realFiles ? {} : { readFile: () => undefined }),
@@ -73,7 +79,7 @@ function forChecks({ platform, home, listings = {}, claude, realFiles }) {
         ended(
           0,
           JSON.stringify({
-            machinePath: 'C:\\Windows\\System32',
+            machinePath: newPath ?? 'C:\\Windows\\System32',
             userPath: '',
             pythonUtf8: null,
             documents: null,
@@ -84,6 +90,10 @@ function forChecks({ platform, home, listings = {}, claude, realFiles }) {
   };
 }
 
+/**
+ * `plugins: 'hangs'`: Claude Code's list of plugins, which it is asked for with its login held, comes
+ * once the file `finish` is there.
+ */
 export function pretendPc({ installs, ...description }) {
   const pc = installs ? forInstalls(description) : forChecks(description);
   const { run } = pc.checks;
@@ -91,6 +101,8 @@ export function pretendPc({ installs, ...description }) {
     if (!description.calls) throw new Error('nothing may start here');
     const { program, args } = request;
     appendFileSync(description.calls, JSON.stringify({ program, args }) + '\n');
+    if (args[0] === 'plugin' && description.plugins === 'hangs')
+      return untilFinish(request, description, 'claude');
     return run(request);
   };
   return pc;

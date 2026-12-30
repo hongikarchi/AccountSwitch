@@ -1,4 +1,4 @@
-//! The process of the Node engine that does the setup, there only while it is needed (ADR-059).
+//! The process of the Node engine that installs, there only while it is needed (ADR-059).
 //! Lines of JSON go both ways over its input and output; what they say is in
 //! `src/server/setup-process.ts`, which is the other side.
 
@@ -39,9 +39,9 @@ const MOST_OWED: u32 = 3;
 /// How long it may still be there once its output has ended.
 const END_LIMIT: Duration = Duration::from_secs(5);
 /// How long the page's last answers may take to reach it once the process is gone.
-const LAST_ANSWERS: Duration = Duration::from_millis(100);
+pub const LAST_ANSWERS: Duration = Duration::from_millis(100);
 
-const FAILED: Refused = (500, "INTERNAL_ERROR");
+pub const FAILED: Refused = (500, "INTERNAL_ERROR");
 
 static SETUP: Mutex<Setup> = Mutex::new(Setup {
     node: None,
@@ -63,8 +63,8 @@ struct Setup {
     is_ending: bool,
     /// The run as it was last told, or null.
     run: Value,
-    /// `SetupMemory` of `service.ts`: goes from one process to the next. The engine itself looks only
-    /// at `last`, the last check.
+    /// `SetupMemory` of `service.ts`: goes from one process to the next. `last`, the last check, is
+    /// the engine's own.
     memory: Value,
 }
 
@@ -72,7 +72,7 @@ struct Node {
     id: u32,
     /// Its input. Once this is gone the input closes, and the process ends.
     input: Sender<String>,
-    waiting: BTreeMap<u64, Question>,
+    waiting: BTreeMap<u64, Sender<(u16, Value)>>,
     /// While it has the login of Claude Code to itself (SPEC 3.7).
     lock: Option<LoginLock>,
     /// The process that waits for the lock is gone.
@@ -81,23 +81,13 @@ struct Node {
     said: u64,
 }
 
-struct Question {
-    is_check: bool,
-    answer: Sender<(u16, Value)>,
-}
-
 /// Asks the process, which is started when it is not there.
 pub fn ask(method: &str, target: &str, body: Option<&Value>) -> Answered {
     let answer = {
         let mut setup = setup();
         if setup.node.is_none() {
             if setup.is_ending {
-                let is_run = !is_check(target);
-                return Err(conflict(if is_run {
-                    "SETUP_RUN_ACTIVE"
-                } else {
-                    "SETUP_CHECK_STOPPED"
-                }));
+                return Err(conflict("SETUP_RUN_ACTIVE"));
             }
             setup.start()?;
         }
@@ -105,10 +95,6 @@ pub fn ask(method: &str, target: &str, body: Option<&Value>) -> Answered {
     };
     // Without one the process has ended, and why is written down.
     answer.recv().map_err(|_| FAILED)
-}
-
-fn is_check(target: &str) -> bool {
-    target.starts_with("/api/v1/setup/check")
 }
 
 /// The run that goes on, or how the last one ended, or null. Starts nothing.
@@ -121,6 +107,38 @@ pub fn run() -> Value {
 
 pub fn last_check() -> Value {
     setup().memory["last"].clone()
+}
+
+/// Keeps a finished check, and with `record` has it written down: by the process while it is there,
+/// which writes that file for a run too, else here, where none can start meanwhile (ADR-061).
+pub fn keep_check(report: &Value, record: bool) -> Result<(), Refused> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    // With the PATH that it found, which the process may have from before.
+    let check = json!({ "report": report, "record": record, "path": path.to_string_lossy() });
+    loop {
+        let answer = {
+            let mut setup = setup();
+            setup.memory["last"] = report.clone();
+            if setup.node.is_none() {
+                let written = if record {
+                    computer::record(report)
+                } else {
+                    Ok(())
+                };
+                return written.map_err(|error| {
+                    eprintln!("The setup check was not written down: {error}");
+                    FAILED
+                });
+            }
+            setup.put("KEEP", "", Some(&check))
+        };
+        match answer.recv() {
+            Ok((200, _)) => return Ok(()),
+            Ok(_) => return Err(FAILED),
+            // It has ended, and is gone.
+            Err(_) => {}
+        }
+    }
 }
 
 /// Whether a run is not over: its phase, as `SetupRunner.active`.
@@ -186,9 +204,7 @@ impl Setup {
         let (answer, answered) = mpsc::channel();
         self.came += 1;
         if let Some(node) = &mut self.node {
-            let is_check = is_check(target);
-            node.waiting
-                .insert(self.came, Question { is_check, answer });
+            node.waiting.insert(self.came, answer);
             let mut line = json!({ "ask": self.came, "method": method, "target": target });
             if let Some(body) = body {
                 line["body"] = body.clone();
@@ -220,14 +236,11 @@ impl Setup {
         };
         let question = node.waiting.remove(&number);
         let is_asked = !node.waiting.is_empty();
-        if let Some(Question { is_check, answer }) = question {
+        if let Some(answer) = question {
             let status = line["status"].as_u64().unwrap_or_default() as u16;
             let body = line["body"].take();
             if let Some(run) = body.get("run") {
                 self.keep(run.clone());
-            }
-            if is_check && status == 200 {
-                self.memory["last"] = body.clone();
             }
             // Whoever asked may have gone.
             let _ = answer.send((status, body));
@@ -235,7 +248,9 @@ impl Setup {
             // The answer to `rest`.
             let is_free = node.lock.is_none();
             self.keep(line["run"].take());
+            let last = self.memory["last"].take();
             self.memory = line["memory"].take();
+            self.memory["last"] = last;
             if is_free && !is_asked && number == self.came && !is_active(&self.run) {
                 self.node = None;
             }

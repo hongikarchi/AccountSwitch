@@ -41,7 +41,7 @@ async function main() {
   // A running engine started this one for a setup check (SPEC 3.4).
   if (process.argv.includes('--setup-check')) return answerCheck(directory);
   // The Rust engine started this one for the setup (ADR-059).
-  if (process.argv.includes('--setup')) return answerSetup({ directory, setupCheckProgram });
+  if (process.argv.includes('--setup')) return answerSetup({ directory });
   // The uninstaller: give the CLIs their original logins back, then stop.
   if (process.argv.includes('--restore-default-login')) {
     const result = await restoreDefaultLogins(join(directory, 'profiles'));

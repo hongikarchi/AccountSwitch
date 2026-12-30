@@ -67,7 +67,7 @@ pub fn pc() -> Option<Value> {
     Some(given()["pc"].take()).filter(Value::is_object)
 }
 
-/// A computer that answers in the test's own process (`tests/helpers/engine/checks.mjs`): each
+/// A computer that answers in the test's own process (`tests/helpers/engine/pc-answers.mjs`): each
 /// question is a line, and so is its answer.
 struct Asked(BufReader<TcpStream>);
 
@@ -158,13 +158,13 @@ pub fn limit(name: &str) -> Option<Duration> {
     number(name).map(Duration::from_millis)
 }
 
-/// The lock of an account switch on the test's computer, until this is dropped.
+/// The lock of an account switch on the test's computer, until this is dropped. `None` when it has
+/// none, and so the engine's own counts.
 pub struct Lock(Asked);
 
 pub fn lock() -> Option<Lock> {
     let mut line = Asked::new()?;
-    line.ask(&json!({ "ask": "lock" }));
-    Some(Lock(line))
+    (line.ask(&json!({ "ask": "lock" })) == true).then(|| Lock(line))
 }
 
 impl Drop for Lock {

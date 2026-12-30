@@ -153,6 +153,16 @@ export function engineTests({ filename }) {
   };
 }
 
+/** The pretend PC `pc` for the checks that the Rust engine does itself, as node-engine.mjs makes it. */
+async function answersFor(pc, dataDirectory) {
+  const [{ pretendPc }, { realCheckDeps }, { answerFor }] = await Promise.all([
+    import('./pretend-pc.mjs'),
+    import('../../../src/core/setup/check-deps.ts'),
+    import('./pc-answers.mjs'),
+  ]);
+  return answerFor(realCheckDeps({ dataDirectory, ...pretendPc(pc).checks }));
+}
+
 /**
  * An engine on the data folder `directory`. `standIns` is what it gets instead of real programs,
  * addresses and windows (node-engine.mjs), `env` what a test adds to its environment, `home` a
@@ -173,10 +183,17 @@ export async function startEngine({
 }) {
   const [program, ...args] = product ? PRODUCT[by] : COMMANDS[by]();
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-engine-')));
-  const clean = () =>
+  let answers;
+  const clean = () => {
+    answers?.close();
     rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  };
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
+  if (by === 'rust' && standIns.pc) {
+    answers = await answersFor(standIns.pc, directory);
+    standIns = { ...standIns, pc: { ...standIns.pc, ...answers.pc } };
+  }
   const seen = environment({ directory, home, standIns, env, by });
   const child = spawn(program, [...args, ...options], {
     cwd: cwd ?? tmpdir(), // not `scratch`: a program it leaves behind would hold that folder

@@ -23,7 +23,7 @@ New module `src/core/setup/` (manifest, checks, runner) and endpoints:
 - That second check requires the command to succeed: `orFilesExist` (`git.exe` is there, `git --version` fails) does not count, so a broken install is not `done`. Once such an attempt was made, the check before a retry in the same engine session is held to the same bar. The plain check keeps `orFilesExist`, so an existing user's working state does not change because a version command is slow.
 - The page polls `GET /api/v1/setup/run` every second while a run is active, like sign-in polling today.
 
-A check has a process of its own (#420, ADR-053), so that the memory it takes goes back when it ends:
+In the Node engine a check has a process of its own (#420, ADR-053), so that the memory it takes goes back when it ends:
 
 - For `POST /api/v1/setup/check` the engine starts its own program again with `--setup-check` (from source: `node` and `main.ts`). That process runs all the checks, answers on its output and ends. It opens no port. Both sides are in `src/core/setup/check-process.ts`. Install runs check their items in the engine, and so does the switch for waiting questions (3.11).
 - **What stays in the engine**: the answer to the page, the last check, writing `setup-state.json`, and that a check asked for while one runs gets the same answer. A check during an install run is allowed.
@@ -33,11 +33,15 @@ A check has a process of its own (#420, ADR-053), so that the memory it takes go
 - **When it goes wrong**: a process that does not start, ends without an answer, says something else, or has not answered after 5 minutes is a failed check: 500 `INTERNAL_ERROR`, the reason on the engine's error output, the last check as it was. The next check starts a new process.
 - **Quitting during a check**: the engine closes the process's input. The process kills the commands it runs (each one's own process tree), starts no other and ends, after 4 s in any case; if it is still there after 5 s it is killed. The engine waits for that. A request still waiting gets 409 `SETUP_CHECK_STOPPED`, and nothing is logged. When the engine itself is killed, Windows ends the process with it, and on macOS its input closes. On Windows a program that a `.cmd` file started stays until it is done when the engine or the process is killed from outside, as with every command the engine runs.
 
-`AccountSwitch-engine --setup-check` is something else: the Rust engine does one whole check itself, prints `{ "report": … }` as one line and ends (ADR-061). `--without <id> …` leaves items out. It is for the tests and for comparing the two engines (PLAN 2); the app does not use it yet. It knows nothing of an account switch in a running app.
+An install run stays in the Node engine, and most of the memory it takes goes back when it ends (#435, ADR-054). However a run ends, the engine then has V8 collect once and return the emptied pages to the system (`giveMemoryBack` in `src/core/setup/service.ts`), and it keeps nothing of `setup-content/` between uses.
 
-An install run stays in the engine, and most of the memory it takes goes back when it ends (#435, ADR-054). However a run ends, the engine then has V8 collect once and return the emptied pages to the system (`giveMemoryBack` in `src/core/setup/service.ts`), and it keeps nothing of `setup-content/` between uses.
+Under the Rust engine (2.7, `src/engine/src/setup/`) the engine does the checks itself, in threads (ADR-061), and Node everything else, in one more process that is there only while it is needed (ADR-059). The answers are the same. What is different for a check:
 
-Under the Rust engine (2.7, `src/engine/src/setup/`) the Node engine does all this in one more process, which is there only while it is needed (ADR-059). The answers are the same, with two differences:
+- **No process of its own.** A check that has not answered after 5 minutes failed, as above. Quitting ends its commands, and the engine waits up to 5 s for that; a request still waiting gets 409 `SETUP_CHECK_STOPPED`. When the engine itself is killed on macOS, a command that a check runs goes on until it is done.
+- **`setup-state.json` has one writer at a time**: the Node process while it is there, otherwise the engine. The engine hands each finished check to a process that is there, which writes it between the items of its run. No process is started for it.
+- **`AccountSwitch-engine --setup-check`** does one whole check without the app, prints `{ "report": … }` as one line and ends. `--without <id> …` leaves items out. It is for the tests and for comparing the two engines (PLAN 2). It knows nothing of an account switch in a running app.
+
+What is different for the rest:
 
 - Quitting gives the current command of a run 6 s, not 10 (ADR-060).
 - While that process has the lock of 3.7, the engine asks it for a sign of life every 20 s. When three in a row stay without an answer it hangs: the engine ends it, and the lock is free again. A command that takes long does not keep it from answering, and has its own time limit.

@@ -5,6 +5,7 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     fs::{self, FileType},
+    io,
     path::{Path, PathBuf},
     process::Command,
     sync::{Once, OnceLock},
@@ -18,6 +19,7 @@ use crate::{
     json,
     programs::{self, Provider},
     running::{hidden, of_system, output_of},
+    whole_file::write_whole,
 };
 
 /// Made by `scripts/setup-facts.mjs`. It is read again each time, which takes no time: the engine
@@ -97,7 +99,7 @@ pub fn overview() -> Value {
     PATH_READ.call_once(read_registry_path);
     let mut facts = facts();
     let known = facts["catalogs"].get(&platform).is_some();
-    let (state_file, state) = state_in(&data_folder().join("setup-state.json"));
+    let (state_file, state) = state_in(&state_file());
     let state_file_exists = state_file != "missing";
     let claude_installed = is_claude_there();
     json!({
@@ -163,6 +165,35 @@ pub fn mac_path(start: &str, home: &Path) -> String {
     let same = |a: &str, b: &str| a.trim_end_matches('/') == b.trim_end_matches('/');
     folders.extend(more.filter(|folder| !start.iter().any(|it| same(it, folder))));
     folders.join(":")
+}
+
+fn state_file() -> PathBuf {
+    data_folder().join("setup-state.json")
+}
+
+/// Writes down what a check found, beside what is known of other items, as `recordCheck` of
+/// `state.ts`. Nothing else may write the file meanwhile.
+pub fn record(report: &Value) -> io::Result<()> {
+    let (_, mut state) = state_in(&state_file());
+    let mut items = state["items"].take();
+    for result in report["results"].as_array().into_iter().flatten() {
+        let item = &mut items[result["id"].as_str().unwrap_or_default()];
+        *item = json!({ "status": result["status"] });
+        if result["foundVersion"]
+            .as_str()
+            .is_some_and(|it| !it.is_empty())
+        {
+            item["version"] = result["foundVersion"].clone();
+        }
+        item["at"] = report["finishedAt"].clone();
+    }
+    let state = json!({
+        "version": 1,
+        "mode": "check",
+        "finishedAt": report["finishedAt"],
+        "items": items,
+    });
+    write_whole(&state_file(), &(json::pretty(&state) + "\n"))
 }
 
 /// What `state.ts` calls the file, and what is in it. A damaged one belongs to someone who has been
