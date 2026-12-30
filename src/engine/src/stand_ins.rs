@@ -81,9 +81,22 @@ pub fn clock() -> i64 {
 
 /// Whether the test holds this file, as another program does on Windows: it cannot be replaced.
 pub fn held(file: &Path) -> bool {
-    let named = given()["held"].as_str().map(fs::read_to_string);
-    let named = named.and_then(|named| fs::canonicalize(named.ok()?).ok());
-    named.is_some() && fs::canonicalize(file).ok() == named
+    let given = given();
+    let Some(held) = given["held"].as_str() else {
+        return false;
+    };
+    let named = fs::read_to_string(held).and_then(fs::canonicalize).ok();
+    let is_held = named.is_some() && fs::canonicalize(file).ok() == named;
+    if is_held {
+        let tried = File::options()
+            .create(true)
+            .append(true)
+            .open(format!("{held}-tried"));
+        tried
+            .and_then(|mut tried| writeln!(tried))
+            .expect("the test's folder can be written to");
+    }
+    is_held
 }
 
 /// Writes down what would open a window, and starts something that ends as the test says.

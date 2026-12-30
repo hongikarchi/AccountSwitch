@@ -56,7 +56,7 @@ net.Server.prototype.listen = function (port, ...rest) {
 };
 
 // As while another program holds a file open on Windows: it can be read but not replaced. `held`
-// is a file that names it, for as long as it is there.
+// is a file that names it, for as long as it is there. Each attempt is a line in `<held>-tried`.
 if (held) {
   const { renameSync } = fs;
   const isHeld = (file) => {
@@ -67,7 +67,10 @@ if (held) {
     }
   };
   fs.renameSync = (from, to) => {
-    if (isHeld(to)) throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    if (isHeld(to)) {
+      fs.appendFileSync(held + '-tried', '\n');
+      throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
+    }
     renameSync(from, to);
   };
 }

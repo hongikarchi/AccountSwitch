@@ -269,6 +269,9 @@ export async function computer(
       writeFileSync(at('held'), realpathSync(file));
       return () => rmSync(at('held'));
     },
+    /** How often the engine tried to replace the files that were held. */
+    triedHeld: () =>
+      existsSync(at('held-tried')) ? readFileSync(at('held-tried'), 'utf8').length : 0,
     /** What happens to the writes from now on (node-engine.mjs); nothing, without a plan. */
     plan(plan) {
       for (const name of ['done', 'plan']) rmSync(at(name), { force: true });
