@@ -5,7 +5,9 @@ import { DomainError } from '../core/errors.ts';
 import type { CheckDeps } from '../core/setup/check-deps.ts';
 import { say } from '../core/setup/check-process.ts';
 import { SetupService, type SetupMemory } from '../core/setup/service.ts';
+import type { CheckReport } from '../core/setup/types.ts';
 import { runCommand } from '../core/system/commands.ts';
+import { setEnginePath } from '../core/system/environment.ts';
 import { refusalOf, routeOf } from './routes.ts';
 import type { Options } from './server.ts';
 import { setupRoutes } from './setup-routes.ts';
@@ -21,6 +23,7 @@ interface Told {
   start?: Partial<SetupMemory>;
   /** A question of the page, which the engine has let in, by its number. */
   ask?: number;
+  /** `KEEP` is the engine's own: the body is a check that it did, to keep (ADR-061). */
   method?: string;
   target?: string;
   /** Left out when the page sent none. */
@@ -43,13 +46,12 @@ const COMMANDS_STOP_MS = 6000;
 
 export function answerSetup({
   directory,
-  setupCheckProgram,
   setupChecks = {},
   setupInstall,
-}: Pick<Options, 'directory' | 'setupCheckProgram' | 'setupChecks' | 'setupInstall'>) {
+}: Pick<Options, 'directory' | 'setupChecks' | 'setupInstall'>) {
   process.stdout.on('error', () => {}); // The engine is gone, and so the input closes too.
   const gone = new AbortController();
-  const { run = runCommand } = setupChecks;
+  const { run = runCommand, env = process.env } = setupChecks;
 
   let locked = () => {};
   let queue: Promise<unknown> = Promise.resolve();
@@ -78,7 +80,6 @@ export function answerSetup({
         run({ ...request, signal: AbortSignal.any([signal, gone.signal]) }),
     },
     { stopGraceMs: STOP_GRACE_MS, ...setupInstall },
-    setupCheckProgram,
   );
 
   // The engine tells its accounts of the switch itself.
@@ -90,6 +91,13 @@ export function answerSetup({
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
     }) as unknown as IncomingMessage;
     try {
+      if (method === 'KEEP') {
+        const kept = body as { report: CheckReport; record: boolean; path: string };
+        setEnginePath(env, kept.path);
+        setup.keepCheck(kept.report, kept.record);
+        say({ answer: ask, status: 200 });
+        return;
+      }
       const url = new URL(target, 'http://127.0.0.1');
       const route = routes[routeOf(request, url)];
       if (!route) throw new DomainError('NOT_FOUND');

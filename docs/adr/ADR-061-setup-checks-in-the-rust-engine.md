@@ -1,6 +1,6 @@
 # ADR-061 The checks of the setup are in the Rust engine
 
-Status: accepted, 2026-12-31 (#443, part of #389). Amends ADR-059, whose Node process keeps only what installs or writes. ADR-053 holds for the Node engine, which stays the way back. It comes in steps: first the checks and `--setup-check`, then the switch-over. Until then the app asks the Node process as before.
+Status: accepted, 2026-12-31 (#443, part of #389). Amends ADR-059, whose Node process keeps only what installs or writes. ADR-053 holds for the Node engine, which stays the way back.
 
 ## Context
 
@@ -11,6 +11,16 @@ The 설치 tab checks when it is opened and after a press. With ADR-059 each che
 - **The Rust engine runs a check itself**, in threads (`src/engine/src/setup/check/`), without a process of its own. ADR-053 made one because V8 keeps the memory a check took. Rust gives it back, and a check inside the engine needs no protocol, and has the lock of SPEC 3.7 and PATH at hand. Installing will need the same checks in the engine too.
 - **The rules stay those of `src/core/setup/`**: what is looked at, in which order, with which limits, and every text the page shows. As long as both engines are there, a change of a check is made in both.
 - **`AccountSwitch-engine --setup-check`** runs one check, prints `{"report": …}` and ends. It is for comparing the two engines on a computer (`scripts/compare-checks.mjs`), and what the tests start. It asks nobody for the lock of SPEC 3.7, so it is not for use while an account is switched: the script gives Claude Code a copy to write to.
+
+### Who writes `setup-state.json`
+
+A check that is written down (점검만) and an install run both write the file, and each keeps what the other wrote: they read, add and replace. Two processes at once could lose an item.
+
+- **While the Node process is there it is the only writer.** The engine gives it the finished check as one more question (`KEEP`), and it writes between two items of a run. The process also needs the last check itself, to look for newer versions (SPEC 3.13), and the PATH that the check found.
+- **Otherwise the engine writes**, and holds what a process would be started under, so none can begin meanwhile. A process that ends before it answered is gone for good, and the engine writes then.
+- **The last check belongs to the engine.** A process gets it at its start and with each check, and what it gives back of it at its end is not taken.
+
+A lock file was the other way. It would have to outlive a crash of either side, and Node's part goes with the installs anyway.
 
 ### One place for each fact
 

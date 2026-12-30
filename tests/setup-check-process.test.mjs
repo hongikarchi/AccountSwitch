@@ -25,6 +25,8 @@ import {
 } from './helpers/engine/start-engine.mjs';
 
 const { test: engineTest } = engineTests(import.meta);
+/** The Rust engine checks without a process (ADR-061); its own tests are in setup-bridge.test.mjs. */
+const nodeTest = tested === 'rust' ? test.skip : test;
 
 // A setup check in a process of its own (SPEC 3.4, ADR-053): with a stand-in for that process, then
 // with the engine's own program.
@@ -143,7 +145,7 @@ for (const does of [
     for (const pid of [failed, started().pid]) assert.equal(!!pid && alive(pid), false);
   });
 
-engineTest('the page gets the answer of a failed check, and the app goes on', async () => {
+nodeTest('the page gets the answer of a failed check, and the app goes on', async () => {
   const directory = scratch();
   const app = await startEngine({
     directory,
@@ -162,7 +164,7 @@ engineTest('the page gets the answer of a failed check, and the app goes on', as
   }
 });
 
-engineTest('a program that a check finds in a new PATH is found by the engine too', async () => {
+nodeTest('a program that a check finds in a new PATH is found by the engine too', async () => {
   const directory = scratch();
   const folder = join(directory, '새 폴더');
   mkdirSync(folder);
@@ -287,10 +289,11 @@ for (const end of ['is told to stop', 'is killed'])
     if (end === 'is killed') {
       kill();
       await assert.rejects(app.close(), /did not end well/);
-      // The parent is the check on macOS, and on Windows the shim, its command.
+      // The parent is the check on macOS, in Rust the engine, and on Windows the shim, its command.
       await until(() => !alive(parent), 'the check is gone');
-      // What the shim started stays there, as with every command of the engine (SPEC 3.4).
-      if (!windows) await until(() => !alive(pid), 'its command is gone');
+      // What the shim started stays there, as with every command of the engine (SPEC 3.4). So does
+      // the command itself on macOS, where the Rust engine has no process that would end it.
+      if (!windows && tested === 'node') await until(() => !alive(pid), 'its command is gone');
       return;
     }
     await app.close();

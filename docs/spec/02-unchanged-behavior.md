@@ -127,7 +127,7 @@ The app holds two engines, side by side. Both answer the page alike and keep the
 | File (on Windows with `.exe`) | What it is | Runs |
 |---|---|---|
 | `AccountSwitch-engine` | the Rust engine (`src/engine/`) | always, unless the rules below say otherwise |
-| `AccountSwitch-setup` | the Node engine (`src/server/`) | for the setup, started by the Rust engine only while it is needed (3.4), and as the way back |
+| `AccountSwitch-setup` | the Node engine (`src/server/`) | for what installs, updates or turns a switch in the setup, started by the Rust engine only while it is needed (3.4), and as the way back |
 
 On Windows they are in `engine\` of the installed app, on macOS in `Contents/MacOS/`. Which one the window program starts, the same on both systems:
 

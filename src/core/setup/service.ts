@@ -267,9 +267,14 @@ export class SetupService {
       this.running = undefined;
     });
     const report = await this.running;
+    this.keepCheck(report, record);
+    return report;
+  }
+
+  /** Also one that the Rust engine did, which lets nobody else write the file (ADR-061). */
+  keepCheck(report: CheckReport, record: boolean) {
     this.last = report;
     if (record && report.supported) recordCheck(this.directory, report);
-    return report;
   }
 
   /**

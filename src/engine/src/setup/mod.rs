@@ -1,19 +1,20 @@
-//! The 설치 tab (SPEC 3). Node does its work, in a process that is there only while it is needed
-//! (`node`); what the page asks at its start or again and again is answered from `computer`
-//! (ADR-059).
+//! The 설치 tab (SPEC 3). The checks are done here (`check`, ADR-061), and what the page asks at its
+//! start or again and again is answered from `computer`. Node does the rest, in a process that is
+//! there only while it is needed (`node`, ADR-059).
 
+mod asked_check;
 mod check;
 mod computer;
 mod node;
 #[cfg(feature = "stand-ins")]
 mod stand_ins;
 
-use std::{env, error::Error, path::Path};
+use std::{env, error::Error, path::Path, thread};
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::{
-    access::NOT_FOUND,
+    access::{Refused, INVALID_INPUT, NOT_FOUND},
     accounts,
     data_folder::data_folder,
     routes::{Answered, Asked},
@@ -34,7 +35,9 @@ pub fn start(data_folder: &Path) -> Result<(), Box<dyn Error>> {
 /// Called when the engine ends, also when `start` never was. The engine waits up to 9 seconds for it,
 /// and still asks `answer` meanwhile: what must not be cut off is not begun any more.
 pub fn end() {
+    let check = thread::spawn(asked_check::end);
     node::end();
+    let _ = check.join();
 }
 
 /// `--setup-check`: one check of this computer without the app, printed as a line (SPEC 3.4). The ids
@@ -58,7 +61,7 @@ pub fn answer(asked: &mut Asked) -> Answered {
         }
         ("GET", "/low-usage-notice") => return Ok((200, json!({ "on": low_usage_notice() }))),
         ("GET", "/updates" | "/log") | ("POST", "/cancel") => None,
-        ("POST", "/check") => asked.json_if_sent()?,
+        ("POST", "/check") => return asked_check::answer(record_in(asked.json_if_sent()?)?),
         ("POST", "/run" | "/run/skip" | "/run/retry")
         | ("PUT", "/question-news" | "/low-usage-notice") => Some(asked.json()?),
         _ => return Err(NOT_FOUND),
@@ -69,6 +72,18 @@ pub fn answer(asked: &mut Asked) -> Answered {
         accounts::low_usage_turned();
     }
     Ok(answer)
+}
+
+/// Whether what a check finds is to be written down, which the page says when the user chose 점검만.
+fn record_in(body: Option<Value>) -> Result<bool, Refused> {
+    let mut record = false;
+    for (name, value) in body.unwrap_or(json!({})).as_object().ok_or(INVALID_INPUT)? {
+        record = match value {
+            Value::Bool(it) if name == "record" => *it,
+            _ => return Err(INVALID_INPUT),
+        };
+    }
+    Ok(record)
 }
 
 /// Whether Claude Code is missing only because its update stopped midway (SPEC 3.10).
