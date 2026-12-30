@@ -41,7 +41,8 @@ pub fn read(path: &str) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// Replaces the file in one step, with the folders above it. A link stays one.
+/// Replaces the file in one step, with the folders above it. A link stays one, and the file keeps its
+/// mode.
 pub fn write(path: &str, content: &[u8]) -> io::Result<()> {
     #[cfg(feature = "stand-ins")]
     if let Some(done) = file("write", &[path, &stand_ins::text_of(content)]) {
@@ -51,8 +52,31 @@ pub fn write(path: &str, content: &[u8]) -> io::Result<()> {
     fs::create_dir_all(target.parent().unwrap_or(Path::new("")))?;
     let mut temporary = target.clone().into_os_string();
     temporary.push(format!(".{}.tmp", process::id()));
-    fs::write(&temporary, content)?;
+    create_like(&target, temporary.as_ref())?.write_all(content)?;
     fs::rename(temporary, target)
+}
+
+/// A new file with the mode of the one that is there.
+#[cfg(unix)]
+fn create_like(target: &Path, new: &Path) -> io::Result<File> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let Ok(found) = fs::metadata(target) else {
+        return File::create(new);
+    };
+    let mode = found.permissions().mode() & 0o7777;
+    let mut options = File::options();
+    let file = options.write(true).create(true).truncate(true).mode(mode);
+    let file = file.open(new)?;
+    // The umask can have taken some of the mode away.
+    file.set_permissions(fs::Permissions::from_mode(mode))?;
+    Ok(file)
+}
+
+/// Windows has no mode.
+#[cfg(not(unix))]
+fn create_like(_: &Path, new: &Path) -> io::Result<File> {
+    File::create(new)
 }
 
 pub fn copy(from: &str, to: &str) -> io::Result<()> {
@@ -289,6 +313,32 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), "셋");
         let kept = fs::read_to_string(format!("{file}{BACKUP}"));
         assert_eq!(kept.unwrap(), "\u{feff}하나");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_is_written_again_keeps_its_mode() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let folder = folder("mode");
+        let mode_of = |file: &str| fs::metadata(file).unwrap().permissions().mode() & 0o7777;
+        let (file, link) = (format!("{folder}/a.json"), format!("{folder}/link.json"));
+        write(&file, b"{}").unwrap();
+        let usual = format!("{folder}/usual");
+        fs::write(&usual, "").unwrap();
+        assert_eq!(mode_of(&file), mode_of(&usual), "a new file");
+        symlink("a.json", &link).unwrap();
+        // The last is more than a umask leaves of it.
+        for mode in [0o600, 0o640, 0o666] {
+            for path in [&file, &link] {
+                fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+                write_with_backup(path, "[]").unwrap();
+                assert_eq!(mode_of(&file), mode, "{path}");
+            }
+        }
+        assert_eq!(mode_of(&format!("{file}{BACKUP}")), 0o600);
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
         fs::remove_dir_all(folder).unwrap();
     }
 

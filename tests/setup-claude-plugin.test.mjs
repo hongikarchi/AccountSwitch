@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import {
   BIN,
+  changesOf,
+  CLAUDE_CONFIG,
   exit,
   fakePc,
   itemOf,
@@ -133,6 +135,28 @@ for (const [id, plugin, claude, setup] of [
       );
     }));
 }
+
+test('only Claude Code changes ~/.claude.json, and what it leaves stays byte for byte', () => {
+  const cli = pluginCli([]);
+  let text = `{ "oauthAccount" : {"emailAddress":"${SECRET}"},\r\n  "same": 1.0, "same": 2 }\r\n\r\n`;
+  const on = (request, name, pc) => {
+    if (!request.args.includes('list') && request.args[0] === 'plugin') {
+      assert.ok(pc.lockHolders, 'inside the lock');
+      assert.equal(pc.files.read(CLAUDE_CONFIG).toString(), text);
+      text += ' ';
+      pc.files.store.set(CLAUDE_CONFIG, Buffer.from(text));
+    }
+    return cli(request, name, pc);
+  };
+  const files = { [CLAUDE_CONFIG]: text };
+  return withRunner({ present: [CLAUDE], files, on }, async ({ runner, pc }) => {
+    const changes = changesOf(pc, CLAUDE_CONFIG);
+    assert.equal(itemOf(await runItems(runner, ['kordoc']), 'kordoc').status, 'done');
+    assert.ok(text.endsWith('\n  '), 'it added the marketplace and the plugin');
+    assert.equal(pc.files.read(CLAUDE_CONFIG).toString(), text);
+    assert.deepEqual(changes, []);
+  });
+});
 
 test('a different repository using the same marketplace name stops the install', () =>
   withRunner(

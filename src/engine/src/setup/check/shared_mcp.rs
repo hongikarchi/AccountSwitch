@@ -27,7 +27,7 @@ const SHOWN: usize = 5;
 
 /// A project whose own file names one of our servers without a command or address: without the entry
 /// for every project Codex CLI does not open there.
-struct Leaning {
+pub struct Leaning {
     folder: String,
     names: Vec<String>,
 }
@@ -46,18 +46,18 @@ impl Pass {
                 pc::read(&self.join(&[&self.home, ".claude.json"]))
             };
             if let Some(config) = config {
-                let Some(found) = self.in_claude(&config) else {
+                let Some(found) = self.shared_in_claude(&config) else {
                     return error("Claude Code 설정 파일을 읽지 못했습니다.");
                 };
-                names.extend(found);
+                names.extend(found.into_iter().map(|(name, _)| name));
             }
         }
         if pc::program(Provider::Codex).is_some() {
             let file = self.join(&[&self.home, ".codex", "config.toml"]);
             if let Some(config) = pc::text(&file) {
                 let removable;
-                (removable, projects) = self.in_codex(&config, &file);
-                names.extend(removable);
+                (removable, projects) = self.shared_in_codex(&config, &file);
+                names.extend(removable.into_iter().map(|(name, _)| name));
             }
         }
         if names.is_empty() && projects.is_empty() {
@@ -68,7 +68,7 @@ impl Pass {
             message.push(self.leaning_message(&projects, has_claude));
         }
         if !names.is_empty() {
-            let programs = self.in_order("programs", &names);
+            let programs = self.names_of_programs(&names);
             message.push(format!("{programs}의 이전 공통 연결을 지웁니다."));
         }
         let mut outcome = json!({ "status": "version-mismatch", "message": message.join(" ") });
@@ -104,25 +104,30 @@ impl Pass {
         list(&self.written()[name]).iter().any(is_same)
     }
 
-    /// Which of our entries are in Claude Code's file. `None`: it cannot be understood.
-    fn in_claude(&self, config: &[u8]) -> Option<Vec<String>> {
+    /// Our entries in Claude Code's file, by name. `None`: it cannot be understood. Nothing of the
+    /// user's leaves this.
+    pub fn shared_in_claude(&self, config: &[u8]) -> Option<Map<String, Value>> {
         let config = json::parse(config.strip_prefix(b"\xef\xbb\xbf").unwrap_or(config)).ok()?;
-        let servers = &config.as_object()?.get("mcpServers");
-        let is_ours = |name: &&String| {
-            let server = servers.and_then(|servers| servers.get(name));
-            server.is_some_and(|it| has_known_form(it) && self.is_written(name, it))
+        let servers = config.as_object()?.get("mcpServers");
+        let own = |name: &String| {
+            let server = servers?.get(name)?;
+            let is_ours = has_known_form(server) && self.is_written(name, server);
+            is_ours.then(|| (name.clone(), server.clone()))
         };
-        Some(self.written().keys().filter(is_ours).cloned().collect())
+        Some(self.written().keys().filter_map(own).collect())
     }
 
-    /// Which entries of Codex CLI's file can go, and the projects that lean on one, which then stays.
-    /// They are told too when the entry is gone already, but not when it is the user's own.
-    fn in_codex(&self, config: &str, file: &str) -> (Vec<String>, Vec<Leaning>) {
-        let names = self.written().keys();
-        let ours: Vec<_> = names
-            .filter(|name| self.is_in_toml(config, name))
-            .cloned()
-            .collect();
+    /// The entries of Codex CLI's file that can go, by name and with their text, and the projects that
+    /// lean on one, which then stays. They are told too when the entry is gone already, but not when it
+    /// is the user's own.
+    pub fn shared_in_codex(
+        &self,
+        config: &str,
+        file: &str,
+    ) -> (Vec<(String, String)>, Vec<Leaning>) {
+        let own = |name: &String| Some((name.clone(), self.in_toml(config, name)?));
+        let mut ours: Vec<_> = self.written().keys().filter_map(own).collect();
+        let is_ours = |name: &String| ours.iter().any(|(ours, _)| ours == name);
         let (_, whole) = self.named_in(config);
         let file_of = |folder: &str| join(true, &[folder, ".codex", "config.toml"]);
         let mut folders = projects_of(config);
@@ -134,31 +139,26 @@ impl Pass {
         let configs = read_within(limit, folders.iter().map(|it| file_of(it)), pc::read_later);
         let leans = |folder: String| {
             let (named, own) = self.named_in(configs.get(&file_of(&folder))?);
-            let needs = |name: &String| {
-                !own.contains(name) && (ours.contains(name) || !whole.contains(name))
-            };
+            let needs =
+                |name: &String| !own.contains(name) && (is_ours(name) || !whole.contains(name));
             let names: Vec<_> = named.into_iter().filter(needs).collect();
             (!names.is_empty()).then_some(Leaning { folder, names })
         };
         let projects: Vec<_> = folders.into_iter().filter_map(leans).collect();
         let is_needed = |name: &String| projects.iter().any(|it| it.names.contains(name));
-        let removable = ours
-            .iter()
-            .filter(|name| !is_needed(name))
-            .cloned()
-            .collect();
-        (removable, projects)
+        ours.retain(|(name, _)| !is_needed(name));
+        (ours, projects)
     }
 
-    /// Whether the tables of this name are what an earlier version wrote. Not a whole reader of TOML:
-    /// a line that is not expected makes the entry the user's.
-    fn is_in_toml(&self, config: &str, name: &str) -> bool {
+    /// The tables of this name as text, when they are what an earlier version wrote. Not a whole reader
+    /// of TOML: a line that is not expected makes the entry the user's.
+    fn in_toml(&self, config: &str, name: &str) -> Option<String> {
         let header = Regex::new(r"^\s*\[([^\[\]]+)\]\s*$").expect("tests try it");
         let entry = Regex::new(r"^\s*([\w-]+)\s*=\s*(.+?)\s*$").expect("tests try it");
         let own = format!("mcp_servers.{name}");
         let mut server = json!({});
         let mut table = "";
-        let mut is_there = false;
+        let mut own_text = String::new();
         for line in lines(config) {
             let heads = header.captures(line).map(|it| {
                 it[1].replace(|it: char| it.is_whitespace() || it == '"' || it == '\'', "")
@@ -167,7 +167,7 @@ impl Pass {
                 Some(Some("")) => table = "server",
                 Some(Some(".env")) => table = "env",
                 // A table under it, such as the tools that the user allowed, is something they set.
-                Some(Some(more)) if more.starts_with('.') => return false,
+                Some(Some(more)) if more.starts_with('.') => return None,
                 _ if line.trim_start().starts_with('[') => table = "",
                 _ => {}
             }
@@ -175,13 +175,12 @@ impl Pass {
             if table.is_empty() || line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            is_there = true;
+            own_text += line;
+            own_text.push('\n');
             if heads.is_some() {
                 continue;
             }
-            let Some(entry) = entry.captures(line) else {
-                return false;
-            };
+            let entry = entry.captures(line)?;
             let (key, value) = (&entry[1], &entry[2]);
             let read = if key == "args" {
                 toml_list(value).map(Value::from)
@@ -190,14 +189,14 @@ impl Pass {
                     .filter(|it| !it.is_empty())
                     .map(Value::from)
             };
-            let Some(read) = read else { return false };
+            let read = read?;
             match (table, key) {
                 ("env", _) => server["env"][key] = read,
                 (_, "command" | "url" | "args") => server[key] = read,
-                _ => return false,
+                _ => return None,
             }
         }
-        is_there && self.is_written(name, &server)
+        (!own_text.is_empty() && self.is_written(name, &server)).then_some(own_text)
     }
 
     /// Which of our names a file of Codex CLI speaks of, and which of them have a command or address.
@@ -221,6 +220,10 @@ impl Pass {
             }
         }
         (named, whole)
+    }
+
+    pub fn names_of_programs(&self, names: &[String]) -> String {
+        self.in_order("programs", names)
     }
 
     /// The names as the user knows them, in the order that they are written in.

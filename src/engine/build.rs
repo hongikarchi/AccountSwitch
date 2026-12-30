@@ -1,9 +1,11 @@
 //! Puts the built page into the program: lists the files of `dist/ui` for `src/page_files.rs`. And
 //! for `src/setup` what the app ships for the AI programs (`setup-content`, ADR-062) and what the
-//! engine knows of the setup without asking Node (ADR-059).
+//! engine knows of the setup without asking Node (ADR-059), and the files of the fast control (SPEC 3.3),
+//! which `scripts/build-control.mjs` makes.
 //!
 //! Without a built page the list is empty, so that a fresh checkout can be checked and tested. What is
-//! built to be installed needs it, as for `scripts/build-exe.mjs`.
+//! built to be installed needs it, as for `scripts/build-exe.mjs`. The same goes for the files of the
+//! fast control, which is for Windows alone.
 
 use std::{
     env, fs, io,
@@ -16,12 +18,13 @@ fn main() -> io::Result<()> {
     let root = Path::new(&variable("CARGO_MANIFEST_DIR")).join("../..");
     let page = root.join("dist/ui");
     println!("cargo::rerun-if-changed={}", page.display());
+    let is_release = variable("PROFILE") == "release";
     let mut files = String::new();
     if page.is_dir() {
         list(&page, "", &mut files)?;
     }
     assert!(
-        page.join("index.html").exists() || variable("PROFILE") != "release",
+        page.join("index.html").exists() || !is_release,
         "dist/ui/index.html is missing; run `npm run build:web` first."
     );
     let out = variable("OUT_DIR");
@@ -30,7 +33,36 @@ fn main() -> io::Result<()> {
     let mut content = String::new();
     list(&root.join("setup-content"), "", &mut content)?;
     fs::write(out.join("setup_content.rs"), format!("&[{content}]"))?;
+    let control = match env::var("CARGO_CFG_WINDOWS") {
+        Ok(_) => control_files(&root, is_release),
+        Err(_) => String::new(),
+    };
+    fs::write(out.join("control_files.rs"), format!("&[{control}]"))?;
     fs::write(out.join("setup_facts.json"), setup_facts(&root)?)
+}
+
+/// Lists the files of the fast control that are built.
+fn control_files(root: &Path, is_release: bool) -> String {
+    let mut files = String::new();
+    for name in [
+        "control.exe",
+        "Control.rhp",
+        "control.py",
+        "plugin.cs",
+        "pipe.cs",
+    ] {
+        let path = root.join(".build/control").join(name);
+        if path.exists() {
+            println!("cargo::rerun-if-changed={}", path.display());
+            files += &format!("({name:?}, include_bytes!({path:?})),\n");
+        } else {
+            assert!(
+                !is_release,
+                ".build/control/{name} is missing; run `npm run build:control` first."
+            );
+        }
+    }
+    files
 }
 
 /// The facts of the setup that are in the TypeScript, so that they stay in one place.

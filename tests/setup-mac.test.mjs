@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
 import { macEnginePath } from '../src/core/system/environment.ts';
+import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
-import { SetupService } from '../src/core/setup/service.ts';
 import {
   onTerminalPath,
   PROFILE_END,
@@ -771,6 +782,38 @@ test('paseo: a failed copy still detaches the image and leaves no half app', () 
     },
   ));
 
+test('paseo: a cancel while the app is copied still detaches the image, by force when it must', () => {
+  let running;
+  return withMacRunner(
+    {
+      on: async (request, name, pc) => {
+        if (name === 'ditto') {
+          await running.cancel();
+          return { ...exit(null), cancelled: true };
+        }
+        if (name === 'hdiutil' && request.args[0] === 'detach')
+          return request.args.includes('-force') ? ok() : exit(16, 'Resource busy');
+        return diskImage('Paseo.app/Contents/MacOS/Paseo')(request, name, pc);
+      },
+    },
+    async ({ runner, mac }) => {
+      running = runner;
+      const run = await runItems(runner, ['paseo']);
+      assert.equal(itemOf(run, 'paseo').reason, 'CANCELLED');
+      const calls = mac.named('hdiutil');
+      for (const { env } of calls) assert.equal(env.CLAUDECODE, undefined);
+      const [attach, ...detach] = calls.map((call) => call.args);
+      const mount = attach.at(-1);
+      assert.deepEqual(detach, [
+        ['detach', mount],
+        ['detach', mount, '-force'],
+      ]);
+      for (const left of [mount, attach[1], `${APPS}/Paseo.app`])
+        assert.equal(mac.has(left), false, left);
+    },
+  );
+});
+
 test('paseo: a download that does not match its hash is never attached', () =>
   withMacRunner(
     { fetch: async (url) => new Response(latestAnswer(url) ?? 'tampered') },
@@ -908,39 +951,38 @@ for (const scenario of ['in place', 'running', 'started during download', 'renam
         files: { [info]: designInfo('0.9.0') },
         running: scenario === 'running' ? ['DesignSystem'] : [],
       },
-      async ({ mac, directory }) => {
-        const service = new SetupService(directory, mac.check.exclusive, mac.check, mac.overrides);
-        try {
-          await service.check();
-          assert.deepEqual(await service.updates(), [
-            { id: 'design-system', installed: '0.9.0', latest: '0.10.0', ours: true },
-          ]);
-          assert.equal(mac.named('hdiutil').length, 0);
-          const rename = mac.files.rename;
-          if (scenario === 'rename fails')
-            mac.files.rename = (from, to) => {
-              if (to === app && from.includes('.installing-')) throw new Error('rename failed');
-              rename(from, to);
-            };
-          service.startRun({ mode: 'check', items: ['design-system'], update: true });
-          await until(() => service.runProgress().phase !== 'running');
-          const item = itemOf(service.runProgress(), 'design-system');
-          assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
-          if (scenario === 'running' || scenario === 'started during download') {
-            assert.equal(item.reason, 'IN_USE');
-            assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+      async ({ runner, mac }) => {
+        const rename = mac.files.rename;
+        if (scenario === 'rename fails')
+          mac.files.rename = (from, to) => {
+            if (to === app && from.includes('.installing-')) throw new Error('rename failed');
+            rename(from, to);
+          };
+        await runner.start({ mode: 'check', items: ['design-system'], update: true });
+        await until(() => runner.progress().phase !== 'running');
+        const item = itemOf(runner.progress(), 'design-system');
+        assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
+        if (scenario === 'running' || scenario === 'started during download') {
+          assert.equal(item.reason, 'IN_USE');
+          assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+          assert.equal(
+            mac.calls.some((call) => /kill/.test(call.program)),
+            false,
+          );
+        } else {
+          assert.equal(item.status, scenario === 'in place' ? 'done' : 'failed');
+        }
+        assert.equal(mac.text(info), designInfo(scenario === 'in place' ? '0.10.0' : '0.9.0'));
+        assert.equal(mac.has(`${APPS}/${DESIGN_APP}`), false);
+        // Neither the old app nor the new one is left under another name.
+        for (const folder of [APPS, '/Applications'])
+          for (const name of ['.installing-', '.previous-'])
             assert.equal(
-              mac.calls.some((call) => /kill/.test(call.program)),
+              [...mac.files.store.keys()].some((it) =>
+                it.startsWith(`${folder}/${DESIGN_APP}${name}`),
+              ),
               false,
             );
-          } else {
-            assert.equal(item.status, scenario === 'in place' ? 'done' : 'failed');
-          }
-          assert.equal(mac.text(info), designInfo(scenario === 'in place' ? '0.10.0' : '0.9.0'));
-          assert.equal(mac.has(`${APPS}/${DESIGN_APP}`), false);
-        } finally {
-          await service.close();
-        }
       },
     );
   });
@@ -996,6 +1038,38 @@ test('env: missing until the profile names ~/.local/bin; the run adds it after w
     assert.equal(mac.text(`${ZSHRC}.accountswitch-bak`), 'alias ll="ls -l"\n');
     assert.equal(mac.calls.length, 0);
   }));
+
+// Real files, which only the Node engine writes here: the Rust one has the same in its own tests.
+test(
+  'env: a profile that is written again keeps its mode, also through a link',
+  { skip: process.platform === 'win32' && 'modes' },
+  () =>
+    withMacRunner({ files: { [ZSHRC]: '' } }, async ({ runner, mac }) => {
+      const folder = mkdtempSync(join(tmpdir(), 'accountswitch-profile-'));
+      try {
+        const [kept, link] = [join(folder, 'kept'), join(folder, '.zshrc')];
+        writeFileSync(kept, 'a\n');
+        chmodSync(kept, 0o600);
+        symlinkSync('kept', link);
+        const real = (path) => path.replace(ZSHRC, link);
+        for (const name of ['read', 'write', 'copy']) {
+          const pretend = mac.files[name];
+          mac.files[name] = (path, ...rest) =>
+            path.startsWith(ZSHRC)
+              ? realInstallFiles[name](real(path), ...(name === 'copy' ? rest.map(real) : rest))
+              : pretend(path, ...rest);
+        }
+        const run = await runItems(runner, ['env']);
+        assert.equal(itemOf(run, 'env').status, 'done');
+        assert.equal(readFileSync(kept, 'utf8'), `a\n\n${BLOCK('$HOME/.local/bin')}`);
+        assert.equal(statSync(kept).mode & 0o7777, 0o600);
+        assert.equal(statSync(link + '.accountswitch-bak').mode & 0o7777, 0o600);
+        assert.ok(lstatSync(link).isSymbolicLink());
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }),
+);
 
 test('env: a second run writes nothing, and a later folder joins the same block', () =>
   withMacRunner(
