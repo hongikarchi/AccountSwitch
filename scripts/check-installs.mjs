@@ -39,7 +39,10 @@ const engineFile = fileURLToPath(
   new URL(`../release/engine/${program}${mac ? '' : '.exe'}`, import.meta.url),
 );
 
-/** Items that need a person, a program nobody can install here, or something old to clean up. */
+/**
+ * Items that need a person, a program nobody can install here, or something old to clean up. Fast
+ * control is installed in a run of its own (`installControl`).
+ */
 const LEFT_OUT = /^(rhino|zwcad|shared-mcp$|retired-mcp$|.*-control$)/;
 /** What ends another way than installed, because a person comes next. */
 const NEEDS_USER = {
@@ -99,9 +102,11 @@ function running() {
     basename(name),
   ]);
 }
-function startedBy(id, all = running()) {
-  const own = all.filter(([, by]) => by === id);
-  return own.flatMap((one) => [one, ...startedBy(one[0], all)]);
+/** Windows gives a number again, so a program can seem to have started itself: each counts once. */
+function startedBy(id, all = running(), known = new Set([id])) {
+  const own = all.filter(([one, by]) => by === id && !known.has(one));
+  for (const [one] of own) known.add(one);
+  return own.flatMap((one) => [one, ...startedBy(one[0], all, known)]);
 }
 
 // --- What is wrong, by item or by what was looked at. One row of the table each.
@@ -134,6 +139,10 @@ function takeAway() {
     $path = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' |
       ? { $_ -notmatch '\\(Git|nodejs|GitHub CLI|npm)(\\|$)' }
     [Environment]::SetEnvironmentVariable('Path', ($path -join ';'), 'Machine')
+    # The C runtime, which a fresh Windows does not have: what we ship has to start without it.
+    Get-ItemProperty $keys | ? { $_.DisplayName -match '^Microsoft Visual C\+\+ .* Runtime' -and $_.PSChildName -like '{*' } | % {
+      Start-Process msiexec "/x $($_.PSChildName) /qn /norestart" -Wait }
+    if (Test-Path "$env:SystemRoot\System32\vcruntime140.dll") { throw 'vcruntime140.dll is still there' }
     # As on a Windows for people, where nobody has set it.
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell' ExecutionPolicy`);
   if (withoutWinget)
@@ -307,6 +316,19 @@ async function cancelSlowInstall() {
   silent.close();
 }
 
+/** Fast control for the Blender that was just installed, and whether its program starts. */
+async function installControl(engine) {
+  const id = 'blender-control';
+  const ran = (await install(engine, [id])).get(id);
+  const { status } = (await engine.check()).get(id);
+  row(id).after = status;
+  expect(id, ran.status === 'done', `ended ${ran.status} ${ran.reason ?? ''} ${ran.message ?? ''}`);
+  expect(id, status === 'installed', 'the second check does not find it');
+  const program = join(process.env.LOCALAPPDATA, 'AccountSwitch/control/control.exe');
+  const said = inNewShell(`"${program}" list blender`);
+  expect(id, said?.includes('"ok":true'), `control.exe says ${said}`);
+}
+
 function lookAtSettings(before) {
   if (mac) {
     const text = textOf(profile);
@@ -399,6 +421,7 @@ async function trial() {
     if (said && is.foundVersion && !(id in APPS))
       expect(id, said.includes(is.foundVersion), `a new terminal says ${said.split('\n')[0]}`);
   }
+  if (!mac) await installControl(engine);
   lookAtSettings(old);
   const started = running().filter(([, , name]) => /^(Paseo|DesignSystem|KnowThings)/.test(name));
   expect('apps', !started.length, `opened by itself: ${started.map(([, , name]) => name)}`);
@@ -431,10 +454,11 @@ try {
   expect('this script', false, error.message);
   if (engine) log = lookAtLog(engine.data);
 }
+if (asked === 'rust')
+  expect('engine', !seen.has('AccountSwitch-setup'), 'it started the Node engine');
 const wrong = [...rows.values()].some((one) => one.wrong.length);
-const helper = seen.has('AccountSwitch-setup') ? ', with AccountSwitch-setup' : '';
 const table = [
-  `### ${process.platform}${withoutWinget ? ' without winget' : ''}: installed by ${program}${helper}`,
+  `### ${process.platform}${withoutWinget ? ' without winget' : ''}: installed by ${program}`,
   '',
   '| item | before | after | seconds | wrong |',
   '|---|---|---|---|---|',
