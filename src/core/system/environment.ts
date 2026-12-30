@@ -91,7 +91,7 @@ const UNINSTALL_KEYS = [
   `'HKCU:\\${UNINSTALL_KEY}'`,
 ].join(',');
 const ZWCAD_KEY = 'HKLM:\\SOFTWARE\\ZWSOFT\\ZWCAD';
-const SNAPSHOT_SCRIPT = [
+export const SNAPSHOT_SCRIPT = [
   "$ErrorActionPreference='Stop'",
   '[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)',
   '$policy=@{}',

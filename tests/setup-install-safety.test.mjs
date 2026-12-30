@@ -1,4 +1,3 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { symlinkSync, readFileSync } from 'node:fs';
@@ -6,7 +5,6 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathExists, realCheckDeps } from '../src/core/setup/check-deps.ts';
-import { runChecks } from '../src/core/setup/run-checks.ts';
 import { readWindowsSnapshot } from '../src/core/system/environment.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
@@ -29,6 +27,10 @@ import {
   LATEST_URLS,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const GIT = `${PROGRAMS}\\Git\\cmd\\git.exe`;
 const NODE = `${PROGRAMS}\\nodejs\\node.exe`;

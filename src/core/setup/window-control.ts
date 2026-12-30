@@ -24,7 +24,7 @@ const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 // Cleanup for versions before 0.3.41, shipped in v0.3.41 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
 // Every use of this name and of `retiredRhino` goes with it.
-const previousRhino = '1.0.0';
+export const previousRhino = '1.0.0';
 
 function filesFor(
   host: ControlHost,

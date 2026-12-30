@@ -24,6 +24,15 @@ How to try a change without harming the PC, what to check, and how a release is 
 - The rule which engine the window program starts (SPEC 2.7) is tested without an app and without a real engine: on Windows by `tests/desktop-engine.test.mjs`, a part of `npm test` that needs the .NET SDK, on a Mac by `npm run test:mac`.
 - `scripts/check-app.mjs` starts what was built, the engines alone or the whole app with and without the Rust engine, and looks who answers. **It is for GitHub's runners only** and refuses to run elsewhere: it starts real engines in the usual data folder, which would sign the accounts of a computer in use out. The workflow of section 3 runs it; to try a built app, run that by hand.
 - **Whether both engines show the same accounts and keys** (SPEC 2.7, ADR-060): `node scripts/compare-engines.mjs [--data <data folder>] [--engine <Rust engine>]`, by default the installed app's data and `release/engine/AccountSwitch-engine`. The app may stay open. On a person's own data only after their yes. It ends with 0 (the same), 1 (they differ) or 2 (it could not compare), and prints counts, states and field names, never what is in them. It changes no file and cannot renew a login: both engines get a copy whose tokens are made up of x. It does not say whether a service still takes a login, and on macOS it reads the keychain itself, not the engines.
+- **Whether both engines find the same of the setup** (SPEC 3.4, ADR-061), after a change of a check and on a computer with other programs or another system than the last one:
+
+  ```
+  node scripts/compare-checks.mjs [--engine <Rust engine>]
+  ```
+
+  - It ends with 0, 1 and 2 as the script above, and prints the items, their states and the names of the fields that differ. The app may stay open.
+  - It changes nothing on the computer. Claude Code's list of plugins, which writes its own settings, gets a copy, and Blender is not started: its item is left out. To leave its folder out of `ProgramFiles` does not help, since Windows sets that variable anew for every program.
+- The cases of the checks run against both engines through `runChecks` of [`checks.mjs`](../tests/helpers/engine/checks.mjs), which takes the pretend computer of a test (ADR-061).
 - For Windows window control (SPEC 3.3), build with stable Rust (MSVC), the Windows SDK and .NET 8 SDK. Before trying the install rows from source run `npm run build:control`. Desktop builds include this step. Run the checks listed in `structure.json` from each component's root. For live changes use only documents the user named as disposable, and verify the original object count after a single undo. Check a separate instance by PID. Leave host startup and shutdown to the user.
 - After installing the Rhino row and restarting Rhino with a document, before opening the script editor, set `ACCOUNTSWITCH_TEST_RHINO_PID` to the target PID from the [installed sender](../setup-content/claude/skills/app-control/SKILL.md). Run `node --test tests/control-rhino.test.mjs` to check Python 3 and C# read-only, then unset the variable.
 - A dev build runs on a scratch `ACCOUNTSWITCH_DATA` (CLAUDE.md, Environment).

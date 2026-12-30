@@ -1,9 +1,7 @@
 // SPEC 3.10: a Claude Code update that stopped midway, found from the files and put right from the
 // build it was installing. Everything runs on the pretend PC of setup-install-helpers.
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
-import { runChecks } from '../src/core/setup/run-checks.ts';
 import { claudeFolders, stuckClaudeUpdate } from '../src/core/setup/claude-update.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
 import {
@@ -16,6 +14,10 @@ import {
   withRunner,
   fakePc,
 } from './helpers/setup-install-helpers.mjs';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const CLAUDE = `${BIN}\\claude.exe`;
 const VERSIONS = `${HOME}\\.local\\share\\claude\\versions`;

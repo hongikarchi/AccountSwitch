@@ -1,11 +1,13 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import { DEFAULT_TIMEOUTS, refreshEnginePath } from '../src/core/setup/check-deps.ts';
 import { versionMatches } from '../src/core/setup/checks.ts';
-import { runChecks } from '../src/core/setup/run-checks.ts';
 import { expandPath, pathHasFolder, rebuildPath } from '../src/core/system/environment.ts';
 import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 const HOME = 'C:\\Users\\tester';
 const APPDATA = `${HOME}\\AppData\\Roaming`;
@@ -342,7 +344,7 @@ test('connections of an earlier version are found inside the lock; nothing start
   const seenInLock = [];
   const { readFile } = pc.deps;
   pc.deps.readFile = (path) => {
-    if (path === CLAUDE_CONFIG) seenInLock.push(inLock);
+    if (path === CLAUDE_CONFIG) seenInLock.push(inLock > 0);
     return readFile(path);
   };
   pc.deps.exclusive = async (task) => {
@@ -357,7 +359,7 @@ test('connections of an earlier version are found inside the lock; nothing start
   const found = statusOf(report, 'shared-mcp');
   assert.equal(found.status, 'version-mismatch');
   assert.equal(found.message, 'Rhino·Grasshopper·Blender의 이전 공통 연결을 지웁니다.');
-  assert.deepEqual(seenInLock, [1]);
+  assert.deepEqual(seenInLock, [true]);
   // `claude mcp get` would start the server, and uvx could download it.
   assert.equal(pc.calls.filter((call) => call.args[0] === 'mcp').length, 0);
   assert.equal(pc.calls.filter((call) => /uvx/i.test(call.program)).length, 0);
@@ -536,9 +538,10 @@ test('a drive that never answers holds up neither the check nor the other drives
   };
   const files = { 'D:\\a': ENV_ONLY };
   assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
-  // The second folder there is not asked, and neither is the drive in the next check.
+  // The second folder there is not asked, and neither is the drive in the next check. (Here the Rust
+  // engine is another process for each check; that part is a test of its own in shared_mcp.rs.)
   assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
-  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, 1);
+  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, engine === 'rust' ? 2 : 1);
   answer(undefined);
   await new Promise((resolve) => setImmediate(resolve));
   const back = { ...files, 'Q:\\next': ENV_ONLY };

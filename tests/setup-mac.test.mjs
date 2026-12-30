@@ -1,9 +1,7 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
-import { runChecks } from '../src/core/setup/run-checks.ts';
 import { macEnginePath } from '../src/core/system/environment.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
@@ -45,6 +43,10 @@ import {
   withMacRunner,
   ZSHRC,
 } from './helpers/setup-mac-helpers.mjs';
+import { runChecks } from './helpers/engine/checks.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
+
+const { test } = engineTests(import.meta);
 
 // The 설치 tab on macOS (SPEC 3.12). Every command, download and file here is a fake.
 

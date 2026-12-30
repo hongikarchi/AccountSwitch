@@ -1,14 +1,26 @@
 //! What a test hands to the setup: its Node engine, and the pretend PC of
 //! `tests/helpers/engine/pretend-pc.mjs`, of which this engine sees what it looks at itself.
 
-use std::{fs, path::PathBuf, process::Command, thread, time::Duration};
+use std::{
+    cell::RefCell,
+    fs,
+    io::{self, BufRead, BufReader, ErrorKind, Write},
+    net::TcpStream,
+    path::PathBuf,
+    process::Command,
+    thread,
+    time::Duration,
+};
 
-use serde_json::Value;
+use base64::{prelude::BASE64_STANDARD, Engine};
+use serde_json::{json, Value};
 
+use super::check::Request;
 use crate::{
+    json,
     login_lock::hold,
-    programs::Provider,
-    running::{hidden, LOOK_AGAIN},
+    programs::{PaseoCli, Provider, PASEO_AS_NODE},
+    running::{hidden, is_one_of, Ended, LOOK_AGAIN},
     stand_ins::given,
 };
 
@@ -53,4 +65,110 @@ pub fn hold_login() {
 
 pub fn pc() -> Option<Value> {
     Some(given()["pc"].take()).filter(Value::is_object)
+}
+
+/// A computer that answers in the test's own process (`tests/helpers/engine/checks.mjs`): each
+/// question is a line, and so is its answer.
+struct Asked(BufReader<TcpStream>);
+
+impl Asked {
+    /// `None` when the test brought no such computer.
+    fn new() -> Option<Self> {
+        let port = pc()?["port"].as_u64()? as u16;
+        let line = TcpStream::connect(("127.0.0.1", port)).expect("the test listens");
+        Some(Self(BufReader::new(line)))
+    }
+
+    /// A question that fails in the test fails here too.
+    fn ask(&mut self, question: &Value) -> Value {
+        writeln!(self.0.get_mut(), "{question}").expect("the test listens");
+        let mut answer = String::new();
+        self.0.read_line(&mut answer).expect("the test answers");
+        let mut answer = json::parse(answer.as_bytes()).expect("made by JSON.stringify");
+        assert!(answer["failed"].is_null(), "{answer}");
+        answer["answer"].take()
+    }
+}
+
+/// What the test's computer says. Each thread has a line of its own, so that none waits for another.
+pub fn ask(question: Value) -> Option<Value> {
+    thread_local!(static OWN: RefCell<Option<Asked>> = const { RefCell::new(None) });
+    OWN.with_borrow_mut(|own| {
+        if own.is_none() {
+            *own = Asked::new();
+        }
+        Some(own.as_mut()?.ask(&question))
+    })
+}
+
+pub fn bytes(answer: &Value) -> Option<Vec<u8>> {
+    BASE64_STANDARD.decode(answer.as_str()?).ok()
+}
+
+pub fn paseo_cli(answer: &Value) -> Option<PaseoCli> {
+    let before = answer["before"].as_array()?.iter();
+    Some(PaseoCli {
+        program: answer["program"].as_str()?.into(),
+        before: before.filter_map(|it| Some(it.as_str()?.into())).collect(),
+        environment: if answer["asNode"] == true {
+            PASEO_AS_NODE
+        } else {
+            &[]
+        },
+    })
+}
+
+/// Has the test run a command, with the `environment` of its computer but not what is `foreign`.
+pub fn run(request: &Request, mut environment: Value, foreign: &[&str]) -> io::Result<Ended> {
+    if let Some(environment) = environment.as_object_mut() {
+        environment.retain(|name, _| !is_one_of(name, foreign));
+    }
+    for (name, value) in request.environment {
+        environment[name] = (*value).into();
+    }
+    let ended = ask(json!({
+        "ask": "run",
+        "program": request.program,
+        "args": request.arguments,
+        "timeoutMs": request.limit.as_millis() as u64,
+        "cwd": request.folder,
+        "env": environment,
+    }));
+    let ended = ended.expect("it was asked before");
+    let text = |name: &str| ended[name].as_str().unwrap_or_default().to_owned();
+    match ended["spawnError"].as_str() {
+        Some("ENOENT") => return Err(ErrorKind::NotFound.into()),
+        Some(other) => return Err(io::Error::other(other.to_owned())),
+        None => {}
+    }
+    Ok(Ended {
+        output: text("stdout"),
+        errors: text("stderr"),
+        code: ended["code"].as_i64().map(|code| code as i32),
+        timed_out: ended["timedOut"] == true,
+    })
+}
+
+/// A number that a test gives in place of the usual one.
+pub fn number(name: &str) -> Option<u64> {
+    pc()?[name].as_u64()
+}
+
+pub fn limit(name: &str) -> Option<Duration> {
+    number(name).map(Duration::from_millis)
+}
+
+/// The lock of an account switch on the test's computer, until this is dropped.
+pub struct Lock(Asked);
+
+pub fn lock() -> Option<Lock> {
+    let mut line = Asked::new()?;
+    line.ask(&json!({ "ask": "lock" }));
+    Some(Lock(line))
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        self.0.ask(&json!({ "ask": "unlock" }));
+    }
 }
