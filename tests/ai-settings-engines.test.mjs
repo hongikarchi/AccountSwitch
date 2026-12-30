@@ -112,6 +112,8 @@ const BACKUPS = /[\\/]backups[\\/]/;
 /** What `path` holds, byte for byte. */
 const bytesOf = (path) => (existsSync(path) ? readFileSync(path, 'latin1') : null);
 
+const runs = { skip: engine === 'node' && 'the Rust engine is compared with it' };
+
 /**
  * The switches of both engines on a real scratch home with the scripts they need. `work` gets `turn`,
  * which asks for a switch and answers with what the two files are then, and the paths of those.
@@ -170,40 +172,44 @@ const everySwitch = async (turn) => [
   await turn('GET', 'low-usage-notice'),
 ];
 
-test('the switches of both engines leave the same bytes in a settings.json as people keep it', async () => {
-  const left = await compareSwitches(async ({ turn, home, settings, choices }) => {
-    const steps = {};
-    const news = newsIn(join(home, '.claude', 'skills', ...QUESTION_NEWS.script));
-    const on = { 'the news on': news, 'the news on in CP949': inCp949(news) };
-    for (const [name, content] of Object.entries({ ...SETTINGS, ...on })) {
-      rmSync(choices, { force: true });
-      put(settings, content);
-      steps[name] = await everySwitch(turn);
+test(
+  'the switches of both engines leave the same bytes in a settings.json as people keep it',
+  runs,
+  async () => {
+    const left = await compareSwitches(async ({ turn, home, settings, choices }) => {
+      const steps = {};
+      const news = newsIn(join(home, '.claude', 'skills', ...QUESTION_NEWS.script));
+      const on = { 'the news on': news, 'the news on in CP949': inCp949(news) };
+      for (const [name, content] of Object.entries({ ...SETTINGS, ...on })) {
+        rmSync(choices, { force: true });
+        put(settings, content);
+        steps[name] = await everySwitch(turn);
+      }
+      return steps;
+    });
+    // That something was compared: turned on, and as before in the end.
+    for (const name of ['CRLF', 'a byte order mark', 'a tab', 'three spaces']) {
+      assert.equal(left[name][0][0][0], 200, name);
+      assert.match(left[name][0][1], /low-usage\.mjs/, name);
+      // Object keys of digits come first in what JavaScript writes.
+      assert.deepEqual(
+        JSON.parse(Buffer.from(left[name].at(-1)[1], 'latin1').toString().replace('\uFEFF', '')),
+        OWN,
+      );
     }
-    return steps;
-  });
-  // That something was compared: turned on, and as before in the end.
-  for (const name of ['CRLF', 'a byte order mark', 'a tab', 'three spaces']) {
-    assert.equal(left[name][0][0][0], 200, name);
-    assert.match(left[name][0][1], /low-usage\.mjs/, name);
-    // Object keys of digits come first in what JavaScript writes.
-    assert.deepEqual(
-      JSON.parse(Buffer.from(left[name].at(-1)[1], 'latin1').toString().replace('\uFEFF', '')),
-      OWN,
-    );
-  }
-  assert.doesNotMatch(left['the news on'].at(-1)[1], /news\.mjs/);
-  for (const name of ['a list', 'a comment', 'a comma at the end', 'UTF-16', 'CP949'])
-    assert.equal(left[name].at(-1)[1], Buffer.from(SETTINGS[name]).toString('latin1'), name);
-  for (const name of ['UTF-16', 'CP949', 'the news on in CP949']) {
-    const [turned, , isOn] = left[name].map(([answer]) => answer);
-    assert.deepEqual(turned, [409, { code: 'HOOKS_SETTINGS_UNREADABLE' }], name);
-    assert.deepEqual(isOn, [200, { on: false }], name);
-  }
-});
+    assert.doesNotMatch(left['the news on'].at(-1)[1], /news\.mjs/);
+    for (const name of ['a list', 'a comment', 'a comma at the end', 'UTF-16', 'CP949'])
+      assert.equal(left[name].at(-1)[1], Buffer.from(SETTINGS[name]).toString('latin1'), name);
+    for (const name of ['UTF-16', 'CP949', 'the news on in CP949']) {
+      const [turned, , isOn] = left[name].map(([answer]) => answer);
+      assert.deepEqual(turned, [409, { code: 'HOOKS_SETTINGS_UNREADABLE' }], name);
+      assert.deepEqual(isOn, [200, { on: false }], name);
+    }
+  },
+);
 
 for (const what of ['file', 'folder'])
-  test(`the switches of both engines keep a link: the ${what}`, async (t) => {
+  test(`the switches of both engines keep a link: the ${what}`, runs, async (t) => {
     await compareSwitches(async ({ turn, home, settings }) => {
       const claude = dirname(settings);
       const kept = join(home, 'dotfiles');
@@ -224,7 +230,7 @@ for (const what of ['file', 'folder'])
     });
   });
 
-test('both engines refuse the same bodies', async () => {
+test('both engines refuse the same bodies', runs, async () => {
   const bodies = [{}, { on: 1 }, { on: 'true' }, { on: true, more: 1 }, [], { on: false }];
   const said = await compareSwitches(async ({ turn }) => {
     const said = [];
@@ -281,7 +287,6 @@ async function compareRuns(options, work) {
 }
 
 const NODE_THERE = { present: ['C:\\nodejs\\node.exe'], machinePath: 'C:\\nodejs' };
-const runs = { skip: engine === 'node' && 'the Rust engine is compared with it' };
 
 const OWN_FILES = {
   [`${SKILLS}\\account-switch\\SKILL.md`]: 'changed\r\n',

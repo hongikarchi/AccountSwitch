@@ -111,7 +111,9 @@ test(
         gh: { by: `${places.gh[at]}/gh.exe`, script: undefined },
         git: { by: `${places.git[at]}/git.exe`, script: undefined },
       });
-      const gone = (...paths) => paths.forEach((path) => rmSync(join(home, path)));
+      // Windows holds a program for a moment after it ended; only `recursive` tries again.
+      const again = { recursive: true, maxRetries: 10, retryDelay: 200 };
+      const gone = (...paths) => paths.forEach((path) => rmSync(join(home, path), again));
 
       assert.deepEqual(await ran(home, env), {
         ...native(0),
