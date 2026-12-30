@@ -1,6 +1,6 @@
 # ADR-059 The Rust engine starts Node for the setup, and only while it is needed
 
-Status: superseded by ADR-062, 2026-12-31 (#443): the whole setup is in Rust, and this process is gone. Was accepted on 2026-12-28 (#438, part of #389). It built on ADR-053: the seam it left was used here for the whole setup. The checks, the lookups of newer versions and the reading of the log went first: ADR-061. What is still true is in ADR-060 (why 6 seconds) and ADR-061 (the facts of the TypeScript).
+Status: superseded by ADR-062, 2026-12-31 (#443): the whole setup is in Rust, and this process is gone. Was accepted on 2026-12-28 (#438, part of #389). It built on ADR-053: the seam it left was used here for the whole setup. The checks, the lookups of newer versions and the reading of the log went first: ADR-061. What is still true is in ADR-060 (why 6 seconds) and ADR-063 (the facts of the setup).
 
 ## Context
 

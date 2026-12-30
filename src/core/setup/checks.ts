@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { controlInstalled } from './window-control.ts';
 import { posix, win32 } from 'node:path';
+import { checkFacts } from '../setup-manifest.ts';
 import type { CommandRequest, CommandResult, CommandRunner } from '../system/command-types.ts';
 import { locateProgram, pathHasFolder, type WindowsSnapshot } from '../system/environment.ts';
 import type { CheckDeps } from './check-deps.ts';
@@ -214,17 +215,7 @@ async function checkPip(
   return missing.length ? { status: 'missing', missingPackages: missing } : { status: 'installed' };
 }
 
-/** Prints `Name: <package>` for each one this Python finds; it needs no pip (SPEC 3.12). */
-export const FIND_PACKAGES = [
-  'import sys',
-  'import importlib.metadata as metadata',
-  'for name in sys.argv[1:]:',
-  '    try:',
-  '        metadata.distribution(name)',
-  '    except Exception:',
-  '        continue',
-  "    print('Name: ' + name)",
-].join('\n');
+export const FIND_PACKAGES: string = checkFacts.findPackages;
 
 async function checkPythonPackages(
   context: Context,

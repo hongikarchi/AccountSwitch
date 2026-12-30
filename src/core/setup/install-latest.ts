@@ -1,3 +1,4 @@
+import { checkFacts } from '../setup-manifest.ts';
 import { StepStop } from './install-context.ts';
 import type { LatestSource } from './types.ts';
 
@@ -27,12 +28,14 @@ function json(bytes: Buffer): unknown {
   }
 }
 
+type NodeSource = 'node-lts' | 'node-lts-mac';
+type GithubSource = Exclude<LatestSource, NodeSource>;
 /** The file of one Node release, by platform (SPEC 3.3, 3.12). */
-export const NODE_FILES = {
-  'node-lts': (version: string) => `node-v${version}-x64.msi`,
-  'node-lts-mac': (version: string) => `node-v${version}-darwin-arm64.tar.gz`,
-};
-type NodeSource = keyof typeof NODE_FILES;
+const NODE_FILES: Record<NodeSource, { file: string }> = checkFacts.installers;
+const RELEASES: Record<
+  Extract<GithubSource, string>,
+  { repo: string; pattern: string }
+> = checkFacts.installers;
 
 /** The newest LTS on nodejs.org, of one major version when asked, and its line in SHASUMS256.txt. */
 async function nodeLts(
@@ -52,7 +55,7 @@ async function nodeLts(
   );
   const version = typeof entry?.version === 'string' ? entry.version.replace(/^v/, '') : '';
   if (!VERSION.test(version)) throw unknown();
-  const file = NODE_FILES[source](version);
+  const file = NODE_FILES[source].file.replace('*', version);
   const sums = (await read(`https://nodejs.org/dist/v${version}/SHASUMS256.txt`)).toString('utf8');
   const sha256 = sums
     .split(/\r?\n/)
@@ -62,25 +65,12 @@ async function nodeLts(
   return { url: `https://nodejs.org/dist/v${version}/${file}`, sha256, version };
 }
 
-type GithubSource = Exclude<LatestSource, NodeSource>;
-
-export const RELEASES: Record<Extract<GithubSource, string>, { repo: string; asset: RegExp }> = {
-  // A build after the first of one Git version has a fourth number: v2.56.1.windows.2 is 2.56.1.2.
-  'git-for-windows': {
-    repo: 'git-for-windows/git',
-    asset: /^Git-(\d+\.\d+\.\d+(?:\.[1-9]\d*)?)-64-bit\.exe$/,
-  },
-  gh: { repo: 'cli/cli', asset: /^gh_(\d+\.\d+\.\d+)_windows_amd64\.msi$/ },
-  // Not `Paseo-Setup-<version>.exe`, which holds every architecture.
-  paseo: { repo: 'getpaseo/paseo', asset: /^Paseo-Setup-(\d+\.\d+\.\d+)-x64\.exe$/ },
-  // macOS, Apple silicon (SPEC 3.12).
-  'gh-mac': { repo: 'cli/cli', asset: /^gh_(\d+\.\d+\.\d+)_macOS_arm64\.zip$/ },
-  'paseo-mac': { repo: 'getpaseo/paseo', asset: /^Paseo-(\d+\.\d+\.\d+)-arm64\.dmg$/ },
-};
-
 /** The newest GitHub release's installer asset, by name, with the digest GitHub publishes for it. */
 async function githubRelease(read: ReadText, source: GithubSource): Promise<LatestInstaller> {
-  const { repo, asset } = typeof source === 'string' ? RELEASES[source] : source;
+  const { repo, asset } =
+    typeof source === 'string'
+      ? { ...RELEASES[source], asset: new RegExp(RELEASES[source].pattern) }
+      : source;
   const release = json(await read(`https://api.github.com/repos/${repo}/releases/latest`));
   const { assets, tag_name: tag } = (release ?? {}) as { assets?: unknown; tag_name?: unknown };
   if (!Array.isArray(assets)) throw unknown();

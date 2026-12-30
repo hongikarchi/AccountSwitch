@@ -13,7 +13,7 @@ const SHARED =
   /^(package(-lock)?\.json|tsconfig.*\.json|scripts\/changed-tests\.mjs|tests\/helpers\/engine\/.*)$/;
 /** Nothing runs these. A test that reads one of them names it, and is then chosen for that. */
 const NOT_RUN =
-  /^(docs\/|assets\/|contracts\/|\.github\/|\.claude\/|src\/(ui|desktop|control)\/|scripts\/|vite\.config\.ts$|[^/]*\.md$|LICENSE$|\.[^/]+$|(paseo|structure)\.json$)/;
+  /^(docs\/|setup-manifest\/README\.md$|assets\/|contracts\/|\.github\/|\.claude\/|src\/(ui|desktop|control)\/|scripts\/|vite\.config\.ts$|[^/]*\.md$|LICENSE$|\.[^/]+$|(paseo|structure)\.json$)/;
 /** The tests that look at all of `setup-content/`. */
 const CONTENT = /^(ai-settings|skill-copies|skills-no-pycache|hook-switch|setup-paseo)\./;
 /**
@@ -44,6 +44,13 @@ const PARTS = {
     tests: /^setup-/,
   },
 };
+/** A fact of the setup is to the tests what gives it out: the catalog, or whatever uses the others. */
+const asCode = (file) =>
+  !/^setup-manifest\/(.+)\.(jsonc|ps1|py)$/.test(file)
+    ? file
+    : /\/(catalog|pins)\.jsonc$/.test(file)
+      ? 'src/core/setup/manifest.ts'
+      : 'src/core/setup-manifest.ts';
 const partOf = (file) => Object.keys(PARTS).find((name) => PARTS[name].files.test(file));
 /** They put the parts together, so what they use says nothing about a part. */
 const WIRING = /^src\/(server\/[^/]+\.ts|core\/cli\.ts|engine\/src\/(main|routes|server)\.rs)$/;
@@ -126,7 +133,8 @@ export function testsFor(changed) {
   const node = new Set();
   const rust = new Set();
   const why = new Map();
-  for (const file of changed) {
+  for (const name of changed) {
+    const file = asCode(name);
     const chosen = new Set();
     const add = (list) => list.forEach((test) => chosen.add(test));
     const parted = /^src\/(core|server|engine)\//.test(file);
@@ -145,7 +153,7 @@ export function testsFor(changed) {
       });
       const isRust = file.startsWith('src/engine/');
       if (!isRust) add(asks);
-      // The Rust engine is built with facts of the setup in TypeScript, and some tests compare the two.
+      // The Rust engine has the same facts of the setup, and some tests compare the two.
       const both = isRust || !parts || parts.has('setup');
       for (const test of asks) if (both || reach.get(test).has(BOTH_ENGINES)) rust.add(test);
     }
@@ -168,7 +176,7 @@ export function testsFor(changed) {
       engineTests.forEach((test) => rust.add(test));
     }
     chosen.forEach((test) => node.add(test));
-    why.set(file, chosen.size === tests.length ? 'all' : chosen.size);
+    why.set(name, chosen.size === tests.length ? 'all' : chosen.size);
   }
   return { node: [...node].sort(), rust: [...rust].sort(), why };
 }

@@ -54,6 +54,16 @@ test('one part leaves the others alone', () => {
   assert.ok(!node.includes('account-login') && !node.includes('launcher'));
 });
 
+test('a fact of the setup runs what uses it, on both engines', () => {
+  const pins = chosen('setup-manifest/pins.jsonc');
+  holds(pins.node, 'setup-manifest', 'setup-runner', 'setup-engine');
+  holds(pins.rust, 'setup-runner', 'setup-engine');
+  assert.ok(!pins.node.includes('account-login'));
+  // The script of the snapshot finds programs for every part.
+  holds(chosen('setup-manifest/scripts/snapshot.ps1').rust, 'setup-runner', 'launcher');
+  assert.deepEqual(chosen('setup-manifest/README.md'), { node: [], rust: [] });
+});
+
 test('a skill runs its own tests and those of the content; a document runs none', () => {
   const { node, rust } = chosen('setup-content/claude/skills/law-db/scripts/law.mjs');
   holds(node, 'law-db', 'ai-settings', 'skill-copies');

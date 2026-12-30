@@ -142,8 +142,8 @@ pub fn paseo() -> Option<PaseoCli> {
     paseo_in(&paseo_folders(), Path::exists)
 }
 
-/// Where Paseo installs, in the order of `program-places.ts`.
-fn paseo_folders() -> [PathBuf; 2] {
+/// Where Paseo installs: `paseo` and `macApps` in `setup-manifest/values.jsonc`. A test compares.
+pub fn paseo_folders() -> [PathBuf; 2] {
     if cfg!(windows) {
         let programs = variable("ProgramFiles").unwrap_or("C:\\Program Files".into());
         [

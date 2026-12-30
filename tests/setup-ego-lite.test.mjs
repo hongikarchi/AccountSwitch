@@ -3,7 +3,7 @@
 // signed disk image on macOS (#263). Everything is a fake.
 import assert from 'node:assert/strict';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { developerIdRequirement, findSigned } from '../src/core/setup/install-signed.ts';
+import { findSigned } from '../src/core/setup/install-signed.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { stepFromRun } from '../src/ui/setup/setup-sentences.ts';
 import {
@@ -30,7 +30,10 @@ const { test } = engineTests();
 const ID = 'ego-lite';
 const LINK = 'https://github.com/citrolabs/ego-lite';
 const IMAGE = 'https://cdn.ego.app/setup/macos/arm64/egolite.dmg';
-const REQUIREMENT = developerIdRequirement('JGQLC6YQYJ');
+const REQUIREMENT =
+  'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists' +
+  ' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' +
+  ' and certificate leaf[subject.OU] = "JGQLC6YQYJ" and notarized';
 const FIRST_RUN = '이제 ego lite를 한 번 열어 첫 설정을 끝까지 진행하세요.';
 const windows = catalog.items.find((item) => item.id === ID);
 const mac = catalogFor('darwin');

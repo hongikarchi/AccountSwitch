@@ -45,7 +45,7 @@ pub struct Context<'a> {
     pub is_update: bool,
     /// Finds programs and fills in the paths of the catalog, by PATH as it is now.
     pub pass: Pass,
-    /// The facts of the TypeScript that only installs need.
+    /// `install.jsonc` of `setup-manifest/`.
     pub facts: Value,
     /// Is set at once by a cancel. What runs then may go on; nothing new begins.
     pub cancel: Cancel,

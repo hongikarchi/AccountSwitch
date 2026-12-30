@@ -1,8 +1,7 @@
 // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
 import { win32 } from 'node:path';
+import { checkFacts } from '../setup-manifest.ts';
 import { isObject } from './json.ts';
-import { RHINOMCP_LAUNCHER } from './manifest.ts';
-const LAUNCHER_RUN = ['run', '--no-project', '--quiet'];
 
 // SPEC 3.3, ADR-033: the connections earlier versions registered for every project, at user scope in
 // `~/.claude.json` and in `~/.codex/config.toml`. They are recognised by their whole content, `env`
@@ -16,46 +15,11 @@ interface Server {
 }
 
 /** The programs by the names of their connections, as the user knows them. */
-export const PROGRAMS: Record<string, string> = {
-  rhino: 'Rhino',
-  cordyceps: 'Grasshopper',
-  blender: 'Blender',
-};
-
-export const CORDYCEPS_URL = 'http://127.0.0.1:26929/mcp';
-
-/** The same as the user says them to Claude ("라이노 이전 MCP 연결을 지워 주세요"). */
-export const SPOKEN: Record<string, string> = {
-  rhino: '라이노',
-  cordyceps: '그래스호퍼',
-  blender: '블렌더',
-};
-
-const RHINO_ENV = { RHINO_MCP_HOST: '127.0.0.1' };
-const BLENDER_ENV = { DISABLE_TELEMETRY: 'true' };
-/** The only one ever registered for every project; 2.x goes into projects alone (ADR-033). */
-const BLENDER_PACKAGE = 'blender-mcp@1.5.5';
-
-/** Every form a released version wrote. The launcher's path may hold %NAME% variables. */
-export const WRITTEN: Record<string, Server[]> = {
-  rhino: [
-    { command: 'uv', args: [...LAUNCHER_RUN, RHINOMCP_LAUNCHER], env: RHINO_ENV },
-    // 0.3.5
-    { command: 'uvx', args: ['rhinomcp'], env: RHINO_ENV },
-    // 0.3.0 to 0.3.3
-    { command: 'uvx', args: ['rhinomcp@0.4.1.1'], env: RHINO_ENV },
-  ],
-  cordyceps: [{ url: CORDYCEPS_URL }],
-  blender: [
-    {
-      command: 'uvx',
-      args: ['--with', 'mcp==1.30.0', BLENDER_PACKAGE],
-      env: BLENDER_ENV,
-    },
-    // Before the SDK was pinned.
-    { command: 'uvx', args: [BLENDER_PACKAGE], env: BLENDER_ENV },
-  ],
-};
+const PROGRAMS: Record<string, string> = checkFacts.sharedMcp.programs;
+/** The same as the user says them to Claude. */
+const SPOKEN: Record<string, string> = checkFacts.sharedMcp.spoken;
+/** Every form a released version wrote. */
+const WRITTEN: Record<string, Server[]> = checkFacts.sharedMcp.written;
 
 /** One spelling for a path: Windows ignores its case and which way the slashes lean. */
 const normal = (text: string) => text.replaceAll('/', '\\').toLowerCase();

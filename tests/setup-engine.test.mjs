@@ -309,7 +309,8 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
       },
     ],
   });
-  test('both engines answer the same and leave the same files', () =>
+  const both = rustOnly('the Rust engine is compared with it');
+  test('both engines answer the same and leave the same files', both, () =>
     compareEngines({
       alike,
       prepare: ({ directory, home }) => {
@@ -365,7 +366,8 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
           answers.push([method, path, await ask(method, '/api/v1/setup' + path, ...body)]);
         return JSON.parse(alike(JSON.stringify(answers)));
       },
-    }));
+    }),
+  );
 
   test('turning a switch off is seen by the engine itself', async (t) => {
     const home = join(root, 'home');

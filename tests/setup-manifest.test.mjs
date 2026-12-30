@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { checkFacts, installFacts } from '../src/core/setup-manifest.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
 
 const byId = new Map(catalog.items.map((item) => [item.id, item]));
@@ -203,9 +205,42 @@ test('Claude Code tries the restore of a stopped update before the install scrip
   );
 });
 
-test('the catalog holds no personal paths', () => {
-  assert.doesNotMatch(
-    readFileSync(new URL('../src/core/setup/manifest.ts', import.meta.url), 'utf8'),
-    /C:\\\\Users|\/Users\//,
-  );
+test('the facts of the setup hold no personal paths', () => {
+  const folder = new URL('../setup-manifest/', import.meta.url);
+  const files = readdirSync(folder, { recursive: true }).filter((name) => /\.\w+$/.test(name));
+  assert.ok(files.length > 5);
+  for (const name of files)
+    assert.doesNotMatch(
+      readFileSync(new URL(name.replaceAll('\\', '/'), folder), 'utf8'),
+      /C:\\{1,2}Users|\/Users\//,
+      name,
+    );
+});
+
+test('a line of a PowerShell script ends where the next can follow without a space', () => {
+  const folder = new URL('../setup-manifest/scripts/', import.meta.url);
+  for (const name of readdirSync(folder).filter((file) => file.endsWith('.ps1'))) {
+    const lines = readFileSync(new URL(name, folder), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'));
+    for (const [index, line] of lines.slice(0, -1).entries())
+      assert.ok(/[;{}|,]$/.test(line) || lines[index + 1].startsWith('}'), `${name}: ${line}`);
+  }
+});
+
+const isWindows = process.platform === 'win32';
+test('PowerShell can read each of its scripts once it is one line', { skip: !isWindows }, () => {
+  const scripts = [
+    checkFacts.snapshotScript,
+    installFacts.inUse.look,
+    ...Object.values(installFacts.userSettings),
+  ];
+  assert.equal(scripts.length, 7);
+  // It is only made, never started.
+  const make =
+    "$ErrorActionPreference='Stop';$input|Out-String|ConvertFrom-Json|" +
+    'ForEach-Object{$_}|ForEach-Object{[void][scriptblock]::Create($_)}';
+  const args = ['-NoProfile', '-NonInteractive', '-Command', make];
+  execFileSync('powershell.exe', args, { input: JSON.stringify(scripts), windowsHide: true });
 });
