@@ -54,7 +54,13 @@ Treat invitation links and tokens as secrets. Never repeat them in chat, files, 
 - 남은 일: 구조 검토 회신 기다림 (외부)
 ```
 
-It opens with `완료:`, `진행:` or `막힘:`. Tick what is done in the body, and move the status when it is true: `진행 중` on starting, `검토 요청` when someone has to look. Closing an 업무 is the person's word.
+It opens with `완료:`, `진행:` or `막힘:`. Tick what is done in the body, and move the status when it is true: `진행 중` on starting, `검토 요청` when someone has to look.
+
+**When a piece of work ends**, bring its 업무 up to date in the same turn: status, ticks, what is left, who does it, and a date only where something outside fixes it.
+- **Close it yourself**, with one line saying why, when it is finished and checked, overtaken, or answered in the tab.
+- **Two about the same thing**: merge into the older and name it in the closed one. No open point or answer gets lost.
+- **Not yours to close**: one that another person does or checks (ask in a comment), one that waits for the person's choice, one whose end releases, pays, sends or deletes something.
+- Close, never delete.
 
 **Code work** (a project with a repository): the small steps live in GitHub issues and pull requests, the 업무 stays the goal.
 - Before opening an issue, find the 업무 it serves, or propose one.

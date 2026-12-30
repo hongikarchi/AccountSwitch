@@ -1,4 +1,4 @@
-//! Reading what the programs print, as the patterns of today's engine do.
+//! Reading what the programs print, as the patterns of the Node engine do.
 
 /// Whether one of these is in the text, in any letter case. `words` are written in small letters.
 pub fn contains(text: &str, words: &[&str]) -> bool {

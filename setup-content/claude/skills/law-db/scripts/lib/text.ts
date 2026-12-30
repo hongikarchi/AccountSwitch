@@ -5,7 +5,7 @@
 // (The order follows the normalisation step of legalize-kr and korean-law-mcp (MIT); no code copied.)
 
 /** The middle dot that dominates law text (U+318D). Every variant is folded into it. */
-export const MIDDLE_DOT = 'ㆍ';
+const MIDDLE_DOT = 'ㆍ';
 const MIDDLE_DOT_VARIANTS = /[·・･‧∙⋅]/gu;
 const DASH_VARIANTS = /[‐‑‒–—―﹘﹣－]/gu;
 const SPACE_VARIANTS = /[  -​  　]/gu;

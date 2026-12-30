@@ -9,7 +9,7 @@ import { DomainError } from '../core/errors.ts';
  * Answers one address: what it returns goes out as JSON with status 200, a DomainError as its
  * code. access.ts has let the request in before this is called.
  */
-export type Handler = (request: IncomingMessage, url: URL, response: ServerResponse) => unknown;
+type Handler = (request: IncomingMessage, url: URL, response: ServerResponse) => unknown;
 /** By method and path: `GET /api/v1/setup`. */
 export type Routes = Record<string, Handler | undefined>;
 

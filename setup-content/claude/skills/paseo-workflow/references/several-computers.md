@@ -26,7 +26,7 @@ The **hub** is the computer the coordinator runs on. The **other computer** is t
 | It is online | `list_hosts` |
 | The repository has a project there, and its checkout's path | `list_workspaces` with `serverId`, `includeBackground: true` and `limit: 100`; when it has none, below |
 | It does not sleep during long work | ask the user |
-| `gh` is signed in, Claude Code is current, the backup folder is set (`git config paseo-workflow.backupDir`, a per-PC value: `SKILL.md` section 1, step 3) | the first lines of the brief: the agent checks them there and reports what is missing |
+| `gh` is signed in, Claude Code is current, the backup folder is set (`git config paseo-workflow.backupDir`, a per-PC value: `setup.md`, step 3) | the first lines of the brief: the agent checks them there and reports what is missing |
 | No `ANTHROPIC_API_KEY` overrides the subscription login | below |
 | It has room for one more running agent, the hub too | below |
 
@@ -72,4 +72,4 @@ Where the plugin of `SKILL.md` section 3, step 4 is installed there too, the wor
 3. Its brief: the workspace ID and worktree path to archive; follow `SKILL.md` section 3, step 3; no `force`; report `removedDirectory`; "you are a helper, not the coordinator: rename nothing, change no code".
 4. Reuse the same helper for the next archive. The user closes its tab when it is no longer needed.
 
-On Windows a folder stayed behind once after the archive (git said "Invalid argument"). Section 3, step 3.4 says how to check and remove it.
+On Windows a folder stayed behind once after the archive (git said "Invalid argument"). `archive.md` says how to check and remove it.

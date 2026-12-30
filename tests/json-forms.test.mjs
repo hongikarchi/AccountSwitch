@@ -1,4 +1,4 @@
-// `tests/helpers/engine/json-forms.json` says what today's engine makes of a JSON file when it reads and
+// `tests/helpers/engine/json-forms.json` says what the Node engine makes of a JSON file when it reads and
 // writes it. `src/engine/src/json.rs` is tested against the same table, so this shows that the table is
 // true (ADR-055).
 import assert from 'node:assert/strict';

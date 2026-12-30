@@ -60,7 +60,7 @@ pub fn permissions_done() -> Option<PathBuf> {
 }
 
 /// Where a question for a service goes. One that the test names no address for is refused and written
-/// down, as `no-network.mjs` does for today's engine.
+/// down, as `no-network.mjs` does for the Node engine.
 pub fn address(url: &str) -> io::Result<String> {
     let host = url.split('/').nth(2).unwrap_or_default();
     let given = given();
@@ -81,9 +81,16 @@ pub fn clock() -> i64 {
 
 /// Whether the test holds this file, as another program does on Windows: it cannot be replaced.
 pub fn held(file: &Path) -> bool {
-    let named = given()["held"].as_str().map(fs::read_to_string);
+    let given = given();
+    let named = given["held"].as_str().map(fs::read_to_string);
     let named = named.and_then(|named| fs::canonicalize(named.ok()?).ok());
-    named.is_some() && fs::canonicalize(file).ok() == named
+    let is_held = named.is_some() && fs::canonicalize(file).ok() == named;
+    if let (true, Some(tried)) = (is_held, given["tried"].as_str()) {
+        let tried = File::options().create(true).append(true).open(tried);
+        let written = tried.and_then(|mut tried| writeln!(tried));
+        written.expect("the test's folder can be written to");
+    }
+    is_held
 }
 
 /// Writes down what would open a window, and starts something that ends as the test says.
