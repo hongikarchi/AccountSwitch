@@ -11,7 +11,7 @@ import { rawMeta } from './meta.ts';
 import type { RawMeta } from './meta.ts';
 import { flatLines, mergeRows, parseRows, tableText } from './tables.ts';
 
-export type UnitKind = 'article' | 'para' | 'item' | 'sub' | 'table' | 'addenda';
+type UnitKind = 'article' | 'para' | 'item' | 'sub' | 'table' | 'addenda';
 
 export interface Unit {
   ref: string;
@@ -64,13 +64,13 @@ type NewUnit = Omit<Unit, 'ord' | 'hash' | 'text' | 'label' | 'deleted'> & {
   deleted?: boolean;
 };
 
-export interface Builder {
+interface Builder {
   docId: string;
   units: Unit[];
   add(u: NewUnit): Unit;
 }
 
-export function builder(docId: string): Builder {
+function builder(docId: string): Builder {
   const units: Unit[] = [];
   return {
     docId,
@@ -92,7 +92,7 @@ export function builder(docId: string): Builder {
 }
 
 /** Joins the text of lower units upward and hashes. 부칙 are not joined (their lines are as written). */
-export function assemble(units: Unit[]): void {
+function assemble(units: Unit[]): void {
   const children = new Map<string, Unit[]>();
   for (const u of units) {
     if (!u.parentRef) continue;
@@ -116,7 +116,7 @@ export function assemble(units: Unit[]): void {
 }
 
 /** Refs must be unique. When the text uses one number twice, the later one gets -2 and both stay. */
-export function decollide(units: Unit[]): string[] {
+function decollide(units: Unit[]): string[] {
   const seen = new Set<string>();
   const renamed = new Map<string, string>();
   const hits: string[] = [];
@@ -371,7 +371,7 @@ export function plainItems(text: string): { no: string; start: number; body: str
 }
 
 /** One plain article (ordinance, administrative rule, notice) → paragraphs and items. */
-export function splitPlainArticle(
+function splitPlainArticle(
   b: Builder,
   artRef: string,
   title: string,
@@ -503,7 +503,7 @@ function normalizeNoticeBody(b: Builder, root: Record<string, unknown>): void {
   });
 }
 
-export interface NormalizeContext {
+interface NormalizeContext {
   /** The stored document id; made from the answer's name when absent. */
   docId?: string;
 }

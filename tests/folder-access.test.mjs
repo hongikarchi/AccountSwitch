@@ -476,7 +476,7 @@ function permissionsOf(root, paths) {
 }
 
 // Only here, while there are two engines: what they leave is the same to the letter.
-const twoEngines = { skip: (!windows || engine !== 'rust') && "compared with today's engine" };
+const twoEngines = { skip: (!windows || engine !== 'rust') && 'compared with the Node engine' };
 test(
   'both engines leave the same permissions, and one has nothing to do after the other',
   twoEngines,
@@ -518,7 +518,7 @@ test(
         ['node', 'rust'].map(async (by) => {
           const place = home();
           const folder = make(place) ?? place.directory;
-          // What the state has, and what both make; today's engine makes more by and by.
+          // What the state has, and what both make; the Node engine makes more by and by.
           const own = ['profiles', 'launch.json'].map((name) => join(basename(folder), name));
           const paths = ['.', ...own, ...readdirSync(place.root, { recursive: true })];
           const all = () => permissionsOf(place.root, paths);

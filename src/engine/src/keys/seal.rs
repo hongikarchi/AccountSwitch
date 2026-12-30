@@ -208,7 +208,7 @@ mod tests {
             assert!(open(&key, "MY_KEY", "value", &BASE64.encode(&bytes[..at])).is_none());
         }
         assert!(open(&key, "MY_KEY", "value", "not base64").is_none());
-        // Today's engine takes a sealed value of no length for a damaged one, and never writes one.
+        // The Node engine takes a sealed value of no length for a damaged one, and never writes one.
         let empty = seal(&key, "MY_KEY", "value", "");
         assert!(open(&key, "MY_KEY", "value", &empty).is_none());
     }

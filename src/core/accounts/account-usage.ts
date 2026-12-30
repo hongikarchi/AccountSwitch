@@ -24,7 +24,7 @@ const HYSTERESIS = 10;
 /** How long auto switch goes by the last numbers of an account that could not be read since. */
 const UNREAD_MS = 10 * 60_000;
 
-export interface UsageWindow {
+interface UsageWindow {
   percent: number;
   resetsAt: string | null;
   /** Codex: how long the service says this window is. */
@@ -61,7 +61,7 @@ const settingsSchema = z.object({
   autoSwitch: z.boolean().default(false),
   threshold: z.number().int().min(50).max(100).default(90),
 });
-export type UsageSettings = z.infer<typeof settingsSchema>;
+type UsageSettings = z.infer<typeof settingsSchema>;
 
 /** The use that counts: the higher of the 5-hour and the 7-day one. */
 export const load = (usage: AccountUsage) =>

@@ -8,7 +8,7 @@ import { docId as makeDocId } from './ref.ts';
 import { docKey } from './text.ts';
 import type { Unit } from './normalize.ts';
 
-export type RelationType =
+type RelationType =
   | 'delegates'
   | 'references'
   | 'applies'
@@ -16,7 +16,7 @@ export type RelationType =
   | 'exception'
   | 'hierarchy';
 
-export interface Relation {
+interface Relation {
   fromRef: string;
   toRef: string | null;
   toDocument: string | null;
@@ -24,7 +24,7 @@ export interface Relation {
   phrase: string;
 }
 
-export interface RelationContext {
+interface RelationContext {
   docId: string;
   name: string;
   /** Known law documents: doc key → document id */
@@ -32,7 +32,7 @@ export interface RelationContext {
 }
 
 /** `건축법 시행령` → its law `건축법`; `건축법 시행규칙` → the decree `건축법 시행령`. */
-export function parentLawName(name: string): string | null {
+function parentLawName(name: string): string | null {
   const n = name.trim();
   if (/\s*시행령$/u.test(n)) return n.replace(/\s*시행령$/u, '');
   if (/\s*시행규칙$/u.test(n)) return n.replace(/\s*시행규칙$/u, ' 시행령');

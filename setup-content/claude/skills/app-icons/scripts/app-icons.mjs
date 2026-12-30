@@ -36,7 +36,7 @@ export const ICNS_TYPES = [
   ['ic10', 1024],
 ];
 /** Apple's icon grid: the shape takes 824 of 1024 px, so it matches other apps in the Dock. */
-export const DEFAULT_MAC_PADDING = 100;
+const DEFAULT_MAC_PADDING = 100;
 
 const SKILL_DIR = fileURLToPath(new URL('..', import.meta.url));
 
@@ -123,7 +123,7 @@ export function encodeIco(frames) {
 }
 
 /** Write an ICNS from entries `{ type, png }`: a header, then each entry's type, length and data. */
-export function encodeIcns(entries) {
+function encodeIcns(entries) {
   const parts = entries.map(({ type, png }) => {
     const head = Buffer.alloc(8);
     head.write(type, 0, 'latin1');
@@ -174,7 +174,7 @@ export function draw(Resvg, svg, size, padding = 0) {
 }
 
 /** Keep only the coverage of a drawing and fill it with one color: the monochrome tray icons. */
-export function monochrome(rgba, [red, green, blue]) {
+function monochrome(rgba, [red, green, blue]) {
   const out = Buffer.alloc(rgba.length);
   for (let offset = 0; offset < rgba.length; offset += 4) {
     if (rgba[offset + 3] === 0) continue;
@@ -237,7 +237,7 @@ export function buildIconSet(Resvg, { logo, tray = logo, macPadding = DEFAULT_MA
 
 // --- The rasterizer: the pinned package, from wherever it already is, else fetched into the cache
 
-export function cacheDir(env = process.env, platform = process.platform) {
+function cacheDir(env = process.env, platform = process.platform) {
   if (env.APP_ICONS_CACHE) return resolve(env.APP_ICONS_CACHE);
   const base =
     platform === 'win32'
@@ -260,7 +260,7 @@ function tryLoad(from) {
 }
 
 /** The Resvg class of the pinned version. Fetches it with npm on the first run (network once). */
-export function loadResvg(log = (line) => process.stderr.write(line + '\n')) {
+function loadResvg(log = (line) => process.stderr.write(line + '\n')) {
   const found = tryLoad(import.meta.url);
   if (found) return found;
   const dir = cacheDir();

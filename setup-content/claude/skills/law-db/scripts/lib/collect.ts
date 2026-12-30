@@ -10,7 +10,7 @@ import { safeSegment } from './archive.ts';
 import type { Archive, ArchiveKind, DocumentEntry, RecordResult } from './archive.ts';
 import type { DrfClient, DrfTarget, SearchHit } from './drf.ts';
 
-export function targetOf(kind: ArchiveKind): DrfTarget {
+function targetOf(kind: ArchiveKind): DrfTarget {
   return kind === 'ordin' ? 'ordin' : kind === 'admrul' ? 'admrul' : 'law';
 }
 
@@ -52,7 +52,7 @@ export function entryFor(
   };
 }
 
-export interface Identified {
+interface Identified {
   entry: DocumentEntry | null;
   /** Names that came close, when nothing matched exactly. */
   near: string[];
@@ -90,7 +90,7 @@ export async function identify(
   return { entry: null, near: [...near] };
 }
 
-export interface CheckItem {
+interface CheckItem {
   docId: string;
   local: string | null;
   latest: string | null;
@@ -173,7 +173,7 @@ export async function checkStaleness(
   return items;
 }
 
-export interface FetchItem {
+interface FetchItem {
   docId: string;
   ok: boolean;
   results: RecordResult[];

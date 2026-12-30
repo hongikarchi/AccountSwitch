@@ -325,7 +325,7 @@ const PROPOSED =
   'Take the proposed place (add the row as `{ "from", "to" }` to `moves` in `structure-plan.json`), choose another place, or state the folder in `structure.json`.';
 
 /** What would move where, what looks like a leftover and what the person decides. Reads only. */
-export function makePlan(root) {
+function makePlan(root) {
   const result = checkStructure(root);
   // A file a design system brought stays where its mapping put it: `design-system update` finds it
   // there and nowhere else.

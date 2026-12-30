@@ -35,7 +35,7 @@ export const CONFIG = 'structure.json';
 /** What `design-system add` writes: the mapping, the source, and every file it brought. */
 export const DESIGN_SYSTEM = 'design-system.json';
 /** A design system's own repository: which of its files go where when a project brings it in. */
-export const DESIGN_SYSTEM_MAP = 'design-system.map.json';
+const DESIGN_SYSTEM_MAP = 'design-system.map.json';
 
 /** Files any project may have at its root. A language and a template add their own. */
 export const ROOT_FILES = [
@@ -259,9 +259,9 @@ const REASON = {
 const SCREEN_EXT = new Set(['.html', '.tsx', '.jsx', '.vue', '.svelte']);
 
 /** Files smaller than this are not compared: a one-line file can be the same as another by chance. */
-export const DUPLICATE_BYTES = 100;
+const DUPLICATE_BYTES = 100;
 /** A file larger than this does not belong in git. */
-export const HEAVY_BYTES = 10 * 1024 * 1024;
+const HEAVY_BYTES = 10 * 1024 * 1024;
 const HEAVY_EXT = new Set(
   '.3dm .3dmbak .dwg .rvt .skp .blend .psd .psb .ai .indd .zip .7z .rar'.split(' '),
 );
@@ -557,7 +557,7 @@ function readJson(file) {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** Template rules by name: copies beside this file first, then the skill's own templates. */
-export function loadTemplates() {
+function loadTemplates() {
   const found = new Map();
   for (const entry of fs.readdirSync(HERE)) {
     const name = /^check-structure\.([a-z0-9-]+)\.json$/.exec(entry)?.[1];
@@ -622,7 +622,7 @@ function mergeRules(languages, sources) {
  * What the project is: its files, its parts with their rules, its exceptions, and the lines
  * saying what was stated and what was assumed.
  */
-export function readProject(root) {
+function readProject(root) {
   const findings = [];
   const assumed = [];
   const all = listFiles(root);
