@@ -142,7 +142,8 @@ function takeAway() {
     # The C runtime, which a fresh Windows does not have: what we ship has to start without it.
     Get-ItemProperty $keys | ? { $_.DisplayName -match '^Microsoft Visual C\+\+ .* Runtime' -and $_.PSChildName -like '{*' } | % {
       Start-Process msiexec "/x $($_.PSChildName) /qn /norestart" -Wait }
-    if (Test-Path "$env:SystemRoot\System32\vcruntime140.dll") { throw 'vcruntime140.dll is still there' }
+    'vcruntime140', 'vcruntime140_1', 'msvcp140', 'msvcp140_1', 'msvcp140_2' | % { "$env:SystemRoot\System32\$_.dll" } |
+      ? { Test-Path $_ } | % { Move-Item $_ "$_.away" }
     # As on a Windows for people, where nobody has set it.
     Remove-ItemProperty 'HKLM:\SOFTWARE\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell' ExecutionPolicy`);
   if (withoutWinget)
@@ -372,6 +373,15 @@ function lookAtLog(data) {
   return row('log').wrong.length ? '(not shown)' : log;
 }
 
+/**
+ * How many questions about a newest version GitHub still answers this address: 60 an hour, which the
+ * computers of other people's runs share. At 0 the items from GitHub fail, whatever the engine does.
+ */
+async function questionsLeft() {
+  const answer = await fetch('https://api.github.com/rate_limit', {});
+  return (await answer.json()).resources.core.remaining;
+}
+
 let engine;
 let log = '';
 /** The programs that the engine started. */
@@ -393,6 +403,7 @@ async function trial() {
     python3: inNewShell('python3 --version'),
   };
 
+  const left = await questionsLeft();
   const before = await engine.check();
   const first = await install(engine, items, () => {
     for (const [, , name] of startedBy(engine.id)) seen.add(name.replace(/\.exe$/, ''));
@@ -421,6 +432,9 @@ async function trial() {
     if (said && is.foundVersion && !(id in APPS))
       expect(id, said.includes(is.foundVersion), `a new terminal says ${said.split('\n')[0]}`);
   }
+  const leftNow = await questionsLeft();
+  row("GitHub's answers left").after = `${left}, then ${leftNow}`;
+  expect("GitHub's answers left", leftNow, 'none, so the items from GitHub fail: the runner');
   if (!mac) await installControl(engine);
   lookAtSettings(old);
   const started = running().filter(([, , name]) => /^(Paseo|DesignSystem|KnowThings)/.test(name));
