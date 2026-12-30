@@ -1,6 +1,6 @@
 # ADR-047 A project keeps the design system files it chose
 
-Status: accepted, 2026-12-26 (#371). The behavior is in the `code-manager` skill, ["Design system (web template)"](../../setup-content/claude/skills/code-manager/SKILL.md#design-system-web-template).
+Status: accepted, 2026-12-26 (#371). The behavior is in the `code-manager` skill, [`references/design-system.md`](../../setup-content/claude/skills/code-manager/references/design-system.md).
 
 ## Context
 

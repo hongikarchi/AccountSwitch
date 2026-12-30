@@ -362,7 +362,7 @@ test('the skill ships the script, and both teardown lines point at it', () => {
   const inBundle = 'claude/skills/paseo-workflow/scripts/worktree-backup.mjs';
   assert.equal(content.get(inBundle), fs.readFileSync(SCRIPT, 'utf8'));
   // Other projects call the installed copy; the skill's `paseo.json` example names that path.
-  const skill = content.get('claude/skills/paseo-workflow/SKILL.md');
+  const skill = content.get('claude/skills/paseo-workflow/references/setup.md');
   assert.ok(
     skill.includes(`homedir()+'/.claude/skills/paseo-workflow/scripts/worktree-backup.mjs'`),
   );
