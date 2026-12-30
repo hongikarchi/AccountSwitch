@@ -15,7 +15,7 @@ import { extractRelations } from './relations.ts';
 import { articleLabel, docId as makeDocId, parseRef, sourceUrlFor } from './ref.ts';
 import type { ParsedRef, SourceKind } from './ref.ts';
 
-export const SCHEMA = `
+const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE documents (
   id TEXT PRIMARY KEY,
@@ -71,7 +71,7 @@ CREATE INDEX changes_ref ON changes(ref);
 type Status = 'in-force' | 'not-yet' | 'repealed';
 
 /** Status as of the build day: the pointer is in force, later dates not yet, the rest replaced. */
-export function versionStatus(index: ArchiveIndex, effective: string, day: string): Status {
+function versionStatus(index: ArchiveIndex, effective: string, day: string): Status {
   if (effective === index.current) return 'in-force';
   if (effective > day.replace(/-/gu, '')) return 'not-yet';
   return 'repealed';
@@ -80,7 +80,7 @@ export function versionStatus(index: ArchiveIndex, effective: string, day: strin
 const SEARCHABLE = (u: Unit) =>
   u.kind === 'article' || u.kind === 'table' || (u.kind === 'addenda' && !u.parentRef);
 
-export function documentKind(kind: ArchiveKind, name: string): string {
+function documentKind(kind: ArchiveKind, name: string): string {
   if (kind !== 'law') return kind;
   if (/시행령$/u.test(name)) return 'decree';
   if (/시행규칙$/u.test(name)) return 'rule';
@@ -98,7 +98,7 @@ export interface TierLink {
   title: string | null;
 }
 
-export interface BuildInput {
+interface BuildInput {
   archive: Archive;
   dbPath: string;
   today?: string;
@@ -107,7 +107,7 @@ export interface BuildInput {
   tiers?: TierFile[];
 }
 
-export interface BuildSummary {
+interface BuildSummary {
   documents: number;
   versions: number;
   units: number;
@@ -120,7 +120,7 @@ export interface BuildSummary {
   checks: GateCheck[];
 }
 
-export interface GateCheck {
+interface GateCheck {
   id: string;
   pass: boolean;
   detail: string;
@@ -453,7 +453,7 @@ const UNIT_SQL = `SELECT u.version_id, u.ref, u.label, u.title, u.text, u.art_ef
   FROM units u JOIN versions v ON v.id = u.version_id JOIN documents d ON d.id = u.document_id WHERE u.ref = ?`;
 
 /** The document id a parsed ref names, matching stored documents loosely when the exact key is not there. */
-export function resolveDocument(db: DatabaseSync, p: ParsedRef): string | null {
+function resolveDocument(db: DatabaseSync, p: ParsedRef): string | null {
   const exact = makeDocId(p.scheme, p.doc, p.region);
   if (one(db, 'SELECT 1 AS x FROM documents WHERE id = ?', exact)) return exact;
   const want = matchKey(p.scheme === 'ordin' ? `${p.region}${p.doc}` : p.doc);
@@ -611,7 +611,7 @@ export function lookup(
 
 // ---------- search ----------
 
-export interface Hit {
+interface Hit {
   ref: string;
   lawName: string;
   label: string;

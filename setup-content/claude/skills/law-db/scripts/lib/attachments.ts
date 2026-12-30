@@ -22,7 +22,7 @@ import { HEADERS } from './drf.ts';
 
 export const KORDOC = 'kordoc@4';
 
-export interface TableIndexEntry {
+interface TableIndexEntry {
   ref: string;
   file: string;
   source: string;

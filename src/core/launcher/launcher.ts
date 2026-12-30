@@ -21,7 +21,7 @@ const PROGRAM_VARIABLE = 'ACCOUNTSWITCH_LAUNCH_PROGRAM';
  * `^"` is a literal quote for the inner command line and does not end a quoted part of the outer
  * one. /S makes the inner cmd strip exactly the outermost pair, whatever the path holds.
  */
-export const LAUNCH_ARGUMENTS = `/D /S /V:OFF /C "start "%${TITLE_VARIABLE}%" "%ComSpec%" /D /S /V:OFF /K ^"^"%^${PROGRAM_VARIABLE}%^"^""`;
+const LAUNCH_ARGUMENTS = `/D /S /V:OFF /C "start "%${TITLE_VARIABLE}%" "%ComSpec%" /D /S /V:OFF /K ^"^"%^${PROGRAM_VARIABLE}%^"^""`;
 
 /** Why a folder cannot be used, or undefined when it can. */
 export function folderProblem(folder: string) {
@@ -40,18 +40,18 @@ export function folderProblem(folder: string) {
 }
 
 /** `Claude Code - <folder name>`; a drive root has no name of its own. */
-export function launchTitle(folder: string, provider: Provider = 'claude-cli') {
+function launchTitle(folder: string, provider: Provider = 'claude-cli') {
   const name = provider === 'codex-cli' ? 'Codex' : 'Claude Code';
   return `${name} - ${win32.basename(folder) || folder}`;
 }
 
 /** The absolute cmd.exe: never found by name, since the chosen folder is searched first. */
-export function commandProcessor(source: NodeJS.ProcessEnv = process.env) {
+function commandProcessor(source: NodeJS.ProcessEnv = process.env) {
   return win32.join(source.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
 }
 
 /** The npm package a codex.exe lies in, or undefined when it came some other way. */
-export function codexPackageRoot(program: string) {
+function codexPackageRoot(program: string) {
   return /^(.*[\\/]node_modules[\\/]@openai[\\/]codex)[\\/]node_modules[\\/]/i.exec(program)?.[1];
 }
 
@@ -59,7 +59,7 @@ export function codexPackageRoot(program: string) {
  * The terminal's environment: the subscription login in use, never a folder or key inherited from
  * another session (CLAUDECODE would make Claude Code refuse to start, as if nested).
  */
-export function launchEnvironment(
+function launchEnvironment(
   folder: string,
   program: string,
   source: NodeJS.ProcessEnv = process.env,

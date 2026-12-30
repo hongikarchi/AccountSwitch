@@ -17,7 +17,7 @@ const CLI_TIMEOUT_MS = 30_000;
 const DAEMON_WAIT_MS = 20_000;
 
 /** The agent link the running Paseo window opens, as Paseo's own `buildAgentDeepLink`. */
-export function agentLink(serverId: string, agentId: string) {
+function agentLink(serverId: string, agentId: string) {
   return `paseo://h/${encodeURIComponent(serverId)}/agent/${encodeURIComponent(agentId)}`;
 }
 
@@ -25,7 +25,7 @@ export function agentLink(serverId: string, agentId: string) {
  * The CLI's environment: without the marks of a Paseo agent this engine may have been started
  * from, which would make the CLI act in that agent's workspace whatever the path says (measured).
  */
-export function paseoEnvironment(source: NodeJS.ProcessEnv, extra: NodeJS.ProcessEnv = {}) {
+function paseoEnvironment(source: NodeJS.ProcessEnv, extra: NodeJS.ProcessEnv = {}) {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(source))
     if (
@@ -38,7 +38,7 @@ export function paseoEnvironment(source: NodeJS.ProcessEnv, extra: NodeJS.Proces
 }
 
 /** The desktop app's environment: Electron, not Node (as Paseo's `cleanEnvForDesktopLaunch`). */
-export function desktopEnvironment(source: NodeJS.ProcessEnv) {
+function desktopEnvironment(source: NodeJS.ProcessEnv) {
   const env = paseoEnvironment(source);
   for (const key of Object.keys(env))
     if (/^(ELECTRON_RUN_AS_NODE|ELECTRON_NO_ATTACH_CONSOLE|PASEO_NODE_ENV)$/i.test(key))

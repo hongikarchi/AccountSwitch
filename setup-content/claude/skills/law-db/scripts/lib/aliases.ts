@@ -6,7 +6,7 @@ import { docKey, matchKey } from './text.ts';
 
 const SUFFIXES = ['시행규칙', '시행령'];
 
-export interface AliasFile {
+interface AliasFile {
   alias: Record<string, string[]>;
 }
 

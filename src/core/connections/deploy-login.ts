@@ -39,7 +39,7 @@ const CLOUDFLARE_DROPPED = [
   'CI',
 ];
 
-export function cloudflareEnvironment(source: NodeJS.ProcessEnv = process.env) {
+function cloudflareEnvironment(source: NodeJS.ProcessEnv = process.env) {
   return withoutVariables(source, CLOUDFLARE_DROPPED, {
     ...QUIET,
     WRANGLER_HIDE_BANNER: 'true',
@@ -147,7 +147,7 @@ const VERCEL_DROPPED = [
   'CI',
 ];
 
-export function vercelEnvironment(source: NodeJS.ProcessEnv = process.env) {
+function vercelEnvironment(source: NodeJS.ProcessEnv = process.env) {
   return withoutVariables(source, VERCEL_DROPPED, { ...QUIET, VERCEL_TELEMETRY_DISABLED: '1' });
 }
 

@@ -119,7 +119,7 @@ fn minutes(count: u32) -> Duration {
 static ACCOUNTS: OnceLock<Accounts> = OnceLock::new();
 
 /// The locks are taken in this order: `login_lock`, `low_usage`, `state`. The state is held for what
-/// today's engine does in one go, so also while files are written, but never while a program or a service
+/// the Node engine does in one go, so also while files are written, but never while a program or a service
 /// is waited for (only the macOS keychain is one) and never while another part is asked.
 struct Accounts {
     /// The app's data folder.
