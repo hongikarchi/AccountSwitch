@@ -6,6 +6,7 @@ import {
   cpSync,
   createReadStream,
   createWriteStream,
+  fchmodSync,
   fstatSync,
   mkdirSync,
   openSync,
@@ -15,6 +16,7 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -38,7 +40,10 @@ export interface InstallFiles {
    * be read this moment is not an empty file, and writing on that belief would lose it.
    */
   read: (path: string) => Buffer | undefined;
-  /** Replaces the file in one step, creating folders. A symbolic link stays one. */
+  /**
+   * Replaces the file in one step, creating folders. A symbolic link stays one, and the file keeps
+   * its mode.
+   */
   write: (path: string, data: Buffer | string) => void;
   copy: (from: string, to: string) => void;
   copyTree: (from: string, to: string) => void;
@@ -84,6 +89,13 @@ export const ITEM_TIMEOUT_MS = 15 * 60 * 1000;
 export const CANCEL_GRACE_MS = 30 * 1000;
 export const STOP_GRACE_MS = 10 * 1000;
 
+/** The mode of a file that is there. Windows has none. */
+function modeOf(path: string) {
+  if (process.platform === 'win32') return undefined;
+  const found = statSync(path, { throwIfNoEntry: false });
+  return found && found.mode & 0o7777;
+}
+
 export const realInstallFiles: InstallFiles = {
   read: (path) => {
     try {
@@ -102,7 +114,15 @@ export const realInstallFiles: InstallFiles = {
     }
     mkdirSync(dirname(target), { recursive: true });
     const temporary = `${target}.${process.pid}.tmp`;
-    writeFileSync(temporary, data);
+    const mode = modeOf(target);
+    const file = openSync(temporary, 'w', mode);
+    try {
+      // Before anything is in it. The umask can have taken some of the mode away.
+      if (mode !== undefined) fchmodSync(file, mode);
+      writeFileSync(file, data);
+    } finally {
+      closeSync(file);
+    }
     renameSync(temporary, target);
   },
   copy: (from, to) => copyFileSync(from, to),

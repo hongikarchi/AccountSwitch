@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::{
     files::{self, Untouchable},
-    step::{clean_up, downloads_folder, judge, Call, Context, Outcome},
+    step::{clean_up, downloads_folder, judge, Call, Context, Outcome, SESSION},
 };
 use crate::{
     running::Cancel,
@@ -278,7 +278,7 @@ impl Drop for Attached<'_> {
                 folder: None,
                 environment: &[],
             };
-            let ended = pc::run(&request, &Cancel::default());
+            let ended = pc::run_without(&[SESSION], &request, &Cancel::default());
             log::result(&ended, false, true);
             if ended.is_ok_and(|it| it.code == Some(0)) {
                 return;
@@ -501,7 +501,12 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("accountswitch-mac-{}", new_mark()));
         computer::start(&folder.join("data"));
         fs::create_dir_all(downloads_folder()).unwrap();
-        for (name, part) in [("unpack", unpacks as fn(&str)), ("image", takes_an_app)] {
+        let parts = [
+            ("unpack", unpacks as fn(&str)),
+            ("image", takes_an_app),
+            ("profile", keeps_the_mode_of_a_profile),
+        ];
+        for (name, part) in parts {
             let folder = folder.join(name);
             fs::create_dir_all(&folder).unwrap();
             part(folder.to_str().unwrap());
@@ -535,6 +540,28 @@ mod tests {
         // What it was made from, the archive, and the two places.
         assert_eq!(count_in(folder), 4);
         assert_eq!(count_in(format!("{folder}/new/bin")), 1);
+    }
+
+    fn keeps_the_mode_of_a_profile(folder: &str) {
+        std::env::set_var("SHELL", "/bin/zsh");
+        std::env::set_var("ZDOTDIR", folder);
+        let (kept, profile) = (format!("{folder}/kept"), format!("{folder}/.zshrc"));
+        fs::write(&kept, "a\n").unwrap();
+        fs::set_permissions(&kept, Permissions::from_mode(0o600)).unwrap();
+        symlink("kept", &profile).unwrap();
+        let (item, precheck) = (json!({ "id": "env" }), json!({}));
+        let context = context(&item, &precheck);
+        assert_eq!(context.pass.profile().as_ref(), Some(&profile));
+        let added = add_to_terminal_path(&context, vec!["/opt/a-test/bin".to_owned()]);
+        assert!(added.unwrap());
+        assert!(fs::read_to_string(&kept)
+            .unwrap()
+            .contains(":/opt/a-test/bin"));
+        assert_eq!(
+            fs::metadata(&kept).unwrap().permissions().mode() & 0o7777,
+            0o600
+        );
+        assert!(fs::symlink_metadata(&profile).unwrap().is_symlink());
     }
 
     fn takes_an_app(folder: &str) {

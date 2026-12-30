@@ -38,7 +38,9 @@ after(() => {
   const left = roots.flatMap((root) => readdirSync(root, { recursive: true }));
   for (const root of roots)
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-  const lists = left.filter((name) => name.endsWith('.tmp'));
+  // The name is a UUID or a token and no more: `<file>.<token>.tmp` is a file whose write was cut off
+  // as its engine ended.
+  const lists = left.filter((name) => /^([\da-f-]{36}|[\w-]{43})\.tmp$/.test(basename(name)));
   assert.deepEqual(lists, [], 'an engine left what it made to look at the permissions');
 });
 

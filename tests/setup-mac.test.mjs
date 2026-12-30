@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
 import { macEnginePath } from '../src/core/system/environment.ts';
+import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
@@ -788,7 +800,9 @@ test('paseo: a cancel while the app is copied still detaches the image, by force
       running = runner;
       const run = await runItems(runner, ['paseo']);
       assert.equal(itemOf(run, 'paseo').reason, 'CANCELLED');
-      const [attach, ...detach] = mac.named('hdiutil').map((call) => call.args);
+      const calls = mac.named('hdiutil');
+      for (const { env } of calls) assert.equal(env.CLAUDECODE, undefined);
+      const [attach, ...detach] = calls.map((call) => call.args);
       const mount = attach.at(-1);
       assert.deepEqual(detach, [
         ['detach', mount],
@@ -1024,6 +1038,38 @@ test('env: missing until the profile names ~/.local/bin; the run adds it after w
     assert.equal(mac.text(`${ZSHRC}.accountswitch-bak`), 'alias ll="ls -l"\n');
     assert.equal(mac.calls.length, 0);
   }));
+
+// Real files, which only the Node engine writes here: the Rust one has the same in its own tests.
+test(
+  'env: a profile that is written again keeps its mode, also through a link',
+  { skip: process.platform === 'win32' && 'modes' },
+  () =>
+    withMacRunner({ files: { [ZSHRC]: '' } }, async ({ runner, mac }) => {
+      const folder = mkdtempSync(join(tmpdir(), 'accountswitch-profile-'));
+      try {
+        const [kept, link] = [join(folder, 'kept'), join(folder, '.zshrc')];
+        writeFileSync(kept, 'a\n');
+        chmodSync(kept, 0o600);
+        symlinkSync('kept', link);
+        const real = (path) => path.replace(ZSHRC, link);
+        for (const name of ['read', 'write', 'copy']) {
+          const pretend = mac.files[name];
+          mac.files[name] = (path, ...rest) =>
+            path.startsWith(ZSHRC)
+              ? realInstallFiles[name](real(path), ...(name === 'copy' ? rest.map(real) : rest))
+              : pretend(path, ...rest);
+        }
+        const run = await runItems(runner, ['env']);
+        assert.equal(itemOf(run, 'env').status, 'done');
+        assert.equal(readFileSync(kept, 'utf8'), `a\n\n${BLOCK('$HOME/.local/bin')}`);
+        assert.equal(statSync(kept).mode & 0o7777, 0o600);
+        assert.equal(statSync(link + '.accountswitch-bak').mode & 0o7777, 0o600);
+        assert.ok(lstatSync(link).isSymbolicLink());
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+      }
+    }),
+);
 
 test('env: a second run writes nothing, and a later folder joins the same block', () =>
   withMacRunner(
