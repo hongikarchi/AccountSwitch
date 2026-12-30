@@ -32,10 +32,10 @@ AccountSwitch is a desktop app for Windows (C# WinForms + WebView2 shell, `src/d
 - Do not launch or kill Rhino or Blender by process name while testing. A killed Rhino leaves `.rhl` lock files that make files open read-only (ADR-003).
 - **Merging and releasing** (user, 2026-12-14: merge finished work to `main` and release from time to time, without asking each time). Pushing a tag `vX.Y.Z` releases to every installed copy through auto-update.
   - Only the coordinator tab merges and tags. A task's agent opens its pull request and stops there.
-  - Release when finished work has gathered, or at once for a fix people are waiting for; not for every merge, and not while a task that belongs to it is half done. The checks below have passed on what is released.
+  - Release when finished work has gathered, or at once for a fix people are waiting for; not for every merge, and not while a task that belongs to it is half done. The whole set of checks has passed on what is released (PLAN 3).
   - Ask first when the release changes account switching or stored logins and keys, removes something people use, starts something without a press, or holds a choice the user has not made.
   - Afterwards tell the user what changed and what to do, such as updating the app.
-- Before reporting work done: `npm test`, `npm run typecheck`, `npm run format:check`, `npm run check:structure` (folders and names: the `code-manager` skill's rules, this repository's exceptions in `structure.json`, each the user's decision); for shell changes also `npm run build:desktop`; for changes of `src/engine` its `check` commands in `structure.json`, and for those or of a test that starts an engine `npm run test:rust` (PLAN 2).
+- Before reporting work done: `npm run test:changed` (the tests the changed files can break; what a pull request leaves out and where that is checked: PLAN 1; user, 2026-12-31), `npm run typecheck`, `npm run format:check`, `npm run check:structure` (folders and names: the `code-manager` skill's rules, this repository's exceptions in `structure.json`, each the user's decision); for shell changes also `npm run build:desktop`; for changes of `src/engine` its `check` commands in `structure.json`.
 
 ## Workspaces (Paseo)
 
