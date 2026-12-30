@@ -43,7 +43,6 @@ Under the Rust engine (2.7, `src/engine/src/setup/`) the engine does the checks 
 
 What is different for the rest:
 
-- A redirect of a lookup of 3.13 is followed without looking at the host list again.
 - Quitting gives the current command of a run 6 s, not 10 (ADR-060).
 - While that process has the lock of 3.7, the engine asks it for a sign of life every 20 s. When three in a row stay without an answer it hangs: the engine ends it, and the lock is free again. A command that takes long does not keep it from answering, and has its own time limit.
 

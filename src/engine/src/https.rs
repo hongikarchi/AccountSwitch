@@ -20,6 +20,8 @@ pub struct Answer {
     pub status: u16,
     /// Its header `retry-after`.
     pub retry_after: Option<String>,
+    /// Its header `location`: where a redirect leads that was not followed.
+    pub location: Option<String>,
     pub body: Vec<u8>,
 }
 
@@ -32,12 +34,30 @@ pub fn ask(
     json: Option<&str>,
     limit: Duration,
 ) -> io::Result<Answer> {
+    with_settings(url, |url, more_roots, proxy| {
+        ask_by(url, headers, json, limit, more_roots, proxy)
+    })
+}
+
+/// As `ask` with GET and no headers, but a redirect is the answer: nothing goes where it leads.
+pub fn ask_once(url: &str, limit: Duration) -> io::Result<Answer> {
+    with_settings(url, |url, more_roots, proxy| {
+        ask_through(0, url, &[], None, limit, more_roots, proxy)
+    })
+}
+
+/// Hands on what this computer says: the certificates that count beside those of the system, and the
+/// proxy.
+fn with_settings(
+    url: &str,
+    ask: impl FnOnce(&str, &[u8], Option<Proxy>) -> Result<Answer, Error>,
+) -> io::Result<Answer> {
     #[cfg(feature = "stand-ins")]
     let url = &crate::stand_ins::address(url)?;
     let more_roots = variable("NODE_EXTRA_CA_CERTS").map(fs::read);
     let more_roots = more_roots.and_then(Result::ok).unwrap_or_default();
     proxy(|name| variable(name)?.into_string().ok())
-        .and_then(|proxy| ask_by(url, headers, json, limit, &more_roots, proxy))
+        .and_then(|proxy| ask(url, &more_roots, proxy))
         .map_err(Error::into_io)
 }
 
@@ -81,6 +101,21 @@ fn ask_by(
     more_roots: &[u8],
     proxy: Option<Proxy>,
 ) -> Result<Answer, Error> {
+    // As `fetch`, but for a POST: what holds a login goes to the address it is for and no other.
+    let redirects = if json.is_some() { 0 } else { 20 };
+    ask_through(redirects, url, headers, json, limit, more_roots, proxy)
+}
+
+/// `redirects`: how many are followed.
+fn ask_through(
+    redirects: u32,
+    url: &str,
+    headers: &[(&str, &str)],
+    json: Option<&str>,
+    limit: Duration,
+    more_roots: &[u8],
+    proxy: Option<Proxy>,
+) -> Result<Answer, Error> {
     let until = Instant::now() + limit;
     let ask = |roots| {
         let tls = TlsConfig::builder()
@@ -91,8 +126,7 @@ fn ask_by(
             .tls_config(tls)
             .timeout_global(Some(until.saturating_duration_since(Instant::now())))
             .http_status_as_error(false)
-            // As `fetch`, but for a POST: what holds a login goes to the address it is for and no other.
-            .max_redirects(if json.is_some() { 0 } else { 20 })
+            .max_redirects(redirects)
             .redirect_auth_headers(RedirectAuthHeaders::SameHost)
             .proxy(proxy.clone())
             .max_idle_connections(0)
@@ -113,10 +147,11 @@ fn ask_by(
             ),
             None => agent.run(request.body(())?),
         }?;
-        let retry_after = answer.headers().get("retry-after");
+        let header = |name| Some(answer.headers().get(name)?.to_str().ok()?.to_owned());
         Ok(Answer {
             status: answer.status().as_u16(),
-            retry_after: retry_after.and_then(|it| Some(it.to_str().ok()?.to_owned())),
+            retry_after: header("retry-after"),
+            location: header("location"),
             body: answer.body_mut().read_to_vec()?,
         })
     };
@@ -251,6 +286,17 @@ mod tests {
             let question = asked_other.recv().unwrap().to_lowercase();
             assert!(!question.contains("invented"), "{question}");
         }
+    }
+
+    #[test]
+    fn a_redirect_can_be_the_answer() {
+        let (other, asked_other) = service(vec![answer("200 OK", "", "there")]);
+        let moved = answer("302 Found", &format!("Location: {other}/new\r\n"), "");
+        let (url, _asked) = service(vec![moved]);
+        let given_back = ask_through(0, &url, &[], None, LONG, &[], None).unwrap();
+        assert_eq!(given_back.status, 302);
+        assert_eq!(given_back.location, Some(other + "/new"));
+        assert!(asked_other.try_recv().is_err());
     }
 
     #[test]

@@ -163,6 +163,7 @@ async function withUpdates(
       asked.push(url);
       const answer = answers[url] ?? ANSWERS[url] ?? latestAnswer(url);
       if (answer instanceof Error) throw answer;
+      if (answer?.to) return new Response(null, { status: 302, headers: { Location: answer.to } });
       if (/\.(msi|exe)$/.test(url)) return new Response(PRETEND_INSTALLER);
       return answer === undefined ? new Response('', { status: 404 }) : new Response(answer);
     },
@@ -264,6 +265,58 @@ test('a lookup that fails shows nothing, is logged, and is not repeated at once'
       );
     },
   ));
+
+const CODEX = 'https://registry.npmjs.org/@openai/codex/latest';
+const UV = 'https://api.github.com/repos/astral-sh/uv/releases/latest';
+const VERCEL = 'https://registry.npmjs.org/vercel/latest';
+const ONLY_CODEX = { present: [`${APPDATA}\\npm\\codex.cmd`] };
+
+test('a redirect to an address of the host list is followed', () => {
+  const asset = 'https://release-assets.githubusercontent.com/uv.json?part=1';
+  const answers = { [UV]: { to: asset }, [asset]: ANSWERS[UV], [CODEX]: { to: '/vercel/latest' } };
+  const present = [...ONLY_CODEX.present, `${BIN}\\uv.exe`, `${BIN}\\uvx.exe`];
+  return withLookups({ present, answers }, async ({ service, asked }) => {
+    await service.check();
+    assert.deepEqual(
+      (await service.updates()).map(({ id, latest }) => [id, latest]),
+      [
+        ['uv', '0.13.15'],
+        ['codex', '69.2.0'],
+      ],
+    );
+    assert.deepEqual(asked.sort(), [UV, asset, CODEX, VERCEL].sort());
+  });
+});
+
+test('nobody is asked at an address that is not on it, and no more than five redirects are followed', () => {
+  const beside = [
+    'https://example.com/vercel/latest',
+    'https://registry.npmjs.org.example.com/vercel/latest',
+    'http://registry.npmjs.org/vercel/latest',
+    'https://registry.npmjs.org:8443/vercel/latest',
+    'https://name@registry.npmjs.org/vercel/latest',
+    // What GitHub answers for a repository that has another name now.
+    'https://api.github.com/repositories/1/releases/latest',
+    '/left-pad/latest',
+  ];
+  return withLookups(ONLY_CODEX, async ({ service, asked, wait, answers }) => {
+    await service.check();
+    const lookUp = async (to) => {
+      asked.length = 0;
+      answers[CODEX] = { to };
+      assert.deepEqual(await service.updates(), [], to);
+      wait(11);
+      const reasons = [...(await service.log()).matchAll(/codex: 새 버전 확인 실패 \((\w+)\)/g)];
+      return reasons.at(-1)[1];
+    };
+    for (const to of beside) {
+      assert.equal(await lookUp(to), 'DOWNLOAD_BLOCKED', to);
+      assert.deepEqual(asked, [CODEX], to);
+    }
+    assert.equal(await lookUp(CODEX), 'DOWNLOAD_FAILED');
+    assert.deepEqual(asked, Array(6).fill(CODEX));
+  });
+});
 
 test('an installer without a hash, or that is somewhere else, is no news', () => {
   const changed = (repository, change) => {

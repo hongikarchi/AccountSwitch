@@ -9,7 +9,12 @@ import { SetupService } from '../../../src/core/setup/service.ts';
 import { answerFor } from './pc-answers.mjs';
 import { engine, openPage, startEngine } from './start-engine.mjs';
 
-const PUBLISHERS = ['api.github.com', 'registry.npmjs.org', 'nodejs.org'];
+const PUBLISHERS = [
+  'api.github.com',
+  'registry.npmjs.org',
+  'nodejs.org',
+  'release-assets.githubusercontent.com',
+];
 
 export const nodeSetup = (pc, directory) =>
   new SetupService(directory, pc.check.exclusive, pc.check, pc.overrides);
@@ -21,7 +26,8 @@ async function rustLookups({ check, overrides }, directory) {
   const server = http.createServer(async (request, response) => {
     try {
       const answer = await overrides.fetch('https:/' + request.url);
-      response.writeHead(answer.status).end(Buffer.from(await answer.arrayBuffer()));
+      const headers = Object.fromEntries(answer.headers);
+      response.writeHead(answer.status, headers).end(Buffer.from(await answer.arrayBuffer()));
     } catch {
       request.socket.destroy(); // As when there is no network.
     }

@@ -2,8 +2,14 @@
 //! lists installers, `install-latest.ts`. Only version numbers are read here: an update looks again,
 //! in Node.
 
-use std::{collections::BTreeMap, sync::Mutex, thread, time::Duration};
+use std::{
+    collections::BTreeMap,
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
 
+use regex_lite::Regex;
 use serde_json::{json, Value};
 
 use super::{first_group, list, paths, pc, text, texts, versions, Pass};
@@ -21,6 +27,7 @@ const LIMIT: Duration = Duration::from_secs(5);
 const KEEP: i64 = 6 * 60 * 60 * 1000;
 const AGAIN: i64 = 10 * 60 * 1000;
 const UNKNOWN: &str = "LATEST_UNKNOWN";
+const FAILED: &str = "DOWNLOAD_FAILED";
 
 /// The version of the newest one, or as the log says it why there is none.
 type Newest = Result<String, &'static str>;
@@ -91,7 +98,7 @@ impl Pass {
         }
         let found = match newest.get("installer") {
             Some(source) => self.installer(source, major),
-            None => number(newest),
+            None => self.number(newest),
         };
         if let Err(why) = found {
             log::line(&format!("{id}: 새 버전 확인 실패 ({why})"));
@@ -108,10 +115,10 @@ impl Pass {
         let named = source.as_str().map(|it| &self.facts["installers"][it]);
         let source = named.unwrap_or(source);
         if let Some(file) = source["file"].as_str() {
-            return node(file, major);
+            return self.node(file, major);
         }
         let repository = text(&source["repo"]);
-        let release = read_json(&release_of(repository))?;
+        let release = self.read_json(&release_of(repository))?;
         let place = format!("https://github.com/{repository}/releases/download/");
         let tag = text(&release["tag_name"]);
         for asset in list(&release["assets"]) {
@@ -132,6 +139,70 @@ impl Pass {
             return if is_whole { Ok(version) } else { Err(UNKNOWN) };
         }
         Err(UNKNOWN)
+    }
+
+    /// The newest version where only its number is asked for.
+    fn number(&self, newest: &Value) -> Newest {
+        let (url, name) = match newest["npm"].as_str() {
+            Some(package) => (
+                format!("https://registry.npmjs.org/{package}/latest"),
+                "version",
+            ),
+            None => (release_of(text(&newest["github"])), "tag_name"),
+        };
+        versions::plain(text(&self.read_json(&url)?[name])).ok_or(UNKNOWN)
+    }
+
+    /// The newest LTS on nodejs.org, of one major version when asked, which lists the newest first.
+    /// `file` is the name of its file, with `*` for the version.
+    fn node(&self, file: &str, major: Option<&str>) -> Newest {
+        let index = self.read_json("https://nodejs.org/dist/index.json")?;
+        let start = major.map_or("v".to_owned(), |it| format!("v{it}."));
+        let mut releases = list(&index).iter().filter(|it| it["lts"].is_string());
+        let version = releases
+            .find_map(|it| it["version"].as_str().filter(|it| it.starts_with(&start)))
+            .and_then(|it| first_group(r"^v(\d+\.\d+\.\d+)$", it))
+            .ok_or(UNKNOWN)?;
+        let sums = self.read(&format!(
+            "https://nodejs.org/dist/v{version}/SHASUMS256.txt"
+        ))?;
+        let sums = String::from_utf8_lossy(&sums);
+        let file = file.replace('*', &version);
+        let mut lines = sums.lines().filter_map(|it| it.trim().split_once(' '));
+        let sum = lines.find(|(_, name)| name.trim() == file);
+        sum.filter(|(hash, _)| is_hash(hash))
+            .map(|_| version)
+            .ok_or(UNKNOWN)
+    }
+
+    fn read_json(&self, url: &str) -> Result<Value, &'static str> {
+        json::parse(&self.read(url)?).map_err(|_| UNKNOWN)
+    }
+
+    /// Follows redirects as `install-download.ts` does: every address has to pass its host list.
+    fn read(&self, url: &str) -> Result<Vec<u8>, &'static str> {
+        let until = Instant::now() + LIMIT;
+        let rules = &self.facts["downloads"];
+        let mut url = url.to_owned();
+        for _ in 0..=rules["redirects"].as_u64().unwrap_or(0) {
+            if !is_allowed(&rules["hosts"], &url) {
+                return Err("DOWNLOAD_BLOCKED");
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            let answer = https::ask_once(&url, left).map_err(|error| {
+                let inner = error.get_ref().and_then(|it| it.downcast_ref());
+                match inner {
+                    Some(ureq::Error::Timeout(_)) => "TIMEOUT",
+                    _ => FAILED,
+                }
+            })?;
+            url = match (answer.status, answer.location) {
+                (200..=299, _) => return Ok(answer.body),
+                (300..=399, Some(location)) => led_to(&url, &location),
+                _ => break,
+            };
+        }
+        Err(FAILED)
     }
 
     /// Whether the program that runs is the one an install of ours put there.
@@ -171,38 +242,34 @@ fn is_inside(file: &str, folder: &str) -> bool {
     rest.is_some_and(|it| it.len() > 1 && it.starts_with('\\'))
 }
 
-/// The newest version where only its number is asked for.
-fn number(newest: &Value) -> Newest {
-    let (url, name) = match newest["npm"].as_str() {
-        Some(package) => (
-            format!("https://registry.npmjs.org/{package}/latest"),
-            "version",
-        ),
-        None => (release_of(text(&newest["github"])), "tag_name"),
+/// `isAllowedDownload` of `install-download.ts`. `hosts` is its list: the paths of each host, as a
+/// pattern.
+fn is_allowed(hosts: &Value, url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
     };
-    versions::plain(text(&read_json(&url)?[name])).ok_or(UNKNOWN)
+    let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    // Node looks where such a path leads. No publisher has one, so here it is out.
+    let goes_back = path.contains("..") || path.to_lowercase().contains("%2e");
+    let paths = hosts[host].as_str().filter(|_| !goes_back);
+    paths.is_some_and(|it| Regex::new(it).expect("a test tries them").is_match(path))
 }
 
-/// The newest LTS on nodejs.org, of one major version when asked, which lists the newest first.
-/// `file` is the name of its file, with `*` for the version.
-fn node(file: &str, major: Option<&str>) -> Newest {
-    let index = read_json("https://nodejs.org/dist/index.json")?;
-    let start = major.map_or("v".to_owned(), |it| format!("v{it}."));
-    let mut releases = list(&index).iter().filter(|it| it["lts"].is_string());
-    let version = releases
-        .find_map(|it| it["version"].as_str().filter(|it| it.starts_with(&start)))
-        .and_then(|it| first_group(r"^v(\d+\.\d+\.\d+)$", it))
-        .ok_or(UNKNOWN)?;
-    let sums = read(&format!(
-        "https://nodejs.org/dist/v{version}/SHASUMS256.txt"
-    ))?;
-    let sums = String::from_utf8_lossy(&sums);
-    let file = file.replace('*', &version);
-    let mut lines = sums.lines().filter_map(|it| it.trim().split_once(' '));
-    let sum = lines.find(|(_, name)| name.trim() == file);
-    sum.filter(|(hash, _)| is_hash(hash))
-        .map(|_| version)
-        .ok_or(UNKNOWN)
+/// The address that a redirect from `url` names, which may be only its end.
+fn led_to(url: &str, location: &str) -> String {
+    let start = "https://".len();
+    let page = url.split(['?', '#']).next().unwrap_or(url);
+    let kept = if location.starts_with("//") {
+        "https:".len()
+    } else if location.starts_with('/') {
+        page[start..].find('/').map_or(page.len(), |it| start + it)
+    } else if location.contains("://") {
+        0
+    } else {
+        page.rfind('/').map_or(0, |it| it + 1)
+    };
+    page[..kept].to_owned() + location
 }
 
 fn release_of(repository: &str) -> String {
@@ -213,28 +280,67 @@ fn is_hash(text: &str) -> bool {
     first_group("^([0-9a-f]{64})$", text).is_some()
 }
 
-fn read_json(url: &str) -> Result<Value, &'static str> {
-    json::parse(&read(url)?).map_err(|_| UNKNOWN)
-}
-
-fn read(url: &str) -> Result<Vec<u8>, &'static str> {
-    let answer = https::ask(url, &[], None, LIMIT).map_err(|error| {
-        let inner = error.get_ref().and_then(|it| it.downcast_ref());
-        match inner {
-            Some(ureq::Error::Timeout(_)) => "TIMEOUT",
-            _ => "DOWNLOAD_FAILED",
-        }
-    })?;
-    if (200..300).contains(&answer.status) {
-        Ok(answer.body)
-    } else {
-        Err("DOWNLOAD_FAILED")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_addresses_of_the_list_are_asked() {
+        let hosts = computer::facts()["check"]["downloads"]["hosts"].take();
+        for (_, paths) in hosts.as_object().unwrap() {
+            Regex::new(paths.as_str().unwrap()).unwrap();
+        }
+        for (url, allowed) in [
+            ("https://nodejs.org/dist/index.json", true),
+            ("https://registry.npmjs.org/@openai/codex/latest", true),
+            (
+                "https://release-assets.githubusercontent.com/a/b?c=../d#e",
+                true,
+            ),
+            ("https://api.github.com/repos/cli/cli/releases/latest", true),
+            (
+                "https://api.github.com/repos/cli/cli/releases/latest/1",
+                false,
+            ),
+            (
+                "https://api.github.com/repositories/1/releases/latest",
+                false,
+            ),
+            ("http://nodejs.org/dist/index.json", false),
+            ("https://nodejs.org.example.com/dist/index.json", false),
+            (
+                "https://example.com/https://nodejs.org/dist/index.json",
+                false,
+            ),
+            ("https://name@nodejs.org/dist/index.json", false),
+            ("https://nodejs.org:8443/dist/index.json", false),
+            ("https://nodejs.org/dist/../index.json", false),
+            ("https://nodejs.org/dist/%2E%2e/index.json", false),
+            ("https://nodejs.org", false),
+            ("nodejs.org/dist/index.json", false),
+            ("", false),
+        ] {
+            assert_eq!(is_allowed(&hosts, url), allowed, "{url}");
+        }
+    }
+
+    #[test]
+    fn a_redirect_may_name_only_the_end_of_an_address() {
+        let from = "https://nodejs.org/dist/index.json?a=/b";
+        for (location, to) in [
+            ("https://astral.sh/uv/", "https://astral.sh/uv/"),
+            ("http://nodejs.org/", "http://nodejs.org/"),
+            ("//astral.sh/uv/", "https://astral.sh/uv/"),
+            (
+                "/dist/new?c=http://d",
+                "https://nodejs.org/dist/new?c=http://d",
+            ),
+            ("new.json", "https://nodejs.org/dist/new.json"),
+        ] {
+            assert_eq!(led_to(from, location), to);
+        }
+        assert_eq!(led_to("https://a.example", "/b"), "https://a.example/b");
+    }
 
     #[test]
     fn a_folder_holds_what_is_under_it_and_not_its_namesake() {

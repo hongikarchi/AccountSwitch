@@ -26,7 +26,7 @@ A lock file was the other way. It would have to outlive a crash of either side, 
 
 The page asks for newer versions (SPEC 3.13) right after every check, so with that question at Node its process would still start each time. It only reads, so the engine answers it (`check/updates.rs`), and with it `GET /setup/log`.
 
-- **A redirect is followed without the host list.** `https.rs` asks all services of the engine and follows redirects of a GET itself. The lookups send no login, their addresses are fixed when the engine is built, and only a version number is taken from the answer. What is then downloaded and started is looked up again by Node, with the list at every step. Following by hand would need a second way to ask beside `https.rs`, with its own proxy and certificates.
+- **A redirect is followed by hand, with the host list at every step**, as Node does it. `https::ask` follows the redirects of a GET itself, wherever they lead, and stays as it is: the logins and the usage are asked through it. Beside it `https::ask_once` gives a redirect back as the answer, by the same proxy, certificates and time limit. The list is the one of `install-download.ts`: it holds patterns and not functions, so that `setup-facts.mjs` can give it to Rust. When this was decided none of the addresses redirected.
 - **A lookup that failed is a line in the log**, which both write by adding whole lines. The engine only writes texts of its own there, so it needs nothing that takes secrets out. The day in the file's name is the local one, which the standard library does not know: `native.rs` asks the system.
 
 ### One place for each fact

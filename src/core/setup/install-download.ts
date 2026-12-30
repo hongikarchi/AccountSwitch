@@ -6,37 +6,40 @@ import { APP_REPOS } from './manifest.ts';
 // Everything the engine downloads itself, only from the hosts of SPEC 3.3, checked on every
 // redirect. `fetch` would follow a redirect on its own, so redirects are followed by hand here.
 
-const MAX_REDIRECTS = 5;
+export const MAX_REDIRECTS = 5;
 const MAX_INSTALLER_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
 
-const anyPath = () => true;
+const REPOS = [
+  ...Object.values(APP_REPOS),
+  'git-for-windows/git',
+  'cli/cli',
+  'getpaseo/paseo',
+  'astral-sh/uv',
+].join('|');
+const ANY_PATH = /^/;
 
-/** Host, then which of its addresses. Exact names only, so `nodejs.org.example.com` is out. */
-const ALLOWED: Record<string, (path: string) => boolean> = {
-  'nodejs.org': (path) => path.startsWith('/dist/'),
-  'www.python.org': (path) => path.startsWith('/ftp/python/'),
-  'github.com': (path) =>
-    Object.values(APP_REPOS).some((repo) => path.startsWith(`/${repo}/releases/`)) ||
-    /^\/(git-for-windows\/git|cli\/cli|getpaseo\/paseo|astral-sh\/uv)\/releases\//.test(path),
+/**
+ * Host, then which of its paths. Exact names only, so `nodejs.org.example.com` is out. Patterns, since
+ * the Rust engine keeps to this list too (scripts/setup-facts.mjs).
+ */
+export const HOSTS: Record<string, RegExp> = {
+  'nodejs.org': /^\/dist\//,
+  'www.python.org': /^\/ftp\/python\//,
+  'github.com': new RegExp(`^/(${REPOS})/releases/`),
   // The release lookups of the latest installers (SPEC 3.3) and of uv (3.13), nothing else of the API.
-  'api.github.com': (path) =>
-    Object.values(APP_REPOS).some((repo) => path === `/repos/${repo}/releases/latest`) ||
-    path === '/repos/git-for-windows/git/releases/latest' ||
-    path === '/repos/cli/cli/releases/latest' ||
-    path === '/repos/getpaseo/paseo/releases/latest' ||
-    path === '/repos/astral-sh/uv/releases/latest',
+  'api.github.com': new RegExp(`^/repos/(${REPOS})/releases/latest$`),
   // The newest version of a program npm installs, a number only (SPEC 3.13).
-  'registry.npmjs.org': (path) => /^\/(@openai\/codex|wrangler|vercel)\/latest$/.test(path),
-  'release-assets.githubusercontent.com': anyPath,
-  'download.blender.org': (path) => path.startsWith('/release/'),
+  'registry.npmjs.org': /^\/(@openai\/codex|wrangler|vercel)\/latest$/,
+  'release-assets.githubusercontent.com': ANY_PATH,
+  'download.blender.org': /^\/release\//,
   // `/install.sh` is the macOS script (SPEC 3.12).
-  'claude.ai': (path) => path === '/install.ps1' || path === '/install.sh',
-  'downloads.claude.ai': anyPath,
-  'astral.sh': (path) => path.startsWith('/uv/'),
-  'releases.astral.sh': anyPath,
+  'claude.ai': /^\/install\.(ps1|sh)$/,
+  'downloads.claude.ai': ANY_PATH,
+  'astral.sh': /^\/uv\//,
+  'releases.astral.sh': ANY_PATH,
   // ego lite on macOS: its one address for the newest disk image (SPEC 3.12).
-  'cdn.ego.app': (path) => path === '/setup/macos/arm64/egolite.dmg',
+  'cdn.ego.app': /^\/setup\/macos\/arm64\/egolite\.dmg$/,
 };
 
 export function isAllowedDownload(address: string) {
@@ -47,8 +50,7 @@ export function isAllowedDownload(address: string) {
     return false;
   }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) return false;
-  const allowed = Object.hasOwn(ALLOWED, url.hostname) ? ALLOWED[url.hostname] : undefined;
-  return !!allowed && allowed(url.pathname);
+  return Object.hasOwn(HOSTS, url.hostname) && HOSTS[url.hostname].test(url.pathname);
 }
 
 const FAILED = '내려받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 보세요.';
