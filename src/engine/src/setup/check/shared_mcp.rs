@@ -81,7 +81,7 @@ impl Pass {
     /// Every form that a released version wrote, by the name of the connection.
     fn written(&self) -> &Map<String, Value> {
         let written = self.facts["sharedMcp"]["written"].as_object();
-        written.expect("made by JSON.stringify")
+        written.expect("made by build.rs")
     }
 
     fn is_written(&self, name: &str, server: &Value) -> bool {

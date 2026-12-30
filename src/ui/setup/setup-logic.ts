@@ -8,7 +8,7 @@ import type {
   SetupItem,
   SetupMode,
   UpdateNews,
-} from '../../core/setup/types.ts';
+} from './setup-types.ts';
 
 // The rules of the 설치 tab with no React in them, so they can be tested without a page: what gets
 // checked, what may be installed. Everything is derived from the catalog; no item id is named here

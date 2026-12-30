@@ -8,7 +8,7 @@ import type {
   SetupItem,
   SetupMode,
   UpdateNews,
-} from '../../core/setup/types.ts';
+} from './setup-types.ts';
 import {
   actionFor,
   groupItems,

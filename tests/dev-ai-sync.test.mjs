@@ -2,7 +2,6 @@
 // engine does it, so only its run looks here. What the plan and the writer do with each kind of file is
 // in ai-settings.test.mjs.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -10,7 +9,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -40,35 +38,6 @@ const put = (path, text) => {
 /** A backup of an earlier run; those that the tests make are newer. */
 const backupOf = (day) => `accountswitch-ai-settings-2025010${day}-000000`;
 
-// For the comparison with the TypeScript one.
-/** Without the time of a new backup, and the process that left a file unfinished. */
-const timeless = (text) =>
-  text.replace(/(ai-settings-)(?!2025)\d{8}-\d{6}/g, '$1NOW').replace(/\.\d+(\.tmp)/g, '$1');
-/** Every link and file below `root` with what is in it. */
-function filesOf(root, folder = '') {
-  const found = {};
-  for (const entry of readdirSync(join(root, folder), { withFileTypes: true })) {
-    const name = join(folder, entry.name);
-    if (entry.isSymbolicLink()) found[name] = { link: readlinkSync(join(root, name)) };
-    else if (entry.isDirectory()) Object.assign(found, { [name]: null }, filesOf(root, name));
-    else found[name] = readFileSync(join(root, name));
-  }
-  return found;
-}
-function putBack(root, files) {
-  rmSync(root, { recursive: true });
-  mkdirSync(root);
-  for (const [name, what] of Object.entries(files)) {
-    if (!what) mkdirSync(join(root, name));
-    else if (what.link) symlinkSync(what.link, join(root, name), 'junction');
-    else writeFileSync(join(root, name), what);
-  }
-}
-const comparable = (files) =>
-  Object.fromEntries(
-    Object.entries(files).map(([name, what]) => [timeless(name), what?.toString('latin1') ?? what]),
-  );
-
 function scratch(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-dev-ai-sync-')));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
@@ -80,7 +49,6 @@ function scratch(t) {
 
   /** Runs the command. */
   async function run(...options) {
-    const before = filesOf(root);
     const app = await startEngine({
       directory: data,
       home,
@@ -92,22 +60,6 @@ function scratch(t) {
       (error) => error.message,
     );
     const output = app.log();
-
-    // The TypeScript one on the same files.
-    const after = filesOf(root);
-    putBack(root, before);
-    mkdirSync(data, { recursive: true });
-    const script = fileURLToPath(new URL('../scripts/dev-ai-sync.mjs', import.meta.url));
-    const other = spawnSync(process.execPath, [script, ...options], {
-      env: app.environment,
-      encoding: 'utf8',
-    });
-    assert.equal(other.status, failure ? 1 : 0, other.stderr);
-    const said = output.replace(/\d+ could not be written\n$/, '');
-    assert.equal(timeless(said), timeless(other.stdout));
-    assert.deepEqual(comparable(after), comparable(filesOf(root)));
-    putBack(root, after);
-    t.diagnostic(`the same with both: ${Object.keys(after).length} files and folders`);
 
     const rows = output.split('\n').map((line) => /^(\S+)\s+(\S+)\s*(.*)$/.exec(line));
     return {

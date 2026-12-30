@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { z } from 'zod';
 import { api, errors } from '../shared/gateway.ts';
-import { providers, type Provider } from '../../core/providers.ts';
+import { providers, type Provider } from '../shared/providers.ts';
 import { useBeat } from '../shared/beat.ts';
 import {
   cliNames,

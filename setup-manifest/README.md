@@ -2,15 +2,17 @@
 
 What the 설치 tab shows, looks for and installs (SPEC 3.3, ADR-063). The engines read these files, and nothing else states what they say. The Rust engine takes them in when it is built (`src/engine/build.rs`), the Node engine when it starts (`src/core/setup-manifest.ts`).
 
-| File | What it says |
-|---|---|
-| `pins.jsonc` | the pinned versions, and the hashes of their installers |
-| `catalog.jsonc` | the groups and items of the 설치 tab: texts, checks, steps, updates, and `mac` for what a Mac has otherwise |
-| `check.jsonc` | what the checks look for beside that, how publishers name their installers, the hosts that downloads may come from, and what earlier versions left behind |
-| `install.jsonc` | what installs and updates need beside their steps |
-| `switches.jsonc` | the hooks that the app puts into Claude Code's settings |
-| `values.jsonc` | what more than one place of these files needs, under a name |
-| `scripts/` | the scripts that the engines hand to PowerShell and Python |
+| File             | What it says                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pins.jsonc`     | the pinned versions, and the hashes of their installers                                                                                                   |
+| `catalog.jsonc`  | the groups and items of the 설치 tab: texts, checks, steps, updates, and `mac` for what a Mac has otherwise                                               |
+| `check.jsonc`    | what the checks look for beside that, how publishers name their installers, the hosts that downloads may come from, and what earlier versions left behind |
+| `install.jsonc`  | what installs and updates need beside their steps                                                                                                         |
+| `switches.jsonc` | the hooks that the app puts into Claude Code's settings                                                                                                   |
+| `values.jsonc`   | what more than one place of these files needs, under a name                                                                                               |
+| `scripts/`       | the scripts that the engines hand to PowerShell and Python                                                                                                |
+
+Which kinds of checks and steps there are, and what each field of them means, is in `src/ui/setup/setup-types.ts`.
 
 ## How they are written
 

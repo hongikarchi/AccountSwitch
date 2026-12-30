@@ -13,6 +13,7 @@ The catalog with its texts, the pinned versions and hashes, the PowerShell scrip
 - **Scripts are files (`scripts/*.ps1`, `*.py`)**, which an editor colours and a person can read. They become the one line that PowerShell gets as its command.
 - **`{name}` takes a value from `pins.jsonc` or `values.jsonc`**, so that a version, a folder or a list of arguments is written once. Nothing else: no conditions, no loops, no functions. An item is written out even when another looks like it. That makes the catalog longer than the TypeScript was, and each item can be read and changed alone.
 - **Two small readers, no third copy.** `build.rs` fills the names in and puts the result into the engine, without Node; `src/core/setup-manifest.ts` does the same when the Node engine starts, and goes with it. What a check needs of `setup-content/` (the rules, the settings, the hashes of the files of each skill) `build.rs` works out itself.
+- **The page has the types.** What it needs to know of the catalog and of the answers is in `src/ui/setup/setup-types.ts` and `src/ui/shared/providers.ts`. They were the Node engine's; that one now takes them from the page until it goes.
 
 The change was shown to be none: the facts that the Rust engine got before and after are equal, value for value, for Windows, macOS and other systems. Only the patterns of the download hosts are written without the `\` before `/` that JavaScript puts there; they match the same.
 
