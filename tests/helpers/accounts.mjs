@@ -147,6 +147,7 @@ export async function computer(
       addresses: Object.fromEntries(SERVICES.map((address) => [address, here])),
       clock: at('clock'),
       held: at('held'),
+      tried: at('tried'),
       minute,
       writes: { plan: at('plan'), done: at('done') },
       programs: { security: FAKE_SECURITY },
@@ -270,8 +271,7 @@ export async function computer(
       return () => rmSync(at('held'));
     },
     /** How often the engine tried to replace the files that were held. */
-    triedHeld: () =>
-      existsSync(at('held-tried')) ? readFileSync(at('held-tried'), 'utf8').length : 0,
+    triedHeld: () => (existsSync(at('tried')) ? readFileSync(at('tried'), 'utf8').length : 0),
     /** What happens to the writes from now on (node-engine.mjs); nothing, without a plan. */
     plan(plan) {
       for (const name of ['done', 'plan']) rmSync(at(name), { force: true });

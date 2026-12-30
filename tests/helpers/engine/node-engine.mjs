@@ -31,6 +31,7 @@ const {
   setupCheck,
   started,
   terminals = {},
+  tried,
   writes,
 } = JSON.parse(process.env.ACCOUNTSWITCH_TEST_STAND_INS);
 
@@ -56,7 +57,7 @@ net.Server.prototype.listen = function (port, ...rest) {
 };
 
 // As while another program holds a file open on Windows: it can be read but not replaced. `held`
-// is a file that names it, for as long as it is there. Each attempt is a line in `<held>-tried`.
+// is a file that names it, for as long as it is there. Each attempt is a line in the file `tried`.
 if (held) {
   const { renameSync } = fs;
   const isHeld = (file) => {
@@ -68,7 +69,7 @@ if (held) {
   };
   fs.renameSync = (from, to) => {
     if (isHeld(to)) {
-      fs.appendFileSync(held + '-tried', '\n');
+      if (tried) fs.appendFileSync(tried, '\n');
       throw Object.assign(new Error('EPERM: ' + to), { code: 'EPERM' });
     }
     renameSync(from, to);
