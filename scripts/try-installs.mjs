@@ -152,8 +152,17 @@ async function startEngine(env = {}) {
   const [line] = await once(createInterface({ input: child.stdout }), 'line');
   const launchUrl = line.replace(/^.*?: /, '');
   const page = await openPage({ url: new URL(launchUrl).origin, launchUrl });
+  let answered = Date.now();
   const ask = async (method, path, body) => {
-    const [status, answer] = await page(method, `/api/v1/setup${path}`, body);
+    const silence = Date.now() - answered;
+    const [status, answer] = await page(method, `/api/v1/setup${path}`, body).catch(
+      async (cause) => {
+        await setTimeout(1000); // The end of the engine is known only after a moment.
+        const engine = `the engine ${child.exitCode ?? child.signalCode ?? 'still runs'}`;
+        throw new Error(`${method} ${path}, ${silence} ms after an answer, ${engine}`, { cause });
+      },
+    );
+    answered = Date.now();
     assert.equal(status, 200, `${method} ${path}: ${JSON.stringify(answer)}`);
     return answer;
   };
@@ -337,65 +346,86 @@ function lookAtLog(data) {
   return row('log').wrong.length ? '(not shown)' : log;
 }
 
-takeAway();
-await cancelSlowInstall();
-
-const engine = await startEngine();
-const { catalog } = await engine.ask('GET', '');
-// Apple's own window installs Git on a Mac, so the one of the runner stays.
-const items = catalog.items
-  .map(({ id }) => id)
-  .filter((id) => !LEFT_OUT.test(id) && !(mac && id === 'git'));
-const old = { ...settings(), connections: connections(), python3: inNewShell('python3 --version') };
-
-const before = await engine.check();
+let engine;
+let log = '';
+/** The programs that the engine started. */
 const seen = new Set();
-const first = await install(engine, items, () => {
-  for (const [, , name] of startedBy(engine.id)) seen.add(name.replace(/\.exe$/, ''));
-});
-const after = await engine.check();
-for (const id of items) {
-  const [was, ran, is] = [before, first, after].map((found) => found.get(id));
-  const said = look(id);
-  Object.assign(row(id), {
-    before: was.status,
-    after: `${is.status} ${is.foundVersion ?? ''}`.trim(),
-    seconds: Math.round((Date.parse(ran.finishedAt) - Date.parse(ran.startedAt)) / 1000),
+
+async function trial() {
+  takeAway();
+  await cancelSlowInstall();
+
+  engine = await startEngine();
+  const { catalog } = await engine.ask('GET', '');
+  // Apple's own window installs Git on a Mac, so the one of the runner stays.
+  const items = catalog.items
+    .map(({ id }) => id)
+    .filter((id) => !LEFT_OUT.test(id) && !(mac && id === 'git'));
+  const old = {
+    ...settings(),
+    connections: connections(),
+    python3: inNewShell('python3 --version'),
+  };
+
+  const before = await engine.check();
+  const first = await install(engine, items, () => {
+    for (const [, , name] of startedBy(engine.id)) seen.add(name.replace(/\.exe$/, ''));
   });
-  expect(id, was.status === 'missing', `it was ${was.status} before`);
-  if (NEEDS_USER[id]) {
-    expect(id, ran.reason === NEEDS_USER[id], `ended ${ran.status} ${ran.reason ?? ''}`);
-    continue;
+  const after = await engine.check();
+  for (const id of items) {
+    const [was, ran, is] = [before, first, after].map((found) => found.get(id));
+    const said = look(id);
+    Object.assign(row(id), {
+      before: was.status,
+      after: `${is.status} ${is.foundVersion ?? ''}`.trim(),
+      seconds: Math.round((Date.parse(ran.finishedAt) - Date.parse(ran.startedAt)) / 1000),
+    });
+    expect(id, was.status === 'missing', `it was ${was.status} before`);
+    if (NEEDS_USER[id]) {
+      expect(id, ran.reason === NEEDS_USER[id], `ended ${ran.status} ${ran.reason ?? ''}`);
+      continue;
+    }
+    expect(
+      id,
+      ran.status === 'done',
+      `ended ${ran.status} ${ran.reason ?? ''} ${ran.message ?? ''}`,
+    );
+    expect(id, is.status === 'installed', 'the second check does not find it');
+    expect(id, said, 'a new terminal does not find it');
+    if (said && is.foundVersion && !(id in APPS))
+      expect(id, said.includes(is.foundVersion), `a new terminal says ${said.split('\n')[0]}`);
   }
-  expect(id, ran.status === 'done', `ended ${ran.status} ${ran.reason ?? ''} ${ran.message ?? ''}`);
-  expect(id, is.status === 'installed', 'the second check does not find it');
-  expect(id, said, 'a new terminal does not find it');
-  if (said && is.foundVersion && !(id in APPS))
-    expect(id, said.includes(is.foundVersion), `a new terminal says ${said.split('\n')[0]}`);
+  lookAtSettings(old);
+  const started = running().filter(([, , name]) => /^(Paseo|DesignSystem|KnowThings)/.test(name));
+  expect('apps', !started.length, `opened by itself: ${started.map(([, , name]) => name)}`);
+  const isSame = JSON.stringify(connections()) === JSON.stringify(old.connections);
+  expect('MCP connections', isSame, `now ${connections().join(', ')}`);
+  if (mac)
+    expect('python3', inNewShell('python3 --version') === old.python3, `it was ${old.python3}`);
+
+  const settled = JSON.stringify(settings());
+  const from = Date.now();
+  const second = await install(engine, items);
+  row('second run').seconds = Math.round((Date.now() - from) / 1000);
+  for (const [id, { reason, message }] of second)
+    if (first.get(id).status === 'done' || NEEDS_USER[id])
+      expect('second run', reason === NEEDS_USER[id] && (reason || message === ALREADY), id);
+  expect('second run', JSON.stringify(settings()) === settled, 'it changed the PATH');
+
+  log = lookAtLog(engine.data);
+  const downloads = join(engine.data, 'downloads');
+  const rest = existsSync(downloads) ? readdirSync(downloads) : [];
+  expect('downloads', !rest.length, `left behind: ${rest.join(', ')}`);
+  await engine.close();
 }
-lookAtSettings(old);
-const started = running().filter(([, , name]) => /^(Paseo|DesignSystem|KnowThings)/.test(name));
-expect('apps', !started.length, `opened by itself: ${started.map(([, , name]) => name)}`);
-const isSame = JSON.stringify(connections()) === JSON.stringify(old.connections);
-expect('MCP connections', isSame, `now ${connections().join(', ')}`);
-if (mac)
-  expect('python3', inNewShell('python3 --version') === old.python3, `it was ${old.python3}`);
 
-const settled = JSON.stringify(settings());
-const from = Date.now();
-const second = await install(engine, items);
-row('second run').seconds = Math.round((Date.now() - from) / 1000);
-for (const [id, { reason, message }] of second)
-  if (first.get(id).status === 'done' || NEEDS_USER[id])
-    expect('second run', reason === NEEDS_USER[id] && (reason || message === ALREADY), id);
-expect('second run', JSON.stringify(settings()) === settled, 'it changed the PATH');
-
-const log = lookAtLog(engine.data);
-const downloads = join(engine.data, 'downloads');
-const rest = existsSync(downloads) ? readdirSync(downloads) : [];
-expect('downloads', !rest.length, `left behind: ${rest.join(', ')}`);
-await engine.close();
-
+try {
+  await trial();
+} catch (error) {
+  console.error(error);
+  expect('this script', false, error.message);
+  if (engine) log = lookAtLog(engine.data);
+}
 const wrong = [...rows.values()].some((one) => one.wrong.length);
 const helper = seen.has('AccountSwitch-setup') ? ', with AccountSwitch-setup' : '';
 const table = [
