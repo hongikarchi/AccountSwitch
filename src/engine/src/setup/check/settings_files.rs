@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::{error, first_group, is, of_parts, part, paths, pc, rhino_xml, text, texts, Pass};
 use crate::json;
 
-/// The block of AccountSwitch in the profile of the shell (`shell-profile.ts`).
+/// The block of AccountSwitch in the profile of the shell.
 const PROFILE_START: &str = "# >>> AccountSwitch PATH >>>";
 const PROFILE_END: &str = "# <<< AccountSwitch PATH <<<";
 
@@ -182,8 +182,8 @@ fn profile_line(folders: &[String], home: &str) -> Option<String> {
     Some(format!(r#"export PATH="$PATH:{written}""#))
 }
 
-/// Puts the line between our two marks, which come at the end when there are none (`applyMarkedBlock`
-/// of `edit-file.ts`). `None` when they are not one pair in order: what they mean is a guess then.
+/// Puts the line between our two marks, which come at the end when there are none. `None` when they are
+/// not one pair in order: what they mean is a guess then.
 fn with_our_line(profile: &str, line: &str) -> Option<String> {
     let has_windows_lines = profile.contains("\r\n");
     let newline = if has_windows_lines { "\r\n" } else { "\n" };

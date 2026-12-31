@@ -1,6 +1,6 @@
 # Working notes
 
-AccountSwitch is a desktop app for Windows (C# WinForms and WebView2, `src/desktop/shell/`) and macOS (Swift, `src/desktop/mac/`). It manages several Claude Code and Codex CLI subscription accounts, sets up a PC for modeling with Claude Code, keeps keys for skills, and ships shared skills and rules (`setup-content/`). Both run the same local server, the engine, and the same React page (`src/ui/`). Two engines are installed side by side (SPEC 2.7, ADR-060): the Rust one (`src/engine/`) does everything; the Node one (`src/server/`, `src/core/`) is only the way back when that one does not run. While both are there, a change of what the engine does is made in both.
+AccountSwitch is a desktop app for Windows (C# WinForms and WebView2, `src/desktop/shell/`) and macOS (Swift, `src/desktop/mac/`). It manages several Claude Code and Codex CLI subscription accounts, sets up a PC for modeling with Claude Code, keeps keys for skills, and ships shared skills and rules (`setup-content/`). Both run the same local server, the engine (Rust, `src/engine/`, SPEC 2.7), and the same React page (`src/ui/`).
 
 | Need | Read |
 |---|---|
@@ -21,8 +21,8 @@ AccountSwitch is a desktop app for Windows (C# WinForms and WebView2, `src/deskt
 
 - A behavior change updates SPEC before code. Look and feel goes to DESIGN, how to verify and release to PLAN, reasons to `docs/adr/`.
 - Work is tracked in GitHub issues, not in a file. They are public like the code.
-- **Account switching must not break.** `src/core/accounts/`, and in `src/engine/src/` the folder `accounts/`, `login_lock.rs`, `whole_file.rs`, `json.rs` and `https.rs`, change only with tests that cover the change, run on both engines. The setup wizard never reads or writes credentials. The 키 store (`src/engine/src/keys/`, `src/core/secret-store.ts`, SPEC 8, ADR-026) is separate from both and never holds Claude, Codex, GitHub or AccountSwitch logins.
-- Every write of the setup wizard to `~/.claude.json` (also through `claude mcp remove`) runs inside the lock of an account switch (`DefaultLogin.exclusive('claude-cli', …)`, in the Rust engine `login_lock.rs`), so that it cannot interleave with an account switch (SPEC 3.7).
+- **Account switching must not break.** In `src/engine/src/` the folder `accounts/`, `login_lock.rs`, `whole_file.rs`, `json.rs` and `https.rs` change only with tests that cover the change. The setup wizard never reads or writes credentials. The 키 store (`src/engine/src/keys/`, SPEC 8, ADR-026) is separate from both and never holds Claude, Codex, GitHub or AccountSwitch logins.
+- Every write of the setup wizard to `~/.claude.json` (also through `claude mcp remove`) runs inside the lock of an account switch (`login_lock.rs`), so that it cannot interleave with an account switch (SPEC 3.7).
 - Installs run only after the user presses a button, and only the items that button names (SPEC 3.2).
 - Pinned versions live only in the setup manifest (`setup-manifest/pins.jsonc`, SPEC 3.3, ADR-063), and what the setup shows, looks for and installs only in the files beside it; they and SPEC change together.
 - **Public repository.** No personal paths, names, e-mail addresses, client or project names, or keys in code, docs, tests, commit messages or issues. Design references are linked by URL; other people's images are never committed. A common skill is tried on a real project's data only on the PC: no value of it (heights, areas, dates, counts of one building or lot) goes into fixtures, tests, examples or docs. Invent those numbers, and before the pull request compare the added ones with the data used. Say what a trial showed in general words (about a metre off, most heights found), never its counts or the place.
@@ -48,7 +48,7 @@ The `paseo-workflow` skill (`setup-content/claude/skills/paseo-workflow/`) holds
 
 Windows 11, Node 24.15+, Rust (PLAN 2 has a way without the Visual Studio Build Tools), .NET SDK (the shell targets .NET Framework 4.8), `dotnet tool restore` for `vpk`.
 
-- Run from source: `npm start` (the page in the browser, with the Node engine). Desktop window: `npm run build:desktop`, then `release\app\AccountSwitch.exe`.
+- Run from source: `npm start` (the page in the browser). Desktop window: `npm run build:desktop`, then `release\app\AccountSwitch.exe`.
 - A dev build and the installed copy share the data folder `%LOCALAPPDATA%\AccountSwitch` unless `ACCOUNTSWITCH_DATA` is set, and **switching accounts in a dev build changes the real `~/.claude` and `~/.codex` logins.** Use a scratch `ACCOUNTSWITCH_DATA`, and press 사용 only when the test needs it.
 - Only one server runs per data folder; a second start attaches to the first.
 - `winget` can be missing from PATH even when installed: `%LOCALAPPDATA%\Microsoft\WindowsApps\winget.exe`.

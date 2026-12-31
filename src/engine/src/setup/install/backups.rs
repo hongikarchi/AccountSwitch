@@ -1,5 +1,5 @@
-//! Where the setup keeps what it replaces in the settings of the AI programs (SPEC 3.11), as
-//! `backupFolderOf` and `removeOldBackups` of `install-ai-settings.ts`: a folder for each run.
+//! Where the setup keeps what it replaces in the settings of the AI programs (SPEC 3.11): a
+//! folder for each run.
 
 use regex_lite::Regex;
 

@@ -15,13 +15,17 @@ namespace AccountSwitch.Desktop
     {
         private readonly ShellContext context;
         private readonly PageView view = new PageView { Dock = DockStyle.Fill };
-        private readonly Label problem = new Label
+        private readonly LinkLabel problem = new LinkLabel
         {
             Dock = DockStyle.Fill,
+            Padding = new Padding(20),
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 11f),
             ForeColor = Color.FromArgb(160, 160, 160),
+            LinkColor = Color.White,
+            ActiveLinkColor = Color.White,
             Text = "AccountSwitch를 시작하는 중…",
+            LinkArea = new LinkArea(0, 0),
         };
         private string origin;
         private string opened;
@@ -51,6 +55,7 @@ namespace AccountSwitch.Desktop
             if (context.Settings.Maximized) WindowState = FormWindowState.Maximized;
             Controls.Add(view);
             Controls.Add(problem);
+            problem.LinkClicked += (s, e) => ShellContext.OpenExternal(Engine.DownloadPage);
             view.Visible = false;
             _ = Initialize();
         }
@@ -291,9 +296,12 @@ namespace AccountSwitch.Desktop
 
         public void ShowProblem(string text)
         {
-            // Without WebView2 nothing can be shown anyway, so that stays the one thing to solve.
-            if (missing != null) return;
             problem.Text = text;
+            int page = text.IndexOf(Engine.DownloadPage, StringComparison.Ordinal);
+            problem.LinkArea = page < 0 ? new LinkArea(0, 0) : new LinkArea(page, Engine.DownloadPage.Length);
+            // Without WebView2 nothing can be shown anyway, so that stays the one thing to solve.
+            // Initialize shows this once it is there.
+            if (missing != null) return;
             problem.Visible = true;
             view.Visible = false;
             if (!Visible && !context.Quitting) Show();

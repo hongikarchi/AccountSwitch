@@ -1,6 +1,5 @@
-// The pretend computer of a test for the Rust engine, which runs in a process of its own: it asks over
-// a connection for what the Node engine calls, the `deps` of a check and the files of an install. Each
-// question is a line, and so is its answer (src/engine/src/setup/stand_ins.rs).
+// The pretend computer of a test for the engine, which runs in a process of its own: it asks over a
+// connection for what the test pretends, the `deps` of a check and the files of an install. Each question is a line, and so is its answer (src/engine/src/setup/stand_ins.rs).
 import { once } from 'node:events';
 import net from 'node:net';
 import { createInterface } from 'node:readline';

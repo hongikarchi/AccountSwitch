@@ -1,5 +1,4 @@
-//! Python, its packages and uv, which has them (SPEC 3.3, 3.12), as the steps of `install-steps.ts` and
-//! `install-mac.ts`.
+//! Python, its packages and uv, which has them (SPEC 3.3, 3.12).
 
 use serde_json::{json, Value};
 

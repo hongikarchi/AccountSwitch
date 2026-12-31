@@ -6,7 +6,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 import { FAKE_SECURITY, openStore } from './helpers/key-store.mjs';
 import {
   canSave,
@@ -54,7 +54,7 @@ async function keychainStore(t) {
   const directory = await scratch();
   const keychain = join(directory, 'fake-keychain.json');
   process.env.FAKE_KEYCHAIN_FILE = keychain;
-  /** Another engine on the same folder, once the one before is closed. */
+  /** An engine on the same folder, once the one before is closed. */
   const start = async () => {
     const store = await openStore({
       directory,
@@ -346,21 +346,6 @@ test('a file this version does not write is never overwritten', async (t) => {
     }),
   );
   assert.equal((await store.list()).error, 'SECRET_STORE_UNREADABLE');
-});
-
-// In the Rust engine: a test of its own in src/engine/src/keys/store.rs.
-const onlyNode = { skip: engine !== 'node' && 'asks the module of the engine in src/server' };
-test('another platform has no store', onlyNode, async () => {
-  const { SecretStore } = await import('../src/core/secret-store.ts');
-  const directory = await scratch();
-  const store = new SecretStore({ directory, platform: 'linux' });
-  const list = await store.list();
-  assert.equal(list.supported, false);
-  assert.equal(list.entries.length, KNOWN.length);
-  await assert.rejects(store.save({ name: 'MY_KEY', kind: 'key', value: KEY }), {
-    code: 'SECRET_STORE_UNAVAILABLE',
-  });
-  assert.equal(existsSync(join(directory, 'secrets.json')), false);
 });
 
 test(

@@ -165,8 +165,7 @@ fn state_file() -> PathBuf {
     data_folder().join("setup-state.json")
 }
 
-/// Writes down what a check found, beside what is known of other items, as `recordCheck` of
-/// `state.ts`.
+/// Writes down what a check found, beside what is known of other items.
 pub fn record(report: &Value) -> io::Result<()> {
     let finished = Some(&report["finishedAt"]);
     change_state(&state_file(), "check", finished, |items| {
@@ -217,8 +216,8 @@ fn change_state(
     write_whole(file, &(json::pretty(&state) + "\n"))
 }
 
-/// What `state.ts` calls the file, and what is in it. A damaged one belongs to someone who has been
-/// here, so it is there all the same.
+/// Whether the file is `missing`, `corrupt` or `ok`, and what is in it. A damaged one belongs to
+/// someone who has been here, so it is there all the same.
 fn state_in(file: &Path) -> (&'static str, Value) {
     if !file.exists() {
         return ("missing", Value::Null);
@@ -228,7 +227,7 @@ fn state_in(file: &Path) -> (&'static str, Value) {
     state.map_or(("corrupt", Value::Null), |state| ("ok", state))
 }
 
-/// The fields of the schema in `state.ts`, in its order; nothing when one has another form.
+/// The fields that SPEC 3.9 names, in this order; nothing when one has another form.
 fn known_state(state: &Value) -> Option<Value> {
     let is_text = |value: &Value| value.is_string();
     let is_mode = |value: &Value| matches!(value.as_str(), Some("check" | "auto"));
@@ -259,8 +258,7 @@ fn copy(from: &Value, to: &mut Value, name: &str, is_right: fn(&Value) -> bool) 
     Some(())
 }
 
-/// Whether a handler of this switch is in Claude Code's settings, whoever changed them last
-/// (`hooksOn` of `hook-switch.ts`).
+/// Whether a handler of this switch is in Claude Code's settings, whoever changed them last.
 pub fn is_on(switch: &str) -> bool {
     let home = home();
     let settings = fs::read(home.join(".claude").join("settings.json"));

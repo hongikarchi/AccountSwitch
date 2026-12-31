@@ -7,10 +7,10 @@ For issues #1 and #31 only. How to test anything else is in `PLAN.md`, section 2
 `scripts/check-installs.mjs` installs everything for real on computers that GitHub throws away afterwards, and it refuses to run anywhere else. It first removes what the setup would install, then looks for itself, in a new terminal, at the programs, PATH, the log and the MCP connections. It also cancels a slow install and runs everything a second time.
 
 ```
-gh workflow run release.yml --ref <branch> -f run=installs-node
+gh workflow run release.yml --ref <branch> -f run=installs
 ```
 
-`installs-rust` asks the Rust engine instead. Three computers work at the same time: Windows with winget, Windows without it (each program's own download) and macOS. The table is in the summary of the run; the log of the setup is in the job when something is wrong.
+Three computers work at the same time: Windows with winget, Windows without it (each program's own download) and macOS. The table is in the summary of the run; the log of the setup is in the job when something is wrong.
 
 It leaves out Rhino, ZWCAD, their fast control and the old MCP items, and signs in nowhere. The rest is for a person, because of what these computers are:
 

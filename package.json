@@ -9,9 +9,9 @@
     "node": ">=24.15.0"
   },
   "scripts": {
-    "start": "node src/server/main.ts",
+    "start": "node scripts/start.mjs",
     "prestart": "npm run build:web",
-    "dev": "node src/server/main.ts",
+    "dev": "node scripts/start.mjs",
     "dev:ai-sync": "node scripts/dev-ai-sync.mjs",
     "build:control": "node scripts/build-control.mjs",
     "build:web": "vite build",
@@ -20,9 +20,10 @@
     "build:installer": "npm run build:exe && node scripts/build-desktop.mjs --installer",
     "build:mac": "npm run build:exe && node scripts/build-mac.mjs",
     "build:icons": "node scripts/build-icons.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node scripts/run-tests.mjs",
     "test:changed": "node scripts/changed-tests.mjs",
-    "test:rust": "node scripts/check-rust-engine.mjs",
+    "test:rust": "node scripts/run-tests.mjs --engine",
+    "test:other": "node scripts/run-tests.mjs --other",
     "test:mac": "swift test --disable-keychain --no-parallel --package-path src/desktop/mac",
     "typecheck": "tsc -p tsconfig.ui.json && tsc -p tsconfig.server.json",
     "check:structure": "node setup-content/claude/skills/code-manager/scripts/check-structure.mjs",
@@ -40,8 +41,6 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
-    "esbuild": "0.28.2",
-    "postject": "1.0.0-alpha.6",
     "prettier": "3.8.1",
     "typescript": "7.0.2",
     "vite": "8.3.0"

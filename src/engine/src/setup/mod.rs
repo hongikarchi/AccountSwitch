@@ -12,7 +12,7 @@ mod log;
 mod stand_ins;
 mod stop;
 
-use std::{env, error::Error, path::Path, thread};
+use std::{error::Error, path::Path, thread};
 
 use serde_json::{json, Value};
 
@@ -43,13 +43,10 @@ pub fn end() {
     let _ = check.join();
 }
 
-/// `--setup-check`: one check of this computer without the app, printed as a line (SPEC 3.4). The ids
-/// after `--without` are left out: `scripts/compare-checks.mjs` starts no Blender.
+/// `--setup-check`: one check of this computer without the app, printed as a line (SPEC 3.4).
 pub fn answer_check() -> Result<(), Box<dyn Error>> {
     computer::start(&data_folder()?);
-    let without: Vec<_> = env::args().skip_while(|it| it != "--without").collect();
-    let report =
-        check::run(&Cancel::default(), &without).map_err(|why| format!("no report: {why:?}"))?;
+    let report = check::run(&Cancel::default()).map_err(|why| format!("no report: {why:?}"))?;
     println!("{}", json!({ "report": report }));
     Ok(())
 }
@@ -59,7 +56,7 @@ pub fn answer_check() -> Result<(), Box<dyn Error>> {
 #[cfg(debug_assertions)]
 pub fn developer_sync() -> Option<Result<(), Box<dyn Error>>> {
     use install::developer_sync::{run, OPTION};
-    let is_asked = env::args().skip(1).any(|it| it == OPTION);
+    let is_asked = std::env::args().skip(1).any(|it| it == OPTION);
     is_asked.then(|| run(&data_folder()?))
 }
 

@@ -10,20 +10,22 @@ namespace AccountSwitch.Desktop
 {
     /// <summary>
     /// The app server (engine\...exe --desktop): started hidden as a child process, stopped by closing
-    /// its standard input so it ends its sign-in processes cleanly. Which of the two engines it is,
-    /// <see cref="EngineChoice"/> says. The events come on any thread.
+    /// its standard input so it ends its sign-in processes cleanly. When it is started again and when it is
+    /// given up: SPEC 2.7. The events come on any thread.
     /// </summary>
     internal sealed class Engine
     {
         private const string DoesNotEnd = "AccountSwitch 서버가 끝나지 않아 새로 켜지 못했습니다. 컴퓨터를 다시 시작하세요.";
+        public const string DownloadPage = "https://github.com/hongikarchi/AccountSwitch/releases/latest";
+        private const int Restarts = 3;
 
-        /// <summary>How long the Rust engine may take to give its address.</summary>
+        /// <summary>How long the engine may take to give its address.</summary>
         private readonly TimeSpan startLimit;
-        /// <summary>How long an engine may take to end.</summary>
+        /// <summary>How long it may take to end.</summary>
         private readonly TimeSpan endLimit;
         /// <summary>Held while an engine is started or ended, so that there are never two.</summary>
         private readonly object gate = new object();
-        private EngineChoice choice = new EngineChoice(false);
+        private int restarted;
         private Process process;
         /// <summary>The program quits: nothing is started any more.</summary>
         private volatile bool quitting;
@@ -33,9 +35,9 @@ namespace AccountSwitch.Desktop
         public bool Attached { get; private set; }
         /// <summary>The engine gave its address.</summary>
         public event Action<string> Opened;
-        /// <summary>There is none for a moment: it ended by itself, or the user changes it.</summary>
+        /// <summary>There is none for a moment: it ended by itself and is started again.</summary>
         public event Action Restarting;
-        /// <summary>Neither engine runs. The text says why.</summary>
+        /// <summary>None runs any more. The text says why, and what to do.</summary>
         public event Action<string> Failed;
 
         public Engine() : this(TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(15)) { }
@@ -46,10 +48,6 @@ namespace AccountSwitch.Desktop
             this.startLimit = startLimit;
             this.endLimit = endLimit;
         }
-
-        /// <summary>The user wants the Node engine while this file is there. The Mac app knows the same one.</summary>
-        private static string EarlierFile => Path.Combine(Paths.Data, "use-earlier-engine");
-        public static bool EarlierChosen => File.Exists(EarlierFile);
 
         /// <summary>True while the server this program started runs, so quitting would stop it.</summary>
         public bool RunningOwn
@@ -66,35 +64,7 @@ namespace AccountSwitch.Desktop
         /// <summary>Starts the engine; <see cref="Opened"/> or <see cref="Failed"/> follows.</summary>
         public void Start()
         {
-            lock (gate) StartChosen();
-        }
-
-        /// <summary>
-        /// Writes the user's choice down and changes the engine at once. It returns once the one before
-        /// has ended, which can take 15 seconds. What went wrong before is forgotten: to take the choice
-        /// back tries the Rust engine again. An engine of another program stays as it is.
-        /// </summary>
-        public void ChooseEarlier(bool earlier)
-        {
-            lock (gate)
-            {
-                if (quitting) return;
-                if (earlier)
-                {
-                    Directory.CreateDirectory(Paths.Data);
-                    File.WriteAllText(EarlierFile, "");
-                }
-                else File.Delete(EarlierFile);
-                if (Attached) return;
-                Restarting?.Invoke();
-                if (!End())
-                {
-                    Failed?.Invoke(DoesNotEnd);
-                    return;
-                }
-                choice = new EngineChoice(earlier);
-                StartChosen();
-            }
+            lock (gate) StartOne();
         }
 
         /// <summary>Ends the engine because the program quits.</summary>
@@ -104,12 +74,11 @@ namespace AccountSwitch.Desktop
             lock (gate) End();
         }
 
-        private void StartChosen()
+        private void StartOne()
         {
             if (quitting) return;
-            if (choice.Kind == EngineKind.Rust && EarlierChosen) choice = new EngineChoice(true);
             Attached = false;
-            string program = Paths.Engine(choice.Kind);
+            string program = Paths.Engine;
             var start = new ProcessStartInfo(program, "--desktop")
             {
                 WorkingDirectory = Path.GetDirectoryName(program),
@@ -121,6 +90,8 @@ namespace AccountSwitch.Desktop
                 // The window shows its last line, which can be Korean.
                 StandardErrorEncoding = System.Text.Encoding.UTF8,
             };
+            // The engine hands its environment to what it starts, and some of that runs in Node: npm,
+            // the CLIs and their hooks.
             start.EnvironmentVariables.Remove("NODE_OPTIONS");
             start.EnvironmentVariables.Remove("NODE_PATH");
             var own = new Process { StartInfo = start, EnableRaisingEvents = true };
@@ -171,8 +142,8 @@ namespace AccountSwitch.Desktop
                         "ended by itself: exit code " + code + " (0x" + code.ToString("X8") + "), pid " + SafePid(own) +
                             ", " + (long)(DateTime.UtcNow - startedAt).TotalSeconds + " s after its start, " +
                             (Url != null ? "after" : "before") + " it gave its address",
-                        lastError ?? "종료 코드 " + code,
-                        code);
+                        "종료 코드 " + code,
+                        code == 1 ? lastError : null);
                 }
             });
             try
@@ -182,18 +153,17 @@ namespace AccountSwitch.Desktop
             catch (Exception error)
             {
                 // Missing, or kept from starting, as by a virus scanner.
-                GoOn("did not start: " + error.Message + ", before it gave its address", error.Message, 0);
+                GoOn("did not start: " + error.Message + ", before it gave its address", error.Message);
                 return;
             }
             process = own;
             own.BeginOutputReadLine();
             own.BeginErrorReadLine();
             // Not on this thread, which can be the window's.
-            if (choice.Kind == EngineKind.Rust)
-                Task.Delay(startLimit).ContinueWith(_ => EndSilent(own), TaskScheduler.Default);
+            Task.Delay(startLimit).ContinueWith(_ => EndSilent(own), TaskScheduler.Default);
         }
 
-        /// <summary>The Rust engine hangs when it has given no address by now: the Node engine takes its place.</summary>
+        /// <summary>The engine hangs when it has given no address by now: it is ended and given up.</summary>
         private void EndSilent(Process own)
         {
             lock (gate)
@@ -207,35 +177,44 @@ namespace AccountSwitch.Desktop
                 if (ended)
                 {
                     int code = SafeExitCode(own);
-                    GoOn(what + " and was told to end: exit code " + code + ", before it gave its address", what, code);
+                    GoOn(
+                        what + " and was told to end: exit code " + code + ", before it gave its address",
+                        startLimit.TotalSeconds + "초 동안 답이 없음");
                 }
                 else
                 {
-                    Log.Write(Log.EngineErrors, "[shell] The Rust engine " + what + " and does not end.");
+                    Log.Write(Log.EngineErrors, "[shell] The engine " + what + " and does not end.");
                     Failed?.Invoke(DoesNotEnd);
                 }
             }
         }
 
-        /// <summary>The engine ended by itself, or did not start: the choice says what comes now.</summary>
-        private void GoOn(string what, string shown, int code)
+        /// <summary>
+        /// The engine ended by itself, or did not start: it is started again, or given up.
+        /// <paramref name="refusal"/> is its own word why it does not start (exit code 1), such as a list of
+        /// accounts that is damaged: that says what to do, and a new install would not help.
+        /// </summary>
+        private void GoOn(string what, string why, string refusal = null)
         {
-            var before = choice.Kind;
             bool answered = Url != null;
             Url = null;
-            bool another = choice.Next(answered);
-            Log.Write(Log.EngineErrors, "[shell] The " + before + " engine " + what + "." +
-                (choice.Kind == before ? "" : " The Node engine runs in its place until the app is opened again."));
-            if (!another)
+            Log.Write(Log.EngineErrors, "[shell] The engine " + what + ".");
+            if (answered && restarted < Restarts)
             {
-                Failed?.Invoke(answered
-                    ? "AccountSwitch 서버가 계속 꺼집니다(코드 " + code + "). 프로그램을 다시 실행하세요."
-                    : "AccountSwitch 서버를 시작하지 못했습니다: " + shown);
-                return;
+                restarted++;
+                Restarting?.Invoke();
+                StartOne();
             }
-            // Before the first page there is nothing to take off the screen.
-            if (answered) Restarting?.Invoke();
-            StartChosen();
+            else if (!answered && refusal != null)
+                Failed?.Invoke("AccountSwitch 서버를 시작하지 못했습니다: " + refusal);
+            else
+                Failed?.Invoke(
+                    (answered ? "AccountSwitch가 자꾸 꺼집니다." : "AccountSwitch를 시작하지 못했습니다.") + "\n\n" +
+                    "트레이 아이콘의 메뉴에서 '종료'를 누른 뒤 다시 실행하세요.\n" +
+                    "그래도 같으면 아래 주소에서 새로 받아 설치하세요.\n" +
+                    "계정과 키는 그대로 남습니다.\n\n" +
+                    DownloadPage + "\n\n" +
+                    "(" + why + ")");
         }
 
         /// <summary>
@@ -266,39 +245,28 @@ namespace AccountSwitch.Desktop
 
         /// <summary>
         /// Before uninstalling: if another account is the CLIs' login, put the original one back so
-        /// the PC is left as it was (Velopack allows 30 s). Accounts stay in the data folder. The Node
-        /// engine does it when the Rust one is missing, crashes or hangs, but not when that one refuses
-        /// (exit code 1): it had a reason, such as a login that it cannot reach (ADR-056).
+        /// the PC is left as it was (Velopack allows 30 s). Accounts stay in the data folder.
         /// </summary>
         public static void RestoreDefaultLogin()
         {
-            var kinds = EarlierChosen ? new[] { EngineKind.Node } : new[] { EngineKind.Rust, EngineKind.Node };
-            foreach (var kind in kinds)
+            try
             {
-                try
+                var start = new ProcessStartInfo(Paths.Engine, "--restore-default-login")
                 {
-                    string program = Paths.Engine(kind);
-                    var start = new ProcessStartInfo(program, "--restore-default-login")
-                    {
-                        UseShellExecute = false,
-                        CreateNoWindow = true,
-                        WorkingDirectory = Path.GetDirectoryName(program),
-                    };
-                    using (var process = Process.Start(start))
-                    {
-                        if (process.WaitForExit(kind == EngineKind.Rust ? 15000 : 10000))
-                        {
-                            if (process.ExitCode == 0 || process.ExitCode == 1) return;
-                            continue;
-                        }
-                        process.Kill();
-                        if (!process.WaitForExit(2000)) return;
-                    }
-                }
-                catch
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = Path.GetDirectoryName(Paths.Engine),
+                };
+                using (var process = Process.Start(start))
                 {
-                    // Uninstalling goes on; the original login stays in the data folder.
+                    if (process.WaitForExit(15000)) return;
+                    process.Kill();
+                    process.WaitForExit(2000);
                 }
+            }
+            catch
+            {
+                // Uninstalling goes on; the original login stays in the data folder.
             }
         }
 

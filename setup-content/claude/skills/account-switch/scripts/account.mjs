@@ -53,6 +53,7 @@ const BUSY =
 
 /** The app's refusals; any other code is shown as it is. */
 const REFUSALS = {
+  ENGINE_ENDS: 'AccountSwitch가 꺼지는 중이라 바꾸지 않았습니다. 다시 켜진 뒤 시도하세요.',
   PROFILE_IN_USE: BUSY,
   PROFILE_LOGIN_IN_PROGRESS: BUSY,
   SUBSCRIPTION_LOGIN_REQUIRED: '이 계정은 로그인되어 있지 않습니다. 먼저 다시 로그인하세요.',

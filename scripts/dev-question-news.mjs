@@ -69,7 +69,6 @@ const claude = process.env.ACCOUNTSWITCH_CLAUDE_PATH || 'claude';
 const app = await startEngine({
   directory: data,
   home,
-  by: 'rust',
   env: { ACCOUNTSWITCH_CLAUDE_PATH: claude === 'claude' ? '' : claude, PATH: process.env.PATH },
   standIns: platform === 'darwin' ? { programs: { security } } : {},
 });

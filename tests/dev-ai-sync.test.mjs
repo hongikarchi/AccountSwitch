@@ -1,5 +1,4 @@
-// SPEC 3.11, `npm run dev:ai-sync`: this checkout's rule files and skills on a scratch home. The Rust
-// engine does it, so only its run looks here. What the plan and the writer do with each kind of file is
+// SPEC 3.11, `npm run dev:ai-sync`: this checkout's rule files and skills on a scratch home. What the plan and the writer do with each kind of file is
 // in ai-settings.test.mjs.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -17,10 +16,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();
-const rustOnly = { skip: engine !== 'rust' && 'the Rust engine does it' };
 
 const content = fileURLToPath(new URL('../setup-content/claude/', import.meta.url));
 const skills = readdirSync(join(content, 'skills'));
@@ -87,7 +85,7 @@ function scratch(t) {
   return { home, data, addCodex, run, rules, skill, older };
 }
 
-test('dev:ai-sync: a dry run names every row and writes nothing', rustOnly, async (t) => {
+test('dev:ai-sync: a dry run names every row and writes nothing', async (t) => {
   const { home, data, addCodex, run } = scratch(t);
   const planned = await run('--dry-run');
   assert.deepEqual(planned.ids, [
@@ -115,48 +113,41 @@ test('dev:ai-sync: a dry run names every row and writes nothing', rustOnly, asyn
   assert.deepEqual([...readdirSync(home), ...readdirSync(data)], []);
 });
 
-test(
-  'dev:ai-sync: applies the rule files and the skills, and nothing else',
-  rustOnly,
-  async (t) => {
-    const { home, data, addCodex, run, rules, skill, older } = scratch(t);
-    addCodex();
-    const first = await run();
-    assert.deepEqual(first.row('rules:claude'), ['add', 'applied']);
-    assert.deepEqual(first.row(`agents-skill:${SKILL}`), ['add', 'applied']);
-    assert.equal(first.backup, undefined);
-    assert.equal(readFileSync(rules, 'utf8'), RULES + '\n');
-    assert.equal(existsSync(join(home, '.agents', 'skills', SKILL, MANIFEST)), true);
-    assert.equal(existsSync(join(home, '.claude', 'settings.json')), false);
-    // No log either: that is the app's.
-    assert.deepEqual(readdirSync(data), ['ai-settings.json']);
-    const choices = join(data, 'ai-settings.json');
-    assert.equal(readJson(choices).written['rules:claude'], sha256(RULES));
+test('dev:ai-sync: applies the rule files and the skills, and nothing else', async (t) => {
+  const { home, data, addCodex, run, rules, skill, older } = scratch(t);
+  addCodex();
+  const first = await run();
+  assert.deepEqual(first.row('rules:claude'), ['add', 'applied']);
+  assert.deepEqual(first.row(`agents-skill:${SKILL}`), ['add', 'applied']);
+  assert.equal(first.backup, undefined);
+  assert.equal(readFileSync(rules, 'utf8'), RULES + '\n');
+  assert.equal(existsSync(join(home, '.agents', 'skills', SKILL, MANIFEST)), true);
+  assert.equal(existsSync(join(home, '.claude', 'settings.json')), false);
+  // No log either: that is the app's.
+  assert.deepEqual(readdirSync(data), ['ai-settings.json']);
+  const choices = join(data, 'ai-settings.json');
+  assert.equal(readJson(choices).written['rules:claude'], sha256(RULES));
 
-    const second = await run();
-    for (const id of ['rules:claude', 'rules:codex', `skill:${SKILL}`, `agents-skill:${SKILL}`])
-      assert.deepEqual(second.row(id), ['same', ''], id);
+  const second = await run();
+  for (const id of ['rules:claude', 'rules:codex', `skill:${SKILL}`, `agents-skill:${SKILL}`])
+    assert.deepEqual(second.row(id), ['same', ''], id);
 
-    // The content went on.
-    older({ 'SKILL.md': 'older\n' });
-    put(rules, '# Older\n');
-    const saved = readJson(choices);
-    saved.written['rules:claude'] = sha256('# Older');
-    put(choices, JSON.stringify(saved));
-    const third = await run();
-    assert.deepEqual(third.row('rules:claude'), ['update', 'applied']);
-    assert.deepEqual(third.row(`skill:${SKILL}`), ['update', 'applied']);
-    assert.equal(
-      readFileSync(join(home, third.backup, 'claude', 'CLAUDE.md'), 'utf8'),
-      '# Older\n',
-    );
-    assert.notEqual(readFileSync(skill('SKILL.md'), 'utf8'), 'older\n');
-    assert.equal(readJson(choices).written['rules:claude'], sha256(RULES));
-    assert.deepEqual((await run('--dry-run')).row('rules:claude'), ['same', '']);
-  },
-);
+  // The content went on.
+  older({ 'SKILL.md': 'older\n' });
+  put(rules, '# Older\n');
+  const saved = readJson(choices);
+  saved.written['rules:claude'] = sha256('# Older');
+  put(choices, JSON.stringify(saved));
+  const third = await run();
+  assert.deepEqual(third.row('rules:claude'), ['update', 'applied']);
+  assert.deepEqual(third.row(`skill:${SKILL}`), ['update', 'applied']);
+  assert.equal(readFileSync(join(home, third.backup, 'claude', 'CLAUDE.md'), 'utf8'), '# Older\n');
+  assert.notEqual(readFileSync(skill('SKILL.md'), 'utf8'), 'older\n');
+  assert.equal(readJson(choices).written['rules:claude'], sha256(RULES));
+  assert.deepEqual((await run('--dry-run')).row('rules:claude'), ['same', '']);
+});
 
-test('dev:ai-sync: old files of ours go, and a withdrawn skill too', rustOnly, async (t) => {
+test('dev:ai-sync: old files of ours go, and a withdrawn skill too', async (t) => {
   const { home, run, skill, older } = scratch(t);
   await run();
   older({ 'old/js/old.js': 'old\n', 'pictures/old.svg': 'old\n' });
@@ -183,7 +174,7 @@ test('dev:ai-sync: old files of ours go, and a withdrawn skill too', rustOnly, a
   assert.equal((await run()).row('agents-skill:slack-in-project'), undefined);
 });
 
-test('dev:ai-sync: what was changed here stays, unless --replace is given', rustOnly, async (t) => {
+test('dev:ai-sync: what was changed here stays, unless --replace is given', async (t) => {
   const { home, data, run, rules, skill } = scratch(t);
   await run();
   put(rules, '# Mine\n');
@@ -211,7 +202,7 @@ test('dev:ai-sync: what was changed here stays, unless --replace is given', rust
   assert.deepEqual(readJson(choices), { version: 1, written, ...others });
 });
 
-test('dev:ai-sync: old backups go, but not after a run that failed (#410)', rustOnly, async (t) => {
+test('dev:ai-sync: old backups go, but not after a run that failed (#410)', async (t) => {
   const { home, run, skill } = scratch(t);
   await run();
   const backups = join(home, '.claude', 'backups');
@@ -243,7 +234,7 @@ test('dev:ai-sync: old backups go, but not after a run that failed (#410)', rust
   assert.deepEqual(readdirSync(join(home, 'elsewhere')), ['kept.txt']);
 });
 
-test('dev:ai-sync: an option that it does not know', rustOnly, async (t) => {
+test('dev:ai-sync: an option that it does not know', async (t) => {
   const { home, data } = scratch(t);
   await assert.rejects(
     startEngine({ directory: data, home, options: ['--dev-ai-sync', '--dry-run', '--force'] }),

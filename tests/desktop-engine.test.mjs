@@ -1,6 +1,6 @@
-// Which engine the Windows program runs (SPEC 2.7). Its part for that is built into a small program of
-// its own, without a window; the engines are stand-ins, the same program under their two names, that do
-// what a test says. So no real engine starts, and no real login is near.
+// How the Windows program starts its engine and gives it up (SPEC 2.7). Its part for that is built into a
+// small program of its own, without a window; the engine is a stand-in, the same program under another
+// name, that does what a test says. So no real engine starts, and no real login is near.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
@@ -19,8 +19,10 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 const windows = process.platform === 'win32';
-const [RUST, NODE] = ['AccountSwitch-engine', 'AccountSwitch-setup'];
-const PARTS = ['Engine.cs', 'EngineChoice.cs', 'Log.cs', 'Paths.cs'];
+const ENGINE = 'AccountSwitch-engine';
+// The second engine of version 0.3.53 and 0.3.54, and the file by which a person chose it.
+const [EARLIER, CHOICE] = ['AccountSwitch-setup', 'use-earlier-engine'];
+const PARTS = ['Engine.cs', 'Log.cs', 'Paths.cs'];
 
 const PROJECT = `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -63,14 +65,13 @@ static class Probe {
         if (plan.Length > 1) File.WriteAllLines(file, plan.Skip(1));
         var does = plan[0].Split(new[] { ' ' }, 2);
         var output = Utf8(Console.OpenStandardOutput());
-        if (does[0] == "ends") {
-            Utf8(Console.OpenStandardError()).WriteLine(does[1]);
-            return 1;
+        if (does[0] == "code") {
+            var end = does[1].Split(new[] { ' ' }, 2);
+            if (end.Length > 1) Utf8(Console.OpenStandardError()).WriteLine(end[1]);
+            return int.Parse(end[0]);
         }
-        if (does[0] == "code") return int.Parse(does[1]);
         if (does[0] == "deaf") Thread.Sleep(Timeout.Infinite);
         if (does[0] == "silent" || does[0] == "late") Console.OpenStandardInput().CopyTo(Stream.Null);
-        if (does[0] == "tardy") Thread.Sleep(1500);
         if (does[0] != "silent") output.WriteLine("AccountSwitch " + (does[0] == "attached" ? "attached" : "launch") + ": http://127.0.0.1:1/#" + name);
         if (does[0] == "attached") return 0;
         if (does[0] == "dies") return 7;
@@ -92,25 +93,19 @@ static class Probe {
         var engine = spans == null ? new Engine() : new Engine(spans[0], spans[1]);
         engine.Opened += url => Say("opened " + url.Split('#')[1]);
         engine.Restarting += () => Say("restarting");
-        engine.Failed += text => Say("failed " + text);
+        engine.Failed += text => Say("failed " + text.Replace("\\n", "|"));
         int heard = 0;
         foreach (string step in steps) {
             switch (step) {
                 case "start": engine.Start(); break;
-                case "earlier": engine.ChooseEarlier(true); break;
-                case "rust": engine.ChooseEarlier(false); break;
-                case "rust, and quit meanwhile":
-                    var change = Task.Run(() => engine.ChooseEarlier(false));
-                    Thread.Sleep(300);
-                    engine.Stop();
-                    change.Wait();
-                    break;
                 case "stop": engine.Stop(); break;
                 case "restore": Engine.RestoreDefaultLogin(); break;
                 case "later": Thread.Sleep(2500); break;
                 case "it ends while another holds the gate":
+                case "it ends while the program quits":
                     // .NET calls Exited with the process locked, and Stop waits for that lock with the gate held.
                     object Of(string field) => typeof(Engine).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(engine);
+                    Task quit = null;
                     lock (Of("gate")) {
                         var own = (Process)Of("process");
                         own.StandardInput.Close();
@@ -118,7 +113,14 @@ static class Probe {
                         bool free = Monitor.TryEnter(own);
                         if (free) Monitor.Exit(own);
                         Say(free ? "free" : "locked");
+                        if (step.EndsWith("quits")) quit = Task.Run(engine.Stop);
+                        Thread.Sleep(300);
                     }
+                    quit?.Wait();
+                    break;
+                case "gone?":
+                    try { new FileStream(Path.Combine(Paths.Data, "only"), FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(); Say("gone"); }
+                    catch (IOException) { Say("still there"); }
                     break;
                 case "running?": Say(engine.RunningOwn ? "runs" : "does not run"); break;
                 default:
@@ -158,29 +160,30 @@ after(() => root && rmSync(root, { recursive: true, force: true, maxRetries: 10 
 
 let count = 0;
 /**
- * Lets the program do `steps` with engines that do `rust` and `node`, one line for each start;
- * undefined for a file that is not there. What it said, which engines ran, and its error log.
+ * Lets the program do `steps` with an engine that does `plan`, one line for each start; undefined for a
+ * file that is not there. `broken`: the file is no program. `earlier`: with what a version with two
+ * engines left. What it said, which engines ran, and its error log.
  */
-async function drive({ rust, node, chosen, limits }, ...steps) {
+async function drive({ plan, broken, earlier, limits }, ...steps) {
   const place = join(root, 'case' + ++count);
   const data = join(place, 'data');
   const engines = join(place, 'engine');
   for (const folder of [data, engines]) mkdirSync(folder, { recursive: true });
-  for (const [name, plan] of [
-    [RUST, rust],
-    [NODE, node],
+  for (const [name, does] of [
+    [ENGINE, plan],
+    [EARLIER, earlier && ['runs']],
   ]) {
-    if (!plan) continue;
+    if (!does) continue;
     copyFileSync(join(built, 'Probe.exe'), join(engines, name + '.exe'));
-    writeFileSync(join(data, name + '.plan'), plan.join('\n') + '\n');
+    writeFileSync(join(data, name + '.plan'), does.join('\n') + '\n');
   }
-  const choice = join(data, 'use-earlier-engine');
-  if (chosen) writeFileSync(choice, '');
+  if (broken) writeFileSync(join(engines, ENGINE + '.exe'), 'no program');
+  if (earlier) writeFileSync(join(data, CHOICE), '');
   const { stdout } = await promisify(execFile)(join(built, 'Probe.exe'), steps, {
     env: {
       ...process.env,
       ACCOUNTSWITCH_DATA: data,
-      ACCOUNTSWITCH_ENGINE: join(engines, RUST + '.exe'),
+      ACCOUNTSWITCH_ENGINE: join(engines, ENGINE + '.exe'),
       ...(limits ? { LIMITS: limits.join(' ') } : {}),
     },
     windowsHide: true,
@@ -196,153 +199,163 @@ async function drive({ rust, node, chosen, limits }, ...steps) {
           .map((name) => readFileSync(join(logs, name), 'utf8'))
           .join('')
       : '',
-    chosen: existsSync(choice),
+    chosen: existsSync(join(data, CHOICE)),
   };
 }
-const desktop = (name) => name + ' --desktop';
+const STARTS = ENGINE + ' --desktop';
+const ENDS = ENGINE + ' ended';
+const OPENED = 'opened ' + ENGINE;
+/** What the window shows when the engine is given up. */
+const givenUp = (first, why) =>
+  [
+    'failed ' + first,
+    '',
+    "트레이 아이콘의 메뉴에서 '종료'를 누른 뒤 다시 실행하세요.",
+    '그래도 같으면 아래 주소에서 새로 받아 설치하세요.',
+    '계정과 키는 그대로 남습니다.',
+    '',
+    'https://github.com/hongikarchi/AccountSwitch/releases/latest',
+    '',
+    `(${why})`,
+  ].join('|');
+const notStarted = (why) => givenUp('AccountSwitch를 시작하지 못했습니다.', why);
 
-test('which engine the Windows program runs', { skip: !windows, concurrency: 4 }, async (t) => {
+test('how the Windows program runs its engine', { skip: !windows, concurrency: 4 }, async (t) => {
   const its = [
     [
-      'the Rust engine, and the other one while the user wants it',
+      'it starts with the program and has ended before the program is gone',
       async () => {
-        const plans = { rust: ['slow'], node: ['slow'] };
         const it = await drive(
-          plans,
-          ...['start', '=opened', 'running?', 'earlier', '=opened', 'rust', '=opened'],
-          ...['stop', 'running?'],
+          { plan: ['slow'] },
+          ...['start', '=opened', 'running?', 'stop', 'running?'],
         );
+        assert.deepEqual(it.said, [OPENED, 'runs', 'does not run']);
+        assert.deepEqual(it.ran, [STARTS, ENDS]);
+        assert.equal(it.log, '');
+      },
+    ],
+    [
+      'who had chosen the earlier engine gets this one, and nothing starts what is left of that one',
+      async () => {
+        const it = await drive(
+          { plan: ['runs', 'code 0'], earlier: true },
+          ...['start', '=opened', 'stop', 'restore'],
+        );
+        assert.deepEqual(it.said, [OPENED]);
+        assert.deepEqual(it.ran, [STARTS, ENDS, ENGINE + ' --restore-default-login']);
+        assert.equal(it.log, '');
+        assert.equal(it.chosen, true, 'the file of the user stays');
+        const without = await drive({ earlier: true }, 'start', '=failed', 'restore');
+        assert.deepEqual(without.ran, []);
+      },
+    ],
+    [
+      'without its file, or with one that is no program, the window says at once what to do',
+      async () => {
+        for (const broken of [false, true]) {
+          const it = await drive({ broken }, 'start', '=failed', 'running?');
+          const [, why] = /\((.+)\)$/.exec(it.said[0]);
+          assert.deepEqual(it.said, [notStarted(why), 'does not run']);
+          assert.match(
+            it.log,
+            /\[shell\] The engine did not start: .+, before it gave its address\./,
+          );
+        }
+      },
+    ],
+    [
+      'when it says itself why it does not start, the window shows that',
+      async () => {
+        const it = await drive({ plan: ['code 1 켜지 못한 까닭'] }, 'start', '=failed');
         assert.deepEqual(it.said, [
-          'opened ' + RUST,
-          'runs',
-          'restarting',
-          'opened ' + NODE,
-          'restarting',
-          'opened ' + RUST,
-          'does not run',
+          'failed AccountSwitch 서버를 시작하지 못했습니다: 켜지 못한 까닭',
         ]);
-        // Each one has ended before the next one starts.
-        const both = (name) => [desktop(name), name + ' ended'];
-        assert.deepEqual(it.ran, [...both(RUST), ...both(NODE), ...both(RUST)]);
-        assert.equal(it.chosen, false);
-        assert.equal(it.log, '');
-      },
-    ],
-    [
-      'the choice stays for the next start',
-      async () => {
-        const first = await drive(
-          { rust: ['runs'], node: ['runs'] },
-          ...['start', '=opened', 'earlier', '=opened', 'stop'],
-        );
-        assert.equal(first.chosen, true);
-        const next = await drive(
-          { rust: ['runs'], node: ['runs'], chosen: true },
-          ...['start', '=opened', 'stop'],
-        );
-        assert.deepEqual(next.said, ['opened ' + NODE]);
-      },
-    ],
-    [
-      'without the file of the Rust engine the other one comes at once',
-      async () => {
-        const it = await drive({ node: ['runs'] }, 'start', '=opened', 'stop');
-        assert.deepEqual(it.said, ['opened ' + NODE]);
-        assert.match(it.log, /\[shell\] The Rust engine did not start: .+, before it gave its/);
-        assert.match(it.log, /The Node engine runs in its place/);
-      },
-    ],
-    [
-      'and when it ends before it gave its address',
-      async () => {
-        const it = await drive(
-          { rust: ['ends 켜지 못한 까닭'], node: ['runs'] },
-          ...['start', '=opened', 'stop'],
-        );
-        assert.deepEqual(it.said, ['opened ' + NODE]);
-        assert.deepEqual(it.ran, [desktop(RUST), desktop(NODE), NODE + ' ended']);
+        assert.deepEqual(it.ran, [STARTS]);
         assert.match(it.log, / 켜지 못한 까닭\r?\n/);
-        assert.match(it.log, /The Rust engine ended by itself: exit code 1 .+, before it gave its/);
+        assert.match(it.log, /The engine ended by itself: exit code 1 .+, before it gave its/);
       },
     ],
     [
-      'one that keeps ending is started three times again, then the other one',
+      'otherwise, as after a crash, the window says what to do',
       async () => {
-        const it = await drive({ rust: ['dies'], node: ['dies'] }, 'start', '=failed', 'running?');
-        const four = (name) => Array(4).fill(desktop(name));
-        assert.deepEqual(it.ran, [...four(RUST), ...four(NODE)]);
-        assert.equal(it.said.filter((line) => line === 'restarting').length, 7);
-        assert.deepEqual(it.said.slice(-2), [
-          'failed AccountSwitch 서버가 계속 꺼집니다(코드 7). 프로그램을 다시 실행하세요.',
-          'does not run',
-        ]);
-        assert.equal(it.log.match(/The Node engine runs in its place/g).length, 1);
+        for (const [does, code] of [
+          ['code 1', 1],
+          ['code 101 what a developer reads', 101],
+          ['code -1073741819', -1073741819],
+        ]) {
+          const it = await drive({ plan: [does] }, 'start', '=failed');
+          assert.deepEqual(it.said, [notStarted('종료 코드 ' + code)]);
+          assert.deepEqual(it.ran, [STARTS]);
+        }
       },
     ],
     [
-      'when neither starts the window says why',
+      'one that keeps ending is started three times again',
       async () => {
-        const it = await drive({ rust: ['ends one'], node: ['ends 까닭'] }, 'start', '=failed');
-        assert.deepEqual(it.said, ['failed AccountSwitch 서버를 시작하지 못했습니다: 까닭']);
-        const none = await drive({}, 'start', '=failed');
-        assert.match(none.said.join(), /^failed AccountSwitch 서버를 시작하지 못했습니다: .+/);
+        const it = await drive({ plan: ['dies'] }, 'start', '=failed', 'running?');
+        assert.deepEqual(it.ran, Array(4).fill(STARTS));
+        assert.deepEqual(
+          it.said.filter((line) => line !== OPENED),
+          [
+            ...Array(3).fill('restarting'),
+            givenUp('AccountSwitch가 자꾸 꺼집니다.', '종료 코드 7'),
+            'does not run',
+          ],
+        );
+        assert.equal(it.log.match(/exit code 7 .+, after it gave its address\./g).length, 4);
       },
     ],
     [
-      'to take the choice back tries the Rust engine again',
+      'one that does not come up again is given up at once',
+      async () => {
+        const it = await drive({ plan: ['dies', 'code 5'] }, 'start', '=failed');
+        assert.deepEqual(it.ran, [STARTS, STARTS]);
+        assert.equal(it.said.at(-1), notStarted('종료 코드 5'));
+      },
+    ],
+    [
+      'an engine of another app is left alone',
       async () => {
         const it = await drive(
-          { rust: ['ends once', 'runs'], node: ['runs'], chosen: false },
-          ...['start', '=opened', 'earlier', '=opened', 'rust', '=opened', 'stop'],
+          { plan: ['attached'] },
+          ...['start', '=opened', 'later', 'running?', 'stop'],
         );
-        const opened = it.said.filter((line) => line.startsWith('opened'));
-        assert.deepEqual(opened, ['opened ' + NODE, 'opened ' + NODE, 'opened ' + RUST]);
-      },
-    ],
-    [
-      'an engine of another app is left alone, and the choice counts from the next start',
-      async () => {
-        const it = await drive(
-          { rust: ['attached'], node: ['runs'] },
-          ...['start', '=opened', 'running?', 'earlier', 'stop'],
-        );
-        assert.deepEqual(it.said, ['opened ' + RUST, 'does not run']);
-        assert.deepEqual(it.ran, [desktop(RUST)]);
-        assert.equal(it.chosen, true);
+        assert.deepEqual(it.said, [OPENED, 'does not run']);
+        assert.deepEqual(it.ran, [STARTS]);
         assert.equal(it.log, '');
-      },
-    ],
-    [
-      'nothing is started any more once the program quits',
-      async () => {
-        const it = await drive(
-          { rust: ['runs'], node: ['slow'], chosen: true },
-          ...['start', '=opened', 'rust, and quit meanwhile', 'running?'],
-        );
-        assert.deepEqual(it.ran, [desktop(NODE), NODE + ' ended']);
-        assert.equal(it.said.at(-1), 'does not run');
       },
     ],
     [
       'to end one never waits for the news that it has ended',
       async () => {
         const it = await drive(
-          { rust: ['runs'], node: ['runs'] },
+          { plan: ['runs'] },
           ...['start', '=opened', 'it ends while another holds the gate', '=opened', 'stop'],
         );
-        assert.deepEqual(it.said.slice(0, 2), ['opened ' + RUST, 'free']);
+        assert.deepEqual(it.said.slice(0, 2), [OPENED, 'free']);
       },
     ],
     [
-      'a Rust engine that gives no address in time makes room for the other one, which may take longer',
+      'nothing is started any more once the program quits',
       async () => {
-        const plans = { rust: ['silent'], node: ['tardy'], limits: [700, 15_000] };
-        const it = await drive(plans, 'start', '=opened', 'later', 'running?', 'stop');
-        assert.deepEqual(it.said, ['opened ' + NODE, 'runs']);
-        assert.deepEqual(it.ran, [desktop(RUST), RUST + ' ended', desktop(NODE), NODE + ' ended']);
+        const it = await drive(
+          { plan: ['runs'] },
+          ...['start', '=opened', 'it ends while the program quits', 'later', 'running?'],
+        );
+        assert.deepEqual(it.ran, [STARTS, ENDS]);
+        assert.equal(it.said.at(-1), 'does not run');
+      },
+    ],
+    [
+      'one that gives no address in time is told to end and given up',
+      async () => {
+        const limits = [700, 15_000];
+        const it = await drive({ plan: ['silent'], limits }, 'start', '=failed', 'running?');
+        assert.deepEqual(it.said, [notStarted('0.7초 동안 답이 없음'), 'does not run']);
+        assert.deepEqual(it.ran, [STARTS, ENDS]);
         assert.match(
           it.log,
-          /The Rust engine gave no address within 0\.7 seconds and was told to end: exit code 0, before it gave its address\. The Node engine runs/,
+          /The engine gave no address within 0\.7 seconds and was told to end: exit code 0, before it gave its address\./,
         );
         assert.equal(it.log.match(/\[shell\]/g).length, 1);
       },
@@ -350,59 +363,52 @@ test('which engine the Windows program runs', { skip: !windows, concurrency: 4 }
     [
       'an address that comes after it was told to end is not taken',
       async () => {
-        const plans = { rust: ['late'], node: ['runs'], limits: [700, 15_000] };
-        const it = await drive(plans, 'start', '=opened', 'later', 'stop');
-        assert.deepEqual(it.said, ['opened ' + NODE]);
-        assert.deepEqual(it.ran, [desktop(RUST), RUST + ' ended', desktop(NODE), NODE + ' ended']);
+        const plans = { plan: ['late'], limits: [700, 15_000] };
+        const it = await drive(plans, 'start', '=failed', 'later');
+        assert.deepEqual(it.said, [notStarted('0.7초 동안 답이 없음')]);
+        assert.deepEqual(it.ran, [STARTS, ENDS]);
       },
     ],
     [
-      'one that does not end either is ended by force first',
+      'one that does not end either is ended by force',
       async () => {
-        const plans = { rust: ['deaf'], node: ['runs'], limits: [700, 700] };
-        const it = await drive(plans, 'start', '=opened', 'stop');
-        assert.deepEqual(it.said, ['opened ' + NODE]);
-        assert.deepEqual(it.ran, [desktop(RUST), desktop(NODE), NODE + ' ended']);
+        const plans = { plan: ['deaf'], limits: [700, 700] };
+        const it = await drive(plans, 'start', '=failed', 'gone?');
+        assert.deepEqual(it.said, [notStarted('0.7초 동안 답이 없음'), 'gone']);
+        assert.deepEqual(it.ran, [STARTS]);
       },
     ],
     [
-      'an address in time, the user’s change and the end of the program take the limit away',
+      'an address in time and the end of the program take the limit away',
       async () => {
         const limits = [2000, 15_000];
-        const [inTime, changed, quit] = await Promise.all([
-          drive({ rust: ['runs'], limits }, 'start', '=opened', 'later', 'running?', 'stop'),
-          drive(
-            { rust: ['silent'], node: ['runs'], limits },
-            ...['start', 'earlier', '=opened', 'later', 'running?', 'stop'],
-          ),
-          drive({ rust: ['silent'], node: ['runs'], limits }, 'start', 'stop', 'later'),
+        const [inTime, quit] = await Promise.all([
+          drive({ plan: ['runs'], limits }, 'start', '=opened', 'later', 'running?', 'stop'),
+          drive({ plan: ['silent'], limits }, 'start', 'stop', 'later'),
         ]);
-        assert.deepEqual(inTime.said, ['opened ' + RUST, 'runs']);
-        assert.deepEqual(changed.said, ['restarting', 'opened ' + NODE, 'runs']);
+        assert.deepEqual(inTime.said, [OPENED, 'runs']);
         assert.deepEqual(quit.said, []);
-        for (const it of [inTime, changed, quit]) assert.equal(it.log, '');
-        assert.ok(!quit.ran.includes(desktop(NODE)));
+        for (const it of [inTime, quit]) assert.equal(it.log, '');
       },
     ],
     [
-      'nothing follows one that is being ended when the program quits',
+      'nothing is said of one that is being ended when the program quits',
       async () => {
-        const plans = { rust: ['deaf'], node: ['runs'], limits: [500, 4000] };
+        const plans = { plan: ['deaf'], limits: [500, 4000] };
         const it = await drive(plans, 'start', 'later', 'stop', 'later');
-        assert.deepEqual([it.said, it.ran, it.log], [[], [desktop(RUST)], '']);
+        assert.deepEqual([it.said, it.ran, it.log], [[], [STARTS], '']);
       },
     ],
     [
-      'the uninstaller asks the Rust engine, and the other one only when that cannot answer',
+      'the uninstaller asks it once, whatever it answers, and waits 15 seconds at most',
       async () => {
-        const asked = async (plans) =>
-          (await drive(plans, 'restore')).ran.map((line) => line.split(' ')[0]);
-        const node = ['code 0'];
-        assert.deepEqual(await asked({ rust: ['code 0'], node }), [RUST]);
-        assert.deepEqual(await asked({ rust: ['code 1'], node }), [RUST]);
-        assert.deepEqual(await asked({ rust: ['code -1073741819'], node }), [RUST, NODE]);
-        assert.deepEqual(await asked({ node }), [NODE]);
-        assert.deepEqual(await asked({ rust: ['code 0'], node, chosen: true }), [NODE]);
+        const asked = async (...plan) => {
+          const it = await drive({ plan }, 'restore', 'gone?');
+          assert.deepEqual(it.ran, [ENGINE + ' --restore-default-login']);
+          assert.deepEqual(it.said, ['gone']);
+        };
+        await Promise.all(['code 0', 'code 1', 'code -1073741819', 'deaf'].map((it) => asked(it)));
+        assert.deepEqual((await drive({}, 'restore')).said, []);
       },
     ],
   ];

@@ -1,4 +1,4 @@
-// The engine under test on invented files, compared with what was recorded in tests/recorded/: asked the
+// The engine on invented files, compared with what was recorded in tests/recorded/: asked the
 // same, it must answer the same and leave the same files, byte for byte. For what the engine writes into
 // the folders of Claude Code and Codex CLI, and for its own data, which an earlier or a later version
 // must be able to read. `node --test --test-update-snapshots <file>` records anew (docs/PLAN.md section 2).
@@ -32,7 +32,7 @@ snapshot.setResolveSnapshotPath((file) =>
  * `options({ directory, home })` is what startEngine gets besides: stand-ins, environment. `alike(text,
  * name)` gives a file's text without what cannot be the same twice, such as a time; `name` is its
  * path with `/` in it, of which `named(name)` does the same. Of `launch.json` only its being there
- * counts, and `signed-out.json` is only the Rust engine's (SPEC 2.7).
+ * counts, and `signed-out.json` is left out: it is made beside the start (SPEC 2.7).
  */
 export async function compareRecorded(t, options) {
   if (process.platform === 'linux') return t.skip('the app is for Windows and macOS');

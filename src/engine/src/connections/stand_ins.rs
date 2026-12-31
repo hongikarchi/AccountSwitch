@@ -1,5 +1,4 @@
-//! What a test hands to the connections in place of the real programs, as in
-//! `tests/helpers/engine/node-engine.mjs`.
+//! What a test hands to the connections in place of the real programs (ADR-052).
 
 use std::time::Duration;
 

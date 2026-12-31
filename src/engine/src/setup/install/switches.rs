@@ -1,6 +1,6 @@
 //! Our hook handlers in Claude Code's settings.json, always beside the user's own, and the two switches
-//! that put them in and take them out again (SPEC 3.11, ADR-045, ADR-048), as `own-hooks.ts` and
-//! `hook-switch.ts`. What the handlers run is the script of a skill; nothing here sends anything.
+//! that put them in and take them out again (SPEC 3.11, ADR-045, ADR-048). What the handlers
+//! run is the script of a skill; nothing here sends anything.
 
 use serde_json::{json, Map, Value};
 

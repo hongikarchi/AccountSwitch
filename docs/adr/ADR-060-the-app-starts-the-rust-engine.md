@@ -1,6 +1,6 @@
 # ADR-060 The app starts the Rust engine, and the Node engine is the way back
 
-Status: accepted, 2026-12-28 (#442, part of #389). How it behaves: SPEC 2.7. Since ADR-062 the setup is in the Rust engine too: what this says of a setup process no longer happens, and the Node engine is there only as the way back. That goes when the Rust engine has proved itself (#443).
+Status: superseded in part by ADR-064, 2026-12-31 (#443): the Node engine is gone, and with it the choice, the fall-back and the comparison. Still true: when an engine is started again and how long it may take, the 6 seconds at quit, and the count of signed-out accounts. Was accepted on 2026-12-28 (#442, part of #389). Since ADR-062 there was no setup process either.
 
 ## Context
 

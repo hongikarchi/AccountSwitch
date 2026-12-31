@@ -5,7 +5,8 @@ import WebKit
 final class ShellWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
     let window: NSWindow
     private let view: WKWebView
-    private let problem = NSTextField(labelWithString: "AccountSwitch를 시작하는 중…")
+    /// It can be selected, so that the address in it can be copied.
+    private let problem = NSTextField(wrappingLabelWithString: "AccountSwitch를 시작하는 중…")
     private var origin: String?
     private var opened: URL?
     /// Asked when the window is closed: true keeps the program running in the menu bar.
@@ -50,7 +51,7 @@ final class ShellWindow: NSObject, NSWindowDelegate, WKNavigationDelegate, WKUID
             view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             problem.centerXAnchor.constraint(equalTo: content.centerXAnchor),
             problem.centerYAnchor.constraint(equalTo: content.centerYAnchor),
-            problem.widthAnchor.constraint(lessThanOrEqualTo: content.widthAnchor, constant: -40),
+            problem.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -40),
         ])
         window.contentView = content
     }

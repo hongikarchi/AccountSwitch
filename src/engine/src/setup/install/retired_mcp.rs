@@ -1,6 +1,6 @@
 // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
-//! Removes connections that AccountSwitch no longer makes (SPEC 3.3), as `retired-mcp.ts`. Everything is
-//! saved before the first of it goes.
+//! Removes connections that AccountSwitch no longer makes (SPEC 3.3). Everything is saved before the first
+//! of it goes.
 
 use super::{
     files,

@@ -29,7 +29,7 @@ import { hooksOf, switchFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
-/** The switch of the notice: both engines look for the hook. */
+/** The switch of the notice: the engine looks for the hook. */
 function notice(pc, on) {
   const hook = join(pc.home, '.claude', 'skills', switchFacts.lowUsageNotice.script);
   put(

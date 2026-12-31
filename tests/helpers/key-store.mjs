@@ -10,9 +10,9 @@ import { openPage, startEngine } from './engine/start-engine.mjs';
 /** Stands in for `security` of macOS, so that a store works on any system. */
 export const FAKE_SECURITY = fileURLToPath(new URL('./fake-security.mjs', import.meta.url));
 const SERVICE = 'accountswitch-secret-store';
-// The Node engine asks PowerShell for the DPAPI. In a scratch home that looks through every module of the
-// computer, folder by folder, until it has found its own: on GitHub's for longer than the engine waits.
-// So its own folder comes first. The other is named because PowerShell puts it first when it is not.
+// PowerShell looks through every module of the computer until it has found its own, which takes long on
+// GitHub's. So its own folder comes first. The other is named because PowerShell puts it first when it
+// is not.
 const PSModulePath = [
   `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
   `${process.env.ProgramFiles}\\WindowsPowerShell\\Modules`,
@@ -23,7 +23,7 @@ const PSModulePath = [
  * thrown, with its `status` and its `code`.
  */
 export async function openStore(options) {
-  const app = await startEngine({ ...options, env: { PSModulePath, ...options.env } });
+  const app = await startEngine(options);
   const ask = await openPage(app);
   const call = async (...request) => {
     const [status, answer] = await ask(...request);
@@ -48,7 +48,7 @@ function seal(key, name, field, value) {
   return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64');
 }
 
-/** The key as Windows holds it for this user only, sealed as the Node engine did it. */
+/** The key as Windows holds it for this user only, sealed as the engine before the Rust one did it. */
 function sealByPowerShell(key) {
   const script = `Add-Type -AssemblyName System.Security
     $key = [Convert]::FromBase64String('${key.toString('base64')}')

@@ -1,6 +1,6 @@
 # ADR-054 After an install run the engine gives its memory back
 
-Status: accepted, 2026-12-28 (#435, SPEC 3.4). Adds to ADR-053: that one is about checks, this one about install runs.
+Status: superseded by ADR-064, 2026-12-31: it was for the Node engine, which is gone. Was accepted on 2026-12-28 (#435, SPEC 3.4). Adds to ADR-053: that one is about checks, this one about install runs.
 
 ## Context
 

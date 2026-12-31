@@ -1,4 +1,4 @@
-//! The one way that versions are compared, as `versions.ts`.
+//! The one way that versions are compared.
 
 use std::cmp::Ordering;
 

@@ -5,10 +5,6 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
-import { isInside } from '../src/core/setup/updates.ts';
-import { isNewer, plainVersion } from '../src/core/setup/versions.ts';
 import { newsById, runRequest, updatable } from '../src/ui/setup/setup-logic.ts';
 import {
   checkSummary,
@@ -48,66 +44,12 @@ const WITH_NEWS = [
   'knowthings',
 ];
 
-// --- Versions
-
-test('git’s own version text and the name of its installer read as the same version', () => {
-  assert.equal(plainVersion('2.56.1.windows.2'), '2.56.1.2');
-  assert.equal(plainVersion('2.56.1.windows.1'), '2.56.1');
-  assert.equal(plainVersion('v24.24.0'), '24.24.0');
-  for (const text of [undefined, '', '24', '2.56', '1.2.3-beta.1', '1.2.3.4.5', 'latest', 'x1.2.3'])
-    assert.equal(plainVersion(text), undefined, String(text));
-});
-
-test('newer is compared number by number, and never guessed', () => {
-  for (const [latest, installed] of [
-    ['2.56.1.2', '2.54.0.windows.1'],
-    ['2.56.1.2', '2.56.1.windows.1'],
-    ['2.106.1', '2.92.0'],
-    ['0.10.0', '0.9.9'],
-  ])
-    assert.equal(isNewer(latest, installed), true, `${latest} over ${installed}`);
-  for (const [latest, installed] of [
-    ['2.56.1', '2.56.1.windows.1'],
-    ['2.56.1.2', '2.56.1.windows.2'],
-    ['2.56.1', '2.56.1.windows.2'],
-    ['1.0.0', '1.0.1'],
-    ['2.0.0-rc.1', '1.0.0'],
-    ['2.0.0', '1.0.0-alpha.3'],
-    [undefined, '1.0.0'],
-    ['1.0.0', undefined],
-  ])
-    assert.equal(isNewer(latest, installed), false, `${latest} over ${installed}`);
-});
-
-test('a folder holds what is under it, in any letter case, and not its namesake', () => {
-  assert.equal(isInside('c:\\program files\\GIT\\cmd\\git.exe', 'C:\\Program Files\\Git'), true);
-  assert.equal(isInside('C:\\Program Files\\GitHub CLI\\gh.exe', 'C:\\Program Files\\Git'), false);
-  assert.equal(isInside('D:\\Git\\git.exe', 'C:\\Git'), false);
-});
-
 // --- The catalog
 
 test('only Design System offers updates on both platforms', () => {
   const ids = (items) => items.filter((item) => item.update).map((item) => item.id);
   assert.deepEqual(ids(catalog.items).sort(), [...WITH_NEWS].sort());
   assert.deepEqual(ids(catalogFor('darwin').items), ['design-system']);
-});
-
-test('the lookups pass the host list, and nothing beside them does', () => {
-  for (const url of [
-    'https://registry.npmjs.org/@openai/codex/latest',
-    'https://registry.npmjs.org/wrangler/latest',
-    'https://registry.npmjs.org/vercel/latest',
-    'https://api.github.com/repos/astral-sh/uv/releases/latest',
-  ])
-    assert.equal(isAllowedDownload(url), true, url);
-  for (const url of [
-    'https://registry.npmjs.org/wrangler',
-    'https://registry.npmjs.org/left-pad/latest',
-    'https://registry.npmjs.org/wrangler/-/wrangler-4.0.0.tgz',
-    'https://api.github.com/repos/astral-sh/uv/releases',
-  ])
-    assert.equal(isAllowedDownload(url), false, url);
 });
 
 // --- The lookups
@@ -641,24 +583,6 @@ test('AccountSwitch’s own engine is in no folder an update replaces', () => {
     for (const path of [...item.update.inUse.paths, ...item.update.folders])
       assert.ok(!engine.toLowerCase().includes(path.split('%').at(-1).toLowerCase()), path);
   }
-});
-
-test('what to close: programs a person knows, the terminal last, helpers apart', () => {
-  const helpers = [['tail.exe'], ['bash.exe', 'bash.exe'], ['timeout.exe'], ['grep.exe']];
-  const known = [
-    ['gh.exe', 'cmd.exe'],
-    ['codex.exe', 'node.exe', 'cmd.exe', 'Paseo.exe'],
-    ['codex.exe', 'node.exe', 'cmd.exe', 'WindowsTerminal.exe'],
-    ['bash.exe', 'claude.exe', 'Code.exe'],
-  ];
-  const names = ['Paseo', 'Codex CLI', 'VS Code', '터미널'];
-  assert.deepEqual(whatToClose(known), { names, helpers: [] });
-  assert.deepEqual(whatToClose([...helpers, ...known]), {
-    names,
-    helpers: ['tail', 'bash', 'timeout', 'grep'],
-  });
-  assert.equal(inUseMessage(whatToClose([...helpers, ...known]).names), inUseMessage(names));
-  assert.deepEqual(whatToClose(helpers).names, []);
 });
 
 test('only helpers in use: the update still stops, and the row asks for no program by name', () =>
