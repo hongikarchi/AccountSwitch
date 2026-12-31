@@ -17,10 +17,26 @@ export function showsSession(account: { session?: unknown; weekly?: unknown }) {
   return !!account.session || !account.weekly;
 }
 
-/** "초기화 쿠폰 1장, 1월 10일까지": the saved resets, and by when to use the first of them. */
-export function resetCreditsLine({ count, expiresAt }: { count: number; expiresAt?: string }) {
-  const line = `초기화 쿠폰 ${count}장`;
-  if (!expiresAt) return line;
-  const day = new Date(expiresAt).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
-  return count > 1 ? `${line}, 가장 이른 기한 ${day}` : `${line}, ${day}까지`;
+/**
+ * The saved resets as the page shows them: "1/10" for each day on which some end, in the order of
+ * `expiresAt`, then one without a day for those of which no end is known.
+ */
+export function resetCoupons({ count, expiresAt }: { count: number; expiresAt: string[] }) {
+  const byDay = new Map<string, string[]>();
+  for (const it of expiresAt) {
+    const day = new Date(it).toDateString();
+    byDay.set(day, [...(byDay.get(day) ?? []), it]);
+  }
+  const coupons: { text?: string; label: string }[] = [...byDay.values()].map((ends) => {
+    // Of several on one day the first end counts for all, so that none is used too late.
+    const end = new Date(ends[0]);
+    const [month, day, hour] = [end.getMonth() + 1, end.getDate(), end.getHours()];
+    const until = `${month}월 ${day}일 ${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시까지`;
+    return ends.length > 1
+      ? { text: `${month}/${day} ×${ends.length}`, label: `초기화 쿠폰 ${ends.length}장, ${until}` }
+      : { text: `${month}/${day}`, label: `초기화 쿠폰, ${until}` };
+  });
+  const undated = count - expiresAt.length;
+  if (undated > 0) coupons.push({ label: `초기화 쿠폰 ${undated}장` });
+  return coupons;
 }

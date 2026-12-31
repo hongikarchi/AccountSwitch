@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { api } from '../shared/gateway.ts';
-import { AccountUsageLines, type AccountUsage } from './usage.tsx';
+import { AccountUsageLines, ResetCoupons, type AccountUsage } from './usage.tsx';
 import { AccountConfirm } from './account-confirm.tsx';
 import { CopyButton } from '../shared/copy-button.tsx';
 import { EmptyState } from '../shared/empty-state.tsx';
@@ -477,7 +477,10 @@ export function AccountSettings({
                       ) : null}
                     </span>
                     {who[row.id]?.text ? (
-                      <small className="account-meta">{who[row.id].text}</small>
+                      <small className="account-meta">
+                        <span>{who[row.id].text}</span>
+                        <ResetCoupons account={current} />
+                      </small>
                     ) : null}
                   </span>
                 )}
