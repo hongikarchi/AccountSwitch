@@ -239,17 +239,18 @@ const credit = (status, expires_at) => ({ id: status, status, expires_at });
 const resetsOf = async (pc, id) => (await pc.usage()).of(CODEX, id).resetCredits;
 const resetLookups = (pc) => pc.asked.filter((it) => it.what === 'codex resets');
 
-test('saved resets are told with the day the first usable one ends, asked for once with each reading', async (t) => {
+test('saved resets are told with the day each usable one ends, asked for once with each reading', async (t) => {
   const pc = await computer(t);
   const second = await pc.add(CODEX, 'Second');
   pc.signIn(CLAUDE, 'claude-a');
   pc.signIn(CODEX, 'one');
   pc.signIn(CODEX, 'two', second);
   pc.answers['codex usage'] = ({ token }) =>
-    token === 'one' ? withResets(3) : [200, codexUsage(10)];
-  const first = inDays(12);
+    token === 'one' ? withResets(5) : [200, codexUsage(10)];
+  const [first, last] = [inDays(12), inDays(30)];
   let credits = [
-    credit('available', inDays(30)),
+    credit('available', last),
+    credit('available', first),
     credit('available', first.replace('Z', '000+00:00')),
     credit('available', null),
     credit('available', inDays(-1)),
@@ -257,30 +258,30 @@ test('saved resets are told with the day the first usable one ends, asked for on
     credit('redeeming', inDays(3)),
     credit('something new', inDays(4)),
   ];
-  pc.answers['codex resets'] = () => [200, { credits, available_count: 3 }];
+  pc.answers['codex resets'] = () => [200, { credits, available_count: 5 }];
   // The use does not wait for the date.
   const { of } = await pc.usage();
-  assert.deepEqual(of(CODEX).resetCredits, { count: 3 });
+  assert.deepEqual(of(CODEX).resetCredits, { count: 5, expiresAt: [] });
   assert.equal('resetCredits' in of(CODEX, second) || 'resetCredits' in of(CLAUDE), false);
-  await until(async () => (await resetsOf(pc)).expiresAt, 'the date');
-  assert.deepEqual(await resetsOf(pc), { count: 3, expiresAt: first });
+  await until(async () => (await resetsOf(pc)).expiresAt.length, 'the dates');
+  assert.deepEqual(await resetsOf(pc), { count: 5, expiresAt: [first, first, last] });
   const [{ token, headers, body }, ...more] = resetLookups(pc);
   assert.deepEqual([token, headers['chatgpt-account-id'], body], ['one', 'one', undefined]);
   assert.deepEqual(more, []);
 
-  // The last date stands until there is another answer.
+  // The last dates stand until there is another answer.
   credits = [credit('available', null)];
   pc.advance(3 * MINUTE);
-  assert.deepEqual(await resetsOf(pc), { count: 3, expiresAt: first });
-  await until(async () => !(await resetsOf(pc)).expiresAt, 'the answer without a date');
+  assert.deepEqual(await resetsOf(pc), { count: 5, expiresAt: [first, first, last] });
+  await until(async () => !(await resetsOf(pc)).expiresAt.length, 'the answer without a date');
   assert.equal(resetLookups(pc).length, 2);
   // One was used up: a date from before may be that one's.
   credits = [credit('available', first)];
   pc.advance(3 * MINUTE);
-  await until(async () => (await resetsOf(pc)).expiresAt, 'the date again');
+  await until(async () => (await resetsOf(pc)).expiresAt.length, 'the date again');
   pc.answers['codex usage'] = () => withResets(2);
   pc.advance(3 * MINUTE);
-  assert.deepEqual(await resetsOf(pc), { count: 2 });
+  assert.deepEqual(await resetsOf(pc), { count: 2, expiresAt: [] });
 });
 
 test('without a saved reset, or not known, nothing is told and nothing more is asked', async (t) => {
@@ -308,7 +309,7 @@ test('when the dates of the saved resets do not come, the use stands and the cou
     const { state, error, weekly, resetCredits } = (await pc.usage()).of(CODEX);
     assert.deepEqual([state, error, weekly.percent, resetCredits.count], ['ok', undefined, 10, 1]);
   };
-  const dated = () => until(async () => (await resetsOf(pc)).expiresAt, 'the date');
+  const dated = () => until(async () => (await resetsOf(pc)).expiresAt.length, 'the date');
   for (const bad of [
     [500, {}],
     [200, 'not JSON'],
@@ -322,7 +323,7 @@ test('when the dates of the saved resets do not come, the use stands and the cou
     await dated();
     pc.answers['codex resets'] = () => bad;
     await read();
-    await until(async () => !(await resetsOf(pc)).expiresAt, 'no date');
+    await until(async () => !(await resetsOf(pc)).expiresAt.length, 'no date');
   }
 
   // Asked too often: that address is left alone, and the use is read as ever.
@@ -331,13 +332,13 @@ test('when the dates of the saved resets do not come, the use stands and the cou
   await dated();
   pc.answers['codex resets'] = () => [429, {}, { 'Retry-After': '600' }];
   await read();
-  await until(async () => !(await resetsOf(pc)).expiresAt, 'the refusal');
+  await until(async () => !(await resetsOf(pc)).expiresAt.length, 'the refusal');
   pc.answers['codex resets'] = () => good;
   const [asked, askedResets] = [lookups(pc, CODEX), resetLookups(pc).length];
   for (let times = 0; times < 3; times++) await read();
   assert.equal(lookups(pc, CODEX), asked + 3);
   assert.equal(resetLookups(pc).length, askedResets);
-  assert.deepEqual(await resetsOf(pc), { count: 1 });
+  assert.deepEqual(await resetsOf(pc), { count: 1, expiresAt: [] });
   await read();
   await dated();
   assert.equal(resetLookups(pc).length, askedResets + 1);
@@ -359,17 +360,20 @@ test('a slow answer about the saved resets delays nobody, and is not for whoever
   assert.deepEqual(
     rows.filter((row) => row.provider === CODEX).map((row) => [row.state, row.resetCredits]),
     [
-      ['ok', { count: 1 }],
-      ['ok', { count: 1 }],
+      ['ok', { count: 1, expiresAt: [] }],
+      ['ok', { count: 1, expiresAt: [] }],
     ],
   );
-  await until(async () => (await resetsOf(pc, second)).expiresAt, 'the date of the other account');
+  await until(
+    async () => (await resetsOf(pc, second)).expiresAt.length,
+    'the date of the other account',
+  );
   pc.signIn(CODEX, 'three');
-  assert.deepEqual(await resetsOf(pc), { count: 1 });
+  assert.deepEqual(await resetsOf(pc), { count: 1, expiresAt: [] });
   release();
   // Long enough for the late answer to have come.
   await sleep(500);
-  assert.deepEqual(await resetsOf(pc), { count: 1 });
+  assert.deepEqual(await resetsOf(pc), { count: 1, expiresAt: [] });
 });
 
 test('numbers from before the clock was put back are read anew', async (t) => {
