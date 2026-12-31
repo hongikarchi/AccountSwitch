@@ -5,7 +5,7 @@
  * Where Blender installs itself, one folder per series (the pattern's group), and the series to name
  * when none is there.
  */
-export interface BlenderPlace {
+interface BlenderPlace {
   root: string;
   folderPattern: string;
   program: string;
@@ -51,8 +51,8 @@ interface VersionCommand {
 
 // Paths below may hold %NAME% variables, plus %DOCUMENTS% for the user's real Documents folder. macOS
 // paths use %HOME% (SPEC 3.12).
-export type ControlHost = 'rhino' | 'zwcad' | 'blender';
-export type CheckSpec =
+type ControlHost = 'rhino' | 'zwcad' | 'blender';
+type CheckSpec =
   | { kind: 'claude-plugin'; plugin: string }
   | { kind: 'window-control'; host: ControlHost }
   /** Every command must succeed; the first one gives the version. */
@@ -141,7 +141,7 @@ export type CheckSpec =
  * `declinedExitCodes`: the exit codes that mean the user said no to the elevation prompt, which ends
  * the item as ELEVATION_DECLINED and does not start the fallback (SPEC 3.6).
  */
-export type InstallStep =
+type InstallStep =
   | { kind: 'claude-plugin'; plugin: string; repo: string; note?: string }
   | { kind: 'window-control' }
   /** `<program> <args>`; the arguments are complete, standard flags included (SPEC 3.3). */
@@ -257,7 +257,7 @@ export type InstallStep =
   | { kind: 'manual'; message: string; url?: string };
 
 /** Whose newest installer `download-latest` looks up (SPEC 3.3). */
-export type LatestSource =
+type LatestSource =
   | 'node-lts'
   | 'git-for-windows'
   | 'gh'
@@ -268,7 +268,7 @@ export type LatestSource =
   | { repo: string; asset: string };
 
 /** Whose disk image `mac-signed-app` looks up (SPEC 3.12). */
-export type SignedRelease = 'ego-mac';
+type SignedRelease = 'ego-mac';
 
 interface InstallSpec {
   /** One Korean line on how this gets installed. */
@@ -301,7 +301,7 @@ type NewestSource =
   | { npm: string };
 
 /** A program whose newer versions are shown (SPEC 3.13). */
-export interface UpdateSpec {
+interface UpdateSpec {
   newest: NewestSource;
   /** Where an install of ours is; a program found elsewhere is shown, never touched. */
   folders: string[];
@@ -342,10 +342,6 @@ export interface SetupItem {
   platforms?: SetupPlatform[];
 }
 
-/** What an item is on macOS, where it differs from Windows (SPEC 3.12). */
-export type MacVariant = Pick<SetupItem, 'check' | 'install'> &
-  Partial<Pick<SetupItem, 'label' | 'description' | 'dependsOn' | 'mayElevate' | 'update'>>;
-
 export interface SetupCatalog {
   groups: SetupGroup[];
   items: SetupItem[];
@@ -368,7 +364,7 @@ type CheckStatus =
   | 'unsupported';
 
 /** One condition of an item that has several (`env`, `rhino-settings`). */
-export interface CheckPart {
+interface CheckPart {
   id: string;
   label: string;
   ok: boolean;
@@ -410,14 +406,14 @@ export interface CheckReport {
 
 export type SetupMode = 'check' | 'auto';
 
-export interface SetupStateItem {
+interface SetupStateItem {
   status: string;
   version?: string;
   at: string;
 }
 
 /** `setup-state.json` (SPEC 3.9). `finishedAt` is absent while a run is still going. */
-export interface SetupState {
+interface SetupState {
   version: 1;
   mode: SetupMode;
   finishedAt?: string;
@@ -446,7 +442,7 @@ export interface SetupOverview {
   autoOpen: AutoOpen;
 }
 
-export type RunItemStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'needs-user';
+type RunItemStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'needs-user';
 
 export interface RunItemProgress {
   id: string;

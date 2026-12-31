@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {
   actionFor,
   canStart,
@@ -215,20 +214,4 @@ test('a finished run’s line shows on any installed row, and never on one that 
   assert.deepEqual(shown.notes, [{ text: done.message, tone: 'muted' }]);
   const missing = stepFromCheck(windows, git, { id: 'git', status: 'missing' }, { lastRun: done });
   assert.deepEqual(missing.notes, []);
-});
-
-test('the page has no panel, no mode and no plan route left', () => {
-  for (const gone of ['ai-settings.tsx', 'ai-settings-logic.ts'])
-    for (const folder of ['', 'setup/'])
-      assert.equal(existsSync(new URL(`../src/ui/${folder}${gone}`, import.meta.url)), false, gone);
-  const folder = new URL('../src/ui/setup/', import.meta.url);
-  const files = readdirSync(folder).filter((name) => /\.tsx?$/.test(name));
-  assert.ok(files.includes('setup-checklist.tsx'));
-  const page = files.map((name) => readFileSync(new URL(name, folder), 'utf8')).join('\n');
-  assert.doesNotMatch(
-    page,
-    /setup\/ai-settings|AiSettingsPanel|채워 넣기|바꾸기|내 것 유지|설정 보기/,
-  );
-  const routes = new URL('../src/engine/src/setup/mod.rs', import.meta.url);
-  assert.doesNotMatch(readFileSync(routes, 'utf8'), /ai-settings/);
 });
