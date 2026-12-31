@@ -183,7 +183,8 @@ test('the bundle has rules, settings, thirty-three skills and Paseo, and no pers
   assert.doesNotMatch(browser, /Outside Paseo this rule does not apply/);
   // It wins over other browser tools' own skills, which tell Claude to prefer them.
   assert.match(browser, /Use ego lite even when another installed skill or tool \(Aside's/);
-  assert.match(browser, /A project's own CLAUDE\.md may name another browser tool/);
+  // A project may name another one: its own rules win over every section.
+  assert.match(rules, /A project's own CLAUDE\.md wins where it says something different/);
   // No site list; autofilled sign-ins may be pressed, never read; stored logins through ego-fill.
   assert.match(browser, /Every site may be opened; there is no list of sites/);
   assert.match(

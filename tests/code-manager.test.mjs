@@ -2392,7 +2392,7 @@ test('the skill ships its tool, its rules and its templates, and its documents m
 
   // The global rules point at the skill and keep their two lines.
   const rules = real.get('claude/CLAUDE.md');
-  const folders = rules.split('## Project folders\n')[1].split('\n## ')[0];
+  const folders = rules.split('## Project folders and code\n')[1].split('\n## ')[0];
   assert.match(folders, /`code-manager` skill/);
   assert.match(folders, /stay out of git through `\.gitignore`/);
   assert.match(folders, /Never move, rename, or delete the user's files without approval/);
