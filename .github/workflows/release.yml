@@ -171,11 +171,13 @@ jobs:
     needs: proof
     if: >-
       !cancelled() && needs.proof.outputs.tested != 'true' && (github.event_name == 'push' ||
-      contains(fromJSON('["everything", "tests", "rust-tests"]'), inputs.run))
+      contains(fromJSON('["everything", "tests", "windows-tests", "mac-tests", "rust-tests"]'), inputs.run))
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: >-
+          ${{ fromJSON(inputs.run == 'windows-tests' && '["windows-latest"]' ||
+          inputs.run == 'mac-tests' && '["macos-latest"]' || '["windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/.build/engine-target

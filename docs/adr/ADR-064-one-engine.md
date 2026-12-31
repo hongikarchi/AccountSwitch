@@ -20,7 +20,7 @@ Since 0.3.53 the Rust engine does everything (ADR-062), and the Node engine came
 
 - `npm start` and `npm test` build the engine first, so both need Rust.
 - A computer whose virus scanner takes the engine away no longer has a working app. The window says so, with the system's reason.
-- To go back to a version with the Node engine means to install 0.3.54 by hand. The data is the same for both.
+- To go back to a version with the Node engine means to install 0.3.54 by hand, and that lasts only until the app is next quit: an installed copy looks for the newest version again and puts it in when it ends (SPEC 2.4). Only the Portable zip on Windows stays as it is. The data is the same for both. So the way out of a fault is a fixed version, not the earlier one.
 
 ## Rejected
 

@@ -4,7 +4,7 @@ How to try a change without harming the PC, what to check, and how a release is 
 
 ## 1. Checks before a pull request
 
-1. The commands of CLAUDE.md, "Before reporting work done". `npm run test:changed` ([`scripts/changed-tests.mjs`](../scripts/changed-tests.mjs)) runs only the tests that the files changed since `origin/main` can break, and all of them when it is not sure. `npm run test:changed -- --list` shows the choice; other options go to `node --test`, such as `--test-concurrency=2` on a busy computer.
+1. The commands of CLAUDE.md, "Checks before a pull request". `npm run test:changed` ([`scripts/changed-tests.mjs`](../scripts/changed-tests.mjs)) runs only the tests that the files changed since `origin/main` can break, and all of them when it is not sure. `npm run test:changed -- --list` shows the choice; other options go to `node --test`, such as `--test-concurrency=2` on a busy computer.
    A pull request therefore no longer checks: the other tests, the other operating system, the installers and the start of the built app. The run of section 3, step 3 checks all of these once before every release. A change that only one system can show, or that only GitHub's computers can try, is run there from its branch with just that part: `gh workflow run release.yml --ref <branch> -f run=mac-tests` (`windows-tests`, `rust-tests`, `tests`, `builds`).
    For a change of an install, run the real installs on both systems the same way, with `-f run=installs`: [`install-trials.md`](install-trials.md). They are in no other run, and no release waits for them.
 2. For a change of a screen or the shell: `npm run build:desktop`, open the window (§2) and look at it in light and dark, at 480 px and 1100 px, compared with DESIGN.
