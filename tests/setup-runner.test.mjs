@@ -865,22 +865,24 @@ test('a folder already on either PATH is left alone', () =>
     },
   ));
 
-test('when the user PATH cannot be read nothing is written, and the program still counts', () =>
-  withRunner(
-    {
-      present: [UV, UVX],
-      userPath: 'C:\\Mine',
-      on: (request, name) =>
-        name === 'powershell' && request.args.at(-1).includes('OpenSubKey') ? exit(1) : undefined,
-    },
-    async ({ runner, pc }) => {
-      await runner.start(auto('uv'));
-      await runner.settled();
-      assert.deepEqual(pc.pathWrites, []);
-      assert.equal(statusOf(runner.progress(), 'uv'), 'done');
-      assert.match(pc.log(), /PATH 추가 실패/);
-    },
-  ));
+test('when the user PATH cannot be read nothing is written, and the program still counts', async () => {
+  for (const said of [exit(1), ok('no path'), ok('{}'), ok('{"value":5}')])
+    await withRunner(
+      {
+        present: [UV, UVX],
+        userPath: 'C:\\Mine',
+        on: (request, name) =>
+          name === 'powershell' && request.args.at(-1).includes('OpenSubKey') ? said : undefined,
+      },
+      async ({ runner, pc }) => {
+        await runner.start(auto('uv'));
+        await runner.settled();
+        assert.deepEqual(pc.pathWrites, []);
+        assert.equal(statusOf(runner.progress(), 'uv'), 'done');
+        assert.match(pc.log(), /PATH 추가 실패/);
+      },
+    );
+});
 
 test('a user PATH that would get longer than Windows takes stays as it is', () =>
   withRunner(

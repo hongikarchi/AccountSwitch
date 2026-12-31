@@ -40,8 +40,13 @@ pub fn line(text: &str) {
     let _ = log.and_then(|mut it| it.write_all(line.as_bytes()));
 }
 
-/// The line for a command that starts. A value given with `-e` can be anyone's, so only its name stays.
+/// Adds the line for a command that starts.
 pub fn command(program: &str, arguments: &[&str]) {
+    line(&started(program, arguments));
+}
+
+/// A value given with `-e` can be anyone's, so only its name stays.
+fn started(program: &str, arguments: &[&str]) -> String {
     let mut words = vec![program.to_owned()];
     let mut before = "";
     for argument in arguments {
@@ -50,10 +55,7 @@ pub fn command(program: &str, arguments: &[&str]) {
         words.push(name.map_or((*argument).to_owned(), |name| format!("{name}=***")));
         before = argument;
     }
-    line(&format!(
-        "$ {}",
-        redact(&words.join(" ")).replace('\n', " ")
-    ));
+    format!("$ {}", redact(&words.join(" ")).replace('\n', " "))
 }
 
 /// How a command ended, and what it printed. `quiet`: not that, for one whose output can hold values
@@ -163,5 +165,21 @@ mod tests {
         ] {
             assert_eq!(redact(text), left, "{text}");
         }
+    }
+
+    #[test]
+    fn the_line_of_a_command_has_the_name_of_a_variable_and_not_its_value() {
+        let arguments = [
+            "mcp",
+            "add",
+            "-e",
+            "A=in vented",
+            "--env",
+            "B=c=d",
+            "x",
+            "e=f",
+        ];
+        let line = started("claude.exe", &arguments);
+        assert_eq!(line, "$ claude.exe mcp add -e A=*** --env B=*** x e=f");
     }
 }

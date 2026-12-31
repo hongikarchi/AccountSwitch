@@ -934,7 +934,13 @@ test('Design System on Mac: an older one has news', () =>
     },
   ));
 
-for (const scenario of ['in place', 'running', 'started during download', 'rename fails']) {
+for (const scenario of [
+  'in place',
+  'running',
+  'not known whether it runs',
+  'started during download',
+  'rename fails',
+]) {
   test(`Design System update on Mac: ${scenario}`, () => {
     const app = `/Applications/${DESIGN_APP}`;
     const info = `${app}/Contents/Info.plist`;
@@ -944,6 +950,7 @@ for (const scenario of ['in place', 'running', 'started during download', 'renam
         on(request, name, pc) {
           if (scenario === 'started during download' && name === 'ditto')
             pc.running.add('DesignSystem');
+          if (scenario === 'not known whether it runs' && name === 'pgrep') return exit(2);
           return designMac.on(request, name, pc);
         },
         present: [...designMac.present, `${app}/Contents/MacOS/DesignSystem`],
@@ -961,9 +968,11 @@ for (const scenario of ['in place', 'running', 'started during download', 'renam
         await until(() => runner.progress().phase !== 'running');
         const item = itemOf(runner.progress(), 'design-system');
         assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
-        if (scenario === 'running' || scenario === 'started during download') {
-          assert.equal(item.reason, 'IN_USE');
-          assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+        const isKnown = scenario !== 'not known whether it runs';
+        if (!isKnown || scenario === 'running' || scenario === 'started during download') {
+          assert.equal(item.reason, isKnown ? 'IN_USE' : 'IN_USE_UNKNOWN');
+          const downloads = scenario === 'started during download';
+          assert.equal(mac.named('hdiutil').length, downloads ? 2 : 0);
           assert.equal(
             mac.calls.some((call) => /kill/.test(call.program)),
             false,

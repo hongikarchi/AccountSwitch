@@ -158,6 +158,21 @@ test('a running Paseo is left alone and the user is told where to turn it on', (
     },
   ));
 
+test('without a backup the settings are not changed', () =>
+  withRunner(
+    { present: [EVERYONE, DESKTOP], files: { [DESKTOP]: desktop() } },
+    async ({ runner, pc }) => {
+      pc.files.copy = () => {
+        throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+      };
+      await runner.start(auto('paseo-settings'));
+      await runner.settled();
+      const item = itemOf(runner.progress(), 'paseo-settings');
+      assert.deepEqual([item.status, item.reason], ['needs-user', 'PASEO_SETTINGS_OPEN']);
+      assert.equal(pc.files.read(DESKTOP).toString(), desktop());
+    },
+  ));
+
 test('no file, or one Paseo has not set up yet, is never written', async () => {
   for (const files of [{}, { [DESKTOP]: desktop({ applied: false }) }])
     await withRunner(
