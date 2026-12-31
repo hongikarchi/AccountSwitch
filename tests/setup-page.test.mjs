@@ -187,6 +187,14 @@ test('a row says in Korean which packages, parts and programs are missing', () =
   assert.deepEqual(packages.notes, [
     { text: '패키지 2개 없음', tone: 'muted', more: 'pyproj, rtree' },
   ]);
+  const runtime = stepFromCheck(catalog, item('py-packages'), {
+    id: 'py-packages',
+    pinnedVersion: 'latest',
+    status: 'missing',
+    message: '실행 파일이 없습니다.',
+  });
+  assert.equal(runtime.meta, '일부 없음');
+  assert.deepEqual(runtime.notes, [{ text: '실행 파일이 없습니다.', tone: 'muted' }]);
 
   const parts = stepFromCheck(catalog, item('env'), {
     id: 'env',

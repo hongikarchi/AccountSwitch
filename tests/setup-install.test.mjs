@@ -18,15 +18,15 @@ import { describeCommand, readLogTail, redactLog } from '../src/core/setup/insta
 import { readOnlyWarningOn, setReadOnlyWarning } from '../src/core/setup/rhino-xml.ts';
 import { appendPathEntry } from '../src/core/setup/install-windows.ts';
 import { catalog } from '../src/core/setup/manifest.ts';
-import { memoryFiles } from './helpers/setup-install-helpers.mjs';
+import { installSteps, memoryFiles } from './helpers/setup-install-helpers.mjs';
 
 // --- Hosts (SPEC 3.3)
 
 test('every address the catalog downloads from passes the host list', () => {
-  const urls = catalog.items
-    .flatMap((item) => item.install.steps)
-    .flatMap((step) => ('url' in step && step.kind !== 'manual' ? [step.url] : []));
-  assert.equal(urls.length, 4);
+  const urls = installSteps.flatMap((step) =>
+    'url' in step && step.kind !== 'manual' ? [step.url] : [],
+  );
+  assert.equal(urls.length, 5);
   for (const url of urls) assert.equal(isAllowedDownload(url), true, url);
 });
 

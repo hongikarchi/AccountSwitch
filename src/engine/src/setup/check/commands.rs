@@ -177,7 +177,19 @@ impl Pass {
         let python = format!("-{}", text(&spec["python"]));
         let before = [&python, "-m", "pip", "--disable-pip-version-check", "show"];
         // pip fails when it finds none, and names each one it found whatever its code says.
-        self.packages(spec, &spec["launcher"], &before, |_| true)
+        let mut outcome = self.packages(spec, &spec["launcher"], &before, |_| true);
+        let is_known = matches!(text(&outcome["status"]), "installed" | "missing");
+        if is_known && !self.has_runtime(spec) {
+            outcome["status"] = "missing".into();
+            outcome["message"] =
+                "Microsoft C++ 지원 파일이 없어서 일부 패키지를 쓸 수 없습니다.".into();
+        }
+        outcome
+    }
+
+    /// Whether Microsoft's C++ runtime is there, which some packages load (SPEC 3.3).
+    pub fn has_runtime(&self, spec: &Value) -> bool {
+        pc::exists(&self.path(text(&spec["runtime"])))
     }
 
     pub(super) fn python_packages(&self, spec: &Value) -> Value {

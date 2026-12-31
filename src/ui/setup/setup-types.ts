@@ -89,13 +89,14 @@ export type CheckSpec =
       /** CurrentUser execution policies that allow local scripts. */
       allowedPolicies: string[];
     }
-  /** `py -<python> -m pip show` must find every package. */
+  /** `py -<python> -m pip show` must find every package, and the file `runtime` must be there. */
   | {
       kind: 'pip';
       launcher: string;
       knownFolders: string[];
       python: string;
       packages: string[];
+      runtime: string;
     }
   /** macOS: `<program> -c <script> <packages>` must find every package, without pip (SPEC 3.12). */
   | { kind: 'python-packages'; program: string; knownFolders: string[]; packages: string[] }
@@ -227,7 +228,14 @@ export type InstallStep =
   | { kind: 'uv-pip'; program: string; folders: string[]; packages: string[] }
   /** macOS: add the folders the terminal PATH lacks to the shell profile (SPEC 3.12). */
   | { kind: 'shell-path'; folders: string[] }
-  | { kind: 'pip'; launcher: string; python: string; packages: string[] }
+  /** `runtime`: what brings the check's `runtime` first, tried in order until it is there (SPEC 3.3). */
+  | {
+      kind: 'pip';
+      launcher: string;
+      python: string;
+      packages: string[];
+      runtime: InstallStep[];
+    }
   /**
    * Save, then remove the connections of the `shared-mcp` check with each program's own `mcp
    * remove`, Claude Code's inside DefaultLogin.exclusive (SPEC 3.7).

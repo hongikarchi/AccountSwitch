@@ -219,6 +219,37 @@ test('python is asked for 3.13 exactly; the pip item runs through it and reports
   ]);
 });
 
+test("without Microsoft's C++ runtime the Python packages are missing, and the row says so", async () => {
+  const check = async (runtime, found) => {
+    const { deps, calls } = fakePc({
+      files: ['C:\\Windows\\py.exe', ...(runtime ? ['C:\\Windows\\System32\\msvcp140.dll'] : [])],
+      answers: {
+        py: (args) =>
+          args.includes('--version')
+            ? ok('Python 3.13.5\r\n')
+            : found(args.slice(args.indexOf('show') + 1)),
+      },
+    });
+    const result = statusOf(await runChecks(deps), 'py-packages');
+    // Nothing is loaded to find out.
+    assert.equal(calls.filter((call) => call.args[0] === '-3.13').length, 2);
+    return result;
+  };
+  const all = (names) => ok(names.map((name) => `Name: ${name}\n`).join(''));
+  const only = { id: 'py-packages', pinnedVersion: 'latest' };
+  const message = 'Microsoft C++ 지원 파일이 없어서 일부 패키지를 쓸 수 없습니다.';
+  assert.deepEqual(await check(true, all), { ...only, status: 'installed' });
+  assert.deepEqual(await check(false, all), { ...only, status: 'missing', message });
+  assert.deepEqual(await check(false, (names) => all(names.slice(1))), {
+    ...only,
+    status: 'missing',
+    missingPackages: ['openpyxl'],
+    message,
+  });
+  // An answer that did not come stays unknown.
+  assert.equal((await check(false, timedOut)).status, 'timeout');
+});
+
 test('without Python 3.13 the pip items start nothing and count every package as absent', async () => {
   const { deps, calls } = fakePc({
     files: ['C:\\Windows\\py.exe'],

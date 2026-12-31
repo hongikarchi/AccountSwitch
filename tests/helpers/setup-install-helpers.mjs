@@ -24,6 +24,9 @@ export const LAUNCHER = `${LOCAL}\\AccountSwitch\\mcp\\rhinomcp-launch.py`;
 /** The arguments of `<client> mcp add rhino … --` that run the launcher. */
 export const LAUNCHER_COMMAND = ['uv', 'run', '--no-project', '--quiet', LAUNCHER];
 
+/** The file of Microsoft's C++ runtime that the Python packages need (SPEC 3.3). */
+export const RUNTIME = 'C:\\Windows\\System32\\msvcp140.dll';
+
 export const ok = (stdout = '') => ({ code: 0, stdout, stderr: '', timedOut: false });
 export const exit = (code, stderr = '') => ({ code, stdout: '', stderr, timedOut: false });
 export const notThere = () => ({
@@ -39,12 +42,16 @@ export const PRETEND_INSTALLER = 'installer bytes';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
+/** Every install step of the Windows catalog, those that bring the C++ runtime too. */
+export const installSteps = catalog.items
+  .flatMap((item) => item.install.steps)
+  .flatMap((step) => [step, ...(step.runtime ?? [])]);
+
 /** The hash the catalog pins for an installer of this file name. */
 export function pinnedHash(fileName) {
-  return catalog.items
-    .flatMap((item) => item.install.steps)
-    .find((step) => step.kind === 'download-installer' && step.url.endsWith(`/${fileName}`))
-    ?.sha256;
+  return installSteps.find(
+    (step) => step.kind === 'download-installer' && step.url.endsWith(`/${fileName}`),
+  )?.sha256;
 }
 
 /** The newest releases the pretend publishers announce for the latest installers (SPEC 3.3). */

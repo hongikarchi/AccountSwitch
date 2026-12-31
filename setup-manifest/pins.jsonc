@@ -13,6 +13,9 @@
   "pythonInstaller": "3.13.17",
   // python-3.13.17-amd64.exe, from https://www.python.org/downloads/release/python-31317/
   "pythonInstallerSha256": "5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190",
+  // The C++ runtime of the Python packages, 14.52.37029.0. Only the fallback installer; winget picks the
+  // newest. This is also a part of its address: Microsoft's link to the newest states no hash.
+  "cppRuntimeInstallerSha256": "9c02c9ed120f671b900e6b9471d890e3b2414117a7e53f4ae2e855466fa2b7c9",
   "rhino": "8",
   // Only for a PC without Blender; one that is there stays (SPEC 3.3).
   "blender": "5.3.1",
