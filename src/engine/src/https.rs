@@ -155,13 +155,16 @@ fn ask_and_read(
 ) -> Result<Answer, Error> {
     let until = Instant::now() + limit;
     let mut ask = |roots| {
+        let left = until.saturating_duration_since(Instant::now());
         let tls = TlsConfig::builder()
             .provider(TlsProvider::NativeTls)
             .root_certs(roots)
             .build();
         let agent: Agent = Agent::config_builder()
             .tls_config(tls)
-            .timeout_global(Some(until.saturating_duration_since(Instant::now())))
+            .timeout_global(Some(left))
+            // For all addresses of the name together and the TLS handshake (ADR-055).
+            .timeout_connect(Some(left * 5 / 8))
             .http_status_as_error(false)
             .max_redirects(redirects)
             .redirect_auth_headers(RedirectAuthHeaders::SameHost)
@@ -439,16 +442,62 @@ mod tests {
         assert!(named(&[looks, ("HTTPS_PROXY", "http://")]).is_err());
     }
 
+    /// A program that ends with the test.
+    struct Service(Child);
+
+    impl Drop for Service {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// The limit is the one of a renewal. Not on Windows, which refuses a connection that has no place
+    /// instead of leaving it without an answer.
+    #[cfg(unix)]
+    #[test]
+    fn an_address_that_never_answers_leaves_the_next_one_enough_time() {
+        use std::{
+            iter,
+            net::{TcpStream, ToSocketAddrs},
+        };
+
+        let (url, asked) = service(vec![answer("200 OK", "", "there")]);
+        let url = url.replace("127.0.0.1", "localhost");
+        let there = url.strip_prefix("http://").unwrap();
+        let addresses: Vec<_> = there.to_socket_addrs().unwrap().collect();
+        let [dead, alive] = addresses[..] else {
+            panic!("localhost has other addresses here: {addresses:?}");
+        };
+        assert!(dead.is_ipv6() && alive.is_ipv4(), "{addresses:?}");
+        // It has place for one connection and never takes it.
+        let script = "const [port] = process.argv.slice(1); \
+             require('net').createServer().listen({ host: '::1', port, backlog: 1 }, () => { \
+               require('fs').writeSync(1, 'listens\\n'); \
+               Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); });";
+        let mut never = Command::new("node");
+        let never = never.args(["-e", script, &dead.port().to_string()]);
+        let mut never = Service(never.stdout(Stdio::piped()).spawn().unwrap());
+        let mut lines = BufReader::new(never.0.stdout.take().unwrap()).lines();
+        assert_eq!(lines.next().unwrap().unwrap(), "listens");
+        let wait = Duration::from_millis(500);
+        let connect = || TcpStream::connect_timeout(&dead, wait).ok();
+        let _in_its_place: Vec<_> = iter::from_fn(connect).collect();
+
+        let limit = Duration::from_secs(8);
+        let started = Instant::now();
+        let answer = plainly(&url, &[], Some("{}"), limit).unwrap();
+        let took = started.elapsed();
+        assert_eq!(answer.body, b"there");
+        assert!(took < limit / 2, "{took:?}");
+        // Sent once.
+        assert!(asked.recv().unwrap().ends_with("\r\n\r\n{}"));
+        assert!(asked.try_recv().is_err());
+    }
+
     /// As a company's proxy: it answers with a certificate that this computer does not know.
     #[test]
     fn a_certificate_counts_once_it_is_named_and_gets_nothing_before() {
-        struct Service(Child);
-        impl Drop for Service {
-            fn drop(&mut self) {
-                let _ = self.0.kill();
-                let _ = self.0.wait();
-            }
-        }
         let script = "../../tests/helpers/engine/https-service.mjs";
         let mut service = Command::new("node");
         let service = service.arg(script).stdin(Stdio::piped());
