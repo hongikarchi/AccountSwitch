@@ -1,7 +1,10 @@
 //! Who may ask, looked at in this order: this address, this page, then the session that the token of
 //! the launch link gives (SPEC 2.5).
 
-use std::io::Read;
+use std::{
+    io::Read,
+    panic::{catch_unwind, AssertUnwindSafe},
+};
 
 use serde_json::{json, Value};
 
@@ -83,7 +86,12 @@ impl Access {
 
     /// Reads `body` only for a request that it does not refuse without it.
     pub fn answer(&self, request: &Request, body: &mut dyn Read) -> Reply {
-        self.route(request, body).unwrap_or_else(|(status, code)| {
+        // A mistake of the engine's own is an answer too, and not a connection that breaks. What it was
+        // goes to the error output. A lock it held stays poisoned: nobody goes on with what is behind it
+        // but those who say that it is whole.
+        let answered = catch_unwind(AssertUnwindSafe(|| self.route(request, body)));
+        let answered = answered.unwrap_or(Err(FAILED));
+        answered.unwrap_or_else(|(status, code)| {
             Reply::with(status, Body::Json(json!({ "code": code })))
         })
     }
@@ -258,6 +266,33 @@ mod tests {
             .0,
             401
         );
+    }
+
+    /// As a mistake in a part of the engine does.
+    struct Panics;
+
+    impl Read for Panics {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            panic!("on purpose, for a test")
+        }
+    }
+
+    #[test]
+    fn a_panic_is_answered_and_the_next_request_too() {
+        let access = Access::new(4000);
+        let post = Request {
+            method: "POST",
+            target: "/api/v1/session",
+            origin: Some("http://127.0.0.1:4000"),
+            content_type: Some("application/json"),
+            length: 2,
+            ..GET
+        };
+        let reply = access.answer(&post, &mut Panics);
+        let failed = Reply::with(500, Body::Json(json!({ "code": "INTERNAL_ERROR" })));
+        assert_eq!(reply, failed);
+        let refused = access.answer(&post, &mut "{}".as_bytes());
+        assert_eq!(refused.status, 401);
     }
 
     #[test]

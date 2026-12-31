@@ -216,6 +216,20 @@ impl Now {
     }
 }
 
+/// One that is being answered. It is over when this is dropped, also by a panic.
+struct Question<'a>(&'a Connection);
+
+impl Drop for Question<'_> {
+    fn drop(&mut self) {
+        // After a panic that held the lock nobody waits for it either, and a second panic here would
+        // end the engine.
+        if let Ok(mut now) = self.0.now.lock() {
+            now.asked -= 1;
+        }
+        self.0.changed.notify_all();
+    }
+}
+
 /// One service and its sign-in. It is there for as long as the engine.
 pub struct Connection {
     service: Service,
@@ -252,10 +266,8 @@ impl Connection {
     /// Answers a question; `wait_for_end` waits for it.
     pub fn while_asked<T>(&self, answer: impl FnOnce() -> T) -> T {
         self.now().asked += 1;
-        let answer = answer();
-        self.now().asked -= 1;
-        self.changed.notify_all();
-        answer
+        let _question = Question(self);
+        answer()
     }
 
     /// Stops a sign-in that runs, and begins nothing more.
@@ -580,6 +592,14 @@ mod tests {
             let time = UNIX_EPOCH + Duration::from_millis(milliseconds);
             assert_eq!(iso(time), written);
         }
+    }
+
+    #[test]
+    fn a_question_that_fails_is_not_waited_for() {
+        static ASKED: Connection = Connection::to(super::super::github::GITHUB);
+        let ask = || ASKED.while_asked(|| panic!("on purpose, for a test"));
+        std::panic::catch_unwind(ask).unwrap_err();
+        assert_eq!(ASKED.now().asked, 0);
     }
 
     #[test]

@@ -130,6 +130,8 @@ The app holds one engine, `AccountSwitch-engine` (`src/engine/`): on Windows `en
 4. **Never two at once.** It is started only after the process before has ended, because two would renew the same login. An engine that belongs to another app and is only shown (2.5) is left alone.
 5. **Each such end leaves a line** with its reason in the engine's error log (2.5). It never holds anything of a login.
 
+**A mistake of the engine's own while it answers** ends neither the engine nor the connection: that question gets 500 `INTERNAL_ERROR`, the reason goes to the error log, and the next question is answered.
+
 **When it is given up**, the window comes up and says in Korean that AccountSwitch did not start, or that it keeps ending, and what to do: quit it in the menu of its icon and open it again; when that does not help, install it anew from the releases page, whose address stands there; accounts and keys stay. The reason is the last line. When the engine itself says why it does not start (it ends with exit code 1 and a line on its error output, such as for a damaged list of accounts or a refused port, 2.5), the window shows that line instead, because a new install would not help. On Windows one that cannot be ended even by force is followed by nothing, and the window says to restart the computer.
 
 `--restore-default-login` (2.4) is asked of it once; on Windows it is ended when it takes longer than 15 seconds, and the uninstall goes on.
