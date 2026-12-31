@@ -12,16 +12,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FIND_PACKAGES } from '../src/core/setup/checks.ts';
 import { macEnginePath } from '../src/core/system/environment.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import {
   onTerminalPath,
-  PROFILE_END,
-  PROFILE_START,
   profileFile,
   profileFolders,
   profileLine,
@@ -56,7 +52,8 @@ import {
 } from './helpers/setup-mac-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { setupOn } from './helpers/engine/runs.mjs';
-import { engineTests } from './helpers/engine/start-engine.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, catalogFor, checkFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
@@ -64,6 +61,8 @@ const { test } = engineTests();
 
 const mac = catalogFor('darwin');
 const macItem = (id) => mac.items.find((item) => item.id === id);
+const PROFILE_START = '# >>> AccountSwitch PATH >>>';
+const PROFILE_END = '# <<< AccountSwitch PATH <<<';
 const BLOCK = (folders) => `${PROFILE_START}\nexport PATH="$PATH:${folders}"\n${PROFILE_END}\n`;
 const resultOf = (report, id) => report.results.find((result) => result.id === id);
 const ALL_PACKAGES = macItem('py-packages').check.packages;
@@ -198,7 +197,7 @@ test('a check sets the engine PATH on macOS, so a program installed since the st
   const pc = fakeMac({ present: [`${BIN}/uv`, `${BIN}/uvx`] });
   const report = await runChecks(pc.check);
   assert.equal(report.supported, true);
-  assert.equal(pc.env.PATH, macEnginePath(START_PATH, HOME));
+  assert.equal(pc.env.PATH, `${START_PATH}:${BIN}:${NODE}/bin:/opt/homebrew/bin:/usr/local/bin`);
   assert.equal(resultOf(report, 'uv').status, 'installed');
   assert.equal(resultOf(report, 'uv').foundVersion, '0.13.13');
   assert.equal(resultOf(report, 'uv').notOnPath, undefined);
@@ -635,7 +634,7 @@ test('packages are asked of the interpreter itself, and only the missing ones ar
       const run = await runItems(runner, ['py-packages']);
       assert.equal(itemOf(run, 'py-packages').status, 'done');
       const asked = mac.named('python3.13').find((call) => call.args[0] === '-c');
-      assert.equal(asked.args[1], FIND_PACKAGES);
+      assert.equal(asked.args[1], checkFacts.findPackages);
       assert.deepEqual(asked.args.slice(2), ALL_PACKAGES);
       const install = mac.named('uv').find((call) => call.args[0] === 'pip');
       assert.deepEqual(install.args, [
@@ -935,7 +934,13 @@ test('Design System on Mac: an older one has news', () =>
     },
   ));
 
-for (const scenario of ['in place', 'running', 'started during download', 'rename fails']) {
+for (const scenario of [
+  'in place',
+  'running',
+  'not known whether it runs',
+  'started during download',
+  'rename fails',
+]) {
   test(`Design System update on Mac: ${scenario}`, () => {
     const app = `/Applications/${DESIGN_APP}`;
     const info = `${app}/Contents/Info.plist`;
@@ -945,6 +950,7 @@ for (const scenario of ['in place', 'running', 'started during download', 'renam
         on(request, name, pc) {
           if (scenario === 'started during download' && name === 'ditto')
             pc.running.add('DesignSystem');
+          if (scenario === 'not known whether it runs' && name === 'pgrep') return exit(2);
           return designMac.on(request, name, pc);
         },
         present: [...designMac.present, `${app}/Contents/MacOS/DesignSystem`],
@@ -962,9 +968,11 @@ for (const scenario of ['in place', 'running', 'started during download', 'renam
         await until(() => runner.progress().phase !== 'running');
         const item = itemOf(runner.progress(), 'design-system');
         assert.deepEqual(mac.named('pgrep')[0].args, ['-x', 'DesignSystem']);
-        if (scenario === 'running' || scenario === 'started during download') {
-          assert.equal(item.reason, 'IN_USE');
-          assert.equal(mac.named('hdiutil').length, scenario === 'running' ? 0 : 2);
+        const isKnown = scenario !== 'not known whether it runs';
+        if (!isKnown || scenario === 'running' || scenario === 'started during download') {
+          assert.equal(item.reason, isKnown ? 'IN_USE' : 'IN_USE_UNKNOWN');
+          const downloads = scenario === 'started during download';
+          assert.equal(mac.named('hdiutil').length, downloads ? 2 : 0);
           assert.equal(
             mac.calls.some((call) => /kill/.test(call.program)),
             false,
@@ -1039,10 +1047,13 @@ test('env: missing until the profile names ~/.local/bin; the run adds it after w
     assert.equal(mac.calls.length, 0);
   }));
 
-// Real files, which only the Node engine writes here: the Rust one has the same in its own tests.
 test(
   'env: a profile that is written again keeps its mode, also through a link',
-  { skip: process.platform === 'win32' && 'modes' },
+  {
+    skip:
+      (process.platform === 'win32' && 'modes') ||
+      (engine === 'rust' && 'its own writes are tested in files.rs'),
+  },
   () =>
     withMacRunner({ files: { [ZSHRC]: '' } }, async ({ runner, mac }) => {
       const folder = mkdtempSync(join(tmpdir(), 'accountswitch-profile-'));

@@ -1,5 +1,6 @@
 // The 키 store in tests (SPEC 8.2): asked as the page asks it, and written without an engine, for the
 // tests of the programs that only read it. Every value is made up.
+import { execFileSync } from 'node:child_process';
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,16 +48,36 @@ function seal(key, name, field, value) {
   return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64');
 }
 
+/** The key as Windows holds it for this user only, sealed as the Node engine did it. */
+function sealByPowerShell(key) {
+  const script = `Add-Type -AssemblyName System.Security
+    $key = [Convert]::FromBase64String('${key.toString('base64')}')
+    $entropy = [Text.Encoding]::UTF8.GetBytes('AccountSwitch secret store')
+    [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($key, $entropy, 'CurrentUser'))`;
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  return execFileSync(
+    `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`,
+    ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded],
+    {
+      encoding: 'utf8',
+      env: { ...process.env, PSModulePath },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    },
+  ).trim();
+}
+
 /**
  * Makes `directory` a data folder with these entries in its store, whose key is in the keychain of
- * fake-security.mjs in the file `keychain`. An entry is what the page would send.
+ * fake-security.mjs in the file `keychain`, or without one sealed by Windows. An entry is what the
+ * page would send.
  */
 export function writeStore(directory, keychain, entries) {
   const key = randomBytes(32);
   const account = randomBytes(16).toString('hex');
-  const stored = entries.map(({ name, kind, site, ...values }) => ({
+  const stored = entries.map(({ name, kind, site, description, ...values }) => ({
     name,
     kind,
+    ...(description ? { description } : {}),
     ...(site ? { site } : {}),
     ...(kind === 'login' ? { agentUse: true } : {}),
     updatedAt: '2026-01-02T03:04:05.678Z',
@@ -64,7 +85,11 @@ export function writeStore(directory, keychain, entries) {
       Object.entries(values).map(([field, value]) => [field, seal(key, name, field, value)]),
     ),
   }));
-  const store = { version: 1, key: { protection: 'macos-keychain', account }, entries: stored };
-  writeFileSync(keychain, JSON.stringify({ [`${SERVICE}/${account}`]: key.toString('hex') }));
+  const held = keychain
+    ? { protection: 'macos-keychain', account }
+    : { protection: 'dpapi-user', sealed: sealByPowerShell(key) };
+  const store = { version: 1, key: held, entries: stored };
+  if (keychain)
+    writeFileSync(keychain, JSON.stringify({ [`${SERVICE}/${account}`]: key.toString('hex') }));
   writeFileSync(join(directory, 'secrets.json'), JSON.stringify(store, null, 2) + '\n');
 }

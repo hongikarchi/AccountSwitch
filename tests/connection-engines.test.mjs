@@ -1,43 +1,57 @@
-// The connections of the 키 tab (SPEC 8.6, 8.7) in the Node engine and in the Rust one: asked the same,
-// both start the same programs with the same arguments, answer the same and leave the same files,
-// git's settings among them. The programs are stand-ins and keep their files in the scratch home.
+// The connections of the 키 tab (SPEC 8.6, 8.7): the engine starts the programs that were recorded, with
+// the same arguments, and answers and leaves what was recorded, git's settings among it. The programs
+// are stand-ins and keep their files in the scratch home.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareEngines } from './helpers/engine/both-engines.mjs';
-import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
+import { compareRecorded } from './helpers/engine/recorded.mjs';
+import { engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();
-const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
 const fake = (name) => fileURLToPath(new URL(`./helpers/fake-${name}.mjs`, import.meta.url));
 const programs = Object.fromEntries(
   ['gh', 'git', 'wrangler', 'vercel'].map((name) => [name, fake(name)]),
 );
 
 /**
- * Both engines with these stand-ins in this state. `work` gets `step`, which asks and keeps the
+ * The engine with these stand-ins in this state. `work` gets `step`, which asks and keeps the
  * answer for the comparison, `until`, which asks for the state until it is so and keeps that one,
  * `set`, which changes a file of the stand-ins, `forget`, which takes one away, and `approve`, the
  * approval in the browser.
  */
-const compare = ({ state = {}, git = {}, loginLimitMs, work }) =>
-  compareEngines({
+const compare = (t, { state = {}, git = {}, loginLimitMs, work }) =>
+  compareRecorded(t, {
     prepare({ directory, home }) {
       writeFileSync(join(home, 'state.json'), JSON.stringify(state));
-      writeFileSync(join(home, 'git.json'), JSON.stringify(git));
+      // Set already, so that it is the same on every system; that it is set: github-login.test.mjs.
+      const config = { 'core.longpaths': 'true', ...git.config };
+      writeFileSync(join(home, 'git.json'), JSON.stringify({ ...git, config }));
     },
     options: ({ home }) => ({
       env: { FAKE_GH_DIR: home, FAKE_DEPLOY_DIR: home },
       standIns: { programs, loginLimitMs },
     }),
-    // The environment has what start-engine.mjs gives only one of them, and a process has its number.
+    // A process has its number, and only Windows is asked for git's long paths.
     alike(text, name) {
       if (name.endsWith('/grandchild.pid')) return '';
-      if (!name.endsWith('/seen.log')) return text;
-      const seen = text.trim().split('\n').filter(Boolean);
-      return JSON.stringify(seen.map((line) => ({ ...JSON.parse(line), env: undefined })));
+      const lines = text.split('\n').filter((line) => !line.includes('"core.longpaths"]'));
+      if (!name.endsWith('/seen.log')) return lines.join('\n');
+      const seen = lines.filter(Boolean).map((line) => JSON.parse(line));
+      for (const { by, script, cwd } of seen) {
+        assert.deepEqual([by, script], [process.execPath, undefined]);
+        assert.equal(realpathSync(cwd), realpathSync(tmpdir()), "the engine's own folder");
+      }
+      // Of those from git each answers for a line of git-calls.log.
+      return seen.flatMap(({ name }) => (name === 'git' ? [] : name)).join(' ');
     },
     async work({ ask, app, home }) {
       const answers = [];
@@ -200,8 +214,8 @@ const COMPARED = {
 };
 
 // Each has engines and folders of its own; three at once, so that the others are not slowed down.
-test('the connections in both engines', { ...needsBoth, concurrency: 3 }, (t) =>
-  Promise.all(Object.entries(COMPARED).map(([name, it]) => t.test(name, () => compare(it)))),
+test('the connections', { concurrency: 3 }, (t) =>
+  Promise.all(Object.entries(COMPARED).map(([name, it]) => t.test(name, (t) => compare(t, it)))),
 );
 
 const later = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -214,13 +228,12 @@ const alive = (pid) => {
 };
 
 /** Whether a sign-in still waits for the approval a while after its engine was killed. */
-async function outlivesKilled(by) {
+async function outlivesKilled() {
   const folder = mkdtempSync(join(tmpdir(), 'accountswitch-killed-'));
   const pidFile = join(folder, 'grandchild.pid');
   let pid;
   try {
     const app = await startEngine({
-      by,
       directory: join(folder, 'data'),
       env: { FAKE_DEPLOY_DIR: folder },
       standIns: { programs },
@@ -242,12 +255,6 @@ async function outlivesKilled(by) {
   }
 }
 
-test(
-  'an engine that is killed takes a sign-in with it on Windows, and neither does on a Mac',
-  needsBoth,
-  async () => {
-    const goesOn = process.platform !== 'win32';
-    const seen = await Promise.all(['node', 'rust'].map(outlivesKilled));
-    assert.deepEqual(seen, [goesOn, goesOn]);
-  },
-);
+test('an engine that is killed takes a sign-in with it on Windows, and not on a Mac', async () => {
+  assert.equal(await outlivesKilled(), process.platform !== 'win32');
+});

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { initialPicks, installAll } from '../src/ui/setup/setup-logic.ts';
 import { stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
 import { setupOn } from './helpers/engine/runs.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 import {
+  exit,
   itemOf,
   LOCAL,
   ok,
@@ -17,6 +17,7 @@ import {
   until,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 const GIT = PROGRAMS + '\\Git\\cmd\\git.exe';
@@ -208,6 +209,18 @@ test('Windows: a running app blocks an install even outside its usual folder', a
         assert.equal((await app.press(runner)).reason, 'APP_RUNNING');
         assert.deepEqual(pc.downloads, []);
         assert.equal(pc.named('taskkill').length, 0);
+      },
+    );
+});
+
+test('Windows: when it does not say whether the app runs, nothing is installed over it', async () => {
+  for (const app of [design, reader])
+    await withRunner(
+      { present: [GIT], on: (_request, name) => (name === 'tasklist' ? exit(1) : undefined) },
+      async ({ runner, pc }) => {
+        const item = await app.press(runner);
+        assert.deepEqual([item.status, item.reason], ['needs-user', 'IN_USE_UNKNOWN']);
+        assert.deepEqual(pc.downloads, []);
       },
     );
 });

@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { realCheckDeps } from '../../src/core/setup/check-deps.ts';
-import { FIND_PACKAGES } from '../../src/core/setup/checks.ts';
+import { checkDeps } from './check-deps.mjs';
 import { runnerOn } from './engine/runs.mjs';
+import { checkFacts } from './setup-facts.mjs';
 
 export const HOME = '/Users/tester';
 export const BIN = `${HOME}/.local/bin`;
@@ -188,7 +188,7 @@ export function fakeMac({
     if (name === 'xcode-select' && request.args[0] === '-p')
       return developerTools ? ok(`${TOOLS}\n`) : exit(2, 'error: unable to get active developer');
     if (name === 'pgrep') return mac.running.has(request.args.at(-1)) ? ok('4321\n') : exit(1);
-    if (request.args[0] === '-c' && request.args[1] === FIND_PACKAGES)
+    if (request.args[0] === '-c' && request.args[1] === checkFacts.findPackages)
       return ok(
         request.args
           .slice(2)
@@ -201,7 +201,7 @@ export function fakeMac({
     return ok();
   };
 
-  const check = realCheckDeps({
+  const check = checkDeps({
     platform: 'darwin',
     env,
     home: HOME,

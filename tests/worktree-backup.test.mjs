@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadAiContent } from '../src/core/setup/ai-content.ts';
+import { setupContent } from './helpers/setup-content.mjs';
 
 const SCRIPT = fileURLToPath(
   new URL(
@@ -358,7 +358,7 @@ test('--verify exits 3 for changed tracked files and unpushed commits', (t) => {
 });
 
 test('the skill ships the script, and both teardown lines point at it', () => {
-  const content = loadAiContent();
+  const content = setupContent();
   const inBundle = 'claude/skills/paseo-workflow/scripts/worktree-backup.mjs';
   assert.equal(content.get(inBundle), fs.readFileSync(SCRIPT, 'utf8'));
   // Other projects call the installed copy; the skill's `paseo.json` example names that path.

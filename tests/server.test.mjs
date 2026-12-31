@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
+import { catalogFor } from './helpers/setup-facts.mjs';
 import { SECRET } from './helpers/setup-install-helpers.mjs';
 
 const { test } = engineTests();
@@ -319,7 +320,7 @@ test('GET /api/v1/setup gives the catalog, the state, and whether the wizard ope
     });
     assert.equal(setup.catalog.items.length, 28);
     assert.equal(setup.catalog.groups.length, 13);
-    assert.equal(setup.catalog.items[0].id, 'git');
+    assert.deepEqual(setup.catalog, catalogFor('win32'));
     // Asking must not create the file that decides the rule.
     assert.equal(existsSync(join(server.directory, 'setup-state.json')), false);
   } finally {
@@ -416,6 +417,7 @@ test('on macOS the setup API offers the macOS items, runs nothing of Windows and
       setup.catalog.groups.map((group) => group.id),
       ['base', 'claude', 'codex', 'figma', 'kordoc', 'paseo', 'ego', 'design-system', 'ai'],
     );
+    assert.deepEqual(setup.catalog, catalogFor('darwin'));
     const ids = setup.catalog.items.map((item) => item.id);
     assert.equal(ids.at(-1), 'ai-settings');
     assert.equal(

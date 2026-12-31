@@ -18,9 +18,9 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { LOW_USAGE_NOTICE, withHooks } from '../src/core/setup/own-hooks.ts';
-import { listen } from '../src/server/listen.ts';
+import { listen } from './helpers/listen.mjs';
 import { engineTests, startEngine, SYSTEM_PATH } from './helpers/engine/start-engine.mjs';
+import { hooksOf, switchFacts } from './helpers/setup-facts.mjs';
 
 const { test, before } = engineTests();
 
@@ -333,8 +333,10 @@ test('while the account in use runs short, the hook has the AI say it (SPEC 3.11
   await command(['use', '작업 계정']);
   // A computer without the hook gets nothing, not even the folder.
   assert.equal(existsSync(join(data, 'low-usage')), false);
-  const hook = join(home, '.claude', 'skills', ...LOW_USAGE_NOTICE.script);
-  put(join(home, '.claude', 'settings.json'), withHooks({}, hook, LOW_USAGE_NOTICE).settings);
+  const hook = join(home, '.claude', 'skills', switchFacts.lowUsageNotice.script);
+  put(join(home, '.claude', 'settings.json'), {
+    hooks: hooksOf(switchFacts.lowUsageNotice, hook),
+  });
   await page('/accounts/usage');
   // Not the one whose sign-in has ended, and not the one that is signed out.
   const others = ['기본 계정', 'fourthperson@example.com'];

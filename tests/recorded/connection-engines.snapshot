@@ -1,0 +1,155 @@
+exports[`the connections > Cloudflare: cancelled, connected, expired, disconnected and failed 1`] = `
+# answers
+0: {"asked":"GET /cloudflare","state":"disconnected","status":200}
+1: {"asked":"POST /cloudflare/logout","code":"CLOUDFLARE_NOT_CONNECTED","status":409}
+2: {"asked":"POST /cloudflare/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+3: {"asked":"until /cloudflare","job":{"hasLimit":true,"state":"running","url":"https://dash.cloudflare.com/oauth2/auth?response_type=code&client_id=fake&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&scope=account%3Aread&state=fakestate"},"state":"disconnected","status":200}
+4: {"asked":"POST /cloudflare/login","code":"CLOUDFLARE_BUSY","status":409}
+5: {"asked":"POST /cloudflare/logout","code":"CLOUDFLARE_BUSY","status":409}
+6: {"asked":"POST /cloudflare/cancel","job":{"hasLimit":false,"state":"cancelled"},"state":"disconnected","status":200}
+7: {"asked":"POST /cloudflare/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+8: {"asked":"until /cloudflare","job":{"hasLimit":true,"state":"running","url":"https://dash.cloudflare.com/oauth2/auth?response_type=code&client_id=fake&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&scope=account%3Aread&state=fakestate"},"state":"disconnected","status":200}
+9: {"asked":"until /cloudflare","job":{"hasLimit":false,"state":"succeeded"},"login":"octo@example.com","state":"connected","status":200}
+10: {"asked":"GET /cloudflare","job":{"hasLimit":false,"state":"succeeded"},"state":"expired","status":200}
+11: {"asked":"POST /cloudflare/logout","job":{"hasLimit":false,"state":"succeeded"},"state":"disconnected","status":200}
+12: {"asked":"POST /cloudflare/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+13: {"asked":"until /cloudflare","job":{"hasLimit":false,"reason":"CLOUDFLARE_PORT_BUSY","state":"failed"},"state":"disconnected","status":200}
+14: {"asked":"POST /cloudflare/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+15: {"asked":"until /cloudflare","job":{"hasLimit":false,"reason":"CLOUDFLARE_LOGIN_TIMEOUT","state":"failed"},"state":"disconnected","status":200}
+
+# files
+data/launch.json: "file"
+data/profiles: "folder"
+home/approve: "file: "
+home/calls.log: "file: {\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"login\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"login\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"logout\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"login\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"login\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\",\\"--json\\"],\\"tokenEnv\\":false}\\n"
+home/seen.log: "file: wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler wrangler"
+home/state.json: "file: {\\"expired\\":false,\\"portBusy\\":false,\\"ownTimeout\\":false}"
+`;
+
+exports[`the connections > GitHub: cancelled, connected, disconnected, and git set up 1`] = `
+# answers
+0: {"asked":"GET /github","state":"disconnected","status":200}
+1: {"asked":"POST /github/cancel","state":"disconnected","status":200}
+2: {"asked":"POST /github/logout","code":"GITHUB_NOT_CONNECTED","status":409}
+3: {"asked":"POST /github/git","code":"GITHUB_NOT_CONNECTED","status":409}
+4: {"asked":"POST /github/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+5: {"asked":"until /github","job":{"code":"AB12-CD34","copied":true,"hasLimit":true,"state":"running"},"state":"disconnected","status":200}
+6: {"asked":"POST /github/login","code":"GITHUB_BUSY","status":409}
+7: {"asked":"POST /github/logout","code":"GITHUB_BUSY","status":409}
+8: {"asked":"POST /github/git","code":"GITHUB_BUSY","status":409}
+9: {"asked":"POST /github/cancel","job":{"hasLimit":false,"state":"cancelled"},"state":"disconnected","status":200}
+10: {"asked":"GET /github","job":{"hasLimit":false,"state":"cancelled"},"state":"disconnected","status":200}
+11: {"asked":"POST /github/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+12: {"asked":"until /github","job":{"code":"AB12-CD34","copied":true,"hasLimit":true,"state":"running"},"state":"disconnected","status":200}
+13: {"asked":"until /github","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+14: {"asked":"GET /github","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+15: {"asked":"POST /github/git","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+16: {"asked":"POST /github/cancel","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+17: {"asked":"POST /github/logout","job":{"hasLimit":false,"state":"succeeded"},"state":"disconnected","status":200}
+18: {"asked":"GET /github","job":{"hasLimit":false,"state":"succeeded"},"state":"disconnected","status":200}
+19: {"asked":"POST /github/login","job":{"hasLimit":true,"state":"running"},"state":"disconnected","status":202}
+20: {"asked":"until /github","job":{"code":"AB12-CD34","copied":true,"hasLimit":true,"state":"running"},"state":"disconnected","status":200}
+
+# files
+data/launch.json: "file"
+data/profiles: "folder"
+home/calls.log: "file: {\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"login\\",\\"--web\\",\\"--hostname\\",\\"github.com\\",\\"--git-protocol\\",\\"https\\",\\"--skip-ssh-key\\",\\"--clipboard\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"login\\",\\"--web\\",\\"--hostname\\",\\"github.com\\",\\"--git-protocol\\",\\"https\\",\\"--skip-ssh-key\\",\\"--clipboard\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"setup-git\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"api\\",\\"user\\",\\"--hostname\\",\\"github.com\\",\\"--jq\\",\\"{id,login,name}\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"logout\\",\\"--hostname\\",\\"github.com\\",\\"--user\\",\\"octo-cat\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"login\\",\\"--web\\",\\"--hostname\\",\\"github.com\\",\\"--git-protocol\\",\\"https\\",\\"--skip-ssh-key\\",\\"--clipboard\\"],\\"tokenEnv\\":false}\\n"
+home/git-calls.log: "file: [\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"user.name\\",\\"김 \\\\\\"Octo\\\\\\" \\\\\\\\ $HOME\\"]\\n[\\"config\\",\\"--global\\",\\"user.email\\",\\"1234567+octo-cat@users.noreply.github.com\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n"
+home/git.json: "file: {\\"config\\":{\\"core.longpaths\\":\\"true\\",\\"user.email\\":\\"1234567+octo-cat@users.noreply.github.com\\",\\"user.name\\":\\"김 \\\\\\"Octo\\\\\\" \\\\\\\\ $HOME\\"}}"
+home/seen.log: "file: gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh"
+home/state.json: "file: {\\"name\\":\\"  김 \\\\\\"Octo\\\\\\" \\\\\\\\ $HOME  \\",\\"state\\":\\"success\\"}"
+`;
+
+exports[`the connections > GitHub: what fails halfway is left as far as it came 1`] = `
+# answers
+0: {"asked":"POST /github/login","job":{"hasLimit":true,"state":"running"},"state":"unknown","status":202}
+1: {"asked":"until /github","git":"incomplete","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+2: {"asked":"POST /github/git","code":"GIT_SETUP_FAILED","status":409}
+3: {"asked":"POST /github/git","code":"GIT_SETUP_FAILED","status":409}
+4: {"asked":"GET /github","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+5: {"asked":"POST /github/git","code":"GIT_SETUP_FAILED","status":409}
+6: {"asked":"POST /github/git","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+7: {"asked":"GET /github","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"expired","status":200}
+8: {"asked":"POST /github/git","code":"GITHUB_NOT_CONNECTED","status":409}
+9: {"asked":"GET /github","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","reason":"GH_TOO_OLD","state":"unknown","status":200}
+10: {"asked":"POST /github/logout","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","reason":"GH_TOO_OLD","state":"unknown","status":200}
+11: {"asked":"POST /github/login","job":{"hasLimit":true,"state":"running"},"login":"octo-cat","reason":"GH_TOO_OLD","state":"unknown","status":202}
+12: {"asked":"until /github","job":{"hasLimit":false,"reason":"GITHUB_LOGIN_FAILED","state":"failed"},"state":"disconnected","status":200}
+
+# files
+data/launch.json: "file"
+data/profiles: "folder"
+home/approve: "file: "
+home/calls.log: "file: {\\"args\\":[\\"auth\\",\\"login\\",\\"--web\\",\\"--hostname\\",\\"github.com\\",\\"--git-protocol\\",\\"https\\",\\"--skip-ssh-key\\",\\"--clipboard\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"setup-git\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"api\\",\\"user\\",\\"--hostname\\",\\"github.com\\",\\"--jq\\",\\"{id,login,name}\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"api\\",\\"user\\",\\"--hostname\\",\\"github.com\\",\\"--jq\\",\\"{id,login,name}\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"api\\",\\"user\\",\\"--hostname\\",\\"github.com\\",\\"--jq\\",\\"{id,login,name}\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"api\\",\\"user\\",\\"--hostname\\",\\"github.com\\",\\"--jq\\",\\"{id,login,name}\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"logout\\",\\"--hostname\\",\\"github.com\\",\\"--user\\",\\"octo-cat\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"login\\",\\"--web\\",\\"--hostname\\",\\"github.com\\",\\"--git-protocol\\",\\"https\\",\\"--skip-ssh-key\\",\\"--clipboard\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"auth\\",\\"status\\",\\"--json\\",\\"hosts\\",\\"--hostname\\",\\"github.com\\"],\\"tokenEnv\\":false}\\n"
+home/git-calls.log: "file: [\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"user.name\\",\\"octo-cat\\"]\\n[\\"config\\",\\"--global\\",\\"user.email\\",\\"1234567+octo-cat@users.noreply.github.com\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"user.email\\",\\"1234567+octo-cat@users.noreply.github.com\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n[\\"config\\",\\"--global\\",\\"user.email\\",\\"1234567+octo-cat@users.noreply.github.com\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.name\\"]\\n[\\"config\\",\\"--global\\",\\"--get\\",\\"user.email\\"]\\n"
+home/git.json: "file: {\\"config\\":{\\"core.longpaths\\":\\"true\\",\\"user.name\\":\\"octo-cat\\",\\"user.email\\":\\"1234567+octo-cat@users.noreply.github.com\\"},\\"broken\\":false}"
+home/seen.log: "file: gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh gh"
+home/state.json: "file: {\\"state\\":\\"error\\",\\"failApi\\":false,\\"old\\":false,\\"failLogin\\":true}"
+`;
+
+exports[`the connections > Vercel: cancelled, connected though it hangs, and disconnected 1`] = `
+# answers
+0: {"asked":"GET /vercel","state":"disconnected","status":200}
+1: {"asked":"POST /vercel/login","job":{"hasLimit":false,"state":"running"},"state":"disconnected","status":202}
+2: {"asked":"until /vercel","job":{"code":"ABCD-EFGH","hasLimit":false,"state":"running","url":"https://vercel.com/oauth/device?user_code=ABCD-EFGH"},"state":"disconnected","status":200}
+3: {"asked":"POST /vercel/cancel","job":{"hasLimit":false,"state":"cancelled"},"state":"disconnected","status":200}
+4: {"asked":"POST /vercel/login","job":{"hasLimit":false,"state":"running"},"state":"disconnected","status":202}
+5: {"asked":"until /vercel","job":{"code":"ABCD-EFGH","hasLimit":false,"state":"running","url":"https://vercel.com/oauth/device?user_code=ABCD-EFGH"},"state":"disconnected","status":200}
+6: {"asked":"until /vercel","job":{"hasLimit":false,"state":"succeeded"},"login":"octo-cat","state":"connected","status":200}
+7: {"asked":"POST /vercel/logout","job":{"hasLimit":false,"state":"succeeded"},"state":"disconnected","status":200}
+8: {"asked":"POST /vercel/logout","code":"VERCEL_NOT_CONNECTED","status":409}
+
+# files
+data/launch.json: "file"
+data/profiles: "folder"
+home/approve: "file: "
+home/calls.log: "file: {\\"args\\":[\\"whoami\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"login\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"login\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"logout\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\"],\\"tokenEnv\\":false}\\n{\\"args\\":[\\"whoami\\"],\\"tokenEnv\\":false}\\n"
+home/grandchild.pid: "file: "
+home/seen.log: "file: vercel vercel vercel vercel vercel vercel vercel vercel vercel"
+home/state.json: "file: {\\"hangAfter\\":true,\\"expired\\":false}"
+`;
+
+exports[`the connections > a sign-in that takes too long fails, and what is asked wrongly is refused 1`] = `
+# answers
+0: {"asked":"POST /github/login","job":{"hasLimit":true,"state":"running"},"state":"unknown","status":202}
+1: {"asked":"until /github","job":{"hasLimit":false,"reason":"GITHUB_LOGIN_TIMEOUT","state":"failed"},"state":"disconnected","status":200}
+2: {"asked":"GET /github/","code":"NOT_FOUND","status":404}
+3: {"asked":"GET /github/login","code":"NOT_FOUND","status":404}
+4: {"asked":"GET /github/nothing","code":"NOT_FOUND","status":404}
+5: {"asked":"POST /github","code":"NOT_FOUND","status":404}
+6: {"asked":"POST /github/login/","code":"NOT_FOUND","status":404}
+7: {"asked":"POST /github/cancel","code":"INVALID_INPUT","status":400}
+8: {"asked":"POST /github/cancel","code":"INVALID_INPUT","status":400}
+9: {"asked":"POST /github/cancel","code":"INVALID_INPUT","status":400}
+10: {"asked":"POST /github/cancel","code":"INVALID_INPUT","status":400}
+11: {"asked":"POST /cloudflare/login","job":{"hasLimit":true,"state":"running"},"state":"unknown","status":202}
+12: {"asked":"until /cloudflare","job":{"hasLimit":false,"reason":"CLOUDFLARE_LOGIN_TIMEOUT","state":"failed"},"state":"disconnected","status":200}
+13: {"asked":"GET /cloudflare/","code":"NOT_FOUND","status":404}
+14: {"asked":"GET /cloudflare/login","code":"NOT_FOUND","status":404}
+15: {"asked":"GET /cloudflare/nothing","code":"NOT_FOUND","status":404}
+16: {"asked":"POST /cloudflare","code":"NOT_FOUND","status":404}
+17: {"asked":"POST /cloudflare/login/","code":"NOT_FOUND","status":404}
+18: {"asked":"POST /cloudflare/cancel","code":"INVALID_INPUT","status":400}
+19: {"asked":"POST /cloudflare/cancel","code":"INVALID_INPUT","status":400}
+20: {"asked":"POST /cloudflare/cancel","code":"INVALID_INPUT","status":400}
+21: {"asked":"POST /cloudflare/cancel","code":"INVALID_INPUT","status":400}
+22: {"asked":"POST /vercel/login","job":{"hasLimit":false,"state":"running"},"state":"unknown","status":202}
+23: {"asked":"until /vercel","job":{"hasLimit":false,"reason":"VERCEL_LOGIN_TIMEOUT","state":"failed"},"state":"disconnected","status":200}
+24: {"asked":"GET /vercel/","code":"NOT_FOUND","status":404}
+25: {"asked":"GET /vercel/login","code":"NOT_FOUND","status":404}
+26: {"asked":"GET /vercel/nothing","code":"NOT_FOUND","status":404}
+27: {"asked":"POST /vercel","code":"NOT_FOUND","status":404}
+28: {"asked":"POST /vercel/login/","code":"NOT_FOUND","status":404}
+29: {"asked":"POST /vercel/cancel","code":"INVALID_INPUT","status":400}
+30: {"asked":"POST /vercel/cancel","code":"INVALID_INPUT","status":400}
+31: {"asked":"POST /vercel/cancel","code":"INVALID_INPUT","status":400}
+32: {"asked":"POST /vercel/cancel","code":"INVALID_INPUT","status":400}
+33: {"asked":"POST /cloudflare/git","code":"NOT_FOUND","status":404}
+34: {"asked":"POST /vercel/git","code":"NOT_FOUND","status":404}
+35: {"asked":"GET /github/git","code":"NOT_FOUND","status":404}
+36: {"asked":"GET /githubs","code":"NOT_FOUND","status":404}
+
+# files
+data/launch.json: "file"
+data/profiles: "folder"
+`;

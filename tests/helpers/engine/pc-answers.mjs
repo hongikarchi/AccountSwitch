@@ -4,9 +4,9 @@
 import { once } from 'node:events';
 import net from 'node:net';
 import { createInterface } from 'node:readline';
-import { catalogFor } from '../../../src/core/setup/manifest.ts';
-import { getEnv, setEnginePath } from '../../../src/core/system/environment.ts';
-import { paseoCli } from '../../../src/core/system/paseo-cli.ts';
+import { posix, win32 } from 'node:path';
+import { variable } from '../check-deps.mjs';
+import { catalogFor, values } from '../setup-facts.mjs';
 
 /**
  * Answers for `deps` on the port `pc.port`; `pc` is what the engine gets as its stand-in. `failed`
@@ -68,6 +68,34 @@ export async function answerFor(
   };
 }
 
+/** Paseo's command line where Paseo installs, as `paseo_in` of programs.rs finds it on a real computer. */
+function paseoOn({ platform, env, home, exists }) {
+  const usual = {
+    LOCALAPPDATA: `${home}\\AppData\\Local`,
+    ProgramFiles: 'C:\\Program Files',
+    HOME: home,
+  };
+  const place = (folder) =>
+    folder.replace(/%(\w+)%/, (_, name) => variable(env, name) || usual[name]);
+  if (platform === 'darwin') {
+    const { everyone, user } = values.macApps;
+    const program = [everyone, user]
+      .map((folder) => posix.join(place(folder), 'Paseo.app/Contents/Resources/bin/paseo'))
+      .find(exists);
+    return program && { program, before: [] };
+  }
+  for (const folder of [values.paseo.user, values.paseo.everyone].map(place)) {
+    const program = win32.join(folder, 'Paseo.exe');
+    const [runner, cli] = [
+      'app.asar.unpacked/dist/daemon/node-entrypoint-runner.js',
+      'app.asar/node_modules/@getpaseo/cli/dist/index.js',
+    ].map((file) => win32.join(folder, 'resources', file));
+    if (!exists(program) || !exists(runner)) continue;
+    const before = ['--disable-warning=DEP0040', runner, 'node-script', cli];
+    return { program, before, asNode: true };
+  }
+}
+
 function answersOf(deps, asked, isOwn) {
   let ended = false;
   let giveBack = () => {};
@@ -75,9 +103,9 @@ function answersOf(deps, asked, isOwn) {
   let command;
   return {
     items: () => asked,
-    variable: ({ name }) => getEnv(deps.env, name) || undefined,
+    variable: ({ name }) => variable(deps.env, name) || undefined,
     takePath: ({ path }) => {
-      setEnginePath(deps.env, path);
+      deps.env[Object.keys(deps.env).find((name) => /^path$/i.test(name)) ?? 'PATH'] = path;
       return !isOwn;
     },
     startPath: () => deps.startPath,
@@ -89,10 +117,7 @@ function answersOf(deps, asked, isOwn) {
     readFileLater: async ({ path }) =>
       (await deps.readFileLater(path).catch(() => undefined))?.toString('base64'),
     executable: ({ provider }) => deps.executable(provider),
-    paseo: () => {
-      const cli = paseoCli(deps)?.([]);
-      return cli && { program: cli.program, before: cli.args, asNode: !!cli.env.PASEO_NODE_ENV };
-    },
+    paseo: () => paseoOn(deps),
     environment: () => deps.env,
     run: ({ cwd, ...request }) => {
       command = new AbortController();

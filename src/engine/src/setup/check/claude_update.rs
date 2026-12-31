@@ -56,3 +56,40 @@ fn find(home: &str) -> Option<StuckUpdate> {
         left_over,
     })
 }
+
+/// With real files, whose paths are those of Windows.
+#[cfg(all(test, windows))]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::*;
+
+    #[test]
+    fn it_stopped_midway_only_without_the_program_beside_what_it_left_and_with_a_whole_build() {
+        let home = env::temp_dir().join(format!("accountswitch-stuck-{}", process::id()));
+        let found = |left: &[&str], builds: &[&str]| {
+            let _ = fs::remove_dir_all(&home);
+            for (folder, names) in [
+                (".local/bin", left),
+                (".local/share/claude/versions", builds),
+            ] {
+                let folder = home.join(folder);
+                fs::create_dir_all(&folder).unwrap();
+                for name in names {
+                    fs::write(folder.join(name), "").unwrap();
+                }
+            }
+            find(home.to_str().unwrap()).map(|it| (it.version, it.left_over.len()))
+        };
+        let (new, old) = ("claude.exe.new.1.2.a", "claude.exe.old.1.2");
+        let builds = ["2.1.329", "2.1.99", "2.1.331", "2.1.400.tmp"];
+        let newest = |left| Some(("2.1.331".to_owned(), left));
+        assert_eq!(found(&[new, old, "uv.exe"], &builds), newest(2));
+        assert_eq!(found(&[new], &builds), newest(1));
+        assert_eq!(found(&[old], &builds), newest(1));
+        assert_eq!(found(&["claude.exe", new, old], &builds), None);
+        assert_eq!(found(&["uv.exe"], &builds), None);
+        assert_eq!(found(&[new, old], &["2.1.400.tmp"]), None);
+        fs::remove_dir_all(&home).unwrap();
+    }
+}

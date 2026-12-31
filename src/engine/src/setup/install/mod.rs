@@ -231,6 +231,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn no_run_starts_once_the_engine_ends() {
+        // An item that nobody has, so that this can never install anything.
+        let run = || start(&json!({ "items": ["none"], "mode": "auto" })).unwrap_err();
+        assert_eq!(run(), INVALID_INPUT);
+        end();
+        assert_eq!(run(), conflict("SETUP_RUN_ACTIVE"));
+    }
+
+    #[test]
     fn a_request_has_exactly_the_form_that_the_page_sends() {
         let is_right = |input: Value| wanted(&input).is_ok();
         assert!(is_right(json!({ "items": ["git"], "mode": "auto" })));

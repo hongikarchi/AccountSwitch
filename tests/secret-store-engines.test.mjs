@@ -1,5 +1,5 @@
-// The 키 store of the Node engine and of the Rust one (#440): the same answers, and one file that
-// either can go on with. Every value here is made up.
+// The 키 store (#440): the engine answers and writes what was recorded, and goes on with the file of an
+// earlier version or of the other engine. Every value here is made up.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import {
@@ -15,12 +15,11 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { compareEngines } from './helpers/engine/both-engines.mjs';
+import { compareRecorded } from './helpers/engine/recorded.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
 import { FAKE_SECURITY, openStore, writeStore } from './helpers/key-store.mjs';
 
 const { test } = engineTests();
-const needsBoth = { skip: engine === 'node' && 'asks the Rust engine too' };
 const READER = fileURLToPath(
   new URL('../setup-content/claude/skills/secret-store/scripts/secret.mjs', import.meta.url),
 );
@@ -38,12 +37,12 @@ const alike = (text) =>
     .replace(/\b[0-9a-f]{32}\b/g, 'an account');
 
 /**
- * Both engines on the fake keychain, which works on any system. `requests` are bodies for the
+ * The engine on the fake keychain, which works on any system. `requests` are bodies for the
  * address that saves, `{ remove }` for the one that removes, or a function that changes the folder in
  * between, after which the list is asked for. What is refused must leave the file as it was.
  */
-const compareStores = (requests, before = () => {}) =>
-  compareEngines({
+const compareStores = (t, requests, before = () => {}) =>
+  compareRecorded(t, {
     prepare: ({ directory, home }) => {
       before({ directory, keychain: join(home, 'keychain.json'), home });
     },
@@ -57,8 +56,20 @@ const compareStores = (requests, before = () => {}) =>
         return statSync(path, { throwIfNoEntry: false })?.isFile() ? readFileSync(path) : null;
       };
       const answers = [];
-      const note = (asked, answer) =>
-        answers.push([asked, alike(JSON.stringify(answer)), alike(String(file()))]);
+      let last = [];
+      let lastFile;
+      /** Of an entry that is as it was in the last answer only its name is kept. */
+      const note = (asked, answer) => {
+        const [status, { entries, ...said }] = JSON.parse(alike(JSON.stringify(answer)));
+        const known = last;
+        if (entries) last = entries.map((entry) => JSON.stringify(entry));
+        const changed = entries?.map((entry, at) =>
+          known.includes(last[at]) ? entry.name : entry,
+        );
+        const text = alike(String(file()));
+        answers.push([asked, status, said, changed, text === lastFile ? 'as before' : text]);
+        lastFile = text;
+      };
       for (const request of requests) {
         if (typeof request === 'function') {
           request({ directory, keychain: join(home, 'keychain.json'), home });
@@ -89,8 +100,8 @@ const login = (name, site, more = {}) => ({
 });
 const remove = (name) => ({ remove: { name } });
 
-test('both save, replace and remove the same', needsBoth, () =>
-  compareStores([
+test('keys and logins are saved, replaced and removed', (t) =>
+  compareStores(t, [
     key('VWORLD_KEY', '  invented-key-0000-abcd\t'),
     key('VWORLD_DOMAIN', 'localhost', { description: '이 설명은 저장되지 않습니다' }),
     key('MY_ELEVEN', '12345678901'),
@@ -106,12 +117,11 @@ test('both save, replace and remove the same', needsBoth, () =>
     remove('MY_KOREAN'),
     remove('MY_KOREAN'),
     remove('NGII_LOGIN'),
-  ]),
-);
+  ]));
 
-test('both refuse the same, and write nothing', needsBoth, () => {
+test('what is refused writes nothing', (t) => {
   const long = (length) => 'X'.repeat(length);
-  return compareStores([
+  return compareStores(t, [
     // What the page never sends.
     {},
     [],
@@ -167,8 +177,9 @@ test('both refuse the same, and write nothing', needsBoth, () => {
   ]);
 });
 
-test('both take the same addresses of sites, and write them the same', needsBoth, () =>
+test('which addresses of sites are taken, and how they are written', (t) =>
   compareStores(
+    t,
     [
       'https://example.org',
       ' https://example.org/ ',
@@ -226,75 +237,74 @@ test('both take the same addresses of sites, and write them the same', needsBoth
       'https://github.com.example.org',
       'https://github.com./',
     ].map((site) => login('MY_LOGIN', site)),
-  ),
-);
+  ));
 
-test(
-  'both say the same of a store they cannot open, and leave it as it is',
-  needsBoth,
-  async () => {
-    const good = [key('VWORLD_KEY', 'invented-key-0000-abcd'), key('MY_KEY', 'invented-0000-efgh')];
-    const change =
-      (edit) =>
-      ({ directory, keychain }) => {
-        writeStore(directory, keychain, good);
-        const file = join(directory, 'secrets.json');
-        const store = JSON.parse(readFileSync(file, 'utf8'));
-        writeFileSync(file, JSON.stringify(edit(store) ?? store));
-      };
-    const text =
-      (content) =>
-      ({ directory }) =>
-        writeFileSync(join(directory, 'secrets.json'), content);
-    const asked = [key('MY_OTHER', 'invented-other-0000'), remove('MY_KEY')];
-    await compareStores(
-      [
-        '',
-        '{ not json',
-        'null',
-        '[]',
-        '{}',
-        '{"version":2,"entries":[]}',
-        '{"version":"1","entries":[]}',
-        '{"version":1,"entries":{}}',
-        '{"version":1,"key":null,"entries":[]}',
-        '{"version":1,"key":{"protection":"other","sealed":"x"},"entries":[]}',
-        '\ufeff{"version":1,"entries":[]}',
-        Buffer.from([0xff, 0xfe, 0x7b, 0x00]),
-      ].flatMap((content) => [text(content), ...asked]),
-    );
-    await compareStores(
-      [
-        (store) => void delete store.key,
-        (store) => void (store.entries[1].name = 'bad name'),
-        (store) => void (store.entries[1].kind = 'other'),
-        (store) => void delete store.entries[1].fields,
-        (store) => void (store.entries[1].fields = { value: 1 }),
-        (store) => void (store.entries[1].kind = 'login'),
-        (store) => void (store.entries[1] = null),
-      ].flatMap((edit) => [change(edit), ...asked]),
-    );
-    // It can be read, and its values cannot be opened: removing still works.
-    const damage = (sealed) =>
-      sealed.slice(0, 20) + (sealed[20] === 'A' ? 'B' : 'A') + sealed.slice(21);
-    await compareStores(
-      [
-        (store) => void (store.key.account = '0'.repeat(32)),
-        (store) => void (store.key.account = ''),
-        (store) => void (store.key = { protection: 'dpapi-user', sealed: 'AAAA' }),
-        (store) => void (store.entries[0].fields.value = damage(store.entries[0].fields.value)),
-        (store) => void (store.entries[1].fields.value = damage(store.entries[1].fields.value)),
-        (store) => void (store.entries[1].fields.value = 'AAAA'),
-        (store) => void (store.entries[1].fields.value = store.entries[0].fields.value),
-      ].flatMap((edit) => [change(edit), ...asked, remove('VWORLD_KEY')]),
-    );
-    // A folder has its name.
-    await compareStores(asked, ({ directory }) => mkdirSync(join(directory, 'secrets.json')));
-  },
-);
+test('a store that cannot be opened is left as it is', async (t) => {
+  const good = [key('VWORLD_KEY', 'invented-key-0000-abcd'), key('MY_KEY', 'invented-0000-efgh')];
+  const change =
+    (edit) =>
+    ({ directory, keychain }) => {
+      writeStore(directory, keychain, good);
+      const file = join(directory, 'secrets.json');
+      const store = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify(edit(store) ?? store));
+    };
+  const text =
+    (content) =>
+    ({ directory }) =>
+      writeFileSync(join(directory, 'secrets.json'), content);
+  const asked = [key('MY_OTHER', 'invented-other-0000'), remove('MY_KEY')];
+  await compareStores(
+    t,
+    [
+      '',
+      '{ not json',
+      'null',
+      '[]',
+      '{}',
+      '{"version":2,"entries":[]}',
+      '{"version":"1","entries":[]}',
+      '{"version":1,"entries":{}}',
+      '{"version":1,"key":null,"entries":[]}',
+      '{"version":1,"key":{"protection":"other","sealed":"x"},"entries":[]}',
+      '\ufeff{"version":1,"entries":[]}',
+      Buffer.from([0xff, 0xfe, 0x7b, 0x00]),
+    ].flatMap((content) => [text(content), ...asked]),
+  );
+  await compareStores(
+    t,
+    [
+      (store) => void delete store.key,
+      (store) => void (store.entries[1].name = 'bad name'),
+      (store) => void (store.entries[1].kind = 'other'),
+      (store) => void delete store.entries[1].fields,
+      (store) => void (store.entries[1].fields = { value: 1 }),
+      (store) => void (store.entries[1].kind = 'login'),
+      (store) => void (store.entries[1] = null),
+    ].flatMap((edit) => [change(edit), ...asked]),
+  );
+  // It can be read, and its values cannot be opened: removing still works.
+  const damage = (sealed) =>
+    sealed.slice(0, 20) + (sealed[20] === 'A' ? 'B' : 'A') + sealed.slice(21);
+  await compareStores(
+    t,
+    [
+      (store) => void (store.key.account = '0'.repeat(32)),
+      (store) => void (store.key.account = ''),
+      (store) => void (store.key = { protection: 'dpapi-user', sealed: 'AAAA' }),
+      (store) => void (store.entries[0].fields.value = damage(store.entries[0].fields.value)),
+      (store) => void (store.entries[1].fields.value = damage(store.entries[1].fields.value)),
+      (store) => void (store.entries[1].fields.value = 'AAAA'),
+      (store) => void (store.entries[1].fields.value = store.entries[0].fields.value),
+    ].flatMap((edit) => [change(edit), ...asked, remove('VWORLD_KEY')]),
+  );
+  // A folder has its name.
+  await compareStores(t, asked, ({ directory }) => mkdirSync(join(directory, 'secrets.json')));
+});
 
-test('both go on with what an older version or a hand has left in the file', needsBoth, () =>
+test('the engine goes on with what an older version or a hand has left in the file', (t) =>
   compareStores(
+    t,
     [
       ({ directory }) => {
         const file = join(directory, 'secrets.json');
@@ -323,11 +333,10 @@ test('both go on with what an older version or a hand has left in the file', nee
         key('MY_TOKEN', 'invented-token-0000'),
         key('ZZ_LAST', 'invented-last-0000'),
       ]),
-  ),
-);
+  ));
 
-test('a store emptied gets a new key, and one that cannot be kept saves nothing', needsBoth, () =>
-  compareStores([
+test('a store emptied gets a new key, and one that cannot be kept saves nothing', (t) =>
+  compareStores(t, [
     key('MY_KEY', 'invented-key-0000'),
     remove('MY_KEY'),
     key('MY_KEY', 'invented-key-1111'),
@@ -344,11 +353,10 @@ test('a store emptied gets a new key, and one that cannot be kept saves nothing'
     key('MY_KEY', 'invented-key-3333'),
     ({ keychain }) => rmSync(keychain, { recursive: true }),
     key('MY_KEY', 'invented-key-4444'),
-  ]),
-);
+  ]));
 
-test('a write that fails halfway leaves the store as it was', needsBoth, () =>
-  compareStores([
+test('a write that fails halfway leaves the store as it was', (t) =>
+  compareStores(t, [
     key('MY_KEY', 'invented-key-0000'),
     ({ directory, home }) =>
       writeFileSync(join(home, 'held'), realpathSync(join(directory, 'secrets.json'))),
@@ -357,8 +365,7 @@ test('a write that fails halfway leaves the store as it was', needsBoth, () =>
     remove('MY_KEY'),
     ({ home }) => rmSync(join(home, 'held')),
     key('MY_OTHER', 'invented-key-3333'),
-  ]),
-);
+  ]));
 
 /** What the shipped reader prints of this store. */
 async function read(directory, home, env, ...args) {
@@ -368,8 +375,11 @@ async function read(directory, home, env, ...args) {
   return stdout;
 }
 
-/** `one` saves, `other` reads, changes and saves, and `one` goes on with that. */
-async function handOver(t, one, other, { prepare = () => {}, standIns, env = {} } = {}) {
+/**
+ * `one` saves, `other` reads, changes and saves, and `one` goes on with that. `write({ directory,
+ * home }, entries)` makes the first store instead of `one`.
+ */
+async function handOver(t, one, other, { prepare = () => {}, write, standIns, env = {} } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-hand-over-')));
   const [directory, home] = [join(root, 'data'), join(root, 'home')];
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
@@ -400,12 +410,19 @@ async function handOver(t, one, other, { prepare = () => {}, standIns, env = {} 
       ),
     );
 
+  const entries = [
+    key('VWORLD_KEY', '가나다 invented-0000-끝입니다'),
+    key('MY_LONG', '긴'.repeat(4095) + '끝'),
+    key('MY_SHORT', 'tiny', { description: '짧은 값' }),
+    login('MY_SITE', 'https://example.org/로그인'),
+    login('NGII_LOGIN', 'https://map.ngii.go.kr'),
+  ];
+  write?.({ directory, home }, entries);
   const first = await withEngine(one, async (store) => {
-    await save(store, key('VWORLD_KEY', '가나다 invented-0000-끝입니다'));
-    await save(store, key('MY_LONG', '긴'.repeat(4095) + '끝'));
-    await save(store, key('MY_SHORT', 'tiny', { description: '짧은 값' }));
-    await save(store, login('MY_SITE', 'https://example.org/로그인'));
-    return save(store, login('NGII_LOGIN'));
+    for (const entry of entries)
+      if (write) values[entry.name] = entry;
+      else await save(store, entry);
+    return store.list();
   });
   await readAll();
   const second = await withEngine(other, async (store) => {
@@ -437,31 +454,47 @@ async function handOver(t, one, other, { prepare = () => {}, standIns, env = {} 
   return directory;
 }
 
+const FAKE_KEYCHAIN = {
+  standIns: { programs: { security: FAKE_SECURITY } },
+  env: { ACCOUNTSWITCH_SECRET_SECURITY: FAKE_SECURITY },
+};
+const ONLY_WINDOWS = process.platform !== 'win32' && 'the DPAPI of Windows';
+
+test('a store of an earlier version is gone on with: a keychain on any system', (t) =>
+  handOver(t, engine, engine, {
+    ...FAKE_KEYCHAIN,
+    write: ({ directory, home }, entries) =>
+      writeStore(directory, join(home, 'keychain.json'), entries),
+  }));
+
+test('a store of an earlier version is gone on with: Windows', { skip: ONLY_WINDOWS }, (t) =>
+  handOver(t, engine, engine, {
+    write: ({ directory }, entries) => writeStore(directory, null, entries),
+  }),
+);
+
+// Those with `node` go with that engine.
 const WAYS = [
   ['node', 'rust'],
   ['rust', 'node'],
+  ['rust', 'rust'],
 ];
 
 for (const [one, other] of WAYS) {
-  test(`written by ${one}, gone on with by ${other}: a keychain on any system`, needsBoth, (t) =>
-    handOver(t, one, other, {
-      standIns: { programs: { security: FAKE_SECURITY } },
-      env: { ACCOUNTSWITCH_SECRET_SECURITY: FAKE_SECURITY },
-    }),
+  const needsRust = engine === 'node' && 'asks the Rust engine too';
+  const onAny = { skip: needsRust };
+  test(`written by ${one}, gone on with by ${other}: a keychain on any system`, onAny, (t) =>
+    handOver(t, one, other, FAKE_KEYCHAIN),
   );
 
-  const onWindows = {
-    skip: needsBoth.skip || (process.platform !== 'win32' && 'the DPAPI of Windows'),
-  };
+  const onWindows = { skip: needsRust || ONLY_WINDOWS };
   test(`written by ${one}, gone on with by ${other}: Windows`, onWindows, async (t) => {
     const directory = await handOver(t, one, other);
     const store = JSON.parse(readFileSync(join(directory, 'secrets.json'), 'utf8'));
     assert.equal(store.key.protection, 'dpapi-user');
   });
 
-  const onMac = {
-    skip: needsBoth.skip || (process.platform !== 'darwin' && 'the keychain of macOS'),
-  };
+  const onMac = { skip: needsRust || (process.platform !== 'darwin' && 'the keychain of macOS') };
   test(`written by ${one}, gone on with by ${other}: macOS`, onMac, async (t) => {
     // The default keychain of the scratch home: `security` finds it by HOME, and never the user's own.
     // It is not called `login`, which macOS then does not unlock with its password.

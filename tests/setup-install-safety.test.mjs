@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { pathExists, realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { readWindowsSnapshot } from '../src/core/system/environment.ts';
 import { realInstallFiles } from '../src/core/setup/install-deps.ts';
-import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import {
   APPDATA,
   BIN,
@@ -30,6 +29,7 @@ import {
 } from './helpers/setup-install-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, PINS } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 

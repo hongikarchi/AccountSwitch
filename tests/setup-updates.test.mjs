@@ -6,7 +6,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
 import { isInside } from '../src/core/setup/updates.ts';
 import { isNewer, plainVersion } from '../src/core/setup/versions.ts';
@@ -34,6 +33,7 @@ import {
   PROGRAMS,
   until,
 } from './helpers/setup-install-helpers.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 const WITH_NEWS = [
@@ -151,10 +151,11 @@ async function withUpdates(
     present,
     now: () => new Date(clock),
     on: (request, name, machine) => {
-      // The look for programs in use answers lines of programs, or an exit code.
+      // The look for programs in use answers lines of programs, another text, or an exit code.
       if (name === 'powershell' && request.env?.ACCOUNTSWITCH_PATHS) {
         const lines = inUse(request, machine);
-        return typeof lines === 'number' ? exit(lines) : ok(JSON.stringify(lines));
+        if (typeof lines === 'number') return exit(lines);
+        return ok(typeof lines === 'string' ? lines : JSON.stringify(lines));
       }
       return on(request, name, machine);
     },
@@ -546,12 +547,14 @@ test('a program that starts during the download stops the installer too', () => 
   );
 });
 
-test('when Windows does not say what runs, nothing is updated', () =>
-  withUpdates({ inUse: () => 1 }, async ({ service, pc }) => {
-    const uv = itemOf(await update(service, 'uv'), 'uv');
-    assert.deepEqual([uv.status, uv.reason], ['needs-user', 'IN_USE_UNKNOWN']);
-    assert.deepEqual(started(pc), []);
-  }));
+test('when Windows does not say what runs, nothing is updated', async () => {
+  for (const said of [1, 'no list', {}, [[]]])
+    await withUpdates({ inUse: () => said }, async ({ service, pc }) => {
+      const uv = itemOf(await update(service, 'uv'), 'uv');
+      assert.deepEqual([uv.status, uv.reason], ['needs-user', 'IN_USE_UNKNOWN']);
+      assert.deepEqual(started(pc), []);
+    });
+});
 
 test('a uv that went away since the check is not updated, and the row says so', () =>
   withUpdates(

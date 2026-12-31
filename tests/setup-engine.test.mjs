@@ -14,8 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe } from 'node:test';
-import { LOW_USAGE_NOTICE, QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
-import { compareEngines } from './helpers/engine/both-engines.mjs';
+import { compareRecorded } from './helpers/engine/recorded.mjs';
 import { setupOn } from './helpers/engine/runs.mjs';
 import {
   engine,
@@ -24,6 +23,7 @@ import {
   startEngine,
   written,
 } from './helpers/engine/start-engine.mjs';
+import { catalogFor, switchFacts } from './helpers/setup-facts.mjs';
 import { CLAUDE_CONFIG, fakePc, ok } from './helpers/setup-install-helpers.mjs';
 
 const { test } = engineTests();
@@ -298,25 +298,52 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
     assert.deepEqual(autoOpen, expected);
   });
 
-  /** What the page asks, in an order that shows every answer that is not the same twice. */
-  const alike = (text) => text.replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'a time');
   const switchOf = ({ script, hooks }, home) => ({
     [hooks[0].event]: [
       {
-        hooks: [
-          { type: 'command', command: 'node', args: [join(home, '.claude/skills', ...script)] },
-        ],
+        hooks: [{ type: 'command', command: 'node', args: [join(home, '.claude/skills', script)] }],
       },
     ],
   });
-  const both = rustOnly('the Rust engine is compared with it');
-  test('both engines answer the same and leave the same files', both, () =>
-    compareEngines({
+  test('the engine answers what was recorded and leaves the same files', (t) => {
+    const catalog = catalogFor(platform);
+    let report = null;
+    /** Without what differs by system or with the facts of the setup, which is looked at here. */
+    const recorded = ([status, body]) => {
+      const { catalog: shown, lastCheck, platform: on, results, state, text, ...said } = body;
+      if (on) assert.equal(on, platform);
+      if (shown) assert.deepEqual([shown, lastCheck], [catalog, report]);
+      if (results) {
+        report = body;
+        const ids = results.map(({ id }) => id);
+        assert.deepEqual(
+          ids,
+          catalog.items.map(({ id }) => id),
+        );
+        return [status, 'a report'];
+      }
+      if (state?.mode === 'check')
+        assert.deepEqual(
+          Object.entries(state.items)
+            .map(([id, item]) => [id, item.status])
+            .sort(),
+          report.results.map(({ id, status }) => [id, status]).sort(),
+        );
+      if (state) said.state = { ...state, items: { uv: state.items.uv, git: state.items.git } };
+      if (text) said.text = text.replace(/가+/, (all) => `가 ${all.length} times`);
+      return [status, said];
+    };
+    const alike = (text) =>
+      text
+        .replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'a time')
+        // The state file has the items of this system.
+        .replace(/,\n {4}"(?!git"|uv")[a-z-]+": \{[^}]*\}/g, '');
+    return compareRecorded(t, {
       alike,
       prepare: ({ directory, home }) => {
         mkdirSync(join(home, '.claude'));
         const hooks = {
-          ...switchOf(QUESTION_NEWS, home),
+          ...switchOf(switchFacts.questionNews, home),
           Stop: [{ hooks: [{ command: '한글' }] }],
         };
         writeFileSync(join(home, '.claude', 'settings.json'), '\uFEFF' + JSON.stringify({ hooks }));
@@ -339,7 +366,7 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
       }),
       work: async ({ ask }) => {
         const answers = [];
-        for (const [method, path, ...body] of [
+        for (const [method, path, body] of [
           ['GET', ''],
           ['GET', '/question-news'],
           ['GET', '/low-usage-notice'],
@@ -363,20 +390,37 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
           ['DELETE', ''],
           ['GET', '/ai-settings'],
         ])
-          answers.push([method, path, await ask(method, '/api/v1/setup' + path, ...body)]);
+          answers.push([
+            method,
+            path,
+            ...recorded(await ask(method, '/api/v1/setup' + path, body)),
+          ]);
         return JSON.parse(alike(JSON.stringify(answers)));
       },
-    }),
-  );
+    });
+  });
 
   test('turning a switch off is seen by the engine itself', async (t) => {
     const home = join(root, 'home');
     const settings = join(home, '.claude', 'settings.json');
     mkdirSync(join(home, '.claude'), { recursive: true });
-    writeFileSync(settings, JSON.stringify({ hooks: switchOf(LOW_USAGE_NOTICE, home) }));
+    writeFileSync(settings, JSON.stringify({ hooks: switchOf(switchFacts.lowUsageNotice, home) }));
     const { setup } = await start(t, { pc: { platform, home, realFiles: true } });
     assert.deepEqual(await setup('GET', '/low-usage-notice'), [200, { on: true }]);
     assert.deepEqual(await setup('PUT', '/low-usage-notice', { on: false }), [200, { on: false }]);
     assert.deepEqual(await setup('GET', '/low-usage-notice'), [200, { on: false }]);
+    // Of a file with another form nothing is known.
+    const { UserPromptSubmit } = switchOf(switchFacts.lowUsageNotice, home);
+    for (const hooks of [{ UserPromptSubmit }, { UserPromptSubmit: UserPromptSubmit[0] }]) {
+      const is = Array.isArray(hooks.UserPromptSubmit);
+      for (const [text, on] of [
+        [JSON.stringify({ hooks }), is],
+        [JSON.stringify({ hooks }) + ',', false],
+        [JSON.stringify([{ hooks }]), false],
+      ]) {
+        writeFileSync(settings, text);
+        assert.deepEqual(await setup('GET', '/low-usage-notice'), [200, { on }], text);
+      }
+    }
   });
 });

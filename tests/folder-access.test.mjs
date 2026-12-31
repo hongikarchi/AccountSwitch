@@ -21,6 +21,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import './helpers/engine/recorded.mjs'; // says where the records are
 import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();
@@ -477,12 +478,12 @@ function permissionsOf(root, paths) {
   return Object.fromEntries(paths.map((path) => [path, next.get(join(basename(root), path))]));
 }
 
-// Only here, while there are two engines: what they leave is the same to the letter.
-const twoEngines = { skip: (!windows || engine !== 'rust') && 'compared with the Node engine' };
+// To the letter, as both engines leave them: `tests/recorded/`. The user is whoever is neither the
+// system nor the administrators, and has another number on every computer.
 test(
-  'both engines leave the same permissions, and one has nothing to do after the other',
-  twoEngines,
-  async () => {
+  'the permissions are those that were recorded, and a later start of either engine keeps them',
+  onWindows,
+  async (t) => {
     const states = {
       empty: ({ directory }) => rmSync(join(directory, 'profiles'), { recursive: true }),
       'open to others': ({ directory, account, login }) => {
@@ -515,29 +516,29 @@ test(
         return chosen;
       },
     };
+    const found = {};
     for (const [name, make] of Object.entries(states)) {
-      const [today, coming] = await Promise.all(
-        ['node', 'rust'].map(async (by) => {
-          const place = home();
-          const folder = make(place) ?? place.directory;
-          // What the state has, and what both make; the Node engine makes more by and by.
-          const own = ['profiles', 'launch.json'].map((name) => join(basename(folder), name));
-          const paths = ['.', ...own, ...readdirSync(place.root, { recursive: true })];
-          const all = () => permissionsOf(place.root, paths);
-          const before = all();
-          await place.run(folder, { by });
-          const first = all();
-          await place.run(folder, { by });
-          const again = all();
-          await place.run(folder, { by: by === 'node' ? 'rust' : 'node' });
-          for (const path of paths) assert.match(first[path], /^D:/, path);
-          return { before, first, again, other: all() };
-        }),
-      );
-      assert.deepEqual(coming, today, name);
-      assert.notDeepEqual(coming.first, coming.before, name);
-      assert.deepEqual([coming.again, coming.other], [coming.first, coming.first], name);
+      const place = home();
+      const folder = make(place) ?? place.directory;
+      // What the state has, and what is made; the Node engine makes more by and by.
+      const own = ['profiles', 'launch.json'].map((name) => join(basename(folder), name));
+      const there = readdirSync(place.root, { recursive: true });
+      const paths = [...new Set(['.', ...own, ...there])].sort();
+      const all = () => permissionsOf(place.root, paths);
+      const before = all();
+      await place.run(folder);
+      const first = all();
+      found[name] = paths
+        .filter((path) => first[path] !== before[path])
+        .map((path) => `${path}: ${first[path].replace(/;;;(?!(?:SY|BA|AC)\))[^)]+/g, ';;;USER')}`);
+      for (const path of paths) assert.match(first[path], /^D:/, path);
+      // The other one only while there are two.
+      for (const by of engine === 'rust' ? ['rust', 'node'] : ['node']) {
+        await place.run(folder, { by });
+        assert.deepEqual(all(), first, `${name}, again by ${by}`);
+      }
     }
+    t.assert.snapshot(found);
   },
 );
 

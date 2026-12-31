@@ -1,0 +1,32 @@
+exports[`the setup of an engine in its own process > the engine answers what was recorded and leaves the same files 1`] = `
+# answers
+0: ["GET","",200,{"autoOpen":{"claudeInstalled":false,"open":false,"stateFileExists":true},"runActive":false,"state":{"items":{"uv":{"at":"a","status":"done","version":"1"}},"mode":"auto","version":1},"stateFile":"ok","supported":true}]
+1: ["GET","/question-news",200,{"on":true}]
+2: ["GET","/low-usage-notice",200,{"on":false}]
+3: ["GET","/updates",200,{"updates":[]}]
+4: ["POST","/check",200,"a report"]
+5: ["GET","",200,{"autoOpen":{"claudeInstalled":false,"open":false,"stateFileExists":true},"runActive":false,"state":{"items":{"uv":{"at":"a","status":"done","version":"1"}},"mode":"auto","version":1},"stateFile":"ok","supported":true}]
+6: ["GET","/run",200,{"run":null}]
+7: ["GET","/log",200,{"text":"가 21845 times\\n"}]
+8: ["POST","/check",200,"a report"]
+9: ["POST","/check",400,{"code":"INVALID_INPUT"}]
+10: ["POST","/check",400,{"code":"INVALID_INPUT"}]
+11: ["GET","",200,{"autoOpen":{"claudeInstalled":false,"open":false,"stateFileExists":true},"runActive":false,"state":{"finishedAt":"a time","items":{"git":{"at":"a time","status":"missing"},"uv":{"at":"a time","status":"missing"}},"mode":"check","version":1},"stateFile":"ok","supported":true}]
+12: ["POST","/cancel",409,{"code":"SETUP_RUN_NOT_ACTIVE"}]
+13: ["POST","/run",400,{"code":"INVALID_INPUT"}]
+14: ["POST","/run/skip",409,{"code":"SETUP_RUN_NOT_WAITING"}]
+15: ["POST","/run/retry",400,{"code":"INVALID_INPUT"}]
+16: ["PUT","/question-news",409,{"code":"QUESTION_NEWS_CLAUDE_OLD"}]
+17: ["PUT","/low-usage-notice",400,{"code":"INVALID_INPUT"}]
+18: ["PUT","/low-usage-notice",200,{"on":false}]
+19: ["GET","/check",404,{"code":"NOT_FOUND"}]
+20: ["DELETE","",404,{"code":"NOT_FOUND"}]
+21: ["GET","/ai-settings",404,{"code":"NOT_FOUND"}]
+
+# files
+data/ai-settings.json: "file: {\\n  \\"version\\": 1,\\n  \\"written\\": {},\\n  \\"lowUsageNotice\\": false\\n}\\n"
+data/launch.json: "file"
+data/profiles: "folder"
+data/setup-running: null
+data/setup-state.json: "file: {\\n  \\"version\\": 1,\\n  \\"mode\\": \\"check\\",\\n  \\"finishedAt\\": \\"a time\\",\\n  \\"items\\": {\\n    \\"uv\\": {\\n      \\"status\\": \\"missing\\",\\n      \\"at\\": \\"a time\\"\\n    },\\n    \\"git\\": {\\n      \\"status\\": \\"missing\\",\\n      \\"at\\": \\"a time\\"\\n    }\\n  }\\n}\\n"
+`;

@@ -1,12 +1,13 @@
 // A pretend Windows PC for the install tests: every command, download and file lands here, so no
 // test can install anything. The state file goes to a temporary folder.
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { realCheckDeps } from '../../src/core/setup/check-deps.ts';
-import { catalog } from '../../src/core/setup/manifest.ts';
+import { checkDeps } from './check-deps.mjs';
 import { runnerOn } from './engine/runs.mjs';
+import { catalog } from './setup-facts.mjs';
 
 export const HOME = 'C:\\Users\\tester';
 export const APPDATA = `${HOME}\\AppData\\Roaming`;
@@ -317,7 +318,7 @@ export function fakePc({
     return ok();
   };
 
-  const check = realCheckDeps({
+  const check = checkDeps({
     platform: 'win32',
     env,
     home: HOME,
@@ -416,6 +417,11 @@ export async function withRunner(options, body) {
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+export const stateFile = (directory) => join(directory, 'setup-state.json');
+/** What is in there, or undefined without one. */
+export const stateIn = (directory) =>
+  existsSync(stateFile(directory)) ? JSON.parse(readFileSync(stateFile(directory))) : undefined;
 
 export const statusOf = (run, id) => run.items.find((item) => item.id === id)?.status;
 export const itemOf = (run, id) => run.items.find((item) => item.id === id);

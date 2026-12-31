@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadAiContent } from '../src/core/setup/ai-content.ts';
+import { setupContent } from './helpers/setup-content.mjs';
 
 const SKILL = fileURLToPath(
   new URL('../setup-content/claude/skills/code-manager/', import.meta.url),
@@ -2238,7 +2238,7 @@ test('init --template page makes a page that opens without a build, and its chec
 // --- The skill's own files
 
 test('the skill ships its tool, its rules and its templates, and its documents match the code', () => {
-  const real = loadAiContent();
+  const real = setupContent();
   const base = 'claude/skills/code-manager/';
   for (const file of [
     'SKILL.md',

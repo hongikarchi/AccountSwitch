@@ -1,6 +1,6 @@
-// What both engines write and answer about the accounts must be the same, byte for byte: either must
-// be able to go on with the files of the other (#389). Invented logins on a scratch computer
-// (helpers/accounts.mjs, helpers/engine/both-engines.mjs).
+// What the engine writes and answers about the accounts is what was recorded, byte for byte: it must be
+// able to go on with the files of another version (#389). Invented logins on a scratch computer
+// (helpers/accounts.mjs, helpers/engine/recorded.mjs).
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -18,11 +18,10 @@ import {
   put,
   until,
 } from './helpers/accounts.mjs';
-import { compareEngines } from './helpers/engine/both-engines.mjs';
+import { compareRecorded } from './helpers/engine/recorded.mjs';
 import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();
-const compared = { skip: engine === 'node' && 'asks the Rust engine too' };
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const KNOWN = ['0', '1', '2'].map((digit) => digit.repeat(8));
@@ -39,7 +38,10 @@ const alikeBut = (numbered) => (text) =>
       '"$1":$2"a time"',
     )
     // What a renewal lasts: 3600 s from now.
-    .replace(/"expiresAt":( ?)17\d{11}\b/g, '"expiresAt":$1"a time"')
+    .replace(/(?<="expiresAt":) ?\d{13}\b/g, (time) =>
+      Math.abs(time - Date.now()) < 2 * HOUR ? '"soon"' : time,
+    )
+    .replaceAll(RENEWED, 'renewed')
     .replace(/"pid":\d+/, '"pid":0')
     .replace(/((set-aside|refresh-rescue)-[a-z-]+-)\d+/g, '$1time');
 
@@ -48,10 +50,13 @@ const USED = {
   seven_day: { utilization: 40.5, resets_at: '2036-01-02T00:00:00.999999+00:00' },
 };
 
+/** For an hour from now. */
+const RENEWED = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
+
 /**
- * Both engines on the same accounts: A and B of both services besides those of the terminal, unless
+ * The engine on these accounts: A and B of both services besides those of the terminal, unless
  * `list` says otherwise. `work(pc, note)` does things; `note` keeps an answer to compare, together
- * with the logins of the terminal as they are then.
+ * with those files of the terminal's logins that are others than at the last one.
  */
 const compareAccounts = (t, work, { list, prepare = () => {}, ...options } = {}) => {
   let pc;
@@ -60,7 +65,7 @@ const compareAccounts = (t, work, { list, prepare = () => {}, ...options } = {})
     if (!ids.includes(id)) ids.push(id);
     return `id ${ids.indexOf(id) + 1}`;
   });
-  return compareEngines({
+  return compareRecorded(t, {
     prepare: async ({ directory }) => {
       pc = await computer(t, { ...options, at: dirname(directory) });
       // Of the items of the keychain only that of a login set aside has a new name at each run.
@@ -77,14 +82,18 @@ const compareAccounts = (t, work, { list, prepare = () => {}, ...options } = {})
       await prepare(pc);
     },
     options: () => pc.engine,
-    work: async ({ app, ask, by }) => {
-      pc.use(app, ask, by);
+    work: async ({ app, ask }) => {
+      pc.use(app, ask, engine);
       const seen = [];
+      const files = { ...pc.files(), keychain: join(pc.root, 'keychain.json') };
+      const last = {};
       const note = (answer) => {
-        const { credentials, config, auth } = pc.files();
-        const files = [credentials, config, auth, join(pc.root, 'keychain.json')];
-        const texts = files.map((file) => existsSync(file) && readFileSync(file, 'utf8'));
-        seen.push([answer, texts].map((it) => alike(JSON.stringify(it ?? null))));
+        const changed = {};
+        for (const [name, file] of Object.entries(files)) {
+          const text = existsSync(file) ? alike(readFileSync(file, 'utf8')) : null;
+          if (text !== last[name]) changed[name] = last[name] = text;
+        }
+        seen.push([JSON.parse(alike(JSON.stringify(answer))), changed]);
       };
       await work(pc, note);
       await pc.app.close();
@@ -129,56 +138,44 @@ function putClaude(pc, place, { credentials, config }) {
 }
 
 for (const logins of ['files', 'keychain'])
-  test(
-    `Claude in ${logins}: there, back, and signed in as somebody else meanwhile`,
-    compared,
-    (t) =>
-      compareAccounts(
-        t,
-        async (pc, note) => {
-          note(await pc.api('/select', { provider: CLAUDE, id: A }));
-          note((await pc.usage()).rows);
-          note(await pc.api('/select', { provider: CLAUDE, id: 'default' }));
-          // Another person in the terminal: kept apart when the next account is chosen.
-          putClaude(
-            pc,
-            undefined,
-            claudeLogin('other', { mcpOAuth: { server: { token: 'own' } } }),
-          );
-          note(await pc.api('/select', { provider: CLAUDE, id: A }));
-          // Signed out, it cannot be chosen any more.
-          note(await pc.api('/logout', { provider: CLAUDE, id: 'default' }));
-          note(await pc.signedIn(CLAUDE));
-          note(await pc.api('/select', { provider: CLAUDE, id: 'default' }));
-          if (logins === 'keychain') pc.cli({ status: { signedIn: true } });
-          note(await pc.api('/select', { provider: CLAUDE, id: A }));
-          note([await pc.uninstall()]);
-        },
-        {
-          logins,
-          prepare(pc) {
-            putClaude(
-              pc,
-              undefined,
-              claudeLogin('mine', { mcpOAuth: { server: { token: 'own' } } }),
-            );
-            putClaude(pc, pc.folder(A), claudeLogin('a'));
-            // The invented CLI looks for files only: here it is told what to say, and signs "mine" out.
-            if (logins === 'keychain')
-              pc.cli({
-                status: { signedIn: true },
-                claude: `const { readFileSync, writeFileSync } = require('node:fs');
+  test(`Claude in ${logins}: there, back, and signed in as somebody else meanwhile`, (t) =>
+    compareAccounts(
+      t,
+      async (pc, note) => {
+        note(await pc.api('/select', { provider: CLAUDE, id: A }));
+        note((await pc.usage()).rows);
+        note(await pc.api('/select', { provider: CLAUDE, id: 'default' }));
+        // Another person in the terminal: kept apart when the next account is chosen.
+        putClaude(pc, undefined, claudeLogin('other', { mcpOAuth: { server: { token: 'own' } } }));
+        note(await pc.api('/select', { provider: CLAUDE, id: A }));
+        // Signed out, it cannot be chosen any more.
+        note(await pc.api('/logout', { provider: CLAUDE, id: 'default' }));
+        note(await pc.signedIn(CLAUDE));
+        note(await pc.api('/select', { provider: CLAUDE, id: 'default' }));
+        if (logins === 'keychain') pc.cli({ status: { signedIn: true } });
+        note(await pc.api('/select', { provider: CLAUDE, id: A }));
+        note([await pc.uninstall()]);
+      },
+      {
+        logins,
+        prepare(pc) {
+          putClaude(pc, undefined, claudeLogin('mine', { mcpOAuth: { server: { token: 'own' } } }));
+          putClaude(pc, pc.folder(A), claudeLogin('a'));
+          // The invented CLI looks for files only: here it is told what to say, and signs "mine" out.
+          if (logins === 'keychain')
+            pc.cli({
+              status: { signedIn: true },
+              claude: `const { readFileSync, writeFileSync } = require('node:fs');
                   const items = JSON.parse(readFileSync(root + '/keychain.json', 'utf8'));
                   const left = Object.entries(items).filter(([, it]) => !it.includes('mine-token'));
                   writeFileSync(root + '/keychain.json', JSON.stringify(Object.fromEntries(left)));
                   writeFileSync(root + '/cli.json', '{"signedIn":false}');`,
-              });
-          },
+            });
         },
-      ),
-  );
+      },
+    ));
 
-test('Codex: there, back, as another member of the workspace, and signed out', compared, (t) =>
+test('Codex: there, back, as another member of the workspace, and signed out', (t) =>
   compareAccounts(
     t,
     async (pc, note) => {
@@ -200,48 +197,43 @@ test('Codex: there, back, as another member of the workspace, and signed out', c
         put(pc.files(pc.folder(B)).auth, codexLogin('b'));
       },
     },
-  ),
-);
+  ));
 
-test(
-  'a login that is broken, and a switch that is refused, leave every file as it was',
-  compared,
-  (t) =>
-    compareAccounts(
-      t,
-      async (pc, note) => {
-        const { config, auth } = pc.files();
-        for (const text of ['', '{', '[]', 'null', '"x"', '{"a":1,}', '\ufeff{}']) {
-          writeFileSync(config, text);
-          writeFileSync(auth, text);
-          for (const [provider, id] of [
-            [CLAUDE, A],
-            [CODEX, B],
-          ])
-            note(await pc.api('/select', { provider, id }));
-        }
-        pc.signIn(CLAUDE, 'mine');
-        pc.signIn(CODEX, 'mine');
-        for (const failing of [0, 1, 2, 3, 4]) {
-          pc.plan({ refused: [failing] });
-          note(await pc.api('/select', { provider: CLAUDE, id: A }));
-          note(await pc.ok(''));
-          pc.plan();
-          await pc.select(CLAUDE, 'default');
-        }
-        rmSync(join(pc.root, 'plan'), { force: true });
+test('a login that is broken, and a switch that is refused, leave every file as it was', (t) =>
+  compareAccounts(
+    t,
+    async (pc, note) => {
+      const { config, auth } = pc.files();
+      for (const text of ['', '{', '[]', 'null', '"x"', '{"a":1,}', '\ufeff{}']) {
+        writeFileSync(config, text);
+        writeFileSync(auth, text);
+        for (const [provider, id] of [
+          [CLAUDE, A],
+          [CODEX, B],
+        ])
+          note(await pc.api('/select', { provider, id }));
+      }
+      pc.signIn(CLAUDE, 'mine');
+      pc.signIn(CODEX, 'mine');
+      for (const failing of [0, 1, 2, 3, 4]) {
+        pc.plan({ refused: [failing] });
+        note(await pc.api('/select', { provider: CLAUDE, id: A }));
+        note(await pc.ok(''));
+        pc.plan();
+        await pc.select(CLAUDE, 'default');
+      }
+      rmSync(join(pc.root, 'plan'), { force: true });
+    },
+    {
+      prepare(pc) {
+        putClaude(pc, undefined, claudeLogin('mine'));
+        putClaude(pc, pc.folder(A), claudeLogin('a'));
+        put(pc.files().auth, codexLogin('mine'));
       },
-      {
-        prepare(pc) {
-          putClaude(pc, undefined, claudeLogin('mine'));
-          putClaude(pc, pc.folder(A), claudeLogin('a'));
-          put(pc.files().auth, codexLogin('mine'));
-        },
-      },
-    ),
-);
+    },
+  ));
 
-test('a sign-in of the account in use, of another one, and as somebody else', compared, (t) =>
+test('a sign-in of the account in use, of another one, and as somebody else', (t) =>
   compareAccounts(
     t,
     async (pc, note) => {
@@ -280,11 +272,8 @@ test('a sign-in of the account in use, of another one, and as somebody else', co
         put(pc.files().auth, codexLogin('mine'));
       },
     },
-  ),
-);
+  ));
 
-/** For an hour from now. One for both engines: they are asked one after the other. */
-const RENEWED = jwt({ exp: Math.floor(Date.now() / 1000) + 3600 });
 /** Answers to a renewal, by what is odd about them. */
 const RENEWALS = {
   whole: [200, { access_token: 'n', refresh_token: 'n+', expires_in: 3600, scope: ' a  b\tc ' }],
@@ -307,7 +296,7 @@ const odd = Object.keys(RENEWALS);
 const idOf = (count) => `11111111-1111-4111-8111-${String(count).padStart(12, '0')}`;
 
 for (const provider of [CLAUDE, CODEX])
-  test(`${provider}: a renewal, whatever the service answers`, compared, (t) =>
+  test(`${provider}: a renewal, whatever the service answers`, (t) =>
     compareAccounts(
       t,
       async (pc, note) => {
@@ -345,10 +334,9 @@ for (const provider of [CLAUDE, CODEX])
           }
         },
       },
-    ),
-  );
+    ));
 
-test('a renewed login that cannot be saved is kept beside', compared, (t) =>
+test('a renewed login that cannot be saved is kept beside', (t) =>
   compareAccounts(
     t,
     async (pc, note) => {
@@ -368,10 +356,9 @@ test('a renewed login that cannot be saved is kept beside', compared, (t) =>
         put(pc.files(pc.folder(B)).auth, codexLogin('b', { exp: 1700000000, refresh: 'r' }));
       },
     },
-  ),
-);
+  ));
 
-test('the list: names, the order, a removed account and a removed default login', compared, (t) =>
+test('the list: names, the order, a removed account and a removed default login', (t) =>
   compareAccounts(t, async (pc, note) => {
     pc.cli({ status: { signedIn: false } });
     const say = async (path, data) => note(await pc.api(path, data));
@@ -389,16 +376,25 @@ test('the list: names, the order, a removed account and a removed default login'
     await say('/select', { provider: CODEX, id: B });
     await say('/remove', { provider: CODEX, id: 'default', deleteLocalData: true });
     await say('/order', { provider: CODEX, ids: [B] });
-    await say('/login-command', { provider: CODEX, id: B });
-    await say('/login-command', { provider: CLAUDE, id: 'default' });
+    // For the terminal of this system.
+    const [cli, folder] = [process.execPath, pc.folder(B)].map((path) => `'${path}'`);
+    const isWindows = process.platform === 'win32';
+    for (const [asked, command] of [
+      [
+        { provider: CODEX, id: B },
+        (isWindows ? `$env:CODEX_HOME=${folder}; & ${cli}` : `CODEX_HOME=${folder} ${cli}`) +
+          ` login -c 'cli_auth_credentials_store="file"' -c 'forced_login_method="chatgpt"'`,
+      ],
+      [{ provider: CLAUDE, id: 'default' }, `${isWindows ? '& ' : ''}${cli} auth login --claudeai`],
+    ])
+      assert.deepEqual(await pc.api('/login-command', asked), [200, { command }]);
     await say('/usage-settings', { threshold: 75 });
     await pc.restart();
     note(await pc.ok(''));
     note([await pc.uninstall()]);
-  }),
-);
+  }));
 
-test('auto switch', compared, (t) =>
+test('auto switch', (t) =>
   compareAccounts(
     t,
     async (pc, note) => {
@@ -424,8 +420,7 @@ test('auto switch', compared, (t) =>
         pc.signIn(CODEX, 'b', B);
       },
     },
-  ),
-);
+  ));
 
 const week = 604800;
 const window = (used_percent, more) => ({ used_percent, ...more });
@@ -497,7 +492,7 @@ const USAGES = {
 const UNREADABLE = ['', '<html>', '[]', 'null', '5', '"x"', '{'];
 
 for (const provider of [CLAUDE, CODEX])
-  test(`${provider}: the use, whatever the service answers`, compared, (t) => {
+  test(`${provider}: the use, whatever the service answers`, (t) => {
     const answers = [...USAGES[provider], ...UNREADABLE];
     return compareAccounts(
       t,
@@ -524,6 +519,7 @@ for (const provider of [CLAUDE, CODEX])
     );
   });
 
+const compared = { skip: engine === 'node' && 'asks the Rust engine too' };
 for (const [first, second] of [
   ['node', 'rust'],
   ['rust', 'node'],

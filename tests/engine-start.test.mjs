@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { ENGINE_BUNDLE } from '../scripts/engine-bundle.mjs';
-import { listen } from '../src/server/listen.ts';
+import { listen } from './helpers/listen.mjs';
 import {
   engine,
   engineTests,

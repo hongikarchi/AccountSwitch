@@ -1,0 +1,42 @@
+exports[`the permissions are those that were recorded, and a later start of either engine keeps them 1`] = `
+{
+  "empty": [
+    "AccountSwitch: D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;USER)",
+    "AccountSwitch\\\\launch.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\profiles: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)"
+  ],
+  "open to others": [
+    "AccountSwitch: D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;USER)",
+    "AccountSwitch\\\\launch.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\profiles: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1\\\\apart: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1\\\\apart\\\\kept.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1\\\\auth.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)"
+  ],
+  "a link inside": [
+    "AccountSwitch: D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;USER)",
+    "AccountSwitch\\\\launch.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\linked: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1\\\\auth.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1\\\\linked: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)"
+  ],
+  "a part for WebView2": [
+    "AccountSwitch: D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;USER)",
+    "AccountSwitch\\\\launch.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\profiles: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\profiles\\\\a1\\\\auth.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)",
+    "AccountSwitch\\\\webview: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "AccountSwitch\\\\webview\\\\inner: D:AI(A;OICI;0x1200a9;;;AC)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)"
+  ],
+  "a chosen folder": [
+    "chosen\\\\launch.json: D:PAI(A;;FA;;;BA)(A;;FA;;;SY)(A;;FA;;;USER)",
+    "chosen\\\\profiles: D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;USER)",
+    "chosen\\\\profiles\\\\a1: D:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;USER)",
+    "chosen\\\\profiles\\\\a1\\\\auth.json: D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)(A;ID;FA;;;USER)"
+  ]
+}
+`;

@@ -212,3 +212,31 @@ pub fn asked_items() -> Option<(Value, bool)> {
     let require_command = asked["requireCommand"] == true;
     Some((asked["items"].take(), require_command))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// So an alias of the Store looks: `py.exe` that is taken for missing gets a second Python.
+    #[test]
+    fn a_link_that_leads_nowhere_is_there() {
+        let folder = env::temp_dir().join(format!("accountswitch-link-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let (link, nowhere) = (folder.join("py.exe"), folder.join("nowhere"));
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&nowhere, &link).unwrap();
+        // A junction: other links need a right that not everyone has.
+        #[cfg(windows)]
+        {
+            let mut make = hidden("cmd.exe");
+            make.args(["/c", "mklink", "/J"]).args([&link, &nowhere]);
+            assert!(make.status().unwrap().success());
+        }
+        assert!(exists(&link.to_string_lossy()));
+        assert!(!exists(&nowhere.to_string_lossy()));
+        fs::remove_dir(&link)
+            .or_else(|_| fs::remove_file(&link))
+            .unwrap();
+        fs::remove_dir(folder).unwrap();
+    }
+}

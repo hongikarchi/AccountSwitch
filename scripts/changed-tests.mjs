@@ -44,19 +44,23 @@ const PARTS = {
     tests: /^setup-/,
   },
 };
-/** A fact of the setup is to the tests what gives it out: the catalog, or whatever uses the others. */
+const isFact = (file) => /^setup-manifest\/.+\.(jsonc|ps1|py)$/.test(file);
+/**
+ * A fact of the setup is to the tests what gives it out: the catalog, or whatever uses the others. A
+ * record is the test that compares with it.
+ */
 const asCode = (file) =>
-  !/^setup-manifest\/(.+)\.(jsonc|ps1|py)$/.test(file)
-    ? file
-    : /\/(catalog|pins)\.jsonc$/.test(file)
-      ? 'src/core/setup/manifest.ts'
-      : 'src/core/setup-manifest.ts';
+  isFact(file)
+    ? `src/core/${/\/(catalog|pins)\.jsonc$/.test(file) ? 'setup/manifest' : 'setup-manifest'}.ts`
+    : file.replace(/^tests\/recorded\/(.+)\.snapshot$/, 'tests/$1.test.mjs');
 const partOf = (file) => Object.keys(PARTS).find((name) => PARTS[name].files.test(file));
 /** They put the parts together, so what they use says nothing about a part. */
 const WIRING = /^src\/(server\/[^/]+\.ts|core\/cli\.ts|engine\/src\/(main|routes|server)\.rs)$/;
 
 const START_ENGINE = 'tests/helpers/engine/start-engine.mjs';
-const BOTH_ENGINES = 'tests/helpers/engine/both-engines.mjs';
+const RECORDED = 'tests/helpers/engine/recorded.mjs';
+/** The tests' own reader of the facts. */
+const FACTS = 'tests/helpers/setup-facts.mjs';
 const text = (file) => readFileSync(root + file, 'utf8');
 const listed = (folder) =>
   readdirSync(root + folder, { recursive: true, withFileTypes: true })
@@ -153,10 +157,15 @@ export function testsFor(changed) {
       });
       const isRust = file.startsWith('src/engine/');
       if (!isRust) add(asks);
-      // The Rust engine has the same facts of the setup, and some tests compare the two.
+      // The Rust engine has the same facts of the setup, and goes on with what the Node engine wrote.
       const both = isRust || !parts || parts.has('setup');
-      for (const test of asks) if (both || reach.get(test).has(BOTH_ENGINES)) rust.add(test);
+      for (const test of asks) if (both || reach.get(test).has(RECORDED)) rust.add(test);
     }
+    if (isFact(name))
+      for (const test of tests.filter((test) => reach.get(test).has(FACTS))) {
+        chosen.add(test);
+        if (engineTests.includes(test)) rust.add(test);
+      }
     if (file.startsWith('setup-content/')) {
       add(tests.filter((test) => CONTENT.test(posix.basename(test))));
       sure = true;

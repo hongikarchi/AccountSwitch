@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import { claudeFolders, stuckClaudeUpdate } from '../src/core/setup/claude-update.ts';
-import { catalog } from '../src/core/setup/manifest.ts';
 import {
   BIN,
   exit,
@@ -16,6 +15,7 @@ import {
 } from './helpers/setup-install-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 

@@ -8,9 +8,7 @@ import {
   CANCEL_GRACE_MS,
   STOP_GRACE_MS,
 } from '../src/core/setup/install-deps.ts';
-import { runMarkerFile } from '../src/core/setup/run-marker.ts';
 import { CLOSE_WAIT_MS, SetupService } from '../src/core/setup/service.ts';
-import { readSetupState, setupStateFile } from '../src/core/setup/state.ts';
 import { engine, engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
 import {
   commandName,
@@ -18,6 +16,8 @@ import {
   fakePc,
   itemOf,
   PROGRAMS,
+  stateFile,
+  stateIn,
   statusOf,
   until,
   withRunner,
@@ -42,7 +42,8 @@ function hanging(pc, request) {
 }
 const hangingWinget = (request, name, pc) => (name === 'winget' ? hanging(pc, request) : undefined);
 
-const stateItems = (directory) => readSetupState(directory).state?.items ?? {};
+const stateItems = (directory) => stateIn(directory)?.items ?? {};
+const runMarkerFile = (directory) => join(directory, 'setup-running');
 const markerThere = (directory) => existsSync(runMarkerFile(directory));
 
 /** A service on a pretend PC, the way the engine makes one, in the given data folder. */
@@ -150,7 +151,7 @@ test('what outlasts the grace period is killed through its own signal, not by a 
     const items = stateItems(directory);
     assert.equal(items.git.status, 'failed');
     assert.equal(items.uv.status, 'cancelled');
-    assert.ok(readSetupState(directory).state.finishedAt);
+    assert.ok(stateIn(directory).finishedAt);
     assert.equal(markerThere(directory), false);
   }));
 
@@ -199,10 +200,10 @@ test('stop with no active run does nothing', () =>
     if (engine === 'node') await runner.stop(); // The Rust engine ends with it.
     await runner.start(auto('git'));
     await runner.settled();
-    const before = readFileSync(setupStateFile(directory), 'utf8');
+    const before = readFileSync(stateFile(directory), 'utf8');
     await runner.stop();
     assert.equal(runner.progress().phase, 'finished');
-    assert.equal(readFileSync(setupStateFile(directory), 'utf8'), before);
+    assert.equal(readFileSync(stateFile(directory), 'utf8'), before);
   }));
 
 // --- The state file tells the truth
@@ -216,14 +217,14 @@ test('from the stop on, the state file is right even if the engine never gets fu
     const items = stateItems(directory);
     assert.equal(items.git.status, 'cancelled');
     assert.equal(items.uv.status, 'cancelled');
-    assert.equal(readSetupState(directory).state.finishedAt, undefined);
+    assert.equal(stateIn(directory).finishedAt, undefined);
     // The current item ended in time after all: its real result replaces that.
     pc.add(GIT);
     pc.finishCommand();
     await runner.settled();
     assert.equal(stateItems(directory).git.status, 'done');
     assert.equal(stateItems(directory).uv.status, 'cancelled');
-    assert.ok(readSetupState(directory).state.finishedAt);
+    assert.ok(stateIn(directory).finishedAt);
   }));
 
 test('a user cancel still writes nothing for items not reached', () =>
@@ -278,7 +279,7 @@ test('a state file that says running does not make a run active', () =>
   withFolder(async (directory) => {
     const at = '2026-11-06T00:00:00.000Z';
     await writeFile(
-      setupStateFile(directory),
+      stateFile(directory),
       JSON.stringify({ version: 1, mode: 'auto', items: { git: { status: 'running', at } } }),
     );
     const service = serviceOn(directory, fakePc());

@@ -136,7 +136,7 @@ function computer(pc, runner, directory, { join: at, sep }) {
       await runner.start({ items: ['ai-settings'], mode: 'check' });
       const row = () => itemOf(runner.progress(), 'ai-settings');
       await until(() => ['done', 'failed'].includes(row().status));
-      const { status, message } = row();
+      const { status, reason, message } = row();
       if (status === 'failed') await runner.cancel();
       await runner.settled();
       const lines = log().slice(before).split('\n');
@@ -144,6 +144,7 @@ function computer(pc, runner, directory, { join: at, sep }) {
       const done = said.map((line) => /^(.+): (add|fill|update|replace) \(.+\)$/.exec(line));
       return {
         status,
+        reason,
         message,
         rows: Object.fromEntries(done.flatMap((it) => (it ? [[it[1], it[2]]] : []))),
         removed: said.flatMap((line) => /^지움: (.+)$/.exec(line)?.[1] ?? []),

@@ -34,12 +34,12 @@ test('a change of the accounts runs every test of them, on both engines', () => 
   const accounts = [
     'account-command account-login account-profiles account-usage accounts-engines auto-switch',
     'default-login low-usage-file quit-during-refresh sign-in-again signed-out switch-interrupted',
-    'token-refresh compare-engines both-engines engine-start folder-access server server-routes',
+    'token-refresh compare-engines recorded engine-start folder-access server server-routes',
   ].flatMap((line) => line.split(' '));
   holds(chosen('src/core/accounts/default-login.ts').node, ...accounts);
   holds(chosen('src/engine/src/accounts/switching.rs').rust, ...accounts);
-  // Both write the same files, so a change of one is compared with the other.
-  holds(chosen('src/core/accounts/default-login.ts').rust, 'accounts-engines', 'both-engines');
+  // The Rust engine goes on with what the Node engine wrote.
+  holds(chosen('src/core/accounts/default-login.ts').rust, 'accounts-engines', 'folder-access');
   holds(chosen('src/core/accounts/keychain.ts').node, 'keychain');
 });
 
@@ -59,9 +59,18 @@ test('a fact of the setup runs what uses it, on both engines', () => {
   holds(pins.node, 'setup-manifest', 'setup-runner', 'setup-engine');
   holds(pins.rust, 'setup-runner', 'setup-engine');
   assert.ok(!pins.node.includes('account-login'));
+  // Read by the tests themselves.
+  const switches = chosen('setup-manifest/switches.jsonc');
+  holds(switches.node, 'ai-settings', 'hook-switch');
+  holds(switches.rust, 'ai-settings', 'hook-switch');
   // The script of the snapshot finds programs for every part.
   holds(chosen('setup-manifest/scripts/snapshot.ps1').rust, 'setup-runner', 'launcher');
   assert.deepEqual(chosen('setup-manifest/README.md'), { node: [], rust: [] });
+});
+
+test('a record runs the test that compares with it, on both engines', () => {
+  const record = chosen('tests/recorded/setup-engine.snapshot');
+  assert.deepEqual(record, { node: ['setup-engine'], rust: ['setup-engine'] });
 });
 
 test('a skill runs its own tests and those of the content; a document runs none', () => {

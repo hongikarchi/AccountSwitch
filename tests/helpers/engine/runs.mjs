@@ -9,47 +9,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { HOSTS } from '../../../src/core/setup/install-download.ts';
-import { buildInstallDeps } from '../../../src/core/setup/install-deps.ts';
-import { SetupRunner } from '../../../src/core/setup/runner.ts';
-import { SetupService } from '../../../src/core/setup/service.ts';
+import { checkFacts } from '../setup-facts.mjs';
 import { answerFor } from './pc-answers.mjs';
 import { engine, openPage, startEngine } from './start-engine.mjs';
 
-/** A `SetupRunner` that answers later, also to `stop`; only its look at the run is at once. */
-export const runnerOn = engine === 'rust' ? rustSetup : nodeRunner;
+const node = engine === 'node' && (await import('./node-setup.mjs'));
+/** The runs of the setup. Every answer comes later, also of `stop`; only the look at the run is at once. */
+export const runnerOn = node ? node.nodeRunner : rustSetup;
 /** What the page can ask of the setup: its runs as `runnerOn` has them, `check` and `updates`. */
-export const setupOn = engine === 'rust' ? rustSetup : nodeSetup;
-
-function nodeRunner({ check, overrides }, directory) {
-  const runner = new SetupRunner(buildInstallDeps(check, directory, overrides));
-  return {
-    start: async (request) => runner.start(request),
-    skip: async (id) => runner.skip(id),
-    retry: async (id) => runner.retry(id),
-    cancel: async () => runner.cancel(),
-    progress: () => runner.progress(),
-    active: () => runner.active(),
-    settled: () => runner.settled(),
-    stop: async () => runner.stop(),
-    close: async () => {
-      runner.stop();
-      await runner.settled();
-    },
-  };
-}
-
-function nodeSetup({ check, overrides }, directory) {
-  const service = new SetupService(directory, check.exclusive, check, overrides);
-  return {
-    check: () => service.check(),
-    updates: (options) => service.updates(options),
-    start: async (request) => service.startRun(request),
-    cancel: async () => service.cancelRun(),
-    progress: () => service.runProgress(),
-    close: () => service.close(),
-  };
-}
+export const setupOn = node ? node.nodeSetup : rustSetup;
 
 const isActive = (run) => ['running', 'waiting'].includes(run?.phase);
 const two = (number) => String(number).padStart(2, '0');
@@ -150,7 +118,7 @@ async function publishersOf({ fetch }) {
   const here = `http://127.0.0.1:${server.address().port}`;
   return {
     addresses: Object.fromEntries(
-      Object.keys(HOSTS).map((host) => [`https://${host}`, `${here}/${host}`]),
+      Object.keys(checkFacts.downloads.hosts).map((host) => [`https://${host}`, `${here}/${host}`]),
     ),
     close() {
       server.close();
