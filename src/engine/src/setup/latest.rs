@@ -269,6 +269,45 @@ mod tests {
     }
 
     #[test]
+    fn a_name_that_stays_the_same_has_its_version_in_the_tag() {
+        let catalog = computer::catalog(&mut computer::facts(), "win32");
+        for id in ["design-system", "knowthings"] {
+            let item = list(&catalog["items"]).iter().find(|it| it["id"] == id);
+            let source = &item.unwrap()["update"]["newest"]["installer"];
+            let (repository, name) = (text(&source["repo"]), text(&source["asset"]));
+            let place = format!("https://github.com/{repository}/releases/download");
+            let url = format!("{place}/v1.10.0/{name}");
+            let digest = format!("sha256:{}", hash("a"));
+            let found = |tag: &str, name: &str, url: &str, digest: Option<&str>| {
+                let asset = json!({ "name": name, "browser_download_url": url, "digest": digest });
+                let release = json!({ "tag_name": tag, "assets": [asset] }).to_string();
+                let read = |asked: &str| {
+                    assert_eq!(asked, release_of(repository));
+                    Ok(release.clone().into_bytes())
+                };
+                find(&Value::Null, source, None, &read).map_err(|stop| stop.reason.to_owned())
+            };
+            let right = found("v1.10.0", name, &url, Some(&digest)).unwrap();
+            assert_eq!(
+                (right.version, right.url),
+                ("1.10.0".to_owned(), url.clone())
+            );
+            assert_eq!(right.sha256, hash("a"));
+
+            let beta = format!("{place}/v1.10.0-beta/{name}");
+            let earlier = format!("{place}/v1.9.0/{name}");
+            for (tag, name, url, digest) in [
+                ("v1.10.0-beta", name, &beta, Some(digest.as_str())),
+                ("v1.10.0", name, &earlier, Some(&digest)),
+                ("v1.10.0", "Other-Setup.exe", &url, Some(&digest)),
+                ("v1.10.0", name, &url, None),
+            ] {
+                assert!(is_unknown(found(tag, name, url, digest)), "{tag} {url}");
+            }
+        }
+    }
+
+    #[test]
     fn the_others_have_their_installer_by_name_too() {
         for (source, repository, right, wrong) in [
             (

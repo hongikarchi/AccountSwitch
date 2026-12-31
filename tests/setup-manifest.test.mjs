@@ -228,6 +228,33 @@ test('a line of a PowerShell script ends where the next can follow without a spa
   }
 });
 
+test('the look at Windows answers in UTF-8, asks each list of programs and changes nothing', () => {
+  const script = checkFacts.snapshotScript;
+  assert.match(
+    script,
+    /\[Console\]::OutputEncoding=New-Object System\.Text\.UTF8Encoding\(\$false\)/,
+  );
+  for (const place of ['HKLM:\\SOFTWARE', 'HKLM:\\SOFTWARE\\WOW6432Node', 'HKCU:\\SOFTWARE'])
+    assert.ok(
+      script.includes(`'${place}\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'`),
+      place,
+    );
+  assert.doesNotMatch(
+    script,
+    /\b(Set|New|Remove|Rename|Clear|Move|Copy|Start|Invoke)-(?!Object\b)|SetEnvironmentVariable|SetValue/i,
+  );
+});
+
+test('the Windows window looks for Paseo where the setup installs it', () => {
+  const shell = readFileSync(new URL('../src/desktop/shell/ShellForm.cs', import.meta.url), 'utf8');
+  const folders = [...shell.matchAll(/ExpandEnvironmentVariables\(@"([^"]+\\Paseo)"\)/g)];
+  const { path, orPaths } = byId.get('paseo').check;
+  assert.deepEqual(
+    folders.map(([, folder]) => `${folder}\\Paseo.exe`),
+    [path, ...orPaths],
+  );
+});
+
 const isWindows = process.platform === 'win32';
 test('PowerShell can read each of its scripts once it is one line', { skip: !isWindows }, () => {
   const scripts = [

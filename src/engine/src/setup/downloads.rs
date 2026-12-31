@@ -187,6 +187,36 @@ mod tests {
                 "https://api.github.com/repositories/1/releases/latest",
                 false,
             ),
+            // Of a host with many owners only what is ours to ask for.
+            (
+                "https://github.com/cli/cli/releases/download/v1/a.msi",
+                true,
+            ),
+            ("https://github.com/cli/cli/archive/refs/heads/a.zip", false),
+            (
+                "https://github.com/cli/other/releases/download/v1/a.msi",
+                false,
+            ),
+            (
+                "https://github.com/other/cli/releases/download/v1/a.msi",
+                false,
+            ),
+            (
+                "https://api.github.com/repos/other/cli/releases/latest",
+                false,
+            ),
+            (
+                "https://raw.githubusercontent.com/cli/cli/trunk/a.ps1",
+                false,
+            ),
+            ("https://claude.ai/install.ps1", true),
+            ("https://claude.ai/install.sh", true),
+            ("https://claude.ai/install.ps1.txt", false),
+            ("https://claude.ai/other/install.ps1", false),
+            ("https://nodejs.org/download/index.json", false),
+            ("https://cdn.ego.app/setup/macos/arm64/egolite.dmg", true),
+            ("https://cdn.ego.app/setup/macos/arm64/other.dmg", false),
+            ("https://registry.npmjs.org/other/latest", false),
             ("http://nodejs.org/dist/index.json", false),
             ("https://nodejs.org.example.com/dist/index.json", false),
             (
