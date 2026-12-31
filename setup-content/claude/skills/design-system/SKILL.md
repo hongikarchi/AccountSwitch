@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: Manages web design systems. 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 부품 추가해줘, 프리셋 적용해줘, 디자인 시스템 연결해줘, 코드에서 색 찾아줘. Connect a web project to Design System, inspect or change its colours, sizes, spacing and parts, apply a preset, turn scattered code values into shared values or export Figma variables.
+description: Manages web design systems. 포인트 색 바꿔줘, 글자 크기 키워줘, 간격 바꿔줘, 모습 바꿔줘, 부품 추가해줘, 프리셋 적용해줘, 디자인 시스템 연결해줘, 코드에서 색 찾아줘. Connect a web project to Design System, inspect or change its colours, sizes, spacing and parts, apply a preset, turn scattered code values into shared values or export Figma variables.
 ---
 
 # Design System
@@ -36,6 +36,7 @@ Then, in the list:
 | add a part from the preset | `list_presets`, `get_preset`, then `create_part`. A project without React takes the files as [`docs/ui.md`, "Taking one part"](https://github.com/hongikarchi/design-system/blob/main/docs/ui.md#taking-one-part) in the design-system repository says |
 | bring the preset's newer version | `update_design_system`, when `get_project` says `preset.update`. Only selected files and their dependencies update. Tell each `needed_files` note (extra files and what needs them) as step 2 of "Every write takes two calls" says. What the project changed itself stays (`kept`): show it |
 | give a project without a design system one | `create_design_system`, with the preset or empty |
+| put a look on the project's page (dark, neobrutalism, …), or take it off | `update_look` with `look`: a look's name, or `default` for none. It sets one attribute in the root `index.html` and brings what the look needs. `get_project` says the look of now (`look`); `look_not_found` lists the names there are |
 | say where a project's values and parts lie | `update_project_map`; it replaces the whole map, so begin from the one `get_project` gives |
 | find colours and sizes written in the code | `list_code_values`, `list_code_parts`. An entry marked `in_script` was found in a script outside its styles, a guess by its form: list those apart and let the user choose |
 | put the values into Figma | `get_figma_variables`, then write them with the Figma connection (below) |
@@ -46,7 +47,7 @@ Then, in the list:
 
 ## Scattered values in code
 
-For `create_values_from_code` and `undo_write`, tell users on older versions to update Design System to 0.8.0 or later. Undoing `update_design_system` needs 0.11.0 or later.
+For `create_values_from_code` and `undo_write`, tell users on older versions to update Design System to 0.8.0 or later. Undoing `update_design_system` needs 0.11.0 or later. `update_look` needs 0.28.0 or later.
 
 Start with `list_code_values` for usage counts (`use`), suggested `name` and similar entries (`near`). Prefer `create_values_from_code` over repeated `create_value` calls. One preview and one write add the chosen values, create the design system if missing and replace eligible uses in code.
 
@@ -70,7 +71,7 @@ The order is always preview, message, write, also when the tools are allowed in 
 
 After writing, say which files changed. The program does not commit: branch, commit and pull request follow the project's own rules. Use git to undo writes. Before confirming `delete_part`, flag any file git cannot restore.
 
-Only `create_values_from_code` and `update_design_system` also support `undo_write`. Preview and write with the `project` id and `write` (the id of the written entry) to restore all its files. This works until the program exits and is refused if any file has changed since.
+Only `create_values_from_code`, `update_design_system` and `update_look` also support `undo_write`. Preview and write with the `project` id and `write` (the id of the written entry) to restore all its files. This works for 24 hours, at most until the program exits, and is refused if any file has changed since.
 
 ## When a call is refused
 
@@ -84,6 +85,7 @@ The answer has a `code`, a sentence, `list` (what the sentence names) and `next`
 | `older_version` | the part needs the preset's newer version: offer `update_design_system`, which is a change of its own |
 | `file_required` | choose the file from `list` by what it holds; ask when it is not clear |
 | `invalid_value` | fix the value (a size needs its unit, a colour must be one) |
+| `page_by_hand` | nothing was written: the program cannot be sure of the page (`reason`). Tell the user what to write by hand: `data-theme="<look>"` on the `<html>` tag of the page, or where the template fills that tag in; for `no_page` say that there is no `index.html` at the root |
 | `unreadable_file` | show the file and the line; mend it only when asked |
 | `outside_project` | stop. Do not write that file another way |
 
