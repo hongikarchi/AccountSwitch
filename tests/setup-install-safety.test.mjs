@@ -14,6 +14,7 @@ import {
   exit,
   fakePc,
   HOME,
+  installSteps,
   itemOf,
   LOCAL,
   NOTE,
@@ -161,6 +162,8 @@ test('every MSI and bundle fallback passes /norestart, and the Git one its own f
     'PrependPath=1',
   ]);
   assert.ok(fallback('git').args.includes('/NORESTART'));
+  const runtime = installSteps.find((s) => s.url?.endsWith('/VC_redist.x64.exe'));
+  assert.deepEqual(runtime.args, ['/install', '/passive', '/norestart']);
 });
 
 test('exit 3010 with the program there: done, and the message asks for a restart', () =>
@@ -523,17 +526,16 @@ test('every fixed installer carries the hash its project publishes, and SPEC say
     'python-3.13.17-amd64.exe': '5da012101ba2e17113a9a1cd901e9ce1441086f2b7ecb5de06ec94163899a190',
     'blender-5.3.1-windows-x64.msi':
       '7fee8f729b655c758097c70800d0e9c582f7308b6c619647d1cf0bfbe423e8b0',
+    'VC_redist.x64.exe': '9c02c9ed120f671b900e6b9471d890e3b2414117a7e53f4ae2e855466fa2b7c9',
   };
   const spec = readFileSync(new URL('../docs/spec/03-03-item-catalog.md', import.meta.url), 'utf8');
-  const steps = catalog.items
-    .flatMap((item) => item.install.steps)
-    .filter((step) => step.kind === 'download-installer');
+  const steps = installSteps.filter((step) => step.kind === 'download-installer');
   assert.equal(steps.length, Object.keys(published).length);
   for (const step of steps) {
     assert.match(step.sha256, /^[0-9a-f]{64}$/, step.url);
     const file = step.url.split('/').pop();
     assert.equal(step.sha256, published[file], file);
-    assert.ok(spec.includes(`| \`${file}\` | \`${step.sha256}\` |`), `SPEC names ${file}`);
+    assert.match(spec, new RegExp(`\\| \`${file}\`( [\\d.]+)? \\| \`${step.sha256}\` \\|`), file);
     assert.equal(pinnedHash(file), step.sha256);
   }
 });

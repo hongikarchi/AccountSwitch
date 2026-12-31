@@ -47,6 +47,7 @@
       "registry.npmjs.org": "^/(@openai/codex|wrangler|vercel)/latest$",
       "release-assets.githubusercontent.com": "^",
       "download.blender.org": "^/release/",
+      "download.visualstudio.microsoft.com": "^/download/pr/",
       // `/install.sh` is the macOS script (SPEC 3.12).
       "claude.ai": "^/install\\.(ps1|sh)$",
       "downloads.claude.ai": "^",

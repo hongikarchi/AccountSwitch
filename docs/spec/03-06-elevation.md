@@ -8,7 +8,7 @@ Exit codes that mean declined, as a Node child process reports them:
 |---|---|
 | winget, any package | `2316632332` (`0x8A15010C`, `INSTALL_CANCELLED_BY_USER`); winget maps MSI and bundle `1602` and Inno `2` and `5` to it |
 | Git fallback (Inno Setup) | `2` |
-| Node and Blender MSI fallback through `msiexec`, Python fallback bundle | `1602` or `1223` (**verify** by pressing 아니요 once on a real prompt, #2) |
+| Node and Blender MSI fallback through `msiexec`, Python and C++ runtime fallback bundles | `1602` or `1223` (**verify** by pressing 아니요 once on a real prompt, #2) |
 
 Other winget exit codes end the item without its fallback, because a second installer would bypass the reason. The item is still checked again first: installed means `done`. Any exit code not listed here still moves to the fallback. Values come from winget's own `returnCodes.md` (https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md, read 2026-11-06), shown as a Node child process reports them, unsigned.
 
@@ -29,4 +29,4 @@ Other winget exit codes end the item without its fallback, because a second inst
 | `0x8A15010A` | `2316632330` | `INSTALL_REBOOT_REQUIRED_FOR_INSTALL` | `WINGET_REBOOT_REQUIRED` | `needs-user` | same |
 | `0x8A15010B` | `2316632331` | `INSTALL_REBOOT_INITIATED` | `WINGET_REBOOT_REQUIRED` | `needs-user` | the PC may restart soon; save open files |
 
-Restarts: no installer of ours may restart the PC by itself, since a file in use could otherwise cost the user an unsaved model. The MSI and Python fallbacks pass `/norestart` and Git's passes `/NORESTART`. Exit `3010` or `1641` from any step, and the three `REBOOT` codes above, mean a restart is pending: an item the check then finds is `done` and its message says to restart; otherwise it ends `needs-user` with reason `REBOOT_PENDING` (`WINGET_REBOOT_REQUIRED` for winget) and starts no fallback.
+Restarts: no installer of ours may restart the PC by itself, since a file in use could otherwise cost the user an unsaved model. The MSI, Python and C++ runtime fallbacks pass `/norestart` and Git's passes `/NORESTART`. Exit `3010` or `1641` from any step, and the three `REBOOT` codes above, mean a restart is pending: an item the check then finds is `done` and its message says to restart; otherwise it ends `needs-user` with reason `REBOOT_PENDING` (`WINGET_REBOOT_REQUIRED` for winget) and starts no fallback.

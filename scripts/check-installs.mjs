@@ -139,7 +139,10 @@ function takeAway() {
     $path = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';' |
       ? { $_ -notmatch '\\(Git|nodejs|GitHub CLI|npm)(\\|$)' }
     [Environment]::SetEnvironmentVariable('Path', ($path -join ';'), 'Machine')
-    # The C runtime, which a fresh Windows does not have: what we ship has to start without it.
+    # The C and C++ runtime, which a fresh Windows does not have: what we ship has to start without it.
+    # The bundles first, or winget says that it is there.
+    Get-ItemProperty $keys | ? { $_.DisplayName -match '^Microsoft Visual C\+\+ .* Redistributable' -and $_.QuietUninstallString } | % {
+      Start-Process cmd ('/c "' + $_.QuietUninstallString + ' /norestart"') -Wait }
     Get-ItemProperty $keys | ? { $_.DisplayName -match '^Microsoft Visual C\+\+ .* Runtime' -and $_.PSChildName -like '{*' } | % {
       Start-Process msiexec "/x $($_.PSChildName) /qn /norestart" -Wait }
     'vcruntime140', 'vcruntime140_1', 'msvcp140', 'msvcp140_1', 'msvcp140_2' | % { "$env:SystemRoot\System32\$_.dll" } |

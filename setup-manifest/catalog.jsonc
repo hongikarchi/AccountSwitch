@@ -586,23 +586,45 @@
         "launcher": "py",
         "knownFolders": "{pythonFolders}",
         "python": "{pins.python}",
-        "packages": "{pythonPackages}"
+        "packages": "{pythonPackages}",
+        // Some of them load this file of Microsoft's C++ runtime, which Python does not bring.
+        "runtime": "%SystemRoot%\\System32\\msvcp140.dll"
       },
       "install": {
-        "summary": "pip으로 없는 패키지만 설치합니다.",
+        "summary": "pip으로 없는 패키지만 설치합니다. Microsoft C++ 지원 파일이 없으면 먼저 설치하며, 이때 관리자 확인 창이 뜹니다.",
         "automatic": true,
         "steps": [
           {
             "kind": "pip",
             "launcher": "py",
             "python": "{pins.python}",
-            "packages": "{pythonPackages}"
+            "packages": "{pythonPackages}",
+            // Only while the check's file is missing, in this order until it is there.
+            "runtime": [
+              {
+                "kind": "winget",
+                "program": "{winget}",
+                "id": "Microsoft.VCRedist.2015+.x64",
+                "args": ["install", "--id", "Microsoft.VCRedist.2015+.x64", "{wingetFlags}"],
+                "declinedExitCodes": "{declined.winget}"
+              },
+              {
+                "kind": "download-installer",
+                "url": "https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/{pins.cppRuntimeInstallerSha256}/VC_redist.x64.exe",
+                "sha256": "{pins.cppRuntimeInstallerSha256}",
+                "program": "<file>",
+                "args": ["/install", "/passive", "/norestart"],
+                "declinedExitCodes": "{declined.msi}"
+              }
+            ]
           }
         ]
       },
       "pinnedVersion": "latest",
-      "mayElevate": false,
+      // Only for the runtime; pip installs for this user.
+      "mayElevate": true,
       "mac": {
+        "mayElevate": false,
         "dependsOn": ["python", "uv"],
         "check": {
           "kind": "python-packages",
