@@ -561,7 +561,9 @@ test('a drive that never answers holds up neither the check nor the other drives
   let answer;
   const slow = (deps) => {
     const read = deps.readFileLater;
-    deps.timeouts = { ...DEFAULT_TIMEOUTS, projectsMs: 30 };
+    // Long enough for the drive that does answer, also over the connection that the Rust engine asks
+    // on while the computer is busy. The other one never answers, so each check waits this long.
+    deps.timeouts = { ...DEFAULT_TIMEOUTS, projectsMs: 2000 };
     deps.readFileLater = (path) => {
       asked.push(path);
       return path.startsWith('Q:') ? new Promise((resolve) => (answer = resolve)) : read(path);

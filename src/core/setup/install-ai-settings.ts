@@ -50,8 +50,8 @@ export function removeOldBackups(
 }
 
 /**
- * The writer of a run, from plain file access: shared by the app's step and `npm run dev:ai-sync`
- * (SPEC 3.11). A backup copy is a read and a write, so its folders are made like any write.
+ * The writer of a run, from plain file access (SPEC 3.11). A backup copy is a read and a write, so its
+ * folders are made like any write.
  */
 export function aiWriter(options: {
   files: {

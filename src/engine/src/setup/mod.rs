@@ -54,6 +54,15 @@ pub fn answer_check() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// `npm run dev:ai-sync` (SPEC 3.11), when that is what is asked for. What is built to be installed does
+/// not have it.
+#[cfg(debug_assertions)]
+pub fn developer_sync() -> Option<Result<(), Box<dyn Error>>> {
+    use install::developer_sync::{run, OPTION};
+    let is_asked = env::args().skip(1).any(|it| it == OPTION);
+    is_asked.then(|| run(&data_folder()?))
+}
+
 pub fn answer(asked: &mut Asked) -> Answered {
     let own = asked.path.strip_prefix("/api/v1/setup").unwrap_or_default();
     let answer = match (asked.method, own) {

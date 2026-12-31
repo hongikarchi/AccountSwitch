@@ -12,7 +12,7 @@ import { showSetupItem, useSetupAutoOpen } from './setup/setup-open.ts';
 import { EmptyState } from './shared/empty-state.tsx';
 import { followScrollbarWidth, TabScreen } from './shared/tab-screen.tsx';
 import { api, connect } from './shared/gateway.ts';
-import { providers, type Provider } from '../core/providers.ts';
+import { providers, type Provider } from './shared/providers.ts';
 import { useBeat } from './shared/beat.ts';
 
 // One page with two tabs. 계정: each service's accounts (add, sign in, rename, choose, remove) and

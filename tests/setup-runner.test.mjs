@@ -132,20 +132,21 @@ test('the defaults are the ones in the SPEC', () => {
 });
 
 test('no setup source stops a program by name or writes PATH through setx', () => {
-  const core = new URL('../src/core/', import.meta.url);
-  const files = ['setup', 'system'].flatMap((folder) =>
-    readdirSync(new URL(folder, core)).map((file) => `${folder}/${file}`),
-  );
-  for (const file of files) {
-    const text = readFileSync(new URL(file, core), 'utf8');
-    for (const banned of [
-      /taskkill/i,
-      /Stop-Process/i,
-      /\/IM\b/,
-      /--factory-startup['"]/,
-      /'setx'/,
-    ])
-      assert.doesNotMatch(text, banned, file);
+  const folders = ['setup-manifest', 'src/core/setup', 'src/core/system', 'src/engine/src/setup'];
+  for (const folder of folders) {
+    const files = readdirSync(folder, { recursive: true, withFileTypes: true });
+    for (const file of files.filter((entry) => entry.isFile())) {
+      const path = join(file.parentPath, file.name);
+      const text = readFileSync(path, 'utf8');
+      for (const banned of [
+        /taskkill/i,
+        /Stop-Process/i,
+        /\/IM\b/,
+        /--factory-startup['"]/,
+        /['"]setx['"]/,
+      ])
+        assert.doesNotMatch(text, banned, path);
+    }
   }
 });
 

@@ -5,6 +5,8 @@ pub mod ai_settings;
 mod backups;
 mod claude;
 mod content;
+#[cfg(debug_assertions)]
+pub mod developer_sync;
 mod files;
 mod in_use;
 mod installer;

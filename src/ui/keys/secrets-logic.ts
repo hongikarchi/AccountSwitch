@@ -30,7 +30,7 @@ export function parseSecrets(data: unknown): SecretList {
   return list.parse(data);
 }
 
-/** The same rule as the engine's (`checkName` in src/core/secret-store.ts). */
+/** The same rule as the engine's (`RESERVED_NAMES` in src/engine/src/keys/entry.rs). */
 const NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
 const RESERVED = [
   'ANTHROPIC_',
@@ -46,7 +46,7 @@ const RESERVED = [
 ];
 /**
  * A Cloudflare deploy token of one account, allowed despite the prefix: the same rule as
- * `CLOUDFLARE_TOKEN_NAME` in src/core/secret-store.ts (#209).
+ * the engine's (src/engine/src/keys/entry.rs, #209).
  */
 const CLOUDFLARE_TOKEN_NAME = /^CLOUDFLARE_API_TOKEN_([A-Z0-9][A-Z0-9_]{0,42})$/;
 export const CLOUDFLARE_TOKEN_PREFIX = 'CLOUDFLARE_API_TOKEN_';

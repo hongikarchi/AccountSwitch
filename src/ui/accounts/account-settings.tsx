@@ -8,8 +8,8 @@ import { EmptyState } from '../shared/empty-state.tsx';
 import { Icon } from '../shared/icon.tsx';
 import { Hint } from '../shared/hint.tsx';
 import { remaining } from '../shared/time-left.ts';
-import { providers } from '../../core/providers.ts';
-import type { Provider } from '../../core/providers.ts';
+import { providers } from '../shared/providers.ts';
+import type { Provider } from '../shared/providers.ts';
 import { useBeat } from '../shared/beat.ts';
 const schema = z.object({
   profiles: z.array(z.object({ id: z.string(), provider: z.enum(providers), label: z.string() })),

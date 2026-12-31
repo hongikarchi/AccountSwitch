@@ -1,3 +1,2 @@
-/** The two subscription CLIs whose accounts are managed: Claude Code and the Codex CLI (ChatGPT). */
-export const providers = ['claude-cli', 'codex-cli'] as const;
-export type Provider = (typeof providers)[number];
+// The page has them (ADR-063). This goes with the Node engine.
+export * from '../ui/shared/providers.ts';

@@ -6,7 +6,7 @@ import type {
   SetupMode,
   SetupOverview,
   UpdateNews,
-} from '../../core/setup/types.ts';
+} from './setup-types.ts';
 import { api } from '../shared/gateway.ts';
 import {
   actionFor,
