@@ -239,6 +239,8 @@ test('with auto switch on it speaks only when auto switch cannot help', async (t
   await look();
   assert.equal(await fails(CODEX), undefined);
   used.main = [95, 10];
+  // Codex has room again: a failure of it would take the place of the one for Claude.
+  pc.answers['codex usage'] = usual;
   assert.equal((await look()).low, undefined);
   const { config } = pc.files();
   writeFileSync(config, '{ broken');
