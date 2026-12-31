@@ -78,6 +78,7 @@ function forChecks({ platform, home, listings = {}, claude, realFiles, newPath }
     checks: {
       ...(platform ? { platform } : {}),
       env: newPath ? process.env : { PATH: 'C:\\stale', USERPROFILE: 'C:\\Users\\tester' },
+      ...(newPath ? { startPath: newPath } : {}),
       home: home ?? 'C:\\Users\\tester',
       exists: (path) => !!newPath && path.startsWith(newPath) && existsSync(path),
       listFolders: () => [],

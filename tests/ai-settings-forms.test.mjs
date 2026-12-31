@@ -242,9 +242,10 @@ const filled = (own, more) =>
     return isGroup(own[key]) && isGroup(value) ? { ...all, [key]: filled(own[key], value) } : all;
   }, own);
 
-test('a press fills a settings.json of every form, and it keeps its form', () =>
-  onPc({ node: true }, async ({ files, settings, choices, home, put, kept, press }) => {
-    for (const [name, [text, form]] of Object.entries(READABLE)) {
+// Each on a computer of its own: a slow one takes seconds for a press.
+for (const [name, [text, form]] of Object.entries(READABLE))
+  test(`a press fills a settings.json, and it keeps its form: ${name}`, () =>
+    onPc({ node: true }, async ({ files, settings, home, put, kept, press }) => {
       const own = JSON.parse(text.replace('\uFEFF', ''));
       const all = filled(own, shipped);
       if (isGroup(all.hooks ?? {}))
@@ -254,14 +255,11 @@ test('a press fills a settings.json of every form, and it keeps its form', () =>
           lowUsageNotice,
           cloneHint,
         );
-      files.store.delete(choices);
       put(settings, text);
-      assert.equal((await press()).rows['Claude 설정'], 'fill', name);
-      assert.equal(files.store.get(settings).toString(), textIn(form, all), name);
-      assert.equal(kept('claude', 'settings.json'), text, name);
-      for (const path of files.store.keys()) if (/\\backups\\/.test(path)) files.store.delete(path);
-    }
-  }));
+      assert.equal((await press()).rows['Claude 설정'], 'fill');
+      assert.equal(files.store.get(settings).toString(), textIn(form, all));
+      assert.equal(kept('claude', 'settings.json'), text);
+    }));
 
 test('a press leaves a settings.json alone that nobody can read', () =>
   onPc({ node: true }, async ({ files, settings, put, kept, press }) => {

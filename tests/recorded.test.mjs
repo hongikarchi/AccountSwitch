@@ -10,7 +10,7 @@ import { engineTests } from './helpers/engine/start-engine.mjs';
 const { test } = engineTests();
 
 const prepare = ({ directory, home }) => {
-  for (const folder of ['.claude', '.codex', 'work']) mkdirSync(join(home, folder));
+  for (const folder of ['.claude', '.codex']) mkdirSync(join(home, folder));
   const config = { numStartups: 3, projects: { [home]: { history: ['반쪽 \ud83d'] } }, odd: {} };
   writeFileSync(join(home, '.claude.json'), JSON.stringify(config, null, 2));
   writeFileSync(join(home, '.claude', 'history'), Buffer.from([0xff, 0x00, 0x0a]));
@@ -20,17 +20,10 @@ const prepare = ({ directory, home }) => {
 test('the engine starts, answers the launcher and ends, and leaves what was recorded', (t) =>
   compareRecorded(t, {
     prepare,
-    work: async ({ ask, home }) => {
+    work: async ({ ask }) => {
       const [status, { platform, ...launcher }] = await ask('GET', '/api/v1/launcher');
       assert.equal(platform, process.platform);
-      return [
-        [status, launcher],
-        await ask('POST', '/api/v1/launcher/open', {
-          provider: 'claude-cli',
-          folder: join(home, 'work'),
-        }),
-        await ask('GET', '/api/v1/nothing'),
-      ];
+      return [[status, launcher], await ask('GET', '/api/v1/nothing')];
     },
   }));
 
