@@ -1,4 +1,4 @@
-import type { RunProgress } from '../../core/setup/types.ts';
+import type { RunProgress } from '../setup/setup-types.ts';
 
 export const REQUEST_FAILED_MESSAGE = '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.';
 
@@ -10,7 +10,7 @@ export function failureMessage(error: unknown, known: Record<string, string>) {
   return error.message || REQUEST_FAILED_MESSAGE;
 }
 
-// The page trusts the shape of src/core/setup/types.ts, but an answer that is not that shape at all
+// The page trusts the shape of ../setup/setup-types.ts, but an answer that is not that shape at all
 // must end in the error state, not in a crash inside a render.
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;

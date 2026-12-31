@@ -1,314 +1,253 @@
-// SPEC 3.11, `npm run dev:ai-sync`: the app's plan and writer applied to a scratch home, rule
-// files and skills only.
-import test from 'node:test';
+// SPEC 3.11, `npm run dev:ai-sync`: this checkout's rule files and skills on a scratch home. The Rust
+// engine does it, so only its run looks here. What the plan and the writer do with each kind of file is
+// in ai-settings.test.mjs.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { devAiSync, formatDevSync, parseDevSyncArgs } from '../scripts/dev-ai-sync.ts';
-import { SKILL_MANIFEST } from '../src/core/setup/ai-settings.ts';
-import { listFiles, listFolders } from '../src/core/setup/check-deps.ts';
-import { realInstallFiles } from '../src/core/setup/install-deps.ts';
+import { fileURLToPath } from 'node:url';
+import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
-const content = new Map([
-  ['claude/CLAUDE.md', '# Global instructions\n'],
-  ['claude/settings.json', JSON.stringify({ model: 'opus' })],
-  ['claude/skills/demo/SKILL.md', 'demo v1\n'],
-  ['claude/skills/demo/references/notes.md', 'notes\n'],
-  ['claude/skills/other/SKILL.md', 'other v1\n'],
-  ['paseo/config.json', JSON.stringify({ daemon: { relay: { enabled: true } } })],
-]);
+const { test } = engineTests();
+const rustOnly = { skip: engine !== 'rust' && 'the Rust engine does it' };
+
+const content = fileURLToPath(new URL('../setup-content/claude/', import.meta.url));
+const skills = readdirSync(join(content, 'skills'));
+/** One with files in a folder. */
+const SKILL = 'secret-store';
+const MANIFEST = '.accountswitch-managed.json';
+const RULES = readFileSync(join(content, 'CLAUDE.md'), 'utf8').replaceAll('\r\n', '\n').trimEnd();
+
+const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const put = (path, text) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+};
+/** A backup of an earlier run; those that the tests make are newer. */
+const backupOf = (day) => `accountswitch-ai-settings-2025010${day}-000000`;
 
 function scratch(t) {
-  const root = mkdtempSync(join(tmpdir(), 'dev-ai-sync-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-dev-ai-sync-')));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   const home = join(root, 'home');
   const data = join(root, 'data');
+  // An empty path is none: then it is looked for, and not found.
+  let codex = '';
   mkdirSync(home);
-  const run = (options = {}) =>
-    devAiSync({
-      content,
-      platform: process.platform,
+
+  /** Runs the command. */
+  async function run(...options) {
+    const app = await startEngine({
+      directory: data,
       home,
-      codex: false,
-      dataFolder: data,
-      read: (path) => {
-        try {
-          return readFileSync(path);
-        } catch {
-          return undefined;
-        }
-      },
-      write: realInstallFiles.write,
-      remove: realInstallFiles.remove,
-      removeEmptyFolder: realInstallFiles.removeEmptyFolder,
-      listFiles,
-      listFolders,
-      now: new Date('2026-12-14T01:02:03Z'),
-      replace: false,
-      dryRun: false,
-      ...options,
+      env: { ACCOUNTSWITCH_CODEX_PATH: codex },
+      options: ['--dev-ai-sync', ...options],
     });
-  const put = (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  };
-  return { home, data, run, put };
+    const failure = await app.close().then(
+      () => undefined,
+      (error) => error.message,
+    );
+    const output = app.log();
+
+    const rows = output.split('\n').map((line) => /^(\S+)\s+(\S+)\s*(.*)$/.exec(line));
+    return {
+      output,
+      failure,
+      /** The action of a row, and what the command did with it. */
+      row: (id) => rows.find((row) => row?.[1] === id)?.slice(2),
+      ids: rows.flatMap((row) => (/^[a-z]/.test(row?.[1] ?? '') ? [row[1]] : [])),
+      /** The folder of what it replaced. */
+      backup: /^Backups: ~\/(.*)$/m.exec(output)?.[1],
+    };
+  }
+  const skill = (...parts) => join(home, '.claude', 'skills', SKILL, ...parts);
+  /** Makes the skill an earlier version, as AccountSwitch would have written it. */
+  function older(files) {
+    const manifest = readJson(skill(MANIFEST));
+    for (const [name, text] of Object.entries(files)) {
+      put(skill(name), text);
+      manifest.files[name] = sha256(text);
+    }
+    put(skill(MANIFEST), JSON.stringify(manifest));
+  }
+  const rules = join(home, '.claude', 'CLAUDE.md');
+  const addCodex = () => (codex = join(root, 'codex.exe'));
+  return { home, data, addCodex, run, rules, skill, older };
 }
 
-const byId = (result) => Object.fromEntries(result.rows.map((row) => [row.id, row]));
-
-test('withdrawal backs up both installations and leaves edits without pending another update', async (t) => {
-  const { home, run, put } = scratch(t);
-  const name = 'slack-in-project';
-  const old = new Map(content);
-  old.set(`claude/skills/${name}/SKILL.md`, 'original');
-  old.set(`claude/skills/${name}/scripts/tool.mjs`, 'tool');
-  await run({ content: old, codex: true });
-  const claude = join(home, '.claude', 'skills', name);
-  const agents = join(home, '.agents', 'skills', name);
-  put(join(agents, 'SKILL.md'), 'edited');
-  put(join(agents, 'mine.md'), 'mine');
-  const planned = byId(await run({ dryRun: true }));
-  for (const prefix of ['skill', 'agents-skill'])
-    assert.equal(planned[`${prefix}:${name}`].action, 'update');
-  const result = await run();
-  assert.equal(existsSync(claude), false);
-  assert.equal(existsSync(join(agents, 'scripts')), false);
-  assert.equal(readFileSync(join(agents, 'SKILL.md'), 'utf8'), 'edited');
-  assert.equal(readFileSync(join(agents, 'mine.md'), 'utf8'), 'mine');
-  assert.equal(existsSync(join(agents, SKILL_MANIFEST)), false);
-  assert.ok(result.backupFolder);
-  assert.ok(!(await run({ dryRun: true })).rows.some((row) => row.id.endsWith(name)));
-});
-
-test('dev:ai-sync: a dry run plans every row and writes nothing', async (t) => {
-  const { home, data, run } = scratch(t);
-  const result = await run({ dryRun: true });
-  const rows = byId(result);
-  assert.deepEqual(
-    result.rows.map((row) => row.id),
-    [
-      'rules:claude',
-      'rules:codex',
-      'settings',
-      'skill:demo',
-      'skill:other',
-      'agents-skills',
-      'paseo',
-      'paseo-plugin',
-    ],
-  );
-  assert.equal(rows['rules:claude'].action, 'add');
-  assert.equal(rows['rules:claude'].verdict, 'apply');
-  assert.equal(rows['skill:demo'].verdict, 'apply');
-  assert.equal(rows.settings.verdict, 'out-of-scope');
-  assert.equal(rows.paseo.verdict, 'out-of-scope');
-  assert.equal(rows.paseo.action, undefined);
-  assert.equal(rows['paseo-plugin'].verdict, 'out-of-scope');
-  assert.equal(existsSync(join(home, '.claude')), false);
-  assert.equal(existsSync(data), false);
-  const text = formatDevSync(result, true);
-  assert.match(text, /^rules:claude +add +would apply$/m);
-  assert.match(text, /^settings +add +out of scope/m);
-  assert.match(text, /^paseo +- +out of scope/m);
-  assert.match(text, /Dry run: nothing was written\./);
-});
-
-test('dev:ai-sync: applies rule files and skills with manifests, then plans same', async (t) => {
-  const { home, data, run } = scratch(t);
-  const first = await run();
-  assert.equal(byId(first)['rules:claude'].result, 'done');
-  assert.equal(byId(first)['skill:demo'].result, 'done');
-  assert.equal(first.backupFolder, undefined);
-  assert.equal(readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8'), '# Global instructions\n');
-  assert.equal(
-    readFileSync(join(home, '.claude', 'skills', 'demo', 'references', 'notes.md'), 'utf8'),
-    'notes\n',
-  );
-  const manifest = JSON.parse(
-    readFileSync(join(home, '.claude', 'skills', 'demo', SKILL_MANIFEST), 'utf8'),
-  );
-  assert.deepEqual(Object.keys(manifest.files).sort(), ['SKILL.md', 'references/notes.md']);
-  // Out of scope: the settings file is never written.
-  assert.equal(existsSync(join(home, '.claude', 'settings.json')), false);
-  const prefs = JSON.parse(readFileSync(join(data, 'ai-settings.json'), 'utf8'));
-  assert.match(prefs.written['rules:claude'], /^[0-9a-f]{64}$/);
-
-  const second = await run({ dryRun: true });
-  for (const id of ['rules:claude', 'skill:demo', 'skill:other'])
-    assert.equal(byId(second)[id].action, 'same', id);
-
-  // A newer content is an update, backed up first, and the saved hash moves on.
-  content.set('claude/skills/demo/SKILL.md', 'demo v2\n');
-  content.set('claude/CLAUDE.md', '# Global instructions\n\nMore.\n');
-  t.after(() => {
-    content.set('claude/skills/demo/SKILL.md', 'demo v1\n');
-    content.set('claude/CLAUDE.md', '# Global instructions\n');
-  });
-  const third = await run();
-  assert.equal(byId(third)['skill:demo'].action, 'update');
-  assert.equal(byId(third)['rules:claude'].action, 'update');
-  assert.equal(byId(third)['skill:demo'].result, 'done');
-  assert.match(third.backupFolder, /accountswitch-ai-settings-20261214-010203$/);
-  assert.equal(
-    readFileSync(join(home, '.claude', 'skills', 'demo', 'SKILL.md'), 'utf8'),
-    'demo v2\n',
-  );
-  const after = await run({ dryRun: true });
-  assert.equal(byId(after)['rules:claude'].action, 'same');
-  assert.equal(byId(after)['skill:demo'].action, 'same');
-});
-
-test('dev:ai-sync: an old file of ours goes with the folders it leaves empty', async (t) => {
-  const { home, run, put } = scratch(t);
-  const older = new Map([
-    ...content,
-    ['claude/skills/demo/scripts/js/old.js', 'old\n'],
-    ['claude/skills/demo/assets/old.svg', 'old\n'],
+test('dev:ai-sync: a dry run names every row and writes nothing', rustOnly, async (t) => {
+  const { home, data, addCodex, run } = scratch(t);
+  const planned = await run('--dry-run');
+  assert.deepEqual(planned.ids, [
+    'rules:claude',
+    'rules:codex',
+    'settings',
+    ...skills.map((name) => `skill:${name}`),
+    'agents-skills',
+    'paseo',
+    'paseo-plugin',
   ]);
-  await run({ content: older });
-  const demo = join(home, '.claude', 'skills', 'demo');
-  put(join(demo, 'assets', 'mine.svg'), 'mine\n');
-  const result = await run();
-  assert.equal(byId(result)['skill:demo'].result, 'done');
-  assert.equal(existsSync(join(demo, 'scripts')), false);
-  assert.deepEqual(listFiles(join(demo, 'assets')), ['mine.svg']);
-  const backup = join(home, '.claude', 'backups', 'accountswitch-ai-settings-20261214-010203');
-  assert.ok(existsSync(join(backup, 'claude', 'skills', 'demo', 'scripts', 'js', 'old.js')));
-  assert.equal(byId(await run({ dryRun: true }))['skill:demo'].action, 'same');
+  assert.deepEqual(planned.row('rules:claude'), ['add', 'would apply']);
+  assert.deepEqual(planned.row('rules:codex'), ['skip', 'left alone']);
+  assert.deepEqual(planned.row(`skill:${SKILL}`), ['add', 'would apply']);
+  const elsewhere = 'out of scope: use the app (AI 작업 설정)';
+  assert.deepEqual(planned.row('settings'), ['add', elsewhere]);
+  assert.deepEqual(planned.row('paseo'), ['-', elsewhere]);
+  assert.deepEqual(planned.row('paseo-plugin'), ['-', elsewhere]);
+  assert.match(planned.output, /\n\nDry run: nothing was written\.\n$/);
+
+  addCodex();
+  const withCodex = await run('--dry-run');
+  assert.deepEqual(withCodex.row('rules:codex'), ['add', 'would apply']);
+  assert.deepEqual(withCodex.row(`agents-skill:${SKILL}`), ['add', 'would apply']);
+  assert.deepEqual([...readdirSync(home), ...readdirSync(data)], []);
 });
 
-test('dev:ai-sync: a skill changed on this PC is skipped unless --replace, then backed up', async (t) => {
-  const { home, run, put } = scratch(t);
+test(
+  'dev:ai-sync: applies the rule files and the skills, and nothing else',
+  rustOnly,
+  async (t) => {
+    const { home, data, addCodex, run, rules, skill, older } = scratch(t);
+    addCodex();
+    const first = await run();
+    assert.deepEqual(first.row('rules:claude'), ['add', 'applied']);
+    assert.deepEqual(first.row(`agents-skill:${SKILL}`), ['add', 'applied']);
+    assert.equal(first.backup, undefined);
+    assert.equal(readFileSync(rules, 'utf8'), RULES + '\n');
+    assert.equal(existsSync(join(home, '.agents', 'skills', SKILL, MANIFEST)), true);
+    assert.equal(existsSync(join(home, '.claude', 'settings.json')), false);
+    // No log either: that is the app's.
+    assert.deepEqual(readdirSync(data), ['ai-settings.json']);
+    const choices = join(data, 'ai-settings.json');
+    assert.equal(readJson(choices).written['rules:claude'], sha256(RULES));
+
+    const second = await run();
+    for (const id of ['rules:claude', 'rules:codex', `skill:${SKILL}`, `agents-skill:${SKILL}`])
+      assert.deepEqual(second.row(id), ['same', ''], id);
+
+    // The content went on.
+    older({ 'SKILL.md': 'older\n' });
+    put(rules, '# Older\n');
+    const saved = readJson(choices);
+    saved.written['rules:claude'] = sha256('# Older');
+    put(choices, JSON.stringify(saved));
+    const third = await run();
+    assert.deepEqual(third.row('rules:claude'), ['update', 'applied']);
+    assert.deepEqual(third.row(`skill:${SKILL}`), ['update', 'applied']);
+    assert.equal(
+      readFileSync(join(home, third.backup, 'claude', 'CLAUDE.md'), 'utf8'),
+      '# Older\n',
+    );
+    assert.notEqual(readFileSync(skill('SKILL.md'), 'utf8'), 'older\n');
+    assert.equal(readJson(choices).written['rules:claude'], sha256(RULES));
+    assert.deepEqual((await run('--dry-run')).row('rules:claude'), ['same', '']);
+  },
+);
+
+test('dev:ai-sync: old files of ours go, and a withdrawn skill too', rustOnly, async (t) => {
+  const { home, run, skill, older } = scratch(t);
   await run();
-  const skill = join(home, '.claude', 'skills', 'demo', 'SKILL.md');
-  put(skill, 'my own edit\n');
+  older({ 'old/js/old.js': 'old\n', 'pictures/old.svg': 'old\n' });
+  put(skill('pictures', 'mine.svg'), 'mine\n');
+  const [claude, agents] = ['.claude', '.agents'].map((folder) => {
+    const withdrawn = join(home, folder, 'skills', 'slack-in-project');
+    put(join(withdrawn, 'SKILL.md'), 'ours');
+    put(join(withdrawn, 'scripts', 'tool.mjs'), 'tool');
+    const files = { 'SKILL.md': sha256('ours'), 'scripts/tool.mjs': sha256('tool') };
+    put(join(withdrawn, MANIFEST), JSON.stringify({ version: 1, files }));
+    return withdrawn;
+  });
+  put(join(agents, 'SKILL.md'), 'edited');
+
+  const result = await run();
+  assert.deepEqual(result.row(`skill:${SKILL}`), ['update', 'applied']);
+  assert.equal(existsSync(skill('old')), false);
+  assert.deepEqual(readdirSync(skill('pictures')), ['mine.svg']);
+  const kept = join(home, result.backup, 'claude', 'skills', SKILL, 'old', 'js', 'old.js');
+  assert.equal(readFileSync(kept, 'utf8'), 'old\n');
+  assert.deepEqual(result.row('agents-skill:slack-in-project'), ['update', 'applied']);
+  assert.equal(existsSync(claude), false);
+  assert.deepEqual(readdirSync(agents), ['SKILL.md']);
+  assert.equal((await run()).row('agents-skill:slack-in-project'), undefined);
+});
+
+test('dev:ai-sync: what was changed here stays, unless --replace is given', rustOnly, async (t) => {
+  const { home, data, run, rules, skill } = scratch(t);
+  await run();
+  put(rules, '# Mine\n');
+  put(skill('SKILL.md'), 'my own edit\n');
+  // What the app keeps in there beside the hashes.
+  const choices = join(data, 'ai-settings.json');
+  const others = { newsMade: ['hooks'], lowUsageNotice: false, cloneHint: true };
+  put(choices, JSON.stringify({ version: 1, written: { 'rules:codex': 'abc' }, ...others }));
 
   const skipped = await run();
-  const row = byId(skipped)['skill:demo'];
-  assert.equal(row.action, 'replace');
-  assert.equal(row.verdict, 'changed');
-  assert.equal(row.result, undefined);
-  assert.equal(readFileSync(skill, 'utf8'), 'my own edit\n');
-  assert.match(formatDevSync(skipped, false), /^skill:demo +replace +changed on this PC/m);
+  const changed = 'changed on this PC: skipped (run with --replace to back it up and replace it)';
+  assert.deepEqual(skipped.row('rules:claude'), ['replace', changed]);
+  assert.deepEqual(skipped.row(`skill:${SKILL}`), ['replace', changed]);
+  assert.equal(readFileSync(rules, 'utf8'), '# Mine\n');
+  assert.equal(readFileSync(skill('SKILL.md'), 'utf8'), 'my own edit\n');
+  const planned = await run('--dry-run', '--replace');
+  assert.deepEqual(planned.row('rules:claude'), ['replace', 'would apply']);
 
-  const replaced = await run({ replace: true });
-  assert.equal(byId(replaced)['skill:demo'].result, 'done');
-  assert.equal(readFileSync(skill, 'utf8'), 'demo v1\n');
-  const backup = join(
-    home,
-    '.claude',
-    'backups',
-    'accountswitch-ai-settings-20261214-010203',
-    'claude',
-    'skills',
-    'demo',
-    'SKILL.md',
+  const replaced = await run('--replace');
+  assert.deepEqual(replaced.row(`skill:${SKILL}`), ['replace', 'applied']);
+  assert.equal(readFileSync(rules, 'utf8'), RULES + '\n');
+  const kept = join(home, replaced.backup, 'claude', 'skills', SKILL, 'SKILL.md');
+  assert.equal(readFileSync(kept, 'utf8'), 'my own edit\n');
+  const written = { 'rules:codex': 'abc', 'rules:claude': sha256(RULES) };
+  assert.deepEqual(readJson(choices), { version: 1, written, ...others });
+});
+
+test('dev:ai-sync: old backups go, but not after a run that failed (#410)', rustOnly, async (t) => {
+  const { home, run, skill } = scratch(t);
+  await run();
+  const backups = join(home, '.claude', 'backups');
+  const [first, second, third, fourth, fifth, link] = [1, 2, 3, 4, 5, 6].map(backupOf);
+  const others = ['accountswitch-question-news-20250101-000000', `my-${second}`, `${second}-copy`];
+  for (const name of [first, second, third, fourth, fifth, ...others])
+    put(join(backups, name, 'claude', 'CLAUDE.md'), name);
+  // It has such a name, and is no backup of ours.
+  put(join(home, 'elsewhere', 'kept.txt'), 'kept');
+  symlinkSync(join(home, 'elsewhere'), join(backups, link), 'junction');
+  const all = readdirSync(backups);
+  assert.equal((await run()).backup, undefined);
+  assert.deepEqual(readdirSync(backups), all, 'it made none');
+
+  // A folder in the place of a file.
+  rmSync(skill('SKILL.md'));
+  mkdirSync(skill('SKILL.md'));
+  const failed = await run('--replace');
+  const why = `FAILED: 스킬 ${SKILL}을(를) 넣지 못했습니다.`;
+  assert.deepEqual(failed.row(`skill:${SKILL}`), ['replace', why]);
+  assert.match(failed.failure, /1 could not be written/);
+  assert.equal(readdirSync(backups).length, all.length + 1);
+
+  rmSync(join(home, failed.backup), { recursive: true });
+  rmSync(skill('SKILL.md'), { recursive: true });
+  const { backup } = await run('--replace');
+  const kept = [first, fourth, fifth, link, ...others, backup.split('/').at(-1)];
+  assert.deepEqual(readdirSync(backups).sort(), kept.sort(), 'the second and the third went');
+  assert.deepEqual(readdirSync(join(home, 'elsewhere')), ['kept.txt']);
+});
+
+test('dev:ai-sync: an option that it does not know', rustOnly, async (t) => {
+  const { home, data } = scratch(t);
+  await assert.rejects(
+    startEngine({ directory: data, home, options: ['--dev-ai-sync', '--dry-run', '--force'] }),
+    /ended with 1 .*Unknown option: --force \(known: --dry-run,--replace\)/,
   );
-  assert.equal(readFileSync(backup, 'utf8'), 'my own edit\n');
-});
-
-test('dev:ai-sync: a rules file not written by AccountSwitch is replace, and keeps the saved prefs', async (t) => {
-  const { home, data, run, put } = scratch(t);
-  put(join(home, '.claude', 'CLAUDE.md'), '# Mine\n');
-  const saved = { written: { 'rules:codex': 'abc' }, newsMade: ['hooks'] };
-  put(join(data, 'ai-settings.json'), JSON.stringify(saved));
-  const skipped = await run();
-  assert.equal(byId(skipped)['rules:claude'].verdict, 'changed');
-  assert.equal(readFileSync(join(home, '.claude', 'CLAUDE.md'), 'utf8'), '# Mine\n');
-  await run({ replace: true });
-  const prefs = JSON.parse(readFileSync(join(data, 'ai-settings.json'), 'utf8'));
-  assert.equal(prefs.written['rules:codex'], 'abc');
-  assert.deepEqual(prefs.newsMade, ['hooks']);
-  assert.ok(prefs.written['rules:claude']);
-});
-
-/** The home after a first run, with these older backups in it, each with a file inside. */
-async function withBackups(t, names) {
-  const pc = scratch(t);
-  await pc.run();
-  const place = join(pc.home, '.claude', 'backups');
-  for (const name of names) pc.put(join(place, name, 'claude', 'CLAUDE.md'), name);
-  /** Changes a skill on this PC and applies again, which backs it up. */
-  const again = (options) => {
-    pc.put(join(pc.home, '.claude', 'skills', 'demo', 'SKILL.md'), 'my own edit\n');
-    return pc.run({ replace: true, ...options });
-  };
-  return { ...pc, place, again, left: () => readdirSync(place).sort() };
-}
-const day = (n) => `accountswitch-ai-settings-2026010${n}-000000`;
-const NEW = 'accountswitch-ai-settings-20261214-010203';
-
-test('old backups go after a run, except the very first and the newest three (#410)', async (t) => {
-  const others = [
-    // Other kinds, and names that only look like ours.
-    ...[1, 2, 3, 4, 5].map((n) => `accountswitch-question-news-2026010${n}-000000`),
-    `${day(2)}-copy`,
-    `my-${day(2)}`,
-    'accountswitch-ai-settings-old',
-    'mine',
-  ];
-  const pc = await withBackups(t, [...[1, 2, 3, 4, 5].map(day), ...others]);
-  // A link and a file with such a name are no backup of ours.
-  const elsewhere = join(pc.home, 'elsewhere');
-  pc.put(join(elsewhere, 'kept.txt'), 'kept');
-  symlinkSync(elsewhere, join(pc.place, day(6)), 'junction');
-  pc.put(join(pc.place, day(7)), 'a file');
-  const result = await pc.again();
-  assert.match(result.backupFolder, new RegExp(`${NEW}$`));
-  assert.deepEqual(
-    pc.left(),
-    [...[1, 4, 5, 6, 7].map(day), NEW, ...others].sort(),
-    'the days 2 and 3 went',
-  );
-  assert.equal(readFileSync(join(pc.place, day(1), 'claude', 'CLAUDE.md'), 'utf8'), day(1));
-  assert.deepEqual(readdirSync(elsewhere), ['kept.txt']);
-});
-
-test('up to four backups all stay, and so do all when a run made none or failed (#410)', async (t) => {
-  const few = await withBackups(t, [1, 2, 3].map(day));
-  await few.again();
-  assert.deepEqual(few.left(), [...[1, 2, 3].map(day), NEW]);
-
-  const names = [1, 2, 3, 4, 5].map(day);
-  const pc = await withBackups(t, names);
-  assert.equal((await pc.run()).backupFolder, undefined);
-  assert.deepEqual(pc.left(), names);
-  const manifest = join(pc.home, '.claude', 'skills', 'demo', SKILL_MANIFEST);
-  const failed = await pc.again({
-    write: (path, data) => {
-      if (path === manifest) throw new Error('disk full');
-      realInstallFiles.write(path, data);
-    },
-  });
-  assert.equal(byId(failed)['skill:demo'].result, 'failed');
-  assert.deepEqual(pc.left(), [...names, NEW]);
-});
-
-test('an old backup that cannot be removed does not fail the run, and the others go (#410)', async (t) => {
-  const pc = await withBackups(t, [1, 2, 3, 4, 5].map(day));
-  const result = await pc.again({
-    remove: (path) => {
-      if (path.endsWith(day(2))) throw Object.assign(new Error('held'), { code: 'EBUSY' });
-      realInstallFiles.remove(path);
-    },
-  });
-  assert.equal(byId(result)['skill:demo'].result, 'done');
-  assert.deepEqual(pc.left(), [...[1, 2, 4, 5].map(day), NEW]);
-});
-
-test('dev:ai-sync: options', () => {
-  assert.deepEqual(parseDevSyncArgs([]), { dryRun: false, replace: false });
-  assert.deepEqual(parseDevSyncArgs(['--dry-run', '--replace']), { dryRun: true, replace: true });
-  assert.throws(() => parseDevSyncArgs(['--force']), /Unknown option: --force/);
+  assert.deepEqual([...readdirSync(home), ...readdirSync(data)], []);
 });

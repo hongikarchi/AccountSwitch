@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import type { CheckReport, SetupMode, SetupOverview } from '../../core/setup/types.ts';
+import type { CheckReport, SetupMode, SetupOverview } from './setup-types.ts';
 import { cardDone, cardGroups, cardRequirement, toggleCard, usingGroups } from './setup-logic.ts';
 import { cardFound } from './setup-sentences.ts';
 import { ProgramCard, SummaryBar } from './setup-stepper.tsx';

@@ -1,4 +1,4 @@
-import type { AutoOpen, CheckReport, SetupOverview, UpdateNews } from '../../core/setup/types.ts';
+import type { AutoOpen, CheckReport, SetupOverview, UpdateNews } from './setup-types.ts';
 import { isRecord, REQUEST_FAILED_MESSAGE } from '../shared/engine-answers.ts';
 
 // Reads the engine's answers to the 설치 tab's requests. `parseRun`, which other tabs use too, and

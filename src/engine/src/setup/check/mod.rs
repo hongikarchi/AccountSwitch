@@ -86,7 +86,7 @@ pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
     #[cfg(feature = "stand-ins")]
     let (items, require_command) = pc::asked_items().unwrap_or((items, require_command));
     let Value::Array(mut items) = items else {
-        unreachable!("made by JSON.stringify")
+        unreachable!("made by build.rs")
     };
     items.retain(|item| !without.iter().any(|id| item["id"] == **id));
     let report = |source: &str, results: Vec<Value>| {

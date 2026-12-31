@@ -91,6 +91,10 @@ fn start() -> Result<(), Box<dyn Error>> {
     if given("--setup-check") {
         return setup::answer_check();
     }
+    #[cfg(debug_assertions)]
+    if let Some(ended) = setup::developer_sync() {
+        return ended;
+    }
     if given("--restore-default-login") {
         return accounts::restore_default_login();
     }

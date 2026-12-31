@@ -1,38 +1,15 @@
-// `npm run dev:ai-sync [-- --dry-run] [-- --replace]`: apply this checkout's setup-content/claude/
-// (rule files and skills) to this PC's ~/.claude with the app's own plan and writer, without a
-// release (SPEC 3.11). The logic is in dev-ai-sync.ts.
-import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { executable } from '../src/core/cli.ts';
-import { loadAiContent } from '../src/core/setup/ai-content.ts';
-import { listFiles, listFolders } from '../src/core/setup/check-deps.ts';
-import { realInstallFiles } from '../src/core/setup/install-deps.ts';
-import { dataFolder } from '../src/server/data-folder.ts';
-import { devAiSync, formatDevSync, parseDevSyncArgs } from './dev-ai-sync.ts';
+// `npm run dev:ai-sync [-- --dry-run] [-- --replace]`: puts the rule files and the skills of this
+// checkout (`setup-content/claude/`) into this PC's `~/.claude` without a release (SPEC 3.11). The Rust
+// engine is built, which takes them in, and does it with the plan and the writer of the app.
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cargoBuild } from './cargo.mjs';
 
-const args = parseDevSyncArgs(process.argv.slice(2));
-const folder = dataFolder();
-const result = await devAiSync({
-  content: loadAiContent(),
-  platform: process.platform,
-  home: homedir(),
-  codex: !!executable('codex-cli'),
-  dataFolder: folder,
-  read: (path) => {
-    try {
-      return readFileSync(path);
-    } catch {
-      return undefined;
-    }
-  },
-  write: realInstallFiles.write,
-  remove: realInstallFiles.remove,
-  removeEmptyFolder: realInstallFiles.removeEmptyFolder,
-  listFiles,
-  listFolders,
-  now: new Date(),
-  ...args,
-});
-console.log(`Saved AI settings choices: ${folder}\n`);
-console.log(formatDevSync(result, args.dryRun));
-if (result.rows.some((row) => row.result === 'failed')) process.exitCode = 1;
+// A folder of its own: the tests build theirs with stand-ins, and may run at the same time.
+const target = join('.build', 'ai-sync-target');
+cargoBuild('src/engine', target);
+const name = `accountswitch-engine${process.platform === 'win32' ? '.exe' : ''}`;
+const program = fileURLToPath(new URL(join('..', target, 'debug', name), import.meta.url));
+const options = ['--dev-ai-sync', ...process.argv.slice(2)];
+process.exitCode = spawnSync(program, options, { stdio: 'inherit' }).status ?? 1;
