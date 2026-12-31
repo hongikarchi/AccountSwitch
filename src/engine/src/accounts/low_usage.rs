@@ -156,11 +156,9 @@ impl State {
         }
         let settings = self.settings()?;
         // Auto switch sees to it by itself, unless its last try failed or it has nowhere to go.
-        let failure = &self.auto_switch.failure;
-        let has_failed = matches!(failure, Some((provider, _)) if *provider == PROVIDER);
         let threshold = settings.threshold;
         if settings.auto_switch
-            && !has_failed
+            && !self.auto_switch.has_failed(PROVIDER)
             && (current.load() < threshold || others.iter().any(|it| it.has_room(threshold, now)))
         {
             return Ok(None);

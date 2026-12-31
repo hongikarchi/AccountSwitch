@@ -30,7 +30,7 @@ Off until the user turns it on. Every minute, a service whose account in use is 
 
 - A candidate is signed in, its usage is known, its login was not refused, and it is at least 10 points under the threshold, so that two accounts near it do not take turns. 기본 계정 is a candidate too. One whose last reading failed counts only while its numbers are younger than ten minutes, so old numbers never lead to a switch.
 - At most one switch per service every ten minutes, unless the account in use is at its limit or signed out.
-- The last automatic switch and the last failure show at the bottom of the page.
+- The last automatic switch and the last failure show at the bottom of the page. Each service has its own failure, which stays until that service switches or no longer needs to; the page shows the latest.
 
 ### 2.3 Usage
 
