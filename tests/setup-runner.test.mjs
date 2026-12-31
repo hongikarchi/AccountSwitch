@@ -880,6 +880,18 @@ test('when the user PATH cannot be read nothing is written, and the program stil
     },
   ));
 
+test('a user PATH that would get longer than Windows takes stays as it is', () =>
+  withRunner(
+    { present: [UV, UVX], userPath: `C:\\${'a'.repeat(32_000)}` },
+    async ({ runner, pc }) => {
+      await runner.start(auto('uv'));
+      await runner.settled();
+      assert.deepEqual([pc.pathWrites, pc.broadcasts], [[], 0]);
+      assert.equal(statusOf(runner.progress(), 'uv'), 'done');
+      assert.match(pc.log(), /PATH 추가 실패/);
+    },
+  ));
+
 test('nothing is appended for a program that is not in that folder', () =>
   withRunner(
     {

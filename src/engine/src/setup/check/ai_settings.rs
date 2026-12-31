@@ -579,3 +579,42 @@ fn written_in(manifest: &[u8]) -> Option<Value> {
 fn is_inside(relative: &str) -> bool {
     !relative.contains(['\\', ':']) && relative.split('/').all(|it| !["", ".", ".."].contains(&it))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::*;
+    use crate::running::Cancel;
+
+    /// Through a run only the files that really left the skills could be tried, whose text is gone.
+    #[test]
+    fn a_file_that_the_manifests_forgot_is_known_by_every_text_it_was_released_with() {
+        let name = format!("accountswitch-forgotten-{}", process::id());
+        let home = env::temp_dir().join(name);
+        let place = home.join("demo");
+        fs::create_dir_all(&place).unwrap();
+        let mut facts = computer::facts();
+        let mut pass = Pass::of(vec![], &mut facts, "win32", &Cancel::default());
+        pass.windows = cfg!(windows);
+        let released = [sha256(b"first"), sha256(b"second")];
+        pass.facts["ai"]["retiredFiles"] = json!({ "demo": { "old.js": released } });
+        let place = place.to_string_lossy();
+        let found = |text: &str, written: Option<&Value>| {
+            fs::write(pass.join(&[&place, "old.js"]), text).unwrap();
+            let left_over = pass.left_over(&place, "demo", &json!({}), written);
+            left_over
+                .into_iter()
+                .map(|it| it.relative)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(found("first", None), ["old.js"]);
+        assert_eq!(found("second", None), ["old.js"]);
+        assert!(found("mine", None).is_empty());
+        // One that the manifest does name is the same file, and not another.
+        let written = json!({ "old.js": sha256(b"third") });
+        assert_eq!(found("third", Some(&written)), ["old.js"]);
+        assert_eq!(found("first", Some(&written)), ["old.js"]);
+        fs::remove_dir_all(home).unwrap();
+    }
+}
