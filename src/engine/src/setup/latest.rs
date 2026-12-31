@@ -104,3 +104,215 @@ fn read_json(url: &str, read: Read) -> Result<Value, Stop> {
 fn is_hash(text: &str) -> bool {
     first_group("^([0-9a-f]{64})$", text).is_some()
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::setup::computer;
+
+    const INDEX: &str = "https://nodejs.org/dist/index.json";
+    const SUMS: &str = "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt";
+    const GIT: &str = "https://api.github.com/repos/git-for-windows/git/releases/latest";
+    const PLACE: &str = "https://github.com/git-for-windows/git/releases/download/v0/";
+
+    fn hash(digit: &str) -> String {
+        digit.repeat(64)
+    }
+
+    /// The newest of a source of the setup's facts, with what its publisher answers. The error is its
+    /// reason, as the page knows it.
+    fn newest(
+        source: &str,
+        major: Option<&str>,
+        answers: &[(&str, String)],
+    ) -> Result<Latest, String> {
+        let installers = &computer::facts()["check"]["installers"];
+        assert!(installers[source].is_object(), "{source}");
+        let read = |url: &str| {
+            let answer = answers.iter().find(|(it, _)| *it == url);
+            Ok(answer.expect(url).1.clone().into_bytes())
+        };
+        find(installers, &source.into(), major, &read).map_err(|stop| stop.reason.to_owned())
+    }
+
+    fn node(index: &str, sums: &str) -> [(&'static str, String); 2] {
+        [(INDEX, index.to_owned()), (SUMS, sums.to_owned())]
+    }
+
+    fn git(release: Value) -> [(&'static str, String); 1] {
+        [(GIT, release.to_string())]
+    }
+
+    fn asset(name: &str) -> Value {
+        json!({
+            "name": name,
+            "browser_download_url": format!("{PLACE}{name}"),
+            "digest": format!("sha256:{}", hash("a")),
+        })
+    }
+
+    fn is_unknown(found: Result<Latest, String>) -> bool {
+        found.err().as_deref() == Some("LATEST_UNKNOWN")
+    }
+
+    const RELEASES: &str = r#"[
+        { "version": "v27.0.0", "lts": false },
+        { "version": "v26.13.1", "lts": "Lithium" },
+        { "version": "v24.22.3", "lts": "Krypton" }
+    ]"#;
+
+    #[test]
+    fn node_is_the_first_lts_of_the_list_with_its_own_line_of_the_sums() {
+        let others = format!("{}  node-v26.13.1-arm64.msi", hash("0"));
+        let sums = format!("{others}\n{}  node-v26.13.1-x64.msi\n", hash("a"));
+        let found = newest("node-lts", None, &node(RELEASES, &sums)).unwrap();
+        let url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-x64.msi";
+        assert_eq!(
+            (found.version.as_str(), found.url.as_str()),
+            ("26.13.1", url)
+        );
+        assert_eq!(found.sha256, hash("a"));
+
+        // Within a major version.
+        let sums = format!("{}  node-v24.22.3-x64.msi", hash("b"));
+        let place = "https://nodejs.org/dist/v24.22.3/SHASUMS256.txt";
+        let answers = [(INDEX, RELEASES.to_owned()), (place, sums)];
+        let found = newest("node-lts", Some("24"), &answers).unwrap();
+        assert_eq!(
+            (found.version.as_str(), found.sha256),
+            ("24.22.3", hash("b"))
+        );
+        assert!(is_unknown(newest("node-lts", Some("2"), &answers)));
+    }
+
+    #[test]
+    fn what_node_says_in_another_form_is_never_guessed() {
+        let sums = format!("{}  node-v26.13.1-x64.msi", hash("a"));
+        for index in [
+            "not json",
+            r#"[{ "version": "v27.0.0", "lts": false }]"#,
+            r#"[{ "version": "v26.13.1-rc.1", "lts": "L" }]"#,
+            r#"{ "version": "v26.13.1" }"#,
+        ] {
+            assert!(
+                is_unknown(newest("node-lts", None, &node(index, &sums))),
+                "{index}"
+            );
+        }
+        for sums in [
+            String::new(),
+            format!("{}  node-v26.13.1-arm64.msi", hash("a")),
+            "nothex  node-v26.13.1-x64.msi".to_owned(),
+            format!("{}  node-v26.13.1-x64.msi", hash("A")),
+            format!("{}a  node-v26.13.1-x64.msi", hash("a")),
+        ] {
+            assert!(
+                is_unknown(newest("node-lts", None, &node(RELEASES, &sums))),
+                "{sums}"
+            );
+        }
+    }
+
+    #[test]
+    fn of_a_release_of_git_only_the_installer_for_this_kind_of_computer_counts() {
+        let release = |name: &str| git(json!({ "assets": [asset(name)] }));
+        // Read from GitHub on 2026-12-14 (#276): a second build of one version has a fourth number.
+        for version in [
+            "2.56.1.2", "2.56.1", "2.56.0.4", "2.55.0.5", "2.54.0", "2.47.1.2",
+        ] {
+            let name = format!("Git-{version}-64-bit.exe");
+            let found = newest("git-for-windows", None, &release(&name)).unwrap();
+            assert_eq!(found.version, version);
+            assert_eq!(found.url, format!("{PLACE}{name}"));
+            assert_eq!(found.sha256, hash("a"));
+        }
+        for name in [
+            "Git-2.56.1.2-32-bit.exe",
+            "Git-2.56.1.2-arm64.exe",
+            "Git-2.56.1.2-64-bit.tar.bz2",
+            "MinGit-2.56.1.2-64-bit.zip",
+            "PortableGit-2.56.1.2-64-bit.7z.exe",
+            "Git-2.56.1.2.3-64-bit.exe",
+            "Git-2.56.1.0-64-bit.exe",
+            "Git-2.56-64-bit.exe",
+            "Git-2.57.0-rc1-64-bit.exe",
+            "Git-2.56.1.windows.2-64-bit.exe",
+        ] {
+            assert!(
+                is_unknown(newest("git-for-windows", None, &release(name))),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_installer_without_its_hash_or_from_elsewhere_is_never_guessed() {
+        let with = |field: &str, value: Value| {
+            let mut asset = asset("Git-2.56.1-64-bit.exe");
+            asset[field] = value;
+            json!({ "assets": [asset] })
+        };
+        for release in [
+            json!("not a release"),
+            json!({ "assets": [] }),
+            with("digest", Value::Null),
+            with("digest", "md5:abc".into()),
+            with("digest", "sha256:abc".into()),
+            with("digest", format!("sha256:{}", hash("g")).into()),
+            with("browser_download_url", "https://elsewhere/x.exe".into()),
+        ] {
+            let found = newest("git-for-windows", None, &git(release.clone()));
+            assert!(is_unknown(found), "{release}");
+        }
+    }
+
+    #[test]
+    fn the_others_have_their_installer_by_name_too() {
+        for (source, repository, right, wrong) in [
+            (
+                "gh",
+                "cli/cli",
+                "gh_2.105.0_windows_amd64.msi",
+                "gh_2.105.0_windows_arm64.msi",
+            ),
+            (
+                "gh-mac",
+                "cli/cli",
+                "gh_2.105.0_macOS_arm64.zip",
+                "gh_2.105.0_macOS_amd64.zip",
+            ),
+            // The other one holds every architecture.
+            (
+                "paseo",
+                "getpaseo/paseo",
+                "Paseo-Setup-2.105.0-x64.exe",
+                "Paseo-Setup-2.105.0.exe",
+            ),
+            (
+                "paseo-mac",
+                "getpaseo/paseo",
+                "Paseo-2.105.0-arm64.dmg",
+                "Paseo-2.105.0-x64.dmg",
+            ),
+        ] {
+            let place = format!("https://github.com/{repository}/releases/download/v2.105.0/");
+            let asset = |name: &str, digit: &str| {
+                json!({
+                    "name": name,
+                    "browser_download_url": format!("{place}{name}"),
+                    "digest": format!("sha256:{}", hash(digit)),
+                })
+            };
+            let release = json!({ "assets": [asset(wrong, "0"), asset(right, "a")] });
+            let from = release_of(repository);
+            let found = newest(source, None, &[(&from, release.to_string())]).unwrap();
+            assert_eq!(
+                (found.version.as_str(), found.sha256),
+                ("2.105.0", hash("a"))
+            );
+            assert_eq!(found.url, format!("{place}{right}"));
+        }
+    }
+}
