@@ -1,5 +1,5 @@
-//! What Rhino's settings file says, by the tags alone, and the two changes that the setup makes in it, as
-//! `rhino-xml.ts`. Only the entry in question changes; every other byte stays (SPEC 3.8).
+//! What Rhino's settings file says, by the tags alone, and the two changes that the setup makes in it.
+//! Only the entry in question changes; every other byte stays (SPEC 3.8).
 
 use std::ops::Range;
 

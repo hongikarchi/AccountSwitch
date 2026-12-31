@@ -1,9 +1,8 @@
 // Installs everything of the setup for real and looks whether it is there. ONLY on a computer that
-// GitHub throws away afterwards: it first removes Git, Node and Python. The runs `installs-*` of
-// .github/workflows/release.yml start it (docs/PLAN.md section 1); what is left for a person is in
-// docs/install-trials.md.
-//   node scripts/check-installs.mjs node|rust [--without-winget]
-// `node` or `rust` is the engine that is asked, as built by `npm run build:exe`.
+// GitHub throws away afterwards: it first removes Git, Node and Python. The run `installs` of
+// .github/workflows/release.yml starts it (docs/PLAN.md section 1); what is left for a person is in
+// docs/install-trials.md. It asks the engine as built by `npm run build:exe`.
+//   node scripts/check-installs.mjs [--without-winget]
 import assert from 'node:assert/strict';
 import { execFileSync, execSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -29,14 +28,11 @@ if (GITHUB_ACTIONS !== 'true' || RUNNER_ENVIRONMENT !== 'github-hosted') {
   console.error('Only on a computer of GitHub: this removes programs and installs others.');
   process.exit(1);
 }
-const [asked, option] = process.argv.slice(2);
-assert.ok(['node', 'rust'].includes(asked), 'node or rust');
-const withoutWinget = option === '--without-winget';
+const withoutWinget = process.argv[2] === '--without-winget';
 const mac = process.platform === 'darwin';
 const home = homedir();
-const program = { node: 'AccountSwitch-setup', rust: 'AccountSwitch-engine' }[asked];
 const engineFile = fileURLToPath(
-  new URL(`../release/engine/${program}${mac ? '' : '.exe'}`, import.meta.url),
+  new URL(`../release/engine/AccountSwitch-engine${mac ? '' : '.exe'}`, import.meta.url),
 );
 
 /**
@@ -207,10 +203,9 @@ async function follow({ ask }, isDone, each = () => {}) {
 const isOver = ({ phase }) => phase === 'finished' || phase === 'cancelled';
 
 /** One run from start to end. One that waits for a person goes on without the item that failed. */
-async function install(engine, items, each) {
+async function install(engine, items) {
   await engine.ask('POST', '/run', { items, mode: 'auto' });
   const run = await follow(engine, isOver, async ({ phase, items: all }) => {
-    each?.();
     const failed = all.findLast(({ status }) => status === 'failed');
     if (phase === 'waiting') await engine.ask('POST', '/run/skip', { item: failed.id });
   });
@@ -404,8 +399,6 @@ async function questionsLeft() {
 
 let engine;
 let log = '';
-/** The programs that the engine started. */
-const seen = new Set();
 
 async function trial() {
   takeAway();
@@ -425,9 +418,7 @@ async function trial() {
 
   const left = await questionsLeft();
   const before = await engine.check();
-  const first = await install(engine, items, () => {
-    for (const [, , name] of startedBy(engine.id)) seen.add(name.replace(/\.exe$/, ''));
-  });
+  const first = await install(engine, items);
   const after = await engine.check();
   for (const id of items) {
     const [was, ran, is] = [before, first, after].map((found) => found.get(id));
@@ -488,11 +479,9 @@ try {
   expect('this script', false, error.message);
   if (engine) log = lookAtLog(engine.data);
 }
-if (asked === 'rust')
-  expect('engine', !seen.has('AccountSwitch-setup'), 'it started the Node engine');
 const wrong = [...rows.values()].some((one) => one.wrong.length);
 const table = [
-  `### ${process.platform}${withoutWinget ? ' without winget' : ''}: installed by ${program}`,
+  `### ${process.platform}${withoutWinget ? ' without winget' : ''}`,
   '',
   '| item | before | after | seconds | wrong |',
   '|---|---|---|---|---|',

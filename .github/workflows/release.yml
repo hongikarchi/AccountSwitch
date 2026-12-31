@@ -21,8 +21,7 @@ on:
           - rust-tests
           - builds
           # Not a part of `everything`.
-          - installs-node
-          - installs-rust
+          - installs
 
 # Only the last job may write a release.
 permissions:
@@ -64,7 +63,7 @@ jobs:
           done
           echo 'tested=true' >> "$GITHUB_OUTPUT"
 
-  # Everything that needs no build; on macOS with the real login keychain.
+  # Everything that starts no engine.
   tests:
     needs: proof
     if: >-
@@ -88,7 +87,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run check:structure
-      - run: npm test
+      - run: npm run test:other
       - if: runner.os == 'macOS'
         run: npm run test:mac
 
@@ -129,21 +128,15 @@ jobs:
         continue-on-error: true
         run: dotnet vpk download github --repoUrl ${{ env.REPO_URL }} --token ${{ github.token }} --outputDir release/installer
 
-      # The Rust engine, the Node engine (removes Node's signature with the Windows SDK's signtool
-      # first), window/tray shell and Velopack packages in release/installer.
+      # The engine, window/tray shell and Velopack packages in release/installer.
       - run: npm run build:installer
 
-      # The Rust engine answers everything, the setup too, and starts no other.
       - name: Start the app server once
         run: node scripts/check-app.mjs server
 
-      # The installed program, with both engines beside each other.
+      # The installed program.
       - name: Open the app once
         run: node scripts/check-app.mjs app
-
-      # As after a virus scanner took it: the Node engine comes up in its place.
-      - name: Open the app once without the Rust engine
-        run: node scripts/check-app.mjs app-without-rust
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -172,8 +165,8 @@ jobs:
           name: AccountSwitch
           path: release/installer/
 
-  # The Rust engine (src/engine, #389), beside the other jobs: checked, and asked what the tests ask
-  # the Node engine.
+  # The engine (src/engine, #389), beside the other jobs: checked, and all tests that start it; on
+  # macOS with the real login keychain.
   engine:
     needs: proof
     if: >-
@@ -205,8 +198,8 @@ jobs:
         working-directory: src/engine
       - run: npm run test:rust
 
-  # macOS (Apple silicon): both engines built, ad hoc signed and started once, and the menu bar app
-  # around them.
+  # macOS (Apple silicon): the engine built, ad hoc signed and started once, and the menu bar app
+  # around it.
   mac:
     if: github.event_name == 'push' || inputs.run == 'everything' || inputs.run == 'builds'
     runs-on: macos-latest
@@ -221,22 +214,17 @@ jobs:
       - run: npm ci
       - run: npm run build:exe
 
-      # The menu bar app with both engines inside, signed ad hoc; zipped with ditto so the bundle
+      # The menu bar app with the engine inside, signed ad hoc; zipped with ditto so the bundle
       # keeps its links and permissions.
       - run: node scripts/build-mac.mjs
 
-      # The Rust engine answers everything, the setup too, and starts no other.
       - name: Start the app server once
         run: node scripts/check-app.mjs server
 
-      # Open the app as Finder would: the Rust engine starts and answers, the window shows the page,
-      # and quitting stops it.
+      # Open the app as Finder would: the engine starts and answers, the window shows the page, and
+      # quitting stops it.
       - name: Open the app once
         run: node scripts/check-app.mjs app
-
-      # As after a virus scanner took it: the Node engine comes up in its place.
-      - name: Open the app once without the Rust engine
-        run: node scripts/check-app.mjs app-without-rust
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -257,10 +245,10 @@ jobs:
             release/mac/AccountSwitch-mac.zip
             release/mac/appcast.xml
 
-  # The real installs of the setup, asked of the engine that was chosen. Only by hand, and nothing
-  # waits for it: it needs every publisher to answer.
+  # The real installs of the setup. Only by hand, and nothing waits for it: it needs every publisher
+  # to answer.
   installs:
-    if: startsWith(inputs.run, 'installs-')
+    if: inputs.run == 'installs'
     strategy:
       fail-fast: false
       matrix:
@@ -283,7 +271,7 @@ jobs:
 
       - run: npm ci
       - run: npm run build:exe
-      - run: node scripts/check-installs.mjs ${{ inputs.run == 'installs-rust' && 'rust' || 'node' }} ${{ matrix.option }}
+      - run: node scripts/check-installs.mjs ${{ matrix.option }}
 
   # The release, once both builds and every test passed, here or before on the same files. It is a
   # draft, which nobody else sees, until all files of both systems are in it. When this job fails,

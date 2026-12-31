@@ -1,5 +1,4 @@
-//! How something of the setup ends before its time, and what the page says then: `StepStop` of
-//! `install-context.ts`.
+//! How something of the setup ends before its time, and what the page says then.
 
 use std::io;
 

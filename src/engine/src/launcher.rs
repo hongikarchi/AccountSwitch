@@ -20,8 +20,13 @@ use crate::{
 const LIMIT: Duration = Duration::from_secs(10);
 
 /// The whole command line, one fixed text: the folder and the program travel outside it, so nothing
-/// a folder is called can reach cmd's parser as a command. How the two cmds read it, and why each
-/// `^` is there: `LAUNCH_ARGUMENTS` in `src/core/launcher/launcher.ts`.
+/// a folder is called can reach cmd's parser as a command.
+///
+/// The hidden outer cmd expands the title and ComSpec itself, inside quotes, where a value is not parsed
+/// again. `%^NAME%` is a variable no one has, so the outer cmd leaves it and only drops the caret; the
+/// inner cmd then gets `%NAME%` and expands the program path inside its own quotes. Each `^"` is a
+/// literal quote for the inner command line and does not end a quoted part of the outer one. /S makes the
+/// inner cmd strip exactly the outermost pair, whatever the path holds.
 const COMMAND_LINE: &str = r#"/D /S /V:OFF /C "start "%ACCOUNTSWITCH_LAUNCH_TITLE%" "%ComSpec%" /D /S /V:OFF /K ^"^"%^ACCOUNTSWITCH_LAUNCH_PROGRAM%^"^"""#;
 
 /// What the page needs for its buttons.

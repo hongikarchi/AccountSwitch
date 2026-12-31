@@ -1,6 +1,6 @@
 //! What the steps of an install share: what they work with, how they end, the look at a file before it
-//! runs, and whether a program runs. As `install-context.ts`. It starts no step but through `run`, which
-//! knows the file of each kind.
+//! runs, and whether a program runs. It starts no step but through `run`, which knows the file of each
+//! kind.
 
 use std::{
     io,

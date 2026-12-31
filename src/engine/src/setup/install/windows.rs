@@ -1,5 +1,5 @@
-//! What Windows itself gets told: PATH, the variables and the script policy of the user (SPEC 3.5), as
-//! `install-windows.ts`. The writes are scripts of PowerShell.
+//! What Windows itself gets told: PATH, the variables and the script policy of the user (SPEC 3.5). The
+//! writes are scripts of PowerShell.
 
 use serde_json::Value;
 

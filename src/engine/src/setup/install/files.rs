@@ -1,5 +1,5 @@
-//! Everything an install does to the files of this computer: `InstallFiles` of `install-deps.ts`. A test
-//! puts files of its own in the place of the real ones, and every function asks for them first.
+//! Everything an install does to the files of this computer. A test puts files of its own in the
+//! place of the real ones, and every function asks for them first.
 
 use std::{
     fs::{self, File},

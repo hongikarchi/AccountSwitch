@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after } from 'node:test';
-import { content, onPc, paseoWith } from './helpers/ai-settings-pc.mjs';
+import { content, onPc } from './helpers/ai-settings-pc.mjs';
 import { compareRecorded, readable, recordOf } from './helpers/engine/recorded.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 import { hooksOf, switchFacts } from './helpers/setup-facts.mjs';

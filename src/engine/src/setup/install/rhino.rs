@@ -1,4 +1,4 @@
-//! Rhino's settings (SPEC 3.3, 3.8), as `install-rhino.ts`.
+//! Rhino's settings (SPEC 3.3, 3.8).
 
 use super::{
     files::{self, Untouchable},

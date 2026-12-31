@@ -1,4 +1,4 @@
-exports[`the permissions are those that were recorded, and a later start of either engine keeps them 1`] = `
+exports[`the permissions are those that were recorded, and a later start keeps them 1`] = `
 {
   "empty": [
     "AccountSwitch: D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;USER)",

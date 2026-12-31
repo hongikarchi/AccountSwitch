@@ -2,8 +2,6 @@
 // wherever its installer puts it and left alone; installed by winget alone on Windows, and from its
 // signed disk image on macOS (#263). Everything is a fake.
 import assert from 'node:assert/strict';
-import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { findSigned } from '../src/core/setup/install-signed.ts';
 import { stepFromRun } from '../src/ui/setup/setup-sentences.ts';
 import {
   exit as pcExit,
@@ -93,19 +91,6 @@ test('macOS takes ego’s disk image, held to its signature and bundle id, into 
     note: FIRST_RUN,
   });
   assert.match(macItem.description, /한 번 열어 첫 설정을/);
-});
-
-test('only ego’s one address passes the host list, and it needs no lookup', () => {
-  assert.equal(isAllowedDownload(IMAGE), true);
-  for (const url of [
-    'https://cdn.ego.app/setup/macos/x64/egolite.dmg',
-    'https://cdn.ego.app/setup/windows/x64/egoliteSetup.exe',
-    'https://cdn.ego.app.example.com/setup/macos/arm64/egolite.dmg',
-    'http://cdn.ego.app/setup/macos/arm64/egolite.dmg',
-  ])
-    assert.equal(isAllowedDownload(url), false, url);
-  const found = findSigned('ego-mac');
-  assert.deepEqual(found, { url: IMAGE, requirement: REQUIREMENT });
 });
 
 // --- Windows

@@ -1,8 +1,6 @@
 // SPEC 3.10: a Claude Code update that stopped midway, found from the files and put right from the
 // build it was installing. Everything runs on the pretend PC of setup-install-helpers.
 import assert from 'node:assert/strict';
-import { win32 } from 'node:path';
-import { claudeFolders, stuckClaudeUpdate } from '../src/core/setup/claude-update.ts';
 import {
   BIN,
   exit,
@@ -33,15 +31,6 @@ const stuckPc = {
   files: { [BUILD]: 'build 2.1.331', [`${VERSIONS}\\2.1.329`]: 'build 2.1.329' },
 };
 
-/** A folder reader over a list of full paths. */
-function reader(paths) {
-  return {
-    exists: (path) => paths.includes(path),
-    listFiles: (folder) =>
-      paths.filter((path) => win32.dirname(path) === folder).map((path) => win32.basename(path)),
-  };
-}
-
 const scriptRan = (pc) => pc.downloads.includes(INSTALL_SCRIPT);
 const scriptPutsClaude = (request, name, pc) => {
   if (name === 'powershell' && request.args.at(-1).includes('ACCOUNTSWITCH_SCRIPT')) {
@@ -51,35 +40,6 @@ const scriptPutsClaude = (request, name, pc) => {
 };
 
 // --- Finding it
-
-test('the native installer folders are under the home folder', () => {
-  assert.deepEqual(claudeFolders(HOME), { bin: BIN, versions: VERSIONS });
-});
-
-test('no claude.exe, a leftover and a build: stuck, with the newest build by number', () => {
-  const stuck = stuckClaudeUpdate(HOME, reader(stuckPc.present));
-  assert.deepEqual(stuck, {
-    target: CLAUDE,
-    build: BUILD,
-    version: '2.1.331',
-    leftovers: [NEW, OLD],
-  });
-});
-
-test('either leftover alone is enough', () => {
-  for (const leftover of [NEW, OLD])
-    assert.equal(stuckClaudeUpdate(HOME, reader([leftover, BUILD]))?.version, '2.1.331');
-});
-
-test('not stuck when claude.exe is there, when nothing was left over, or with no finished build', () => {
-  assert.equal(stuckClaudeUpdate(HOME, reader([CLAUDE, NEW, OLD, BUILD])), undefined);
-  assert.equal(stuckClaudeUpdate(HOME, reader([BUILD])), undefined);
-  assert.equal(stuckClaudeUpdate(HOME, reader([NEW, OLD])), undefined);
-  // A download still being written is not named by its version alone.
-  assert.equal(stuckClaudeUpdate(HOME, reader([NEW, `${VERSIONS}\\2.1.331.tmp`])), undefined);
-  // Another program's leftovers do not count.
-  assert.equal(stuckClaudeUpdate(HOME, reader([`${BIN}\\uv.exe.old.1`, BUILD])), undefined);
-});
 
 test('the check says the update stopped, and that the accounts are fine', async () => {
   const pc = fakePc(stuckPc);

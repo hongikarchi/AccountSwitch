@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import './helpers/engine/recorded.mjs'; // says where the records are
-import { engine, engineTests, startEngine } from './helpers/engine/start-engine.mjs';
+import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();
 const windows = process.platform === 'win32';
@@ -80,13 +80,12 @@ class NotSet extends Error {}
  * Starts an engine on `folder`, lets it set the permissions, and ends it. Fails with what the engine
  * says when it could not set something. `programs` are scripts in place of the system's.
  */
-async function setPermissions(folder, { env, home, by, ...standIns } = {}) {
+async function setPermissions(folder, { env, home, ...standIns } = {}) {
   const done = join(scratch('done'), 'done');
   const app = await startEngine({
     directory: folder,
     env,
     home,
-    by,
     standIns: { logins: 'files', permissions: done, ...standIns },
   });
   try {
@@ -478,10 +477,10 @@ function permissionsOf(root, paths) {
   return Object.fromEntries(paths.map((path) => [path, next.get(join(basename(root), path))]));
 }
 
-// To the letter, as both engines leave them: `tests/recorded/`. The user is whoever is neither the
-// system nor the administrators, and has another number on every computer.
+// To the letter: `tests/recorded/`. The user is whoever is neither the system nor the administrators,
+// and has another number on every computer.
 test(
-  'the permissions are those that were recorded, and a later start of either engine keeps them',
+  'the permissions are those that were recorded, and a later start keeps them',
   onWindows,
   async (t) => {
     const states = {
@@ -520,7 +519,7 @@ test(
     for (const [name, make] of Object.entries(states)) {
       const place = home();
       const folder = make(place) ?? place.directory;
-      // What the state has, and what is made; the Node engine makes more by and by.
+      // What the state has, and what is made.
       const own = ['profiles', 'launch.json'].map((name) => join(basename(folder), name));
       const there = readdirSync(place.root, { recursive: true });
       const paths = [...new Set(['.', ...own, ...there])].sort();
@@ -532,11 +531,8 @@ test(
         .filter((path) => first[path] !== before[path])
         .map((path) => `${path}: ${first[path].replace(/;;;(?!(?:SY|BA|AC)\))[^)]+/g, ';;;USER')}`);
       for (const path of paths) assert.match(first[path], /^D:/, path);
-      // The other one only while there are two.
-      for (const by of engine === 'rust' ? ['rust', 'node'] : ['node']) {
-        await place.run(folder, { by });
-        assert.deepEqual(all(), first, `${name}, again by ${by}`);
-      }
+      await place.run(folder);
+      assert.deepEqual(all(), first, `${name}, again`);
     }
     t.assert.snapshot(found);
   },

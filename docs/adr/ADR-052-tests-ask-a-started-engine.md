@@ -1,6 +1,6 @@
 # ADR-052 The tests ask a started engine, and only the tests can hand it a stand-in
 
-Status: accepted, 2026-12-27 (#421, part 1 of #389).
+Status: accepted, 2026-12-27 (#421, part 1 of #389). What it says of the Node engine is history: ADR-064.
 
 ## Context
 

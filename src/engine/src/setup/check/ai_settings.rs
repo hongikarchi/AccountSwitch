@@ -1,5 +1,5 @@
-//! What a press of 설치 would do to the AI work settings (SPEC 3.11), as `ai-settings.ts` plans it, for
-//! the row of the page and for the press itself. It only reads; `install/ai_settings.rs` writes.
+//! What a press of 설치 would do to the AI work settings (SPEC 3.11), for the row of the page and for
+//! the press itself. It only reads; `install/ai_settings.rs` writes.
 
 use std::{convert::Infallible, io, time::Duration};
 
@@ -418,7 +418,7 @@ impl Pass {
         let name = text(&self.shipped()["plugin"]);
         let folder = self.join(&[&self.paseo_folder(), "accountswitch", name]);
         let there = config["plugins"].get(name);
-        // As the Node engine: a value that is nothing there counts as none.
+        // A value that is nothing there counts as none.
         let there = there.filter(|it| !it.is_null() && **it != false && **it != 0 && **it != "");
         if there.is_some_and(|it| it.is_object() && it["path"] != folder) {
             // Someone else's of the same name.

@@ -179,14 +179,13 @@ export async function computer(
     answers,
     engine,
     /** Starts the engine, or starts it again after `close`, a stop or an end of its own. */
-    async start(by = engine.by) {
-      const started = await startEngine({ ...engine, by });
-      return pc.use(started, await openPage(started), by);
+    async start() {
+      const started = await startEngine(engine);
+      return pc.use(started, await openPage(started));
     },
     /** Asks this engine from now on, which runs with `engine`. */
-    use(started, ask, by) {
+    use(started, ask) {
       app = started;
-      engine.by = by;
       return Object.assign(pc, { app, ask });
     },
     /** Ends the engine and starts another: it knows what is saved. */
@@ -272,7 +271,7 @@ export async function computer(
     },
     /** How often the engine tried to replace the files that were held. */
     triedHeld: () => (existsSync(at('tried')) ? readFileSync(at('tried'), 'utf8').length : 0),
-    /** What happens to the writes from now on (node-engine.mjs); nothing, without a plan. */
+    /** What happens to the writes from now on (src/engine/src/accounts/stand_ins.rs); nothing, without a plan. */
     plan(plan) {
       for (const name of ['done', 'plan']) rmSync(at(name), { force: true });
       if (plan) put(at('plan'), plan);

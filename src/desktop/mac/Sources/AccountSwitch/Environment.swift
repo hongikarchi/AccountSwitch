@@ -8,6 +8,8 @@ enum Environment {
     static func forEngine() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = loginPath
+        // The engine hands its environment to what it starts, and some of that runs in Node: npm, the
+        // CLIs and their hooks.
         env.removeValue(forKey: "NODE_OPTIONS")
         env.removeValue(forKey: "NODE_PATH")
         return env

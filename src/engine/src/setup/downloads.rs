@@ -1,5 +1,5 @@
 //! Everything that the setup downloads itself, only from the hosts of SPEC 3.3, checked at every
-//! redirect, as `install-download.ts`. `rules` are the `downloads` of the facts.
+//! redirect. `rules` are the `downloads` of the facts.
 
 use std::{
     io::{self, BufWriter, ErrorKind, Write},

@@ -3,14 +3,12 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { controlInstalled, installControl } from '../src/core/setup/window-control.ts';
-import { expandPath } from '../src/core/system/environment.ts';
 import { actionFor, installAll, installPlan, missingItems } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor, stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
 import { checkDeps } from './helpers/check-deps.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
-import { runnerOn } from './helpers/engine/runs.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { setupOn } from './helpers/engine/runs.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import {
   APPDATA,
   exit,
@@ -68,7 +66,7 @@ test('only the three explicit control rows can install or remove the listeners',
   }
 });
 
-/** The step on a pretend PC, by the engine under test. `t` is the test, which closes it. */
+/** The step on a pretend PC, by the engine. `t` is the test, which closes it. */
 function pc(t) {
   const files = memoryFiles();
   const entry = {
@@ -105,7 +103,7 @@ function pc(t) {
     return ok();
   };
   const fake = { files, broken, entry, snapshot, exec };
-  return { files, broken, ...(engine === 'rust' ? rustSteps(t, fake) : nodeSteps(fake)) };
+  return { files, broken, ...steps(t, fake) };
 }
 
 const programs = new Set([PROGRAMS + '\\Rhino 8\\System\\Rhino.exe', 'C:\\cad\\ZWCAD.exe']);
@@ -133,23 +131,11 @@ function checkOn({ files, broken, snapshot, exec }, before = () => undefined) {
   });
 }
 
-function nodeSteps(fake) {
-  const { files, snapshot, exec } = fake;
-  const check = checkOn(fake);
-  const path = (name) => expandPath(name, {}, HOME);
-  const ctx = { deps: { files, check }, path, childEnv: () => ({}), exec };
-  return {
-    apply: (item, replace = false) =>
-      installControl({ ...ctx, item, replace }, (name) => Buffer.from(name)),
-    installed: async (item) => controlInstalled(item.check.host, check, path, snapshot),
-  };
-}
-
 /**
- * The Rust engine does the step only in a run, which looks at the row first and begins only when it
+ * The engine does the step only in a run, which looks at the row first and begins only when it
  * is as its button needs it. So until the step reads its first file, the row looks like that.
  */
-function rustSteps(t, fake) {
+function steps(t, fake) {
   const { files, entry, snapshot } = fake;
   const directory = mkdtempSync(join(tmpdir(), 'accountswitch-control-'));
   let early;
@@ -169,7 +155,7 @@ function rustSteps(t, fake) {
   });
   return {
     async apply(item, replace = false) {
-      runner ??= runnerOn({ check, overrides: { files: own } }, directory);
+      runner ??= setupOn({ check, overrides: { files: own } }, directory);
       const run = await runner;
       early = replace ? looksInstalled(item, entry, snapshot) : { readFile: () => undefined };
       log = '';

@@ -1,5 +1,5 @@
-//! Which installed programs have a newer version (SPEC 3.13), as `updates.ts`. Only version numbers are
-//! read here: an update looks again.
+//! Which installed programs have a newer version (SPEC 3.13). Only version numbers are read here: an
+//! update looks again.
 
 use std::{collections::BTreeMap, sync::Mutex, thread, time::Duration};
 

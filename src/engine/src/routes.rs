@@ -106,7 +106,7 @@ pub fn texts<'a, const N: usize>(
     Ok(values)
 }
 
-/// No longer than the Node engine takes one.
+/// One of a length that a path can have.
 pub fn a_path(text: &str) -> Result<&str, Refused> {
     match text.chars().count() {
         ..=4096 => Ok(text),

@@ -1,6 +1,6 @@
-// `npm run test:changed`: runs the tests that the files changed since origin/main can break, on the
-// Rust engine too when a change can reach it (docs/PLAN.md section 1). Whatever it is unsure of runs
-// everything. `--list` only prints the choice; what follows goes to `node --test`.
+// `npm run test:changed`: runs the tests that the files changed since origin/main can break
+// (docs/PLAN.md section 1). Whatever it is unsure of runs everything. `--list` only prints
+// the choice; what follows goes to `node --test`.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 
 /** A change of these can break any test. */
 const SHARED =
-  /^(package(-lock)?\.json|tsconfig.*\.json|scripts\/changed-tests\.mjs|tests\/helpers\/engine\/.*)$/;
+  /^(package(-lock)?\.json|tsconfig.*\.json|scripts\/(changed|run)-tests\.mjs|tests\/helpers\/engine\/.*)$/;
 /** Nothing runs these. A test that reads one of them names it, and is then chosen for that. */
 const NOT_RUN =
   /^(docs\/|setup-manifest\/README\.md$|assets\/|contracts\/|\.github\/|\.claude\/|src\/(ui|desktop|control)\/|scripts\/|vite\.config\.ts$|[^/]*\.md$|LICENSE$|\.[^/]+$|(paseo|structure)\.json$)/;
@@ -22,43 +22,35 @@ const CONTENT = /^(ai-settings|skill-copies|skills-no-pycache|hook-switch|setup-
  */
 const PARTS = {
   accounts: {
-    files: /^src\/(core|engine\/src)\/accounts\//,
+    files: /^src\/engine\/src\/accounts\//,
     tests:
-      /^(account|auto-switch|default-login|low-usage|quit-during|sign-in-again|signed-out|switch-int|token-refresh|compare-engines)/,
+      /^(account|auto-switch|default-login|low-usage|quit-during|sign-in-again|signed-out|switch-int|token-refresh)/,
   },
   connections: {
-    files: /^src\/(core|engine\/src)\/connections\//,
+    files: /^src\/engine\/src\/connections\//,
     tests: /^(connection-|deploy-login|github-login|secret-store-deploy)/,
   },
   keys: {
-    files: /^src\/(core\/secret-store\.ts$|engine\/src\/keys\/)/,
-    tests: /^(secret-store|compare-engines)/,
+    files: /^src\/engine\/src\/keys\//,
+    tests: /^secret-store/,
   },
   launcher: {
-    files:
-      /^src\/(core\/launcher\/|server\/launcher-routes\.ts$|engine\/src\/(launcher|paseo)\.rs$)/,
+    files: /^src\/engine\/src\/(launcher|paseo)\.rs$/,
     tests: /^launcher/,
   },
   setup: {
-    files: /^src\/(core\/setup\/|server\/setup-routes\.ts$|engine\/src\/setup\/)/,
+    files: /^src\/engine\/src\/setup\//,
     tests: /^setup-/,
   },
 };
 const isFact = (file) => /^setup-manifest\/.+\.(jsonc|ps1|py)$/.test(file);
-/**
- * A fact of the setup is to the tests what gives it out: the catalog, or whatever uses the others. A
- * record is the test that compares with it.
- */
-const asCode = (file) =>
-  isFact(file)
-    ? `src/core/${/\/(catalog|pins)\.jsonc$/.test(file) ? 'setup/manifest' : 'setup-manifest'}.ts`
-    : file.replace(/^tests\/recorded\/(.+)\.snapshot$/, 'tests/$1.test.mjs');
+/** A record is to the tests the test that compares with it. */
+const asCode = (file) => file.replace(/^tests\/recorded\/(.+)\.snapshot$/, 'tests/$1.test.mjs');
 const partOf = (file) => Object.keys(PARTS).find((name) => PARTS[name].files.test(file));
 /** They put the parts together, so what they use says nothing about a part. */
-const WIRING = /^src\/(server\/[^/]+\.ts|core\/cli\.ts|engine\/src\/(main|routes|server)\.rs)$/;
+const WIRING = /^src\/engine\/src\/(main|routes|server)\.rs$/;
 
 const START_ENGINE = 'tests/helpers/engine/start-engine.mjs';
-const RECORDED = 'tests/helpers/engine/recorded.mjs';
 /** The tests' own reader of the facts. */
 const FACTS = 'tests/helpers/setup-facts.mjs';
 const text = (file) => readFileSync(root + file, 'utf8');
@@ -107,41 +99,36 @@ function reached(test) {
   return all;
 }
 
-const engineSource = [...listed('src/core'), ...listed('src/server'), ...listed('src/engine/src')];
+const engineSource = listed('src/engine/src');
 /** The parts that `file` is in or that use it, or undefined when it is in none itself. */
 function partsWith(file) {
+  // Only the setup asks them; the other facts can reach any part.
+  if (/^setup-manifest\/(catalog|pins)\.jsonc$/.test(file)) return new Set(['setup']);
   if (!partOf(file)) return undefined;
   const users = new Set([file]);
   for (const used of users) {
-    // Rust names a module, the others a file.
-    const module = /^src\/engine\/src\/(\w+)/.exec(used)?.[1];
-    for (const user of engineSource) {
-      if (WIRING.test(user) && !partOf(user)) continue;
-      const uses = module
-        ? user.endsWith('.rs') && new RegExp(`\\b${module}::`).test(text(user))
-        : named(user).has(used);
-      if (uses) users.add(user);
-    }
+    const module = /^src\/engine\/src\/(\w+)/.exec(used)[1];
+    for (const user of engineSource)
+      if (!WIRING.test(user) && new RegExp(`\\b${module}::`).test(text(user))) users.add(user);
   }
   const parts = [...users].map(partOf);
   return parts.includes(undefined) ? undefined : new Set(parts);
 }
 
-/** `{ node, rust, why }`: the test files to run on each engine, for these changed files. */
+/** `{ tests, why }`: the test files to run for these changed files. */
 export function testsFor(changed) {
   const tests = readdirSync(root + 'tests')
     .filter((name) => name.endsWith('.test.mjs'))
     .map((name) => 'tests/' + name);
   const engineTests = tests.filter((file) => text(file).includes('engineTests('));
   const reach = new Map(tests.map((file) => [file, reached(file)]));
-  const node = new Set();
-  const rust = new Set();
+  const all = new Set();
   const why = new Map();
   for (const name of changed) {
     const file = asCode(name);
     const chosen = new Set();
     const add = (list) => list.forEach((test) => chosen.add(test));
-    const parted = /^src\/(core|server|engine)\//.test(file);
+    const parted = isFact(file) || file.startsWith('src/engine/');
     let sure = parted || NOT_RUN.test(file);
     add(
       tests.filter((test) =>
@@ -150,44 +137,27 @@ export function testsFor(changed) {
     );
     if (parted) {
       const parts = partsWith(file);
-      const asks = engineTests.filter((test) => {
-        const name = posix.basename(test);
-        const of = Object.keys(PARTS).filter((part) => PARTS[part].tests.test(name));
-        return !parts || !of.length || of.some((part) => parts.has(part));
-      });
-      const isRust = file.startsWith('src/engine/');
-      if (!isRust) add(asks);
-      // The Rust engine has the same facts of the setup, and goes on with what the Node engine wrote.
-      const both = isRust || !parts || parts.has('setup');
-      for (const test of asks) if (both || reach.get(test).has(RECORDED)) rust.add(test);
+      add(
+        engineTests.filter((test) => {
+          const name = posix.basename(test);
+          const of = Object.keys(PARTS).filter((part) => PARTS[part].tests.test(name));
+          return !parts || !of.length || of.some((part) => parts.has(part));
+        }),
+      );
     }
-    if (isFact(name))
-      for (const test of tests.filter((test) => reach.get(test).has(FACTS))) {
-        chosen.add(test);
-        if (engineTests.includes(test)) rust.add(test);
-      }
+    if (isFact(file)) add(tests.filter((test) => reach.get(test).has(FACTS)));
     if (file.startsWith('setup-content/')) {
       add(tests.filter((test) => CONTENT.test(posix.basename(test))));
       sure = true;
     }
-    if (tests.includes(file)) {
-      sure = true;
-      if (engineTests.includes(file)) rust.add(file);
-    }
-    if (/^tests\/helpers\//.test(file) && chosen.size) {
-      sure = true;
-      engineTests.filter((test) => chosen.has(test)).forEach((test) => rust.add(test));
-    }
-    // A test that is gone.
+    if (/^tests\/helpers\//.test(file) && chosen.size) sure = true;
+    // A test, also one that is gone.
     if (/^tests\/[^/]+\.test\.mjs$/.test(file)) sure = true;
-    if (SHARED.test(file) || !sure) {
-      add(tests);
-      engineTests.forEach((test) => rust.add(test));
-    }
-    chosen.forEach((test) => node.add(test));
+    if (SHARED.test(file) || !sure) add(tests);
+    chosen.forEach((test) => all.add(test));
     why.set(name, chosen.size === tests.length ? 'all' : chosen.size);
   }
-  return { node: [...node].sort(), rust: [...rust].sort(), why };
+  return { tests: [...all].sort(), why };
 }
 
 function changedFiles() {
@@ -201,16 +171,10 @@ function changedFiles() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const options = process.argv.slice(2);
-  const { node, rust, why } = testsFor(changedFiles());
+  const { tests, why } = testsFor(changedFiles());
   for (const [file, count] of why) console.log(`${String(count).padStart(4)}  ${file}`);
-  console.log(`\n${node.length} test files\n${node.join('\n')}`);
-  if (rust.length)
-    console.log(`\n${rust.length} of them on the Rust engine too\n${rust.join('\n')}`);
-  if (options.includes('--list')) process.exit();
-  const run = (args) =>
-    spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' }).status ?? 1;
-  const failed =
-    (node.length && run(['--test', ...options, ...node])) ||
-    (rust.length && run(['scripts/check-rust-engine.mjs', ...options, ...rust]));
-  process.exit(failed || 0);
+  console.log(`\n${tests.length} test files\n${tests.join('\n')}`);
+  if (options.includes('--list') || !tests.length) process.exit();
+  const args = ['scripts/run-tests.mjs', ...options, ...tests];
+  process.exit(spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' }).status ?? 1);
 }

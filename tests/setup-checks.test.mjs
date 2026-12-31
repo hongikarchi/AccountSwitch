@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
-import { refreshEnginePath } from '../src/core/setup/check-deps.ts';
-import { versionMatches } from '../src/core/setup/checks.ts';
-import { expandPath, pathHasFolder, rebuildPath } from '../src/core/system/environment.ts';
 import { checkDeps } from './helpers/check-deps.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import { checkFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
@@ -121,15 +118,6 @@ test('a failed registry read keeps the PATH the engine had, and says so', async 
   assert.equal(deps.env.PATH, 'C:\\stale');
   assert.equal(report.pathSource, 'inherited');
   assert.equal(statusOf(report, 'env').status, 'error');
-});
-
-test('a Path key in another letter case is replaced, not doubled', async () => {
-  const { deps } = fakePc();
-  delete deps.env.PATH;
-  deps.env.Path = 'C:\\stale';
-  await refreshEnginePath(deps);
-  assert.equal(deps.env.PATH, undefined);
-  assert.match(deps.env.Path, /^C:\\Windows\\System32;/);
 });
 
 test('a known folder finds a program that is not on PATH, and that is reported', async () => {
@@ -559,7 +547,7 @@ test('a drive that never answers holds up neither the check nor the other drives
   let answer;
   const slow = (deps) => {
     const read = deps.readFileLater;
-    // Long enough for the drive that does answer, also over the connection that the Rust engine asks
+    // Long enough for the drive that does answer, also over the connection that the engine asks
     // on while the computer is busy. The other one never answers, so each check waits this long.
     deps.timeouts.projectsMs = 2000;
     deps.readFileLater = (path) => {
@@ -569,10 +557,10 @@ test('a drive that never answers holds up neither the check nor the other drives
   };
   const files = { 'D:\\a': ENV_ONLY };
   assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
-  // The second folder there is not asked, and neither is the drive in the next check. (Here the Rust
-  // engine is another process for each check; that part is a test of its own in shared_mcp.rs.)
+  // The second folder there is not asked. (Each check here is another process; that the drive is not
+  // asked by the next one either is a test of its own in shared_mcp.rs.)
   assert.match((await leaning(codex, files, slow)).message, /있습니다: D:\\a\. /);
-  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, engine === 'rust' ? 2 : 1);
+  assert.equal(asked.filter((path) => path.startsWith('Q:')).length, 2);
   answer(undefined);
   await new Promise((resolve) => setImmediate(resolve));
   const back = { ...files, 'Q:\\next': ENV_ONLY };
@@ -793,45 +781,6 @@ test('elsewhere than Windows and macOS nothing runs and every item says unsuppor
   assert.equal(calls.length, 0);
   assert.equal(deps.env.PATH, 'C:\\stale');
   assert.ok(report.results.every((result) => result.status === 'unsupported'));
-});
-
-test('versionMatches knows latest, a series, and an exact version', () => {
-  assert.equal(versionMatches('latest', '1.2.3'), true);
-  assert.equal(versionMatches(null, '1.2.3'), true);
-  assert.equal(versionMatches('24.x', '24.15.0'), true);
-  assert.equal(versionMatches('24.x', '241.0.0'), false);
-  assert.equal(versionMatches('3.13.x', '3.13.5'), true);
-  assert.equal(versionMatches('5.2.3', '5.2.3'), true);
-  assert.equal(versionMatches('5.2.3', '5.2.30'), false);
-});
-
-test('rebuildPath is machine then user, expanded, each folder once', () => {
-  const env = { USERPROFILE: HOME };
-  assert.equal(
-    rebuildPath(
-      { machinePath: 'C:\\A;;"C:\\Quoted";', userPath: 'c:\\a;%USERPROFILE%\\b' },
-      env,
-      HOME,
-    ),
-    `C:\\A;C:\\Quoted;${HOME}\\b`,
-  );
-  assert.equal(rebuildPath({ machinePath: null, userPath: '' }, env, HOME), undefined);
-});
-
-test('expandPath fills in known variables and leaves unknown ones', () => {
-  const env = { appdata: 'D:\\Roam' };
-  assert.equal(expandPath('%APPDATA%\\x', env, HOME), 'D:\\Roam\\x');
-  assert.equal(expandPath('%LOCALAPPDATA%\\x', {}, HOME), `${LOCAL}\\x`);
-  assert.equal(expandPath('%ProgramFiles%\\x', {}, HOME), `${PROGRAMS}\\x`);
-  assert.equal(expandPath('%NOPE%\\x', {}, HOME), '%NOPE%\\x');
-  assert.equal(expandPath('%DOCUMENTS%\\x', {}, HOME, 'E:\\Docs'), 'E:\\Docs\\x');
-  assert.equal(expandPath('%DOCUMENTS%\\x', {}, HOME), `${HOME}\\Documents\\x`);
-});
-
-test('pathHasFolder ignores letter case and a trailing backslash', () => {
-  assert.equal(pathHasFolder('C:\\A;C:\\B\\', 'c:\\b'), true);
-  assert.equal(pathHasFolder('C:\\A', 'C:\\A\\sub'), false);
-  assert.equal(pathHasFolder(null, 'C:\\A'), false);
 });
 
 const ZWCAD = (version) => `${PROGRAMS}\\ZWSOFT\\ZWCAD ${version}\\`;
