@@ -296,11 +296,12 @@ namespace AccountSwitch.Desktop
 
         public void ShowProblem(string text)
         {
-            // Without WebView2 nothing can be shown anyway, so that stays the one thing to solve.
-            if (missing != null) return;
             problem.Text = text;
             int page = text.IndexOf(Engine.DownloadPage, StringComparison.Ordinal);
             problem.LinkArea = page < 0 ? new LinkArea(0, 0) : new LinkArea(page, Engine.DownloadPage.Length);
+            // Without WebView2 nothing can be shown anyway, so that stays the one thing to solve.
+            // Initialize shows this once it is there.
+            if (missing != null) return;
             problem.Visible = true;
             view.Visible = false;
             if (!Visible && !context.Quitting) Show();
