@@ -3,9 +3,9 @@
 
 use serde_json::{json, Value};
 
-use super::step::{judge, Call, Context, Outcome};
+use super::step::{self, judge, Call, Context, Outcome};
 use crate::setup::{
-    check::{text, texts},
+    check::{list, text, texts},
     stop::Stop,
 };
 
@@ -27,10 +27,39 @@ fn packages<'a>(context: &'a Context, step: &'a Value) -> impl Iterator<Item = &
     })
 }
 
+/// Microsoft's C++ runtime, by the first step after which its file is there (SPEC 3.3). Only the file
+/// says so: "a newer one is there" has an exit code of its own. Gives what to say along when the item is
+/// installed.
+fn bring_runtime(context: &Context, steps: &Value) -> Result<Option<String>, Stop> {
+    for step in list(steps) {
+        context.go_on()?;
+        let outcome = step::run(context, step)?;
+        if context.pass.has_runtime(&context.item["check"]) {
+            return Ok(outcome.note);
+        }
+        if let Some(stop) = outcome.stop {
+            return Err(stop);
+        }
+    }
+    let message = "Microsoft C++ 지원 파일을 설치하지 못했습니다. 로그를 확인해 보세요.";
+    Err(Stop::failed("RUNTIME_FAILED", message))
+}
+
 pub fn pip(context: &Context, step: &Value) -> Result<Outcome, Stop> {
     let folders = &context.item["check"]["knownFolders"];
     let launcher = context.pass.find(text(&step["launcher"]), folders, None);
     let launcher = launcher.ok_or_else(python_missing)?;
+    let mut note = None;
+    if !context.pass.has_runtime(&context.item["check"]) {
+        note = bring_runtime(context, &step["runtime"])?;
+        if list(&context.precheck["missingPackages"]).is_empty() {
+            return Ok(Outcome {
+                note,
+                ..Outcome::ran()
+            });
+        }
+        context.go_on()?;
+    }
     let version = format!("-{}", text(&step["python"]));
     let mut arguments = vec![version.as_str(), "-m", "pip", "--disable-pip-version-check"];
     arguments.extend(["--no-input", "install"]);
@@ -40,7 +69,8 @@ pub fn pip(context: &Context, step: &Value) -> Result<Outcome, Stop> {
         arguments,
         ..Call::default()
     })?;
-    judge(ended, &Value::Null)
+    let judged = judge(ended, &Value::Null)?;
+    Ok(Outcome { note, ..judged })
 }
 
 /// uv, on PATH or in the folders of the step. Without it the item ends with this message.

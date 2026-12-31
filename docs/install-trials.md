@@ -36,7 +36,7 @@ On a PC or in Windows Sandbox (what has run and what has not is in the issue):
 
 The Sandbox cannot prove these; they need the user on a real PC:
 
-- 아니요 on a real prompt for `msiexec` and the Python bundle (1602 or 1223, SPEC 3.6). Reports say the Sandbox runs without a prompt.
+- 아니요 on a real prompt for `msiexec`, the Python bundle and the C++ runtime (1602 or 1223, SPEC 3.6). Reports say the Sandbox runs without a prompt.
 - In a disposable Windows installation, test #318 with Rhino and Blender closed. Verify all backups before checking the removed Yak packages, Blender scripts and launcher. Check fast control still works.
 - Disable the add-on once and confirm the module name leaves `userpref.blend` (SPEC 3.3).
 

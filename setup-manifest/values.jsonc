@@ -80,7 +80,7 @@
     "winget": [2316632332],
     // The Inno Setup fallback of Git.
     "inno": [2],
-    // msiexec and the Python bundle: **verify** by pressing 아니요 once (#2).
+    // msiexec and the bundles of Python and the C++ runtime: **verify** by pressing 아니요 once (#2).
     "msi": [1602, 1223]
   },
 

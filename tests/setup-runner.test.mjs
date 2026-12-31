@@ -42,6 +42,7 @@ import {
   LAUNCHER,
   LAUNCHER_COMMAND,
   RHINOMCP_ROOT,
+  RUNTIME,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
@@ -1029,7 +1030,7 @@ const pipInstalls = (request, name, pc) => {
 test('py-packages installs only what the check found missing, in one pip call', () =>
   withRunner(
     {
-      present: [PY],
+      present: [PY, RUNTIME],
       pip: PY_PACKAGES.filter(
         (name) => !['beautifulsoup4', 'python-dotenv', 'rtree', 'trimesh'].includes(name),
       ),
@@ -1053,7 +1054,7 @@ test('py-packages installs only what the check found missing, in one pip call', 
   ));
 
 test('the Python packages need Python, and all of them install at once when it is there', () =>
-  withRunner({ present: [PY], on: pipInstalls }, async ({ runner, pc }) => {
+  withRunner({ present: [PY, RUNTIME], on: pipInstalls }, async ({ runner, pc }) => {
     await runner.start(auto('py-packages'));
     await runner.settled();
     assert.equal(statusOf(runner.progress(), 'py-packages'), 'done');
@@ -1061,6 +1062,114 @@ test('the Python packages need Python, and all of them install at once when it i
     assert.equal(installs.length, 1);
     assert.deepEqual(installs[0].args.slice(-PY_PACKAGES.length), PY_PACKAGES);
   }));
+
+/**
+ * Installs the Python packages where the C++ runtime is missing. `winget` and `own`: the exit codes of
+ * winget and of Microsoft's own installer, and `brings` which of them puts the file there.
+ */
+async function withoutRuntime({ winget = 0, own = 0, brings, pip = [], fetch }) {
+  let result;
+  await withRunner(
+    {
+      present: [PY],
+      pip,
+      fetch,
+      on: (request, name, pc) => {
+        const code = { winget, vc_redist: own }[name.replace(/^.*(vc_redist).*$/, '$1')];
+        if (code === undefined) return pipInstalls(request, name, pc);
+        if (brings === name.replace(/^.*(vc_redist).*$/, '$1')) pc.add(RUNTIME);
+        return exit(code);
+      },
+    },
+    async ({ runner, pc }) => {
+      await runner.start(auto('py-packages'));
+      await until(() => ['waiting', 'finished'].includes(runner.progress().phase));
+      const { status, reason, message } = itemOf(runner.progress(), 'py-packages');
+      // What ran, in order, but for the checks.
+      const ran = pc.calls
+        .map(({ program, args }) => [win32.basename(program), args])
+        .filter(([, args]) => args.some((it) => /^\/?install$/.test(it)))
+        .map(([name]) => (/vc_redist/i.test(name) ? 'own' : name.replace('.exe', '')));
+      result = {
+        status,
+        reason,
+        message,
+        ran,
+        downloads: pc.downloads,
+        winget: pc.named('winget'),
+      };
+    },
+  );
+  return result;
+}
+
+test("winget brings Microsoft's C++ runtime before pip", async () => {
+  const { status, message, ran, winget } = await withoutRuntime({ brings: 'winget' });
+  assert.deepEqual([status, message, ran], ['done', undefined, ['winget', 'py']]);
+  assert.equal(winget[0].args[2], 'Microsoft.VCRedist.2015+.x64');
+});
+
+test('with every package there, only the C++ runtime is installed', async () => {
+  const { status, ran } = await withoutRuntime({ brings: 'winget', pip: PY_PACKAGES });
+  assert.deepEqual([status, ran], ['done', ['winget']]);
+});
+
+test("Microsoft's own installer of the C++ runtime comes after winget", async () => {
+  for (const own of [0, 1638]) {
+    const { status, ran, downloads } = await withoutRuntime({
+      winget: 1,
+      own,
+      brings: 'vc_redist',
+    });
+    assert.deepEqual([status, ran], ['done', ['winget', 'own', 'py']], own);
+    assert.equal(downloads.length, 1);
+    assert.match(
+      downloads[0],
+      /^https:\/\/download\.visualstudio\.microsoft\.com\/.*\/VC_redist\.x64\.exe$/,
+    );
+  }
+});
+
+test('a C++ runtime that is there counts, whatever winget says; a restart is told', async () => {
+  // INSTALL_DOWNGRADE: a newer one is there.
+  const newer = await withoutRuntime({ winget: 0x8a15010e, brings: 'winget' });
+  assert.deepEqual([newer.status, newer.ran], ['done', ['winget', 'py']]);
+  const note = 'PC를 다시 시작해야 설치가 마무리됩니다.';
+  // INSTALL_REBOOT_REQUIRED_TO_FINISH
+  const restart = await withoutRuntime({ winget: 0x8a150109, brings: 'winget' });
+  assert.deepEqual([restart.status, restart.message], ['done', note]);
+  const own = await withoutRuntime({ winget: 1, own: 3010, brings: 'vc_redist' });
+  assert.deepEqual([own.status, own.message], ['done', note]);
+});
+
+test('without the C++ runtime pip does not run, and the row says why', async () => {
+  const cases = [
+    [{ winget: 2316632332 }, 'failed', 'ELEVATION_DECLINED', ['winget']],
+    [{ winget: 1, own: 1602 }, 'failed', 'ELEVATION_DECLINED', ['winget', 'own']],
+    [{ winget: 1, own: 1223 }, 'failed', 'ELEVATION_DECLINED', ['winget', 'own']],
+    [{ winget: 0x8a15010f }, 'needs-user', 'WINGET_BLOCKED_BY_POLICY', ['winget']],
+    [{ winget: 1, own: 3010 }, 'needs-user', 'REBOOT_PENDING', ['winget', 'own']],
+    [{ winget: 1, own: 1638 }, 'failed', 'RUNTIME_FAILED', ['winget', 'own']],
+    [{}, 'failed', 'RUNTIME_FAILED', ['winget', 'own']],
+    [
+      { winget: 1, fetch: async () => new Response('other') },
+      'failed',
+      'HASH_MISMATCH',
+      ['winget'],
+    ],
+    [
+      { winget: 1, fetch: async () => new Response('', { status: 404 }) },
+      'failed',
+      'DOWNLOAD_FAILED',
+      ['winget'],
+    ],
+  ];
+  for (const [options, ...expected] of cases) {
+    const { status, reason, message, ran } = await withoutRuntime(options);
+    assert.deepEqual([status, reason, ran], expected);
+    assert.match(message, /[가-힣]/);
+  }
+});
 
 // --- env
 
@@ -1839,6 +1948,7 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
             pc.add(NPM_CLI);
           }
           if (id === 'Python.Python.3.13') pc.add(PY);
+          if (id === 'Microsoft.VCRedist.2015+.x64') pc.add(RUNTIME);
           return ok();
         }
         if (name === 'powershell' && request.env?.ACCOUNTSWITCH_SCRIPT) {

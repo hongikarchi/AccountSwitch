@@ -192,12 +192,15 @@ function checkEnvironment(
   };
 }
 
+const NO_RUNTIME = 'Microsoft C++ 지원 파일이 없어서 일부 패키지를 쓸 수 없습니다.';
+
 async function checkPip(
   context: Context,
   spec: Extract<CheckSpec, { kind: 'pip' }>,
 ): Promise<Outcome> {
+  const noRuntime = context.deps.exists(context.path(spec.runtime)) ? {} : { message: NO_RUNTIME };
   const launcher = resolveProgram(context, spec.launcher, spec.knownFolders);
-  if (!launcher) return { status: 'missing', missingPackages: spec.packages };
+  if (!launcher) return { status: 'missing', missingPackages: spec.packages, ...noRuntime };
   const result = await context.run(
     commandOf(
       context,
@@ -212,7 +215,8 @@ async function checkPip(
     [...result.stdout.matchAll(/^Name:\s*(.+)$/gm)].map((match) => packageKey(match[1])),
   );
   const missing = spec.packages.filter((name) => !found.has(packageKey(name)));
-  return missing.length ? { status: 'missing', missingPackages: missing } : { status: 'installed' };
+  if (missing.length) return { status: 'missing', missingPackages: missing, ...noRuntime };
+  return { status: noRuntime.message ? 'missing' : 'installed', ...noRuntime };
 }
 
 export const FIND_PACKAGES: string = checkFacts.findPackages;

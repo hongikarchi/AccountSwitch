@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { checkFacts, installFacts } from '../src/core/setup-manifest.ts';
 import { catalog, PINS } from '../src/core/setup/manifest.ts';
+import { installSteps } from './helpers/setup-install-helpers.mjs';
 
 const byId = new Map(catalog.items.map((item) => [item.id, item]));
 
@@ -125,9 +126,8 @@ test('one Python item checks and installs every package, in one go (#155)', () =
 });
 
 test('every winget step has the standard flags and the declined exit code', () => {
-  const steps = catalog.items.flatMap((item) => item.install.steps);
-  const wingets = steps.filter((step) => step.kind === 'winget');
-  assert.equal(wingets.length, 7);
+  const wingets = installSteps.filter((step) => step.kind === 'winget');
+  assert.equal(wingets.length, 8);
   for (const step of wingets) {
     assert.deepEqual(step.args.slice(0, 9), [
       'install',
@@ -143,7 +143,7 @@ test('every winget step has the standard flags and the declined exit code', () =
     assert.deepEqual(step.declinedExitCodes, [2316632332]);
     assert.match(step.program, /^%LOCALAPPDATA%\\Microsoft\\WindowsApps\\winget\.exe$/);
   }
-  for (const step of steps.filter((s) => s.kind === 'download-installer'))
+  for (const step of installSteps.filter((s) => s.kind === 'download-installer'))
     assert.ok(step.declinedExitCodes.length > 0, step.url);
 });
 
@@ -153,14 +153,14 @@ test('every download comes from a host the spec allows', () => {
     'www.python.org',
     'github.com',
     'download.blender.org',
+    'download.visualstudio.microsoft.com',
     'claude.ai',
     'astral.sh',
   ]);
-  const urls = catalog.items
-    .flatMap((item) => item.install.steps)
+  const urls = installSteps
     .filter((step) => step.kind !== 'manual' && step.url)
     .map((step) => step.url);
-  assert.equal(urls.length, 4);
+  assert.equal(urls.length, 5);
   for (const url of urls) {
     assert.equal(new URL(url).protocol, 'https:', url);
     assert.ok(allowed.has(new URL(url).hostname), url);

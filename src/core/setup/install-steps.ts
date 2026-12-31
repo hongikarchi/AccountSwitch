@@ -40,7 +40,7 @@ import { applyEnvironment } from './install-windows.ts';
 import { findLatest } from './install-latest.ts';
 import { removeRetiredMcp } from './retired-mcp.ts';
 import { removeSharedMcp } from './install-shared-mcp.ts';
-import type { InstallStep } from './types.ts';
+import type { CheckSpec, InstallStep } from './types.ts';
 import { isNewer, plainVersion } from './versions.ts';
 
 // One install step of the manifest. Commands go through the runner, with no shell, and a program by
@@ -264,9 +264,31 @@ async function runNpm(context: StepContext, step: Extract<InstallStep, { kind: '
   );
 }
 
-async function runPip(context: StepContext, step: Extract<InstallStep, { kind: 'pip' }>) {
+/**
+ * SPEC 3.3: Microsoft's C++ runtime, by the first step after which its file is there. Only the file
+ * says so: "a newer one is there" has an exit code of its own. Returns what to say along with `done`.
+ */
+async function bringRuntime(context: StepContext, steps: InstallStep[], isThere: () => boolean) {
+  for (const step of steps) {
+    if (context.cancelSignal.aborted) throw new StepStop('failed', 'CANCELLED', CANCELLED_MESSAGE);
+    const { note, stop } = await executeStep(context, step);
+    if (isThere()) return note;
+    if (stop) throw new StepStop(stop.status, stop.reason, stop.message);
+  }
+  throw new StepStop(
+    'failed',
+    'RUNTIME_FAILED',
+    'Microsoft C++ 지원 파일을 설치하지 못했습니다. 로그를 확인해 보세요.',
+  );
+}
+
+async function runPip(
+  context: StepContext,
+  step: Extract<InstallStep, { kind: 'pip' }>,
+): Promise<StepResult> {
   const { check } = context.deps;
-  const folders = context.item.check.kind === 'pip' ? context.item.check.knownFolders : [];
+  const spec = context.item.check as Extract<CheckSpec, { kind: 'pip' }>;
+  const folders = spec.knownFolders;
   const launcher = findProgram(step.launcher, folders.map(context.path), check.env, check.exists);
   if (!launcher)
     throw new StepStop('failed', 'PYTHON_MISSING', 'Python을 찾지 못했습니다. 먼저 설치하세요.');
@@ -274,7 +296,14 @@ async function runPip(context: StepContext, step: Extract<InstallStep, { kind: '
   const packages = context.precheck.missingPackages?.length
     ? context.precheck.missingPackages
     : step.packages;
-  return judge(
+  const isThere = () => check.exists(context.path(spec.runtime));
+  let note: string | undefined;
+  if (!isThere()) {
+    note = await bringRuntime(context, step.runtime, isThere);
+    if (!context.precheck.missingPackages?.length) return { ran: true, note };
+    if (context.cancelSignal.aborted) throw new StepStop('failed', 'CANCELLED', CANCELLED_MESSAGE);
+  }
+  const judged = judge(
     await context.exec({
       program: launcher,
       args: [
@@ -288,6 +317,7 @@ async function runPip(context: StepContext, step: Extract<InstallStep, { kind: '
       ],
     }),
   );
+  return { ...judged, note };
 }
 
 /** uv replaces itself, which works while it runs; its install script does not (SPEC 3.13). */

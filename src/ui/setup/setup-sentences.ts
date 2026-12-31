@@ -230,8 +230,9 @@ const line = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' 
 
 function isPartial(item: SetupItem, result: CheckResult) {
   if (result.parts?.some((part) => part.ok)) return true;
-  const total = item.check.kind === 'pip' ? item.check.packages.length : 0;
-  return !!result.missingPackages?.length && result.missingPackages.length < total;
+  // With every package there, the C++ runtime is what is missing (SPEC 3.3).
+  const missing = result.missingPackages?.length ?? 0;
+  return item.check.kind === 'pip' && missing < item.check.packages.length;
 }
 
 function checkMeta(item: SetupItem, result: CheckResult) {
