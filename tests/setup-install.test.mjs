@@ -17,8 +17,8 @@ import {
 import { describeCommand, readLogTail, redactLog } from '../src/core/setup/install-log.ts';
 import { readOnlyWarningOn, setReadOnlyWarning } from '../src/core/setup/rhino-xml.ts';
 import { appendPathEntry } from '../src/core/setup/install-windows.ts';
-import { catalog } from '../src/core/setup/manifest.ts';
 import { installSteps, memoryFiles } from './helpers/setup-install-helpers.mjs';
+import { catalog } from './helpers/setup-facts.mjs';
 
 // --- Hosts (SPEC 3.3)
 

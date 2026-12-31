@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { versionMatches } from '../src/core/setup/checks.ts';
 import { findLatest } from '../src/core/setup/install-latest.ts';
-import { catalog } from '../src/core/setup/manifest.ts';
 import {
   exit,
   itemOf,
@@ -15,6 +14,7 @@ import {
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 

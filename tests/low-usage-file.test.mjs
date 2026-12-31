@@ -13,7 +13,6 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { LOW_USAGE_NOTICE, withHooks } from '../src/core/setup/own-hooks.ts';
 import {
   CLAUDE,
   CODEX,
@@ -26,15 +25,16 @@ import {
   until,
 } from './helpers/accounts.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { hooksOf, switchFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
 /** The switch of the notice: both engines look for the hook. */
 function notice(pc, on) {
-  const hook = join(pc.home, '.claude', 'skills', ...LOW_USAGE_NOTICE.script);
+  const hook = join(pc.home, '.claude', 'skills', switchFacts.lowUsageNotice.script);
   put(
     join(pc.home, '.claude', 'settings.json'),
-    on ? withHooks({}, hook, LOW_USAGE_NOTICE).settings : {},
+    on ? { hooks: hooksOf(switchFacts.lowUsageNotice, hook) } : {},
   );
 }
 

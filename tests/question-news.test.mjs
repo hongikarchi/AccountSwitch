@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { listen } from '../src/server/listen.ts';
+import { listen } from './helpers/listen.mjs';
 import { FAKE_SECURITY, writeStore } from './helpers/key-store.mjs';
 
 // The script that tells project-manager a question waits (SPEC 3.11, ADR-045), against a receiver

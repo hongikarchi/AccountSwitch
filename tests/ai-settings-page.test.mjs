@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catalog } from '../src/core/setup/manifest.ts';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import {
   actionFor,
@@ -15,6 +14,7 @@ import {
   isOwnRowGroup,
 } from '../src/ui/setup/setup-logic.ts';
 import { checkSummary, isSettled, stepFromCheck } from '../src/ui/setup/setup-sentences.ts';
+import { catalog } from './helpers/setup-facts.mjs';
 
 // The catalog as the engine sends it on each platform (SPEC 1, 3.11). The item is added here while
 // the manifest does not have it yet, so these tests hold before and after it does.

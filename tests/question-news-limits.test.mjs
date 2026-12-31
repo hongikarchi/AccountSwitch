@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { FAKE_SECURITY, writeStore } from './helpers/key-store.mjs';
-import { listen } from '../src/server/listen.ts';
+import { listen } from './helpers/listen.mjs';
 
 // Whatever the script of the waiting questions waits for, it ends, and leaves no process (SPEC
 // 3.11, ADR-045). A file of its own because one wait takes 30 seconds. All data is made up.

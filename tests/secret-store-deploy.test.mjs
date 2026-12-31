@@ -12,7 +12,7 @@ import { createServer as createTcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { listen } from '../src/server/listen.ts';
+import { listen } from './helpers/listen.mjs';
 import { engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 import { FAKE_SECURITY, openStore, writeStore } from './helpers/key-store.mjs';
 import {

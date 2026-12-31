@@ -123,13 +123,13 @@ export const engineTests = () => ({ test, before });
 
 /** The pretend PC `pc` for the Rust engine, as node-engine.mjs makes it for its own. */
 async function answersFor(pc, dataDirectory) {
-  const [{ pretendPc }, { realCheckDeps }, { answerFor }] = await Promise.all([
+  const [{ pretendPc }, { checkDeps }, { answerFor }] = await Promise.all([
     import('./pretend-pc.mjs'),
-    import('../../../src/core/setup/check-deps.ts'),
+    import('../check-deps.mjs'),
     import('./pc-answers.mjs'),
   ]);
   const { checks, install } = pretendPc(pc);
-  const deps = realCheckDeps({ dataDirectory, ...checks });
+  const deps = checkDeps({ dataDirectory, ...checks });
   const answers = await answerFor(deps, undefined, { files: install?.files });
   Object.assign(answers.pc, { stopGraceMs: install?.stopGraceMs });
   return answers;

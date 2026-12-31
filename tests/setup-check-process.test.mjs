@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -13,9 +14,9 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { realCheckDeps } from '../src/core/setup/check-deps.ts';
 import { checkInOwnProcess } from '../src/core/setup/check-process.ts';
-import { catalogFor } from '../src/core/setup/manifest.ts';
 import { SetupService } from '../src/core/setup/service.ts';
 import {
   engine as tested,
@@ -23,6 +24,7 @@ import {
   RUST_ENGINE,
   startEngine,
 } from './helpers/engine/start-engine.mjs';
+import { catalogFor } from './helpers/setup-facts.mjs';
 
 const { test: engineTest } = engineTests();
 /** The Rust engine checks without a process (ADR-061); its own tests are in setup-engine.test.mjs. */
@@ -262,10 +264,7 @@ engineTest("the engine's program checks everything and ends", real, async () => 
     CODEX_HOME: join(home, 'codex'),
     ACCOUNTSWITCH_DATA: directory,
   };
-  const program = tested === 'rust' ? [RUST_ENGINE] : [process.execPath, MAIN];
-  program.push('--setup-check');
-  const service = new SetupService(directory, queue(), { env, home }, {}, program);
-  const { results } = await service.check();
+  const { results } = await (tested === 'rust' ? rustCheck(env) : nodeCheck(directory, env));
   assert.deepEqual(
     results.map(({ id }) => id),
     catalogFor(process.platform).items.map(({ id }) => id),
@@ -273,8 +272,20 @@ engineTest("the engine's program checks everything and ends", real, async () => 
   const claude = results.find(({ id }) => id === 'claude');
   assert.deepEqual([claude.status, claude.foundVersion], ['installed', '9.8.7']);
   assert.equal(results.find(({ id }) => id === 'ai-settings').status, 'missing');
-  await service.close();
 });
+async function rustCheck(env) {
+  const { stdout } = await promisify(execFile)(RUST_ENGINE, ['--setup-check'], { env });
+  return JSON.parse(stdout).report;
+}
+async function nodeCheck(directory, env) {
+  const program = [process.execPath, MAIN, '--setup-check'];
+  const service = new SetupService(directory, queue(), { env, home: env.HOME }, {}, program);
+  try {
+    return await service.check();
+  } finally {
+    await service.close();
+  }
+}
 
 for (const end of ['is told to stop', 'is killed'])
   engineTest(`nothing of a check is left when the engine ${end}`, real, async (t) => {

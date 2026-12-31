@@ -3,12 +3,11 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { realCheckDeps } from '../src/core/setup/check-deps.ts';
-import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { controlInstalled, installControl } from '../src/core/setup/window-control.ts';
 import { expandPath } from '../src/core/system/environment.ts';
 import { actionFor, installAll, installPlan, missingItems } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor, stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
+import { checkDeps } from './helpers/check-deps.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { runnerOn } from './helpers/engine/runs.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
@@ -23,6 +22,7 @@ import {
   PROGRAMS,
   until,
 } from './helpers/setup-install-helpers.mjs';
+import { catalog, PINS } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
@@ -112,7 +112,7 @@ const programs = new Set([PROGRAMS + '\\Rhino 8\\System\\Rhino.exe', 'C:\\cad\\Z
 
 /** What a check sees. `before` answers instead of the PC, for as long as it gives something. */
 function checkOn({ files, broken, snapshot, exec }, before = () => undefined) {
-  return realCheckDeps({
+  return checkDeps({
     platform: 'win32',
     env: { ProgramFiles: PROGRAMS },
     home: HOME,
@@ -129,7 +129,6 @@ function checkOn({ files, broken, snapshot, exec }, before = () => undefined) {
       const early = before();
       return early ? early.readFile(file) : files.read(file);
     },
-    executable: () => undefined,
     exclusive: (task) => task(),
   });
 }
@@ -260,10 +259,9 @@ test('install, verify and remove on a fake PC, keeping sibling hosts and unrelat
 test('a matching file without an install receipt remains unowned', async (t) => {
   const { files, apply } = pc(t);
   const item = controls.find((x) => x.group === 'rhino');
-  const path = expandPath('%LOCALAPPDATA%\\AccountSwitch\\control\\control.exe', {}, HOME);
-  files.write(path, 'control.exe');
+  files.write(SENDER, 'control.exe');
   await assert.rejects(apply(item));
-  assert.deepEqual([...files.store.keys()], [path]);
+  assert.deepEqual([...files.store.keys()], [SENDER]);
 });
 
 test('upgrade the released Rhino package beside a loaded copy and roll back a failed switch', async (t) => {

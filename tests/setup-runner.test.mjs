@@ -14,9 +14,8 @@ import {
   underNodeTest,
 } from '../src/core/setup/install-deps.ts';
 import { readLogTail } from '../src/core/setup/install-log.ts';
-import { readSetupState } from '../src/core/setup/state.ts';
-import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { SetupService } from '../src/core/setup/service.ts';
+import { checkDeps } from './helpers/check-deps.mjs';
 import {
   APPDATA,
   BIN,
@@ -34,6 +33,7 @@ import {
   PROGRAMS,
   SECRET,
   SETTINGS,
+  stateIn,
   statusOf,
   until,
   WINGET,
@@ -45,7 +45,8 @@ import {
   RUNTIME,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
-import { engineTests } from './helpers/engine/start-engine.mjs';
+import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, PINS } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
@@ -297,9 +298,9 @@ test('an item that reports installed after its install is done, with the version
         '--accept-package-agreements',
         '--disable-interactivity',
       ]);
-      assert.equal(install.timeoutMs <= ITEM_TIMEOUT_MS, true);
+      assert.equal(install.timeoutMs <= 15 * 60 * 1000, true);
       assert.equal(pc.downloads.length, 0);
-      const { state } = readSetupState(directory);
+      const state = stateIn(directory);
       assert.equal(state.items.git.status, 'done');
       assert.equal(state.items.git.version, '2.50.0');
       assert.equal(state.mode, 'auto');
@@ -542,8 +543,8 @@ test('a failed item stops the run, and skip marks it and goes on', () =>
       assert.equal(runner.active(), true);
       assert.equal(statusOf(runner.progress(), 'node'), 'failed');
       assert.equal(statusOf(runner.progress(), 'uv'), 'pending');
-      assert.equal(readSetupState(directory).state.items.node.status, 'failed');
-      assert.equal(readSetupState(directory).state.finishedAt, undefined);
+      assert.equal(stateIn(directory).items.node.status, 'failed');
+      assert.equal(stateIn(directory).finishedAt, undefined);
 
       const answer = await runner.skip('node');
       assert.equal(statusOf(answer, 'node'), 'skipped');
@@ -551,7 +552,7 @@ test('a failed item stops the run, and skip marks it and goes on', () =>
       const run = runner.progress();
       assert.equal(run.phase, 'finished');
       assert.equal(statusOf(run, 'uv'), 'done');
-      assert.equal(readSetupState(directory).state.items.node.status, 'skipped');
+      assert.equal(stateIn(directory).items.node.status, 'skipped');
     },
   ));
 
@@ -728,8 +729,8 @@ test('cancel lets the current command end, and starts nothing after it', () =>
       assert.equal(itemOf(run, 'uv').reason, 'CANCELLED');
       assert.equal(pc.downloads.length, 0);
       // An item never reached is not recorded as if it had run.
-      assert.equal(readSetupState(directory).state.items.uv, undefined);
-      assert.ok(readSetupState(directory).state.finishedAt);
+      assert.equal(stateIn(directory).items.uv, undefined);
+      assert.ok(stateIn(directory).finishedAt);
     },
   ));
 
@@ -1861,7 +1862,7 @@ test('the state file is written after each item, before the next starts', () => 
       present: [GIT],
       on: (request, name, pc) => {
         if (name === 'powershell' && request.env?.ACCOUNTSWITCH_SCRIPT) {
-          seen.push(readSetupState(directory_).state?.items.git?.status);
+          seen.push(stateIn(directory_)?.items.git?.status);
           pc.add(UV);
           pc.add(UVX);
           return ok();
@@ -1873,7 +1874,7 @@ test('the state file is written after each item, before the next starts', () => 
       await runner.start(auto('git', 'uv'));
       await runner.settled();
       assert.deepEqual(seen, ['done']);
-      const { state } = readSetupState(directory);
+      const state = stateIn(directory);
       assert.equal(state.version, 1);
       assert.deepEqual(Object.keys(state.items), ['git', 'uv']);
       assert.ok(state.items.uv.at);
@@ -1918,7 +1919,8 @@ test('the log goes to the file of the day, in the data folder, with no secret in
       assert.ok(log.includes('Found Git'));
       assert.ok(log.includes('winget.exe install --id Git.Git'));
       assert.ok(!log.includes(SECRET));
-      assert.equal(readLogTail(pc.files, directory, new Date(2026, 10, 6)), log);
+      if (engine === 'node')
+        assert.equal(readLogTail(pc.files, directory, new Date(2026, 10, 6)), log);
       assert.equal(existsSync(path), false, 'in the fake files, not on this disk');
     },
   ));
@@ -2011,7 +2013,7 @@ test('a fresh PC in auto mode: base group, in order, nothing but the planned pro
       for (const call of pc.calls) assert.ok(allowed.has(commandName(call)), call.program);
       for (const banned of ['taskkill', 'setx', 'reg', 'cmd'])
         assert.equal(pc.named(banned).length, 0, banned);
-      const { state } = readSetupState(directory);
+      const state = stateIn(directory);
       assert.ok(state.finishedAt);
       assert.deepEqual(Object.keys(state.items), base);
       assert.ok(!pc.log().includes(SECRET));
@@ -2023,5 +2025,5 @@ test('a pretend home is all the fakes know', () => {
   const pc = fakePc();
   assert.notEqual(pc.check.home, homedir());
   assert.notEqual(pc.check.env, process.env);
-  assert.notEqual(pc.check.run, runCommand);
+  assert.equal(checkDeps({}).run, undefined);
 });

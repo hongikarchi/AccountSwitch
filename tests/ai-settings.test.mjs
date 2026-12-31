@@ -20,9 +20,10 @@ import { withoutHooks } from '../src/core/setup/own-hooks.ts';
 import { DEFAULT_PREFS, parsePrefs, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
 import { removeOldBackups } from '../src/core/setup/install-ai-settings.ts';
 import { paseoCli } from '../src/core/system/paseo-cli.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { itemOf, until, withRunner } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
+import { setupContent } from './helpers/setup-content.mjs';
 
 const { test } = engineTests();
 
@@ -78,7 +79,7 @@ const rowOf = (rows, id) => rows.find((row) => row.id === id);
 // --- The content
 
 test('every shipped skill has two Korean words in the first 115 description characters', () => {
-  for (const [path, text] of loadAiContent()) {
+  for (const [path, text] of setupContent()) {
     if (!/^claude\/skills\/[^/]+\/SKILL\.md$/.test(path)) continue;
     const description = /^description: (.*)$/m.exec(text)?.[1] ?? '';
     assert.match(description.slice(0, 115), /[가-힣]+[^가-힣]+[가-힣]+/, path);
@@ -90,7 +91,7 @@ test('nobody keeps the content for the next one: the engine would hold it until 
 });
 
 test('the bundle has rules, settings, thirty-three skills and Paseo, and no personal name', () => {
-  const real = loadAiContent();
+  const real = setupContent();
   for (const path of ['claude/CLAUDE.md', 'claude/settings.json', 'paseo/config.json'])
     assert.ok(real.has(path), path);
   const skills = new Set(
@@ -383,7 +384,7 @@ test('settings: the merged top-level window decides whether to remove model wind
 });
 
 test('the shipped settings turn the advisor off, keep the workflow warning and compact at 300k', () => {
-  const real = JSON.parse(loadAiContent().get('claude/settings.json'));
+  const real = JSON.parse(setupContent().get('claude/settings.json'));
   assert.equal(real.autoCompactWindow, 300000);
   assert.equal(real.syncClaudeAiPlugins, false);
   for (const key of Object.keys(RETIRED_SETTINGS)) assert.equal(key in real, false, key);
@@ -391,7 +392,7 @@ test('the shipped settings turn the advisor off, keep the workflow warning and c
 
 test('settings: the hook for a short account comes beside the user’s own, once, unless turned off', () => {
   const script = `${HOME}\\.claude\\skills\\account-switch\\scripts\\low-usage.mjs`;
-  assert.ok(loadAiContent().get('claude/skills/account-switch/scripts/low-usage.mjs'));
+  assert.ok(setupContent().get('claude/skills/account-switch/scripts/low-usage.mjs'));
   const handler = { type: 'command', command: 'node', args: [script], timeout: 5 };
   const ours = { hooks: [handler] };
   const machine = (settings, node = true) =>
@@ -428,7 +429,7 @@ test('settings: the hook for a short account comes beside the user’s own, once
 
 test('settings: the line after a clone comes beside the user’s own hooks once, and goes without a trace', () => {
   const script = `${HOME}\\.claude\\skills\\paseo-workflow\\scripts\\clone-hint.mjs`;
-  assert.ok(loadAiContent().get('claude/skills/paseo-workflow/scripts/clone-hint.mjs'));
+  assert.ok(setupContent().get('claude/skills/paseo-workflow/scripts/clone-hint.mjs'));
   const ours = ['Bash', 'PowerShell'].map((tool) => ({
     matcher: tool,
     hooks: [
@@ -692,7 +693,7 @@ test('a file 0.3.30 left behind is known by its released hash, in both skill fol
 });
 
 test('the list of retired skill files names only shipped skills and no file they still have', () => {
-  const real = loadAiContent();
+  const real = setupContent();
   for (const [name, files] of Object.entries(RETIRED_SKILL_FILES)) {
     assert.equal(real.has(`claude/skills/${name}/SKILL.md`), name !== 'slack-in-project', name);
     for (const [relative, hashes] of Object.entries(files)) {
@@ -1032,6 +1033,10 @@ test('on macOS the places are under the home folder with forward slashes', () =>
 
 // --- Through the runner, on the pretend PC of the install tests
 
+const SHIPPED_RULES = setupContent().get('claude/CLAUDE.md').trimEnd() + '\n';
+/** What `ai-settings.json` keeps of a rule file that was written. */
+const hashOf = (rules) => sha256(rules.trimEnd());
+
 test('a run applies the saved choices, backs up, records what it wrote, and then checks installed', () =>
   withRunner({}, async ({ runner, pc, directory }) => {
     pc.check.dataDirectory = directory;
@@ -1066,7 +1071,7 @@ test('a run applies the saved choices, backs up, records what it wrote, and then
     assert.ok(backupOfRules, backups.join('\n'));
     assert.equal(pc.files.store.get(backupOfRules).toString(), '## 언어\n- 한국어\n');
     const saved = JSON.parse(pc.files.store.get(prefsPath).toString());
-    assert.equal(saved.written['rules:claude'], ruleHash(rules));
+    assert.equal(saved.written['rules:claude'], hashOf(rules));
     assert.deepEqual(Object.keys(saved), ['version', 'written', 'newsMade']);
     assert.deepEqual(saved.newsMade, ['hooks']);
     assert.ok(pc.files.store.has(`${SKILLS}\\paseo-workflow\\SKILL.md`));
@@ -1160,10 +1165,7 @@ test('with nothing saved one run does it all: nothing is chosen or typed first',
     await runner.settled();
     const item = itemOf(runner.progress(), 'ai-settings');
     assert.equal(item.status, 'done', JSON.stringify(item));
-    assert.equal(
-      pc.files.store.get(RULES).toString(),
-      composeRules(loadAiContent().get('claude/CLAUDE.md'), undefined),
-    );
+    assert.equal(pc.files.store.get(RULES).toString(), SHIPPED_RULES);
     // Everything was new, so nothing was backed up and the row says only what went in.
     assert.match(item.message, /^새로 넣기 \d+개\.$/);
     const saved = JSON.parse(pc.files.store.get(join(directory, 'ai-settings.json')).toString());
@@ -1205,8 +1207,7 @@ test('a PC that saved a mode and kept rows runs like any other, and the saved ch
     async ({ runner, pc, directory }) => {
       pc.check.dataDirectory = directory;
       const prefsPath = join(directory, 'ai-settings.json');
-      const written = composeRules(loadAiContent().get('claude/CLAUDE.md'), undefined);
-      const mine = `${written}\n## Mine\n`;
+      const mine = `${SHIPPED_RULES}\n## Mine\n`;
       pc.files.store.set(RULES, Buffer.from(mine));
       pc.files.store.set(`${SKILLS}\\paseo-workflow\\SKILL.md`, Buffer.from('my own skill\n'));
       pc.files.store.set(
@@ -1217,7 +1218,7 @@ test('a PC that saved a mode and kept rows runs like any other, and the saved ch
             mode: 'fill',
             // A row kept by hand under the earlier version: no longer a thing, so it installs.
             keep: ['skill:progress-report'],
-            written: { 'rules:claude': ruleHash(written) },
+            written: { 'rules:claude': hashOf(SHIPPED_RULES) },
           }),
         ),
       );
@@ -1226,7 +1227,7 @@ test('a PC that saved a mode and kept rows runs like any other, and the saved ch
       const item = itemOf(runner.progress(), 'ai-settings');
       assert.equal(item.status, 'done', JSON.stringify(item));
       // Both were found changed: replaced by the shipped version, and the row says so with the backup.
-      assert.equal(pc.files.store.get(RULES).toString(), written);
+      assert.equal(pc.files.store.get(RULES).toString(), SHIPPED_RULES);
       assert.notEqual(
         pc.files.store.get(`${SKILLS}\\paseo-workflow\\SKILL.md`).toString(),
         'my own skill\n',
@@ -1336,7 +1337,7 @@ test('after #83 a copy that was changed is backed up and replaced, whatever mode
 // --- Calendar (#106, ADR-023)
 
 test('the calendar skill keeps its limits, and the rules only point at it', () => {
-  const real = loadAiContent();
+  const real = setupContent();
   // Text only: no script, nothing the wizard registers.
   assert.deepEqual(
     [...real.keys()].filter((path) => path.startsWith('claude/skills/calendar-in-project/')),
@@ -1389,7 +1390,7 @@ test('the calendar skill keeps its limits, and the rules only point at it', () =
 
 // Figma to HTML (#118): the skill ships its tool, not only its rules.
 test('figma-to-html ships its tool, its Figma scripts, the map schema and an example that runs offline', () => {
-  const real = loadAiContent();
+  const real = setupContent();
   const base = 'claude/skills/figma-to-html/';
   for (const file of [
     'scripts/figma_to_html.py',

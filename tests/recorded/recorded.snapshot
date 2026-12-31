@@ -1,0 +1,10 @@
+exports[`the engine starts, answers the launcher and ends, and leaves what was recorded 1`] = `
+# answers
+0: [200,{"installed":{"claude-cli":true,"codex-cli":true},"paseo":false}]
+1: [409,{"code":"CLI_UNAVAILABLE"}]
+2: [404,{"code":"NOT_FOUND"}]
+
+# files
+data/launch.json: "file"
+data/profiles: "folder"
+`;

@@ -1,10 +1,8 @@
 // SPEC 3.3 Paseo (#23) and SPEC 3.11 pluginsEnabled (#44): installing Paseo, its one desktop
 // setting, the restart note, and the plugin switch. Everything runs on a pretend PC.
 import assert from 'node:assert/strict';
-import { loadAiContent } from '../src/core/setup/ai-content.ts';
 import { planAiSettings } from '../src/core/setup/ai-settings.ts';
 import { DEFAULT_PREFS } from '../src/core/setup/ai-settings-prefs.ts';
-import { catalog } from '../src/core/setup/manifest.ts';
 import { keepRunningState, withKeepRunning } from '../src/core/setup/paseo-desktop.ts';
 import { cardGroups, initialPicks } from '../src/ui/setup/setup-logic.ts';
 import {
@@ -20,6 +18,8 @@ import {
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog } from './helpers/setup-facts.mjs';
+import { setupContent } from './helpers/setup-content.mjs';
 
 const { test } = engineTests();
 
@@ -208,7 +208,7 @@ test('without Paseo running, or with Claude Code already there, nothing is said'
 // --- #44: the plugin switch
 
 test('the AI work settings turn Paseo’s plugins on, unless the user turned them off', () => {
-  const content = loadAiContent();
+  const content = setupContent();
   assert.equal(JSON.parse(content.get('paseo/config.json')).pluginsEnabled, true);
   const reader = (config) => ({
     platform: 'win32',

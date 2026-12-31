@@ -1,6 +1,5 @@
 // SPEC 3.3, 3.7, 3.12 (#337). Only the pretend CLI sees these arguments.
 import assert from 'node:assert/strict';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import {
   BIN,
   changesOf,
@@ -15,6 +14,7 @@ import {
 import { BIN as MAC_BIN, runItems, withMacRunner } from './helpers/setup-mac-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 

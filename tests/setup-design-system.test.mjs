@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { findLatest } from '../src/core/setup/install-latest.ts';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { initialPicks, installAll } from '../src/ui/setup/setup-logic.ts';
 import { stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
 import { setupOn } from './helpers/engine/runs.mjs';
@@ -17,6 +16,7 @@ import {
   until,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 const GIT = PROGRAMS + '\\Git\\cmd\\git.exe';

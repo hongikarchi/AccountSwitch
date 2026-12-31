@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { findSigned } from '../src/core/setup/install-signed.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { stepFromRun } from '../src/ui/setup/setup-sentences.ts';
 import {
   exit as pcExit,
@@ -24,6 +23,7 @@ import {
 } from './helpers/setup-mac-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 

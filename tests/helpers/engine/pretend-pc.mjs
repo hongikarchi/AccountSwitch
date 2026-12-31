@@ -1,8 +1,8 @@
 // The pretend PCs of the setup tests, for an engine in a process of its own. A test describes one
 // (`standIns.pc`) and reads from the file `calls` what the engine would have started, one JSON line
 // each; without `calls` nothing may start.
-import { appendFileSync, existsSync } from 'node:fs';
-import { realInstallFiles } from '../../../src/core/setup/install-deps.ts';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fakePc, PROGRAMS, SECRET } from '../setup-install-helpers.mjs';
 
 const ended = (code, stdout = '') => ({ code, stdout, stderr: '', timedOut: false });
@@ -59,7 +59,12 @@ function forInstalls({ winget, platform, calls, finish, ...options }) {
   // The account lock stays the server's own, so a registration really queues with switches.
   const { exclusive: _fakeLock, ...checks } = pc.check;
   // The log is a real file, which the Rust engine reads itself for the page.
-  const { append, tail } = realInstallFiles;
+  const append = (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    appendFileSync(path, text);
+  };
+  const tail = (path, bytes) =>
+    existsSync(path) ? readFileSync(path).subarray(-bytes) : Buffer.alloc(0);
   const install = { ...pc.overrides, files: { ...pc.overrides.files, append, tail } };
   return { checks: { ...checks, ...(platform ? { platform } : {}) }, install };
 }

@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
-import { checkFacts, installFacts } from '../src/core/setup-manifest.ts';
-import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { installSteps } from './helpers/setup-install-helpers.mjs';
+import { checkFacts, installFacts, catalog, PINS } from './helpers/setup-facts.mjs';
 
 const byId = new Map(catalog.items.map((item) => [item.id, item]));
 

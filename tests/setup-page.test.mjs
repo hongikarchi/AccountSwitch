@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catalog } from '../src/core/setup/manifest.ts';
 import {
   cardGroups,
   cardRequirement,
@@ -40,6 +39,7 @@ import {
 } from '../src/ui/setup/setup-sentences.ts';
 import { autoOpens, parseOverview, parseReport } from '../src/ui/setup/setup-answers.ts';
 import { failureMessage, parseRun } from '../src/ui/shared/engine-answers.ts';
+import { catalog } from './helpers/setup-facts.mjs';
 
 const item = (id) => catalog.items.find((entry) => entry.id === id);
 /** A check report where everything is installed, except what `overrides` says. */

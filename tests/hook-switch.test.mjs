@@ -3,20 +3,19 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadAiContent } from '../src/core/setup/ai-content.ts';
-import { parsePrefs, prefsText } from '../src/core/setup/ai-settings-prefs.ts';
-import { realCheckDeps } from '../src/core/setup/check-deps.ts';
-import { hooksOn, NEWS_CLAUDE } from '../src/core/setup/hook-switch.ts';
-import { LOW_USAGE_NOTICE, QUESTION_NEWS } from '../src/core/setup/own-hooks.ts';
 import { SetupService } from '../src/core/setup/service.ts';
+import { checkDeps } from './helpers/check-deps.mjs';
 import { answerFor } from './helpers/engine/pc-answers.mjs';
 import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
+import { setupContent } from './helpers/setup-content.mjs';
+import { switchFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
 // The switches that add our hooks to Claude Code's settings.json and take them out again (SPEC
 // 3.11, ADR-045, ADR-048), by the engine under test on a pretend PC: every file is in a map.
 
+const { questionNews: QUESTION_NEWS, lowUsageNotice: LOW_USAGE_NOTICE } = switchFacts;
 const HOME = 'C:\\Users\\tester';
 const SETTINGS = `${HOME}\\.claude\\settings.json`;
 const SCRIPT = `${HOME}\\.claude\\skills\\project-manager\\scripts\\news.mjs`;
@@ -30,7 +29,7 @@ const NODE = 'C:\\nodejs\\node.exe';
 async function pretendPc(
   t,
   settings,
-  { script = true, ours = QUESTION_NEWS, claude = NEWS_CLAUDE, node = true } = {},
+  { script = true, ours = QUESTION_NEWS, claude = QUESTION_NEWS.claude, node = true } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-hook-switch-'));
   const store = new Map();
@@ -62,12 +61,12 @@ async function pretendPc(
     /** What a command waits for before it ends. */
     held: undefined,
     set: (on) => pc.turn(ours, on),
-    on: () => hooksOn({ files, platform: 'win32', home: HOME }, ours),
+    on: () => pc.isOn(ours),
     text: () => store.get(SETTINGS)?.toString(),
     json: () => JSON.parse(store.get(SETTINGS).toString()),
     backups: () => [...store.keys()].filter((path) => path.includes('\\backups\\')),
   };
-  const check = realCheckDeps({
+  const check = checkDeps({
     platform: 'win32',
     env: { PATH: 'C:\\nodejs', USERPROFILE: HOME },
     home: HOME,
@@ -97,6 +96,7 @@ function nodeSetup(pc, check, directory) {
   };
   const service = new SetupService(directory, (task) => task(), check, install);
   return {
+    isOn: (ours) => (ours === QUESTION_NEWS ? service.questionNews() : service.lowUsageNotice()).on,
     turn: async (ours, on) =>
       ours === QUESTION_NEWS ? service.setQuestionNews(on) : service.setLowUsageNotice(on),
     start: async (items) => service.startRun({ items, mode: 'check' }),
@@ -120,6 +120,8 @@ async function rustSetup(pc, check, directory) {
     throw Object.assign(new Error(answer.code), answer);
   };
   return {
+    // This engine itself looks at a real file: setup-engine.test.mjs.
+    isOn: (ours) => !!pc.text()?.includes(JSON.stringify(ours === QUESTION_NEWS ? SCRIPT : NOTICE)),
     turn: (ours, on) => ask('PUT', `/${ours.name}`, { on }),
     start: (items) => ask('POST', '/run', { items, mode: 'check' }),
     cancel: () => ask('POST', '/cancel'),
@@ -181,7 +183,7 @@ test('of its backups the first and the newest three stay, whatever the other swi
 });
 
 test('the script the handlers run is one the app delivers', async (t) => {
-  assert.ok(loadAiContent().get('claude/skills/project-manager/scripts/news.mjs'));
+  assert.ok(setupContent().get('claude/skills/project-manager/scripts/news.mjs'));
 });
 
 test("off leaves the user's file as it was: other hooks, order, empty lists and indent", async (t) => {
@@ -319,22 +321,32 @@ test('a write of Claude Code between our read and our write is not lost', async 
 
 test('what the switch made is kept in ai-settings.json, and broken values there are dropped', async (t) => {
   const pc = await pretendPc(t, print({ hooks: { Stop: [] } }));
-  pc.store.set(pc.prefs, Buffer.from(prefsText({ written: { 'rules:claude': 'x' } })));
+  const saved = () => JSON.parse(pc.store.get(pc.prefs));
+  const save = (prefs) => pc.store.set(pc.prefs, Buffer.from(print({ version: 1, ...prefs })));
+  const written = { 'rules:claude': 'x' };
+  save({
+    written: { ...written, settings: 1 },
+    newsMade: 'Stop',
+    lowUsageNotice: 'x',
+    cloneHint: 'x',
+  });
   await pc.set(true);
-  const prefs = parsePrefs(pc.store.get(pc.prefs));
-  assert.deepEqual(prefs.newsMade, ['PreToolUse', 'PostToolUse', 'Interrupt', 'SessionEnd']);
-  assert.deepEqual(prefs.written, { 'rules:claude': 'x' });
-  assert.deepEqual(parsePrefs(Buffer.from(prefsText(prefs))), prefs);
+  const newsMade = ['PreToolUse', 'PostToolUse', 'Interrupt', 'SessionEnd'];
+  assert.deepEqual(saved(), { version: 1, written, newsMade });
   await pc.set(false);
-  assert.ok(!('newsMade' in JSON.parse(pc.store.get(pc.prefs))));
-  assert.equal(parsePrefs(Buffer.from('{"newsMade":"PreToolUse"}')).newsMade, undefined);
+  assert.deepEqual(saved(), { version: 1, written });
+  // Without a list of what it made, it leaves every list where it is.
+  await pc.set(true);
+  save({ newsMade: newsMade.join() });
+  await pc.set(false);
+  assert.deepEqual(Object.keys(pc.json().hooks), ['Stop', ...newsMade]);
 });
 
 test('the notice about a short account: off takes out only ours, and stays off until it is turned on', async (t) => {
   const mine = { hooks: [{ type: 'command', command: 'mine' }] };
   const before = { hooks: { UserPromptSubmit: [mine] }, permissions: { allow: ['Bash(ls)'] } };
   const pc = await pretendPc(t, print(before), { ours: LOW_USAGE_NOTICE });
-  const kept = () => parsePrefs(pc.store.get(pc.prefs)).lowUsageNotice;
+  const kept = () => JSON.parse(pc.store.get(pc.prefs) ?? '{}').lowUsageNotice;
   await pc.set(true);
   const handler = { type: 'command', command: 'node', args: [NOTICE], timeout: 5 };
   assert.deepEqual(pc.json().hooks.UserPromptSubmit, [mine, { hooks: [handler] }]);
@@ -352,7 +364,7 @@ test('the notice about a short account: off takes out only ours, and stays off u
   assert.equal(kept(), false);
   const none = await pretendPc(t, print({}), { ours: LOW_USAGE_NOTICE });
   await none.set(false);
-  assert.equal(parsePrefs(none.store.get(none.prefs)).lowUsageNotice, false);
+  assert.equal(JSON.parse(none.store.get(none.prefs)).lowUsageNotice, false);
   assert.deepEqual(none.backups(), []);
   await none.set(true);
   await none.set(false);

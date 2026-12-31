@@ -4,13 +4,13 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { catalogFor } from '../../../src/core/setup/manifest.ts';
-import { runChecks as nodeChecks } from '../../../src/core/setup/run-checks.ts';
+import { catalogFor } from '../setup-facts.mjs';
 import { answerFor } from './pc-answers.mjs';
 import { engine, RUST_ENGINE } from './start-engine.mjs';
 
-/** As `runChecks` of run-checks.ts. */
-export const runChecks = engine === 'rust' ? rustChecks : nodeChecks;
+/** What a check of `items` says: `platform`, `pathSource` and the `results`. */
+export const runChecks =
+  engine === 'node' ? (await import('./node-setup.mjs')).nodeChecks : rustChecks;
 
 async function rustChecks(
   deps,

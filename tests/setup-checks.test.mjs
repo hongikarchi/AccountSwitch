@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
-import { DEFAULT_TIMEOUTS, refreshEnginePath } from '../src/core/setup/check-deps.ts';
+import { refreshEnginePath } from '../src/core/setup/check-deps.ts';
 import { versionMatches } from '../src/core/setup/checks.ts';
 import { expandPath, pathHasFolder, rebuildPath } from '../src/core/system/environment.ts';
-import { CLOSE_TRAY_COMMAND } from '../src/core/setup/rhinomcp-tray.ts';
+import { checkDeps } from './helpers/check-deps.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { checkFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
@@ -48,7 +49,7 @@ const snapshot = (over = {}) => ({
 function fakePc({ files = [], folders = {}, contents = {}, answers = {}, snap = snapshot() } = {}) {
   const calls = [];
   const fileSet = new Set(files);
-  const deps = {
+  const deps = checkDeps({
     platform: 'win32',
     env: {
       PATH: 'C:\\stale',
@@ -62,8 +63,6 @@ function fakePc({ files = [], folders = {}, contents = {}, answers = {}, snap = 
       OPENAI_API_KEY: 'k',
     },
     home: HOME,
-    concurrency: 6,
-    timeouts: DEFAULT_TIMEOUTS,
     exists: (path) => fileSet.has(path),
     listFolders: (path) => folders[path] ?? [],
     listFiles: (path) =>
@@ -72,7 +71,6 @@ function fakePc({ files = [], folders = {}, contents = {}, answers = {}, snap = 
         .map((file) => win32.basename(file)),
     readFile: (path) => (contents[path] === undefined ? undefined : Buffer.from(contents[path])),
     readFileLater: async (path) => deps.readFile(path),
-    executable: () => undefined,
     exclusive: (task) => task(),
     run: async (request) => {
       calls.push(request);
@@ -83,7 +81,7 @@ function fakePc({ files = [], folders = {}, contents = {}, answers = {}, snap = 
       if (name === 'powershell') return snap ? ok(JSON.stringify(snap)) : fail();
       return answers[name]?.(request.args, request) ?? fail();
     },
-  };
+  });
   return { deps, calls };
 }
 const statusOf = (report, id) => report.results.find((result) => result.id === id);
@@ -563,7 +561,7 @@ test('a drive that never answers holds up neither the check nor the other drives
     const read = deps.readFileLater;
     // Long enough for the drive that does answer, also over the connection that the Rust engine asks
     // on while the computer is busy. The other one never answers, so each check waits this long.
-    deps.timeouts = { ...DEFAULT_TIMEOUTS, projectsMs: 2000 };
+    deps.timeouts.projectsMs = 2000;
     deps.readFileLater = (path) => {
       asked.push(path);
       return path.startsWith('Q:') ? new Promise((resolve) => (answer = resolve)) : read(path);
@@ -599,7 +597,7 @@ test('a lock that never frees gives a timeout; a task that starts later reads no
     new Promise((resolve) => {
       late.push(() => task().then(resolve));
     });
-  pc.deps.timeouts = { ...DEFAULT_TIMEOUTS, mcpLockWaitMs: 5 };
+  pc.deps.timeouts.mcpLockWaitMs = 5;
   let reads = 0;
   const { readFile } = pc.deps;
   pc.deps.readFile = (path) => {
@@ -703,7 +701,7 @@ test('rhino-settings reports its parts, from files only', async () => {
       // As Rhino saves it: no warning entry, since on is its default. Rhino may write the quotes
       // of the script as entities; that still counts.
       [settings]: options(
-        `<child key="General"><entry key="StartupCommands">_mcpstart ${CLOSE_TRAY_COMMAND.replaceAll("'", '&apos;')}</entry></child>`,
+        `<child key="General"><entry key="StartupCommands">_mcpstart ${checkFacts.trayCommand.replaceAll("'", '&apos;')}</entry></child>`,
       ),
     },
   });

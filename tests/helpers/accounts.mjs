@@ -18,8 +18,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { listen } from '../../src/server/listen.ts';
 import { openPage, startEngine, written } from './engine/start-engine.mjs';
+import { listen } from './listen.mjs';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;

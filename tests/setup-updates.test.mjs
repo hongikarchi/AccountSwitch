@@ -6,7 +6,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { catalog, catalogFor } from '../src/core/setup/manifest.ts';
 import { inUseMessage, whatToClose } from '../src/core/setup/install-in-use.ts';
 import { isInside } from '../src/core/setup/updates.ts';
 import { isNewer, plainVersion } from '../src/core/setup/versions.ts';
@@ -34,6 +33,7 @@ import {
   PROGRAMS,
   until,
 } from './helpers/setup-install-helpers.mjs';
+import { catalog, catalogFor } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 const WITH_NEWS = [

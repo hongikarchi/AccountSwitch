@@ -1,11 +1,11 @@
 // The page's rules and the runner's, together: whatever the page offers must do something when the
 // runner gets the request the page would send. Everything runs on the pretend PC of the install tests.
 import assert from 'node:assert/strict';
-import { catalog, PINS } from '../src/core/setup/manifest.ts';
 import { actionFor, runRequest } from '../src/ui/setup/setup-logic.ts';
 import { confirmationsFor } from '../src/ui/setup/setup-sentences.ts';
 import { itemOf, ok, PROGRAMS, withRunner } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { catalog, PINS } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 

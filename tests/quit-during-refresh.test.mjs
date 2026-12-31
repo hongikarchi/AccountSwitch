@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listen } from '../src/server/listen.ts';
+import { listen } from './helpers/listen.mjs';
 import { engineTests, startEngine } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();

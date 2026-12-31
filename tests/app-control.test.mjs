@@ -6,7 +6,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadAiContent } from '../src/core/setup/ai-content.ts';
 import {
   codexTable,
   mergeClaude,
@@ -16,6 +15,7 @@ import {
   run,
   SERVERS,
 } from '../setup-content/claude/skills/app-control/scripts/add.mjs';
+import { setupContent } from './helpers/setup-content.mjs';
 
 const ALL = ['design-system', 'knowthings'];
 
@@ -289,7 +289,7 @@ test('a run writes both files at the project root, or neither', async () => {
 });
 
 test('the rules say when, the skill says how, and nothing approves for the user', () => {
-  const content = loadAiContent();
+  const content = setupContent();
   const rules = content
     .get('claude/CLAUDE.md')
     .split('## Rhino, Grasshopper, Blender and ZWCAD\n')[1];

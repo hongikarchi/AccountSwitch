@@ -13,6 +13,7 @@ import {
   skillFiles,
 } from './helpers/ai-settings-pc.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
+import { exit } from './helpers/setup-install-helpers.mjs';
 
 const { test } = engineTests();
 
@@ -309,6 +310,21 @@ test('with Paseo closed its settings take the plugin, and plugins that are off s
     assert.ok(paths().includes(`${path}\\index.server.ts`));
     assert.match(pc.log(), /Paseo가 켜져 있지 않아서 다음에 켤 때 적용됩니다\./);
     assert.match(pc.log(), /Paseo 플러그인은 Paseo를 다음에 켤 때 적용됩니다\./);
+  });
+});
+
+test('when Paseo refuses a setting the row says that it failed, and the next press sets it', async () => {
+  const paseo = paseoWith({ plugins: {} });
+  const { answer } = paseo;
+  paseo.answer = (request) => (request.args.includes('set') ? exit(1, 'refused') : answer(request));
+  await onPc({ paseo }, async ({ press }) => {
+    const { status, reason } = await press();
+    assert.deepEqual([status, reason], ['failed', 'AI_SETTINGS_FAILED']);
+    // The plugin does not need the setting.
+    assert.deepEqual(Object.keys(paseo.config), ['plugins']);
+    assert.deepEqual(Object.keys(paseo.config.plugins), [PLUGIN]);
+    paseo.answer = answer;
+    assert.deepEqual((await press()).rows, { 'Paseo 설정': 'fill' });
   });
 });
 
