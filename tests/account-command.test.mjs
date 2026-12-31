@@ -595,6 +595,23 @@ test('an app that is too old, or answers something else, is said to need an upda
   }
 });
 
+test('an app that is being quit is said to have switched nothing', async (t) => {
+  const other = await otherApp(t, {
+    '/session': session,
+    '/accounts': [
+      200,
+      { profiles: [{ provider: 'claude-cli', id: 'b', label: '둘째' }], active: {} },
+    ],
+    '/accounts/usage': [200, { settings: {}, accounts: [] }],
+    '/accounts/select': [409, { code: 'ENGINE_ENDS' }],
+  });
+  const { code, out, err } = await command(['use', '둘째'], {
+    env: launch(join(root, 'ends'), other),
+  });
+  assert.deepEqual([code, out], [1, '']);
+  assert.match(err, /^AccountSwitch가 꺼지는 중이라 바꾸지 않았습니다\. .+\n$/);
+});
+
 /** Environment that runs this in the command before it starts. */
 const first = (code) => ({
   NODE_OPTIONS: `--import "data:text/javascript,${encodeURIComponent(code)}"`,
