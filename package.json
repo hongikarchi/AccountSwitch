@@ -26,8 +26,8 @@
     "test:mac": "swift test --disable-keychain --no-parallel --package-path src/desktop/mac",
     "typecheck": "tsc -p tsconfig.ui.json && tsc -p tsconfig.server.json",
     "check:structure": "node setup-content/claude/skills/code-manager/scripts/check-structure.mjs",
-    "format": "prettier --write \"{src,tests,scripts}/**/*.{ts,tsx,mjs,css,json}\" \"*.{json,ts}\"",
-    "format:check": "prettier --check \"{src,tests,scripts}/**/*.{ts,tsx,mjs,css,json}\" \"*.{json,ts}\""
+    "format": "prettier --write \"{src,tests,scripts}/**/*.{ts,tsx,mjs,css,json}\" \"setup-manifest/*.jsonc\" \"*.{json,ts}\"",
+    "format:check": "prettier --check \"{src,tests,scripts}/**/*.{ts,tsx,mjs,css,json}\" \"setup-manifest/*.jsonc\" \"*.{json,ts}\""
   },
   "dependencies": {
     "react": "19.3.0",

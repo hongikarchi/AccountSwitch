@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { DomainError } from '../errors.ts';
+import { switchFacts } from '../setup-manifest.ts';
 import { placesOf } from './ai-settings.ts';
 import { parsePrefs, PREFS_FILE, prefsText } from './ai-settings-prefs.ts';
 import { backupFolderOf, removeOldBackups } from './install-ai-settings.ts';
@@ -12,8 +13,8 @@ import { hasHooks, takesHooks, withHooks, withoutHooks, type OwnHooks } from './
 // Code's settings.json, off takes exactly those out again. What they run is a skill's script;
 // nothing here sends anything.
 
-/** `Interrupt` came with it; an older one opens a dialog at its start about a name it does not know. */
-export const NEWS_CLAUDE = '2.1.335';
+/** The Claude Code that knows every event of the waiting questions. */
+export const NEWS_CLAUDE: string = switchFacts.questionNews.claude;
 
 /** The settings of a file; no file is no settings. Throws when it has a form we do not know. */
 function settingsOf(bytes: Buffer | undefined, ours: OwnHooks) {

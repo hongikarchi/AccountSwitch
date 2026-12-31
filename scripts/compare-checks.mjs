@@ -74,7 +74,7 @@ function claudeWithACopy(claude) {
 
 function rust() {
   // An older one does not know the option and has the Node engine check, which starts Blender. This
-  // name is one of the facts that only an engine that checks by itself holds (setup-facts.mjs).
+  // name is one of the facts that only an engine that checks by itself holds (setup-manifest/check.jsonc).
   if (!readFileSync(engine).includes('snapshotScript'))
     throw new Error('This engine does not check by itself: build the Rust one first');
   const { status, stdout } = spawnSync(engine, ['--setup-check', '--without', ...WITHOUT], {

@@ -59,7 +59,7 @@ pub struct Pass {
     items: Vec<Value>,
     /// What was found of each. Who needs one that is not there yet finds it out, or waits for who does.
     results: Vec<OnceLock<Value>>,
-    /// The facts of the TypeScript that only the checks need.
+    /// `check.jsonc` of `setup-manifest/`, and what the checks need of `setup-content/`.
     pub facts: Value,
     pub windows: bool,
     pub home: String,

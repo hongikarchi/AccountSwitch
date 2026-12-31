@@ -1,5 +1,5 @@
 //! What the setup knows of this computer without a check, what it keeps in the data folder, and the
-//! facts of the TypeScript that `build.rs` put in.
+//! facts of `setup-manifest/` that `build.rs` put in.
 
 use std::{
     env,
@@ -25,7 +25,7 @@ use crate::{
     whole_file::write_whole,
 };
 
-/// Made by `scripts/setup-facts.mjs`. It is read again each time, which takes no time: the engine
+/// Made by `build.rs` (ADR-063). It is read again each time, which takes no time: the engine
 /// needs it seldom, and does not hold it.
 const FACTS: &str = include_str!(concat!(env!("OUT_DIR"), "/setup_facts.json"));
 
@@ -75,7 +75,7 @@ pub fn mark_run(goes_on: bool) -> io::Result<()> {
 }
 
 pub fn facts() -> Value {
-    serde_json::from_str(FACTS).expect("made by JSON.stringify")
+    serde_json::from_str(FACTS).expect("made by build.rs")
 }
 
 /// The items for a system, and their groups; for one that the setup does not know, everything.
@@ -423,5 +423,32 @@ mod tests {
         assert!(!is_on(json!({ "hooks": { "Stop": 1, "Elsewhere": ours } })));
         assert!(!is_on(json!({ "hooks": [ours] })));
         assert!(!is_on(json!({})));
+    }
+
+    /// The item of the setup has them as well: on macOS the user's own first, where it installs.
+    #[test]
+    fn the_setup_looks_for_paseo_in_the_same_folders() {
+        let facts = facts();
+        let items = facts["catalogs"][platform()]["items"].as_array().unwrap();
+        let check = &items.iter().find(|item| item["id"] == "paseo").unwrap()["check"];
+        let mut folders = vec![&check["path"]];
+        folders.extend(check["orPaths"].as_array().unwrap());
+        if !cfg!(windows) {
+            folders.reverse();
+        }
+        let folders = folders.iter().map(|path| {
+            let path = path
+                .as_str()
+                .unwrap()
+                .replace("%HOME%", &programs::home().to_string_lossy());
+            let path = path.replace(
+                "%LOCALAPPDATA%",
+                &programs::local_app_data().to_string_lossy(),
+            );
+            let programs = programs::variable("ProgramFiles").unwrap_or_default();
+            let path = path.replace("%ProgramFiles%", &programs.to_string_lossy());
+            PathBuf::from(path).parent().unwrap().to_owned()
+        });
+        assert!(folders.eq(programs::paseo_folders()));
     }
 }

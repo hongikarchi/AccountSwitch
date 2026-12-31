@@ -73,6 +73,10 @@ for (const path of contentFiles) assets[`setup-content/${path}`] = join(content,
 const contentIndex = join(work, 'setup-content-index.json');
 writeFileSync(contentIndex, JSON.stringify(contentFiles));
 assets['setup-content/index.json'] = contentIndex;
+// The facts of the setup (src/core/setup-manifest.ts).
+const manifest = join(root, 'setup-manifest');
+for (const file of files(manifest))
+  assets['setup-manifest/' + relative(manifest, file).replaceAll('\\', '/')] = file;
 Object.assign(assets, control);
 const config = join(work, 'sea-config.json');
 writeFileSync(

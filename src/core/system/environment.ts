@@ -1,5 +1,6 @@
 import { posix, win32 } from 'node:path';
 import { z } from 'zod';
+import { checkFacts } from '../setup-manifest.ts';
 import type { CommandRunner } from './command-types.ts';
 import { MAC_FOLDERS } from './program-places.ts';
 
@@ -80,46 +81,7 @@ const snapshotSchema = z.object({
 });
 export type WindowsSnapshot = z.infer<typeof snapshotSchema>;
 
-// .NET returns the two paths from HKLM\...\Session Manager\Environment and HKCU\Environment with
-// their %VARIABLES% expanded. `reg query` would print them in the console code page, which breaks
-// on a Korean user name, so the output is set to UTF-8 here. The Uninstall keys are only read, and a
-// key that cannot be read must not cost the rest of the answer.
-const UNINSTALL_KEY = 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*';
-const UNINSTALL_KEYS = [
-  `'HKLM:\\${UNINSTALL_KEY}'`,
-  `'HKLM:\\${UNINSTALL_KEY.replace('SOFTWARE\\', 'SOFTWARE\\WOW6432Node\\')}'`,
-  `'HKCU:\\${UNINSTALL_KEY}'`,
-].join(',');
-const ZWCAD_KEY = 'HKLM:\\SOFTWARE\\ZWSOFT\\ZWCAD';
-export const SNAPSHOT_SCRIPT = [
-  "$ErrorActionPreference='Stop'",
-  '[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)',
-  '$policy=@{}',
-  'Get-ExecutionPolicy -List|ForEach-Object{$policy[$_.Scope.ToString()]=$_.ExecutionPolicy.ToString()}',
-  '$blender=@()',
-  `try{$blender=@(Get-ItemProperty -ErrorAction SilentlyContinue -Path ${UNINSTALL_KEYS}|` +
-    "Where-Object{$_.DisplayName -like 'Blender*'}|" +
-    'ForEach-Object{@{name=[string]$_.DisplayName;version=[string]$_.DisplayVersion;location=[string]$_.InstallLocation}})}catch{}',
-  // Nothing here goes through COM, which could start ZWCAD. A release's languages are subkeys, and
-  // a key that is not a release (ZRX) has no Location below it.
-  '$zwcad=@();$zwcadCom=$null',
-  `try{if(Test-Path '${ZWCAD_KEY}'){` +
-    `$zwcad=@(Get-ChildItem '${ZWCAD_KEY}'|ForEach-Object{$release=$_.PSChildName;` +
-    "Get-ChildItem $_.PSPath|ForEach-Object{$place=[string]$_.GetValue('Location');if($place){" +
-    `$saved=@(Get-ItemProperty -ErrorAction SilentlyContinue -Path ('${ZWCAD_KEY.replace('HKLM:', 'HKCU:')}\\'+$release+'\\'+$_.PSChildName+'\\Profiles\\*\\Config')|` +
-    'Where-Object{$null -ne $_.ISAVEBAK}|ForEach-Object{[string]$_.ISAVEBAK});' +
-    "$key='HKCU:\\SOFTWARE\\ZWSOFT\\ZWCAD\\'+$release+'\\'+$_.PSChildName+'\\Applications\\AccountSwitchControl';" +
-    '$c=Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue;' +
-    "$loader=if($c.MANAGED -eq 1 -and $c.LOADCTRLS -eq 2){[string]$c.LOADER}else{''};" +
-    "@{version=$release;location=$place;language=$_.PSChildName;control=$loader;backup=($saved -join ',')}}}})}}catch{$zwcad=$null}",
-  "try{$id=(Get-Item 'Registry::HKEY_CLASSES_ROOT\\ZWCAD.Application\\CLSID').GetValue('');" +
-    "$zwcadCom=[string](Get-Item ('Registry::HKEY_CLASSES_ROOT\\CLSID\\'+$id+'\\LocalServer32')).GetValue('')}catch{}",
-  "@{machinePath=[Environment]::GetEnvironmentVariable('Path','Machine');" +
-    "userPath=[Environment]::GetEnvironmentVariable('Path','User');" +
-    "pythonUtf8=[Environment]::GetEnvironmentVariable('PYTHONUTF8','User');" +
-    "documents=[Environment]::GetFolderPath('MyDocuments');" +
-    'executionPolicy=$policy;blenderInstalls=$blender;zwcadInstalls=$zwcad;zwcadCom=$zwcadCom}|ConvertTo-Json -Compress',
-].join(';');
+const SNAPSHOT_SCRIPT: string = checkFacts.snapshotScript;
 const SNAPSHOT_TIMEOUT_MS = 15000;
 
 /** Undefined when PowerShell cannot answer; the caller then keeps what it has. */

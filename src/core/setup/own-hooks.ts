@@ -1,3 +1,4 @@
+import { switchFacts } from '../setup-manifest.ts';
 import type { AiPrefs } from './ai-settings-prefs.ts';
 import { isObject } from './json.ts';
 
@@ -22,39 +23,25 @@ export interface OwnHooks {
   prefs: (on: boolean, made: string[]) => Partial<AiPrefs>;
 }
 
-/** Waiting questions (ADR-045). SPEC says what each event tells; Claude Code waits for those without `async`. */
+/** What `setup-manifest/switches.jsonc` says of one. */
+const factsOf = (name: string): Pick<OwnHooks, 'name' | 'script' | 'hooks'> => ({
+  ...switchFacts[name],
+  script: switchFacts[name].script.split('/'),
+});
+
 export const QUESTION_NEWS: OwnHooks = {
-  name: 'question-news',
-  script: ['project-manager', 'scripts', 'news.mjs'],
-  hooks: [
-    { event: 'PreToolUse', group: { matcher: 'AskUserQuestion' }, handler: { async: true } },
-    { event: 'PostToolUse', group: { matcher: 'AskUserQuestion' }, handler: { async: true } },
-    { event: 'Stop', group: {}, handler: { async: true } },
-    { event: 'Interrupt', group: {}, handler: { timeout: 5 } },
-    { event: 'SessionEnd', group: {}, handler: { timeout: 5 } },
-  ],
+  ...factsOf('questionNews'),
   made: (prefs) => prefs.newsMade ?? [],
   prefs: (on, made) => ({ newsMade: on ? made : undefined }),
 };
 
-/** An account that runs short (ADR-048). Comes with the AI work settings; off is what is kept. */
 export const LOW_USAGE_NOTICE: OwnHooks = {
-  name: 'low-usage-notice',
-  script: ['account-switch', 'scripts', 'low-usage.mjs'],
-  hooks: [{ event: 'UserPromptSubmit', group: {}, handler: { timeout: 5 } }],
+  ...factsOf('lowUsageNotice'),
   made: () => ['hooks', 'UserPromptSubmit'],
   prefs: (on) => ({ lowUsageNotice: on ? undefined : false }),
 };
 
-/** A clone in a Paseo workspace without a project (ADR-050). Comes with the AI work settings, once. */
-export const CLONE_HINT: Pick<OwnHooks, 'script' | 'hooks'> = {
-  script: ['paseo-workflow', 'scripts', 'clone-hint.mjs'],
-  hooks: ['Bash', 'PowerShell'].map((tool) => ({
-    event: 'PostToolUse',
-    group: { matcher: tool },
-    handler: { if: `${tool}(* clone *)`, async: true },
-  })),
-};
+export const CLONE_HINT: Pick<OwnHooks, 'script' | 'hooks'> = factsOf('cloneHint');
 
 type Settings = Record<string, unknown>;
 

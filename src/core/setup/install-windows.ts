@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { installFacts } from '../setup-manifest.ts';
 import {
   expandPath,
   pathHasFolder,
@@ -35,35 +36,7 @@ export function appendPathEntry(
   return { value, changed: true };
 }
 
-export const READ_USER_PATH = [
-  "$ErrorActionPreference='Stop'",
-  '[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)',
-  "$k=[Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')",
-  '$v=$null',
-  "if($k){$v=$k.GetValue('Path',$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)}",
-  '@{value=$v}|ConvertTo-Json -Compress',
-].join(';');
-
-// The value travels in the environment, so no quoting can break it. Never `setx`: it truncates.
-export const WRITE_USER_PATH = [
-  "$ErrorActionPreference='Stop'",
-  "$k=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')",
-  "$k.SetValue('Path',$env:ACCOUNTSWITCH_VALUE,[Microsoft.Win32.RegistryValueKind]::ExpandString)",
-  '$k.Close()',
-].join(';');
-
-export const BROADCAST_SETTING_CHANGE = [
-  "$ErrorActionPreference='Stop'",
-  'Add-Type -Namespace AccountSwitch -Name Native -MemberDefinition \'[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,string l,uint f,uint t,out UIntPtr r);\'',
-  '$r=[UIntPtr]::Zero',
-  "[void][AccountSwitch.Native]::SendMessageTimeout([IntPtr]0xffff,0x1A,[UIntPtr]::Zero,'Environment',2,5000,[ref]$r)",
-].join(';');
-
-export const SET_USER_VARIABLE =
-  "$ErrorActionPreference='Stop';[Environment]::SetEnvironmentVariable($env:ACCOUNTSWITCH_NAME,$env:ACCOUNTSWITCH_VALUE,'User')";
-
-export const SET_EXECUTION_POLICY =
-  "$ErrorActionPreference='Stop';Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy $env:ACCOUNTSWITCH_VALUE -Force";
+const SCRIPTS: Record<string, string> = installFacts.userSettings;
 
 const rawPathSchema = z.object({ value: z.string().nullable() });
 
@@ -93,7 +66,7 @@ const failed = () => new StepStop('failed', 'SETTINGS_WRITE_FAILED', SETTINGS_FA
  * nothing is written: writing then could only lose what the user had.
  */
 async function addToUserPath(context: StepContext, folders: string[]) {
-  const read = await powershell(context, READ_USER_PATH, 'read user PATH');
+  const read = await powershell(context, SCRIPTS.readPath, 'read user PATH');
   if (read.code !== 0) throw failed();
   let raw: string | null;
   try {
@@ -109,7 +82,7 @@ async function addToUserPath(context: StepContext, folders: string[]) {
     changed ||= next.changed;
   }
   if (!changed) return;
-  const write = await powershell(context, WRITE_USER_PATH, 'write user PATH', {
+  const write = await powershell(context, SCRIPTS.writePath, 'write user PATH', {
     ACCOUNTSWITCH_VALUE: value,
   });
   if (write.code !== 0) throw failed();
@@ -118,7 +91,7 @@ async function addToUserPath(context: StepContext, folders: string[]) {
 
 /** A failed broadcast only means open programs learn later, so it does not fail the item. */
 async function broadcast(context: StepContext) {
-  await powershell(context, BROADCAST_SETTING_CHANGE, 'WM_SETTINGCHANGE');
+  await powershell(context, SCRIPTS.broadcast, 'WM_SETTINGCHANGE');
 }
 
 /** SPEC 3.5 step 4: the item's program is there, but no PATH leads to its folder. */
@@ -165,7 +138,7 @@ export async function applyEnvironment(
   let variableChanged = false;
   for (const [name, value] of Object.entries(step.userVariables)) {
     if (name === 'PYTHONUTF8' && snapshot.pythonUtf8 === value) continue;
-    const set = await powershell(context, SET_USER_VARIABLE, `user variable ${name}`, {
+    const set = await powershell(context, SCRIPTS.setVariable, `user variable ${name}`, {
       ACCOUNTSWITCH_NAME: name,
       ACCOUNTSWITCH_VALUE: value,
     });
@@ -178,7 +151,7 @@ export async function applyEnvironment(
   const allowed = spec.kind === 'environment' ? spec.allowedPolicies : [];
   const plan = planExecutionPolicy(snapshot.executionPolicy, allowed);
   if (plan === 'set') {
-    const set = await powershell(context, SET_EXECUTION_POLICY, 'execution policy', {
+    const set = await powershell(context, SCRIPTS.setPolicy, 'execution policy', {
       ACCOUNTSWITCH_VALUE: step.executionPolicy,
     });
     if (set.code !== 0) throw failed();
