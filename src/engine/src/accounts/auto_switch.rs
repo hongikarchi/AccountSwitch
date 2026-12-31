@@ -21,20 +21,32 @@ const TURN: &str = "auto switch";
 
 #[derive(Default)]
 pub struct AutoSwitch {
-    /// The latest switch and the latest one that failed, as the page gets them.
+    /// The latest switch, as the page gets it.
     last: Option<Value>,
-    pub failure: Option<(Provider, Value)>,
+    /// Of each service, that its last try failed.
+    failures: [Option<Failure>; 2],
     switched_at: [Option<i64>; 2],
 }
 
+struct Failure {
+    at: i64,
+    /// As the page gets it.
+    row: Value,
+}
+
 impl AutoSwitch {
+    pub fn has_failed(&self, provider: Provider) -> bool {
+        self.failures[provider as usize].is_some()
+    }
+
+    /// The page gets one failure, the latest.
     pub fn row(&self) -> Value {
         let mut row = json!({});
         if let Some(last) = &self.last {
             row["last"] = last.clone();
         }
-        if let Some((_, failure)) = &self.failure {
-            row["failure"] = failure.clone();
+        if let Some(failure) = self.failures.iter().flatten().max_by_key(|it| it.at) {
+            row["failure"] = failure.row.clone();
         }
         row
     }
@@ -78,9 +90,7 @@ impl Accounts {
             let auto_switch = &mut state.auto_switch;
             let Some(choice) = choice else {
                 // One that failed before is not needed any more.
-                auto_switch
-                    .failure
-                    .take_if(|(failed, _)| *failed == provider);
+                auto_switch.failures[provider as usize] = None;
                 continue;
             };
             let now_ = now();
@@ -95,13 +105,13 @@ impl Accounts {
             let (id, to) = (provider.id(), choice.to);
             if let Err(error) = switched {
                 let code = error.code().unwrap_or("AUTO_SWITCH_FAILED");
-                let failure = json!({ "provider": id, "to": to, "code": code, "at": at });
-                auto_switch.failure = Some((provider, failure));
+                let row = json!({ "provider": id, "to": to, "code": code, "at": at });
+                auto_switch.failures[provider as usize] = Some(Failure { at: now_, row });
                 continue;
             }
             auto_switch.switched_at[provider as usize] = Some(now());
             auto_switch.last = Some(json!({ "provider": id, "from": from, "to": to, "at": at }));
-            auto_switch.failure = None;
+            auto_switch.failures[provider as usize] = None;
         }
         Ok(())
     }
