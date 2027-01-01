@@ -1,5 +1,5 @@
 // The 키 store (#440): the engine answers and writes what was recorded, and goes on with the file of an
-// earlier version or of the other engine. Every value here is made up.
+// earlier version. Every value here is made up.
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import {
@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { compareRecorded } from './helpers/engine/recorded.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import { FAKE_SECURITY, openStore, writeStore } from './helpers/key-store.mjs';
 
 const { test } = engineTests();
@@ -376,18 +376,18 @@ async function read(directory, home, env, ...args) {
 }
 
 /**
- * `one` saves, `other` reads, changes and saves, and `one` goes on with that. `write({ directory,
- * home }, entries)` makes the first store instead of `one`.
+ * One start of the engine saves, the next reads, changes and saves, and so on. `write({ directory,
+ * home }, entries)` makes the first store instead of the engine.
  */
-async function handOver(t, one, other, { prepare = () => {}, write, standIns, env = {} } = {}) {
+async function handOver(t, { prepare = () => {}, write, standIns, env = {} } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-hand-over-')));
   const [directory, home] = [join(root, 'data'), join(root, 'home')];
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
   for (const folder of [directory, home]) mkdirSync(folder);
   prepare(home);
   const seen = { ...env, FAKE_KEYCHAIN_FILE: join(home, 'keychain.json') };
-  const withEngine = async (by, work) => {
-    const store = await openStore({ directory, home, standIns, env: seen, by });
+  const withEngine = async (work) => {
+    const store = await openStore({ directory, home, standIns, env: seen });
     try {
       return await work(store);
     } finally {
@@ -418,15 +418,15 @@ async function handOver(t, one, other, { prepare = () => {}, write, standIns, en
     login('NGII_LOGIN', 'https://map.ngii.go.kr'),
   ];
   write?.({ directory, home }, entries);
-  const first = await withEngine(one, async (store) => {
+  const first = await withEngine(async (store) => {
     for (const entry of entries)
       if (write) values[entry.name] = entry;
       else await save(store, entry);
     return store.list();
   });
   await readAll();
-  const second = await withEngine(other, async (store) => {
-    assert.deepEqual(await store.list(), first, 'the other engine sees the same');
+  const second = await withEngine(async (store) => {
+    assert.deepEqual(await store.list(), first, 'the next start sees the same');
     // At once: neither may lose what the other saves.
     await Promise.all([
       save(store, key('MY_NEW', 'invented-new-0000')),
@@ -436,17 +436,17 @@ async function handOver(t, one, other, { prepare = () => {}, write, standIns, en
     return store.remove('MY_SHORT');
   });
   await readAll();
-  await withEngine(one, async (store) => {
-    assert.deepEqual(await store.list(), second, 'and the first what the other left');
-    // Emptied by one and filled again by the other.
+  await withEngine(async (store) => {
+    assert.deepEqual(await store.list(), second, 'and the one after it what that left');
+    // Emptied by one start and filled again by the next.
     for (const name of Object.keys(values)) {
       delete values[name];
       await store.remove(name);
     }
   });
-  await withEngine(other, (store) => save(store, key('MY_NEW', 'invented-again-0000')));
+  await withEngine((store) => save(store, key('MY_NEW', 'invented-again-0000')));
   await readAll();
-  await withEngine(one, async (store) => {
+  await withEngine(async (store) => {
     assert.equal((await store.list()).error, undefined);
     await save(store, key('MY_KEY', 'invented-last-0000'));
   });
@@ -458,65 +458,67 @@ const FAKE_KEYCHAIN = {
   standIns: { programs: { security: FAKE_SECURITY } },
   env: { ACCOUNTSWITCH_SECRET_SECURITY: FAKE_SECURITY },
 };
-const ONLY_WINDOWS = process.platform !== 'win32' && 'the DPAPI of Windows';
+const ON_WINDOWS = { skip: process.platform !== 'win32' && 'the DPAPI of Windows' };
+const ON_MAC = { skip: process.platform !== 'darwin' && 'the keychain of macOS' };
+
+const security = (home, args, input) =>
+  execFileSync('/usr/bin/security', args, {
+    env: { PATH: '/usr/bin:/bin', HOME: home },
+    encoding: 'utf8',
+    input,
+  });
+/**
+ * Makes the default keychain of the scratch home: `security` finds it by HOME, and never the user's
+ * own. It is not called `login`, which macOS then does not unlock with its password.
+ */
+function scratchKeychain(home) {
+  assert.notEqual(home, homedir());
+  for (const folder of ['Keychains', 'Preferences'])
+    mkdirSync(join(home, 'Library', folder), { recursive: true });
+  const keychain = join(home, 'Library', 'Keychains', 'scratch.keychain-db');
+  security(home, ['create-keychain', '-p', 'made-up', keychain]);
+  security(home, ['default-keychain', '-d', 'user', '-s', keychain]);
+  security(home, ['list-keychains', '-d', 'user', '-s', keychain]);
+  security(home, ['unlock-keychain', '-p', 'made-up', keychain]);
+  assert.ok(security(home, ['default-keychain', '-d', 'user']).includes(home), 'the scratch one');
+}
+const protectionIn = (directory) =>
+  JSON.parse(readFileSync(join(directory, 'secrets.json'), 'utf8')).key.protection;
 
 test('a store of an earlier version is gone on with: a keychain on any system', (t) =>
-  handOver(t, engine, engine, {
+  handOver(t, {
     ...FAKE_KEYCHAIN,
     write: ({ directory, home }, entries) =>
       writeStore(directory, join(home, 'keychain.json'), entries),
   }));
 
-test('a store of an earlier version is gone on with: Windows', { skip: ONLY_WINDOWS }, (t) =>
-  handOver(t, engine, engine, {
-    write: ({ directory }, entries) => writeStore(directory, null, entries),
+test('a store of an earlier version is gone on with: Windows', ON_WINDOWS, (t) =>
+  handOver(t, { write: ({ directory }, entries) => writeStore(directory, null, entries) }),
+);
+
+test('a store of an earlier version is gone on with: macOS', ON_MAC, (t) =>
+  handOver(t, {
+    prepare: scratchKeychain,
+    write({ directory, home }, entries) {
+      const file = join(home, 'keychain.json');
+      writeStore(directory, file, entries);
+      const [[item, key]] = Object.entries(JSON.parse(readFileSync(file, 'utf8')));
+      rmSync(file);
+      const [service, account] = item.split('/');
+      // As every version puts it there.
+      const add = `add-generic-password -U -a ${account} -s ${service} -l ${service} -w ${key}\n`;
+      security(home, ['-i'], add);
+    },
   }),
 );
 
-// Those with `node` go with that engine.
-const WAYS = [
-  ['node', 'rust'],
-  ['rust', 'node'],
-  ['rust', 'rust'],
-];
+test('the next start goes on with what one has written: a keychain on any system', (t) =>
+  handOver(t, FAKE_KEYCHAIN));
 
-for (const [one, other] of WAYS) {
-  const needsRust = engine === 'node' && 'asks the Rust engine too';
-  const onAny = { skip: needsRust };
-  test(`written by ${one}, gone on with by ${other}: a keychain on any system`, onAny, (t) =>
-    handOver(t, one, other, FAKE_KEYCHAIN),
-  );
+test('the next start goes on with what one has written: Windows', ON_WINDOWS, async (t) => {
+  assert.equal(protectionIn(await handOver(t)), 'dpapi-user');
+});
 
-  const onWindows = { skip: needsRust || ONLY_WINDOWS };
-  test(`written by ${one}, gone on with by ${other}: Windows`, onWindows, async (t) => {
-    const directory = await handOver(t, one, other);
-    const store = JSON.parse(readFileSync(join(directory, 'secrets.json'), 'utf8'));
-    assert.equal(store.key.protection, 'dpapi-user');
-  });
-
-  const onMac = { skip: needsRust || (process.platform !== 'darwin' && 'the keychain of macOS') };
-  test(`written by ${one}, gone on with by ${other}: macOS`, onMac, async (t) => {
-    // The default keychain of the scratch home: `security` finds it by HOME, and never the user's own.
-    // It is not called `login`, which macOS then does not unlock with its password.
-    const directory = await handOver(t, one, other, {
-      prepare(home) {
-        assert.notEqual(home, homedir());
-        for (const folder of ['Keychains', 'Preferences'])
-          mkdirSync(join(home, 'Library', folder), { recursive: true });
-        const keychain = join(home, 'Library', 'Keychains', 'scratch.keychain-db');
-        const security = (...args) =>
-          execFileSync('/usr/bin/security', args, {
-            env: { PATH: '/usr/bin:/bin', HOME: home },
-            encoding: 'utf8',
-          });
-        security('create-keychain', '-p', 'made-up', keychain);
-        security('default-keychain', '-d', 'user', '-s', keychain);
-        security('list-keychains', '-d', 'user', '-s', keychain);
-        security('unlock-keychain', '-p', 'made-up', keychain);
-        assert.ok(security('default-keychain', '-d', 'user').includes(home), 'the scratch one');
-      },
-    });
-    const store = JSON.parse(readFileSync(join(directory, 'secrets.json'), 'utf8'));
-    assert.equal(store.key.protection, 'macos-keychain');
-  });
-}
+test('the next start goes on with what one has written: macOS', ON_MAC, async (t) => {
+  assert.equal(protectionIn(await handOver(t, { prepare: scratchKeychain })), 'macos-keychain');
+});

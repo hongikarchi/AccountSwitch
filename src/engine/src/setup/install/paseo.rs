@@ -1,5 +1,5 @@
-//! "종료 후에도 데몬 계속 실행" in Paseo's own settings (SPEC 3.3), as `install-paseo.ts` and
-//! `paseo-desktop.ts`. Only while Paseo is closed: it keeps its own copy and writes that back.
+//! "종료 후에도 데몬 계속 실행" in Paseo's own settings (SPEC 3.3). Only while Paseo is
+//! closed: it keeps its own copy and writes that back.
 
 use serde_json::Value;
 

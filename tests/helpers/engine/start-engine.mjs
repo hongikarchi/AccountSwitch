@@ -1,7 +1,6 @@
 // Starts the engine the tests talk to, the way the PC program does (src/desktop): a process of its
 // own that says its address on standard output and ends when its input closes. What it may see of
-// this computer is only what is written here. ACCOUNTSWITCH_TEST_ENGINE=rust starts the Rust
-// engine instead of the Node one (docs/PLAN.md section 2).
+// this computer is only what is written here (docs/PLAN.md section 2).
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -14,28 +13,10 @@ import { fileURLToPath } from 'node:url';
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const windows = process.platform === 'win32';
 
-export const engine = process.env.ACCOUNTSWITCH_TEST_ENGINE || 'node';
-const RUST_BUILD = `../../../.build/engine-target/debug/accountswitch-engine${windows ? '.exe' : ''}`;
-/** Built with the stand-ins, and beside it as an installed one would be. */
-export const RUST_ENGINE = here(RUST_BUILD);
-export const RUST_PRODUCT = here(RUST_BUILD + '.product');
-const COMMANDS = {
-  node: () => [process.execPath, here('node-engine.mjs')],
-  rust: () => {
-    if (!existsSync(RUST_ENGINE)) throw new Error('Not built yet: npm run test:rust builds it');
-    return [RUST_ENGINE];
-  },
-};
-/** The product's own start, with nothing of the tests in it but the refusal of the network. */
-const PRODUCT = {
-  node: [
-    process.execPath,
-    '--import',
-    new URL('no-network.mjs', import.meta.url).href,
-    here('../../../src/server/main.ts'),
-  ],
-  rust: [RUST_PRODUCT],
-};
+const BUILT = `../../../.build/engine-target/debug/accountswitch-engine${windows ? '.exe' : ''}`;
+/** Built with the stand-ins (scripts/run-tests.mjs), and beside it as an installed one would be. */
+export const ENGINE = here(BUILT);
+export const PRODUCT = here(BUILT + '.product');
 
 /** What Windows and macOS themselves need, and what the stand-in programs read. */
 const KEPT =
@@ -48,7 +29,7 @@ export const SYSTEM_PATH = windows
 // Nothing listens there, for a program that would go around the refusal of the network.
 const NOWHERE = 'http://127.0.0.1:9';
 
-function environment({ directory, home, standIns, env = {}, by }) {
+function environment({ directory, home, standIns, env = {} }) {
   const missing = join(home, 'no-such-program');
   // Windows knows one variable by several spellings, and of two the test's would not always win.
   const given = new Set(Object.keys(env).map((name) => name.toLowerCase()));
@@ -69,15 +50,12 @@ function environment({ directory, home, standIns, env = {}, by }) {
     HTTP_PROXY: NOWHERE,
     HTTPS_PROXY: NOWHERE,
     NO_PROXY: '127.0.0.1,localhost',
-    // The Rust engine as a product has no other refusal of the network than that proxy.
-    ...(by === 'rust' ? { NODE_USE_ENV_PROXY: '1' } : {}),
+    NODE_USE_ENV_PROXY: '1', // for a program of Node that the engine starts
     ACCOUNTSWITCH_DATA: directory,
     ACCOUNTSWITCH_CLAUDE_PATH: missing,
     ACCOUNTSWITCH_CODEX_PATH: missing,
     // `node` runs the stand-in programs, which are scripts.
     ACCOUNTSWITCH_TEST_STAND_INS: JSON.stringify({ node: process.execPath, ...standIns }),
-    // Under the test runner no real install starts (install-deps.ts).
-    NODE_TEST_CONTEXT: 'child',
     ...env,
   };
 }
@@ -116,12 +94,12 @@ export const written = (file) =>
     : [];
 
 /**
- * `test` and `before` for the tests that ask an engine. The name marks their files: `npm run test:rust`
- * and `npm run test:changed` look for it, and run those with the Rust engine too.
+ * `test` and `before` for the tests that ask an engine. The name marks their files:
+ * `scripts/run-tests.mjs` and `npm run test:changed` look for it, and build the engine for them.
  */
 export const engineTests = () => ({ test, before });
 
-/** The pretend PC `pc` for the Rust engine, as node-engine.mjs makes it for its own. */
+/** What answers for the pretend PC `pc` (pretend-pc.mjs), in this process. */
 async function answersFor(pc, dataDirectory) {
   const [{ pretendPc }, { checkDeps }, { answerFor }] = await Promise.all([
     import('./pretend-pc.mjs'),
@@ -137,10 +115,9 @@ async function answersFor(pc, dataDirectory) {
 
 /**
  * An engine on the data folder `directory`. `standIns` is what it gets instead of real programs,
- * addresses and windows (node-engine.mjs), `env` what a test adds to its environment, `home` a
+ * addresses and windows (src/engine/src/stand_ins.rs), `env` what a test adds to its environment, `home` a
  * scratch home that the test prepared. `product` starts what is installed, for the tests of the
- * start itself, `options` is its command line, and `by` another engine than the one under test, to
- * compare the two. `close` ends it as the PC program does, or with a signal, and fails when it tried
+ * start itself, and `options` is its command line. `close` ends it as the PC program does, or with a signal, and fails when it tried
  * to leave this computer or did not end well; one that showed a running app has ended by itself.
  */
 export async function startEngine({
@@ -151,9 +128,9 @@ export async function startEngine({
   standIns = {},
   product,
   options = ['--desktop'],
-  by = engine,
 }) {
-  const [program, ...args] = product ? PRODUCT[by] : COMMANDS[by]();
+  const program = product ? PRODUCT : ENGINE;
+  if (!existsSync(program)) throw new Error('Not built yet: npm test builds it');
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'accountswitch-engine-')));
   let answers;
   const clean = () => {
@@ -163,12 +140,12 @@ export async function startEngine({
   home ??= scratch;
   mkdirSync(directory, { recursive: true });
   // One with a port is answered for by the test itself.
-  if (by === 'rust' && standIns.pc && !standIns.pc.port) {
+  if (standIns.pc && !standIns.pc.port) {
     answers = await answersFor(standIns.pc, directory);
     standIns = { ...standIns, pc: { ...standIns.pc, ...answers.pc } };
   }
-  const seen = environment({ directory, home, standIns, env, by });
-  const child = spawn(program, [...args, ...options], {
+  const seen = environment({ directory, home, standIns, env });
+  const child = spawn(program, options, {
     cwd: cwd ?? tmpdir(), // not `scratch`: a program it leaves behind would hold that folder
     env: seen,
     windowsHide: true,

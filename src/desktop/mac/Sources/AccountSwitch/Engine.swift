@@ -1,17 +1,20 @@
 import Foundation
 
 /// The app server: a hidden child process (`--desktop`) that prints its launch address and stops when
-/// its standard input closes. Which of the two engines it is, `EngineChoice` says. Everything here
-/// happens on the main thread.
+/// its standard input closes. When it is started again and when it is given up: SPEC 2.7. Everything
+/// here happens on the main thread.
 final class Engine {
-    private let program: (EngineChoice.Kind) -> URL
+    private static let restarts = 3
+    private static let downloadPage = "https://github.com/hongikarchi/AccountSwitch/releases/latest"
+
+    private let program: URL
     private let data: URL
     private let environment: () -> [String: String]
     /// How long a server may take to end.
     private let patience: TimeInterval
-    /// How long the Rust engine may take to give its address.
+    /// How long it may take to give its address.
     private let addressLimit: TimeInterval
-    private var choice = EngineChoice(earlier: false)
+    private var restarted = 0
     private var process: Process?
     private var input: Pipe?
     private(set) var url: URL?
@@ -21,13 +24,13 @@ final class Engine {
     var runningOwn: Bool { !attached && (process?.isRunning ?? false) }
     /// The server gave its address.
     var opened: (URL) -> Void = { _ in }
-    /// There is none for a moment: it ended by itself, or the engine is being changed.
+    /// There is none for a moment: it ended by itself and is started again.
     var restarting: () -> Void = {}
-    /// Neither engine runs. The text says why.
+    /// None runs any more. The text says why, and what to do.
     var failed: (String) -> Void = { _ in }
 
     init(
-        program: @escaping (EngineChoice.Kind) -> URL = Paths.program,
+        program: URL = Paths.engine,
         data: URL = Paths.data,
         environment: @escaping () -> [String: String] = Environment.forEngine,
         patience: TimeInterval = 15,
@@ -40,33 +43,11 @@ final class Engine {
         self.addressLimit = addressLimit
     }
 
-    /// The user wants the Node engine while this file is there. The Windows program knows the same one.
-    private var earlierFile: URL { data.appendingPathComponent("use-earlier-engine") }
-    var isEarlierChosen: Bool { FileManager.default.fileExists(atPath: earlierFile.path) }
-
-    /// Writes the user's choice down and changes the engine at once. What went wrong before is
-    /// forgotten: to take the choice back tries the Rust engine again. A server of another program
-    /// stays as it is.
-    func chooseEarlier(_ earlier: Bool) throws {
-        if earlier {
-            try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
-            try Data().write(to: earlierFile)
-        } else {
-            try FileManager.default.removeItem(at: earlierFile)
-        }
-        guard !attached else { return }
-        restarting()
-        stop()
-        choice = EngineChoice(earlier: earlier)
-        start()
-    }
-
     /// Starts the server; `opened` or `failed` follows.
     func start() {
-        if choice.engine == .rust && isEarlierChosen { choice = EngineChoice(earlier: true) }
         attached = false
         let process = Process()
-        process.executableURL = program(choice.engine)
+        process.executableURL = program
         process.arguments = ["--desktop"]
         process.environment = environment()
         let input = Pipe(), output = Pipe(), errors = Pipe()
@@ -104,11 +85,12 @@ final class Engine {
                 self.process = nil
                 let code = finished.terminationStatus
                 let signal = finished.terminationReason == .uncaughtSignal
-                // Once it ran, its last line can be old and about something else.
-                let why = self.url == nil ? lastError : nil
                 let limit = String(format: "%g", self.addressLimit)
                 let how = late ? "gave no address within \(limit) seconds and was told to end" : "ended by itself"
-                self.goOn("\(how): \(signal ? "signal" : "exit code") \(code)", why ?? "종료 코드 \(code)")
+                self.goOn(
+                    "\(how): \(signal ? "signal" : "exit code") \(code)",
+                    late ? "\(limit)초 동안 답이 없음" : "종료 코드 \(code)",
+                    refusal: late || signal || code != 1 ? nil : lastError)
             }
         }
         do {
@@ -118,7 +100,6 @@ final class Engine {
         }
         self.process = process
         self.input = input
-        guard choice.engine == .rust else { return }
         // This clock stands still while the computer sleeps. Nothing waits here: that the engine is
         // gone arrives above, as every end does.
         DispatchQueue.main.asyncAfter(deadline: .now() + addressLimit) { [weak self] in
@@ -131,21 +112,33 @@ final class Engine {
         }
     }
 
-    /// The server ended by itself, or did not start: the choice says what comes now.
-    private func goOn(_ what: String, _ shown: String) {
-        let (before, answered) = (choice.engine, url != nil)
+    /// The server ended by itself, or did not start: it is started again, or given up. `refusal` is its
+    /// own word why it does not start (exit code 1), such as a list of accounts that is damaged: that says
+    /// what to do, and a new install would not help.
+    private func goOn(_ what: String, _ why: String, refusal: String? = nil) {
+        let answered = url != nil
         url = nil
-        let next = choice.next(answered: answered)
-        let change = next == nil || next == before ? "" : " The Node engine runs in its place until the app is opened again."
-        log("[shell] The \(before.rawValue) engine \(what), \(answered ? "after" : "before") it gave its address.\(change)")
-        guard next != nil else {
-            return failed(
-                answered
-                    ? "AccountSwitch 서버가 계속 꺼집니다(\(shown)). 프로그램을 다시 실행하세요."
-                    : "AccountSwitch 서버를 시작하지 못했습니다: \(shown)")
+        log("[shell] The engine \(what), \(answered ? "after" : "before") it gave its address.")
+        if answered && restarted < Engine.restarts {
+            restarted += 1
+            restarting()
+            start()
+        } else if let refusal, !answered {
+            failed("AccountSwitch 서버를 시작하지 못했습니다: \(refusal)")
+        } else {
+            failed(
+                """
+                \(answered ? "AccountSwitch가 자꾸 꺼집니다." : "AccountSwitch를 시작하지 못했습니다.")
+
+                메뉴 막대 아이콘의 메뉴에서 '종료'를 누른 뒤 다시 실행하세요.
+                그래도 같으면 아래 주소에서 새로 받아 설치하세요.
+                계정과 키는 그대로 남습니다.
+
+                \(Engine.downloadPage)
+
+                (\(why))
+                """)
         }
-        restarting()
-        start()
     }
 
     /// Closes the server's input so it ends its sign-in processes cleanly, and kills it when it is
@@ -163,28 +156,19 @@ final class Engine {
         }
     }
 
-    /// Puts each service's original login back (the server must not be running). As at a start, the Node
-    /// engine does it when the Rust one cannot be started or the system ends it.
+    /// Puts each service's original login back (the server must not be running).
     func restoreDefaultLogin() -> (ok: Bool, output: String) {
-        var result = (ok: false, output: "")
-        for kind in choice.engine == .rust ? [EngineChoice.Kind.rust, .node] : [.node] {
-            let process = Process()
-            process.executableURL = program(kind)
-            process.arguments = ["--restore-default-login"]
-            process.environment = environment()
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = output
-            do { try process.run() } catch {
-                result.output = error.localizedDescription
-                continue
-            }
-            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            process.waitUntilExit()
-            result = (process.terminationStatus == 0, text)
-            if process.terminationReason == .exit { break }
-        }
-        return result
+        let process = Process()
+        process.executableURL = program
+        process.arguments = ["--restore-default-login"]
+        process.environment = environment()
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        do { try process.run() } catch { return (false, error.localizedDescription) }
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (process.terminationStatus == 0, text)
     }
 
     /// What the server prints on its error output (crash traces), and how it ended, go to

@@ -16,7 +16,6 @@ namespace AccountSwitch.Desktop
         private readonly ToolStripMenuItem updateItem;
         private readonly ToolStripMenuItem autostartItem;
         private readonly ToolStripMenuItem backgroundItem;
-        private readonly ToolStripMenuItem earlierEngineItem;
         private readonly Engine engine = new Engine();
         private readonly EventWaitHandle showSignal;
         private readonly EventWaitHandle quitSignal;
@@ -55,9 +54,6 @@ namespace AccountSwitch.Desktop
             backgroundItem = new ToolStripMenuItem("창을 닫아도 트레이에서 실행", null, (s, e) => SetOption(background: !Settings.Background));
             menu.Items.Add(autostartItem);
             menu.Items.Add(backgroundItem);
-            earlierEngineItem = new ToolStripMenuItem("이전 엔진으로 실행", null, (s, e) => ToggleEarlierEngine());
-            menu.Items.Add(earlierEngineItem);
-            menu.Opening += (s, e) => earlierEngineItem.Checked = Engine.EarlierChosen;
             menu.Items.Add(new ToolStripSeparator());
             updateItem = new ToolStripMenuItem("업데이트 확인", null, (s, e) => OnUpdateClick());
             menu.Items.Add(updateItem);
@@ -151,24 +147,6 @@ namespace AccountSwitch.Desktop
         {
             autostartItem.Checked = Settings.Autostart;
             backgroundItem.Checked = Settings.Background;
-        }
-
-        /// <summary>The way back while the Rust engine is new (SPEC 2.7): the Node engine in its place.</summary>
-        private async void ToggleEarlierEngine()
-        {
-            if (Quitting || askingToQuit || !MayStopEngine(QuitGuard.EngineQuestion)) return;
-            bool earlier = !Engine.EarlierChosen;
-            earlierEngineItem.Enabled = false;
-            try
-            {
-                // Not on this thread: the engine before may take a while to end.
-                await Task.Run(() => engine.ChooseEarlier(earlier));
-            }
-            catch (Exception error)
-            {
-                tray.ShowBalloonTip(5000, "AccountSwitch", "엔진을 바꾸지 못했습니다: " + error.Message, ToolTipIcon.Warning);
-            }
-            earlierEngineItem.Enabled = true;
         }
 
         /// <summary>

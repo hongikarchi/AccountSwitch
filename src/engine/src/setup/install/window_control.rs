@@ -1,5 +1,5 @@
-//! The quick connection to an open Rhino, Blender or ZWCAD (SPEC 3.3), as `window-control.ts`. A receipt
-//! for each program says what was put where; a file that is not as its receipt says is never touched.
+//! The quick connection to an open Rhino, Blender or ZWCAD (SPEC 3.3). A receipt for each program says
+//! what was put where; a file that is not as its receipt says is never touched.
 
 use serde_json::{json, Value};
 

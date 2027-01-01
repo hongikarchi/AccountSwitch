@@ -1,5 +1,5 @@
-//! The steps that only macOS has (SPEC 3.12), as `install-mac.ts`: straight from each publisher into the
-//! user's own folders, with no password. Every command is one of macOS itself, by its full path.
+//! The steps that only macOS has (SPEC 3.12): straight from each publisher into the user's own
+//! folders, with no password. Every command is one of macOS itself, by its full path.
 
 use std::time::Duration;
 

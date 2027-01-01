@@ -1,5 +1,5 @@
 //! The newest installer of a program, with the SHA-256 that its publisher states on its own host
-//! (SPEC 3.3), as `install-latest.ts`. What has not the expected form is an error and never a guess.
+//! (SPEC 3.3). What has not the expected form is an error and never a guess.
 
 use serde_json::Value;
 

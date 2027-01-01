@@ -1,7 +1,6 @@
-//! What a test hands to the engine in place of windows and of the real Paseo (ADR-052). Only
-//! `npm run test:rust` builds this, with the cargo feature `stand-ins`; what there is, is described
-//! in `tests/helpers/engine/node-engine.mjs`. What only one part needs is in a `stand_ins.rs` of its
-//! own, which reads `given` too.
+//! What a test hands to the engine in place of windows and of the real Paseo (ADR-052), through
+//! `tests/helpers/engine/start-engine.mjs`. Only the tests build this, with the cargo feature
+//! `stand-ins`. What only one part needs is in a `stand_ins.rs` of its own, which reads `given` too.
 
 use std::{
     collections::BTreeMap,
@@ -59,8 +58,8 @@ pub fn permissions_done() -> Option<PathBuf> {
     Some(given()["permissions"].as_str()?.into())
 }
 
-/// Where a question for a service goes. One that the test names no address for is refused and written
-/// down, as `no-network.mjs` does for the Node engine.
+/// Where a question for a service goes. One that the test names no address for is refused and named on
+/// the error output, where `startEngine` finds it and fails the test.
 pub fn address(url: &str) -> io::Result<String> {
     let host = url.split('/').nth(2).unwrap_or_default();
     let given = given();

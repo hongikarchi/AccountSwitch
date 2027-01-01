@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { checkDeps } from './check-deps.mjs';
-import { runnerOn } from './engine/runs.mjs';
+import { setupOn } from './engine/runs.mjs';
 import { catalog } from './setup-facts.mjs';
 
 export const HOME = 'C:\\Users\\tester';
@@ -409,7 +409,7 @@ function inTime(promise, ms = 20000) {
 export async function withRunner(options, body) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-runner-'));
   const pc = fakePc(options);
-  const runner = await runnerOn(pc, directory);
+  const runner = await setupOn(pc, directory);
   try {
     await inTime(body({ runner, pc, directory }));
   } finally {

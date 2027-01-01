@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { api, errors } from '../shared/gateway.ts';
-import { IconButton } from '../shared/icon.tsx';
-import { resetCreditsLine, showsSession, windowLabel } from './usage-logic.ts';
+import { Icon, IconButton } from '../shared/icon.tsx';
+import { resetCoupons, showsSession, windowLabel } from './usage-logic.ts';
 
 // Every account's sign-in and usage (the shorter window, 7 days, reset times), loaded once
 // for the page and shown inside each account's row; the auto switch sits at the bottom.
@@ -36,7 +36,7 @@ const usageSchema = z.object({
       models: z
         .array(z.object({ name: z.string(), percent: z.number(), resetsAt: z.string().nullable() }))
         .optional(),
-      resetCredits: z.object({ count: z.number(), expiresAt: z.string().optional() }).optional(),
+      resetCredits: z.object({ count: z.number(), expiresAt: z.array(z.string()) }).optional(),
       limitReached: z.boolean(),
       checkedAt: z.string().optional(),
       state: z.enum(['ok', 'signed-out', 'token-expired', 'error']),
@@ -105,6 +105,17 @@ function Line({ label, value }: { label: string; value: Window }) {
   );
 }
 
+/** An account's saved resets, after its mail address: a ticket with its date for each day. */
+export function ResetCoupons({ account }: { account?: AccountUsage }) {
+  if (!account?.signedIn || !account.resetCredits) return null;
+  return resetCoupons(account.resetCredits).map(({ text, label }) => (
+    <span key={label} className="reset-coupon" role="img" aria-label={label} title={label}>
+      <Icon name="coupon" />
+      {text}
+    </span>
+  ));
+}
+
 /** One account's usage bars, under its row; nothing while signed out. */
 export function AccountUsageLines({ account }: { account?: AccountUsage }) {
   if (!account?.signedIn || account.state === 'signed-out') return null;
@@ -120,9 +131,6 @@ export function AccountUsageLines({ account }: { account?: AccountUsage }) {
       {account.models?.map((model) => (
         <Line key={model.name} label={model.name} value={model} />
       ))}
-      {account.resetCredits ? (
-        <small className="usage-note">{resetCreditsLine(account.resetCredits)}</small>
-      ) : null}
       {account.state === 'token-expired' ? (
         <small className="usage-note" data-error={String(account.error === 'LOGIN_EXPIRED')}>
           {account.error === 'LOGIN_EXPIRED' ? '로그인 만료' : '마지막으로 확인한 값'}

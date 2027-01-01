@@ -40,7 +40,7 @@ pub struct Told {
     pub weekly: Option<Window>,
     /// Claude: the weekly limits of single models.
     pub models: Vec<Model>,
-    /// ChatGPT: without a date.
+    /// ChatGPT: without the dates.
     pub resets: Option<Resets>,
     pub limit_reached: bool,
     pub email: Option<String>,
@@ -66,17 +66,13 @@ impl Model {
 #[derive(Clone)]
 pub struct Resets {
     pub count: f64,
-    /// When the first of them ends.
-    pub expires_at: Option<String>,
+    /// When each of them ends, in order. One without a known end is only counted.
+    pub expires_at: Vec<String>,
 }
 
 impl Resets {
     pub fn row(&self) -> Value {
-        let mut row = json!({ "count": number(self.count) });
-        if let Some(expires_at) = &self.expires_at {
-            row["expiresAt"] = expires_at.as_str().into();
-        }
-        row
+        json!({ "count": number(self.count), "expiresAt": self.expires_at })
     }
 }
 
@@ -187,15 +183,15 @@ fn resets(answer: &Value) -> Option<Resets> {
     let count = float(answer.get("rate_limit_reset_credits")?, "available_count")?;
     (count > 0.0 && count.fract() == 0.0).then_some(Resets {
         count,
-        expires_at: None,
+        expires_at: Vec::new(),
     })
 }
 
-/// When the first of the saved resets ends that can still be used, if one of them ends.
-pub fn first_end(answer: &[u8], now: i64) -> Read<Option<String>> {
+/// When the saved resets end that can still be used, in order; those that do not end are left out.
+pub fn ends(answer: &[u8], now: i64) -> Read<Vec<String>> {
     let answer = object(answer)?;
     let credits = answer.get("credits").and_then(Value::as_array);
-    let mut first: Option<String> = None;
+    let mut ends = Vec::new();
     for credit in credits.ok_or(NOT_KNOWN)? {
         let status = credit.get("status").and_then(Value::as_str);
         let expires_at = there(credit, "expires_at");
@@ -205,10 +201,10 @@ pub fn first_end(answer: &[u8], now: i64) -> Read<Option<String>> {
         if status.ok_or(NOT_KNOWN)? != "available" {
             continue;
         }
-        let end = time(expires_at)?.filter(|it| parse_date(it).is_some_and(|it| it > now));
-        first = first.into_iter().chain(end).min();
+        ends.extend(time(expires_at)?.filter(|it| parse_date(it).is_some_and(|it| it > now)));
     }
-    Ok(first)
+    ends.sort();
+    Ok(ends)
 }
 
 fn object(answer: &[u8]) -> Read<Value> {

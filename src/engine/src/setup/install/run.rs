@@ -1,5 +1,5 @@
-//! One run of installs or updates, in the order of the catalog (SPEC 3.4), as `runner.ts`. It checks
-//! each item before and after its steps, and waits for the user after one that failed.
+//! One run of installs or updates, in the order of the catalog (SPEC 3.4). It checks each item before
+//! and after its steps, and waits for the user after one that failed.
 
 use std::{
     collections::BTreeSet,

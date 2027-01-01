@@ -1,7 +1,6 @@
-//! The checks of the 설치 tab (SPEC 3.3, 3.4), as `run-checks.ts` and `checks.ts` of
-//! `src/core/setup/` do them: what is looked at, with which limits, and each text that the page
-//! shows. They look at files and run version commands. They install nothing, write nothing, and read
-//! no login.
+//! The checks of the 설치 tab (SPEC 3.3, 3.4): what is looked at, with which limits, and each text
+//! that the page shows. They look at files and run version commands. They install nothing, write
+//! nothing, and read no login.
 
 mod ai_settings;
 mod claude_update;
@@ -75,9 +74,8 @@ pub struct Pass {
     cancel: Cancel,
 }
 
-/// Checks every item but those `without` which it is to do, all at once, and what depends on another
-/// after that one.
-pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
+/// Checks every item, all at once, and what depends on another after that one.
+pub fn run(cancel: &Cancel) -> Result<Value, NoReport> {
     let started = iso_now();
     let platform = computer::platform();
     let mut facts = computer::facts();
@@ -85,10 +83,9 @@ pub fn run(cancel: &Cancel, without: &[String]) -> Result<Value, NoReport> {
     let (items, require_command) = (items, false);
     #[cfg(feature = "stand-ins")]
     let (items, require_command) = pc::asked_items().unwrap_or((items, require_command));
-    let Value::Array(mut items) = items else {
+    let Value::Array(items) = items else {
         unreachable!("made by build.rs")
     };
-    items.retain(|item| !without.iter().any(|id| item["id"] == **id));
     let report = |source: &str, results: Vec<Value>| {
         json!({
             "platform": platform,

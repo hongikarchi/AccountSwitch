@@ -132,8 +132,8 @@ writeFileSync(
   }`,
 );
 
-// Stands in for the providers' usage addresses. Any other host is noted by the engine under test,
-// which fails the last test.
+// Stands in for the providers' usage addresses. Any other host is noted by the engine, which
+// fails the last test.
 const usage = new Map(); // token → percent of the 5-hour (null: it has none) and the 7-day limit
 const answerUsage = (request, response) => {
   const [short, long] = usage.get(request.headers.authorization?.slice(7)) ?? [10, 20];

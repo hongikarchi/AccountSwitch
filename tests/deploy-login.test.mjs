@@ -10,7 +10,7 @@ import { signedInServer } from './helpers/signed-in-server.mjs';
 const { test } = engineTests();
 
 // Cloudflare 연결 and Vercel 연결 (SPEC 8.7) against stand-ins: no real sign-in runs here. What is taken
-// from the texts that wrangler and vercel print is in connection-answers.test.mjs.
+// from the texts that wrangler and vercel print is in src/engine/src/connections/mod.rs.
 const FAKE = {
   cloudflare: fileURLToPath(new URL('./helpers/fake-wrangler.mjs', import.meta.url)),
   vercel: fileURLToPath(new URL('./helpers/fake-vercel.mjs', import.meta.url)),

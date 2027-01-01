@@ -1,5 +1,5 @@
-//! Who may ask, in the order of `src/server/access.ts`: this address, this page, then the session
-//! that the token of the launch link gives (SPEC 2.5).
+//! Who may ask, looked at in this order: this address, this page, then the session that the token of
+//! the launch link gives (SPEC 2.5).
 
 use std::io::Read;
 

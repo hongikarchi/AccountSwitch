@@ -17,7 +17,7 @@ import { signedInServer } from './helpers/signed-in-server.mjs';
 const { test } = engineTests();
 
 // GitHub 연결 (SPEC 8.6) against a stand-in gh: the real sign-in never runs here. What is taken from the
-// texts that gh and git print is in connection-answers.test.mjs.
+// texts that gh and git print is in src/engine/src/connections/mod.rs.
 const FAKE_GH = fileURLToPath(new URL('./helpers/fake-gh.mjs', import.meta.url));
 // git is always the stand-in here, so no test can change this PC's real git configuration.
 const FAKE_GIT = fileURLToPath(new URL('./helpers/fake-git.mjs', import.meta.url));

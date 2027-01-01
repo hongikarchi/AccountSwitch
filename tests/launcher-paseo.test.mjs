@@ -6,7 +6,6 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   changedFrom,
-  engine,
   engineTests,
   openPage,
   startEngine,
@@ -263,9 +262,7 @@ test(
   },
 );
 
-// The Node engine ends once the command has: after 30 seconds, or when the PC program ends both.
-const node = engine === 'node' && 'it waits for the command';
-test('a command that hangs ends with the engine', { skip: node || !windows }, async (t) => {
+test('a command that hangs ends with the engine', windowsOnly, async (t) => {
   const { app, folder, open, calls, opened } = await withPaseo(t, { status: null });
   const answer = open(folder('Project')).catch(() => {}); // The engine ends before it.
   while (!calls().length) await setTimeout(50);
