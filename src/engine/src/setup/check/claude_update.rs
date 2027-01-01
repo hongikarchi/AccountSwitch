@@ -1,5 +1,5 @@
 //! An update of Claude Code that stopped after moving the old program aside and before putting the
-//! new one in its place (SPEC 3.10, `claude-update.ts`).
+//! new one in its place (SPEC 3.10).
 
 use super::{paths::join, pc, versions::newest, Pass};
 

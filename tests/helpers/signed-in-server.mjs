@@ -40,7 +40,7 @@ export async function signedInServer({ programs, loginLimitMs, ...options }) {
     environment: app.environment,
     call,
     texts,
-    /** What is in the data folder, but for the count that the Rust engine makes beside its start (SPEC 2.7). */
+    /** What is in the data folder, but for the count that the engine makes beside its start (SPEC 2.7). */
     files: () => readdirSync(directory).filter((name) => !name.startsWith('signed-out.json')),
     get logged() {
       return [app.log()];

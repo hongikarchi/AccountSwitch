@@ -17,8 +17,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What a program prints beyond this is read, so that it can go on, and dropped. The Node engine takes
-/// 256 K characters as JavaScript counts them, and each is at most three bytes.
+/// What a program prints beyond this is read, so that it can go on, and dropped: 256 K characters of at
+/// most three bytes.
 const MOST_OUTPUT: usize = 3 * 256 * 1024;
 /// How long the last of the output may take once the program has ended.
 const AFTER_END: Duration = Duration::from_secs(1);
@@ -72,7 +72,7 @@ fn alone(program: &OsStr, windows_flags: u32) -> Command {
 }
 
 /// Starts a program that is not to outlive this engine. On Windows it ends also when the engine is
-/// killed or crashes; macOS has nothing like it, for the Node engine neither.
+/// killed or crashes; macOS has nothing like it.
 fn start_ours(command: &mut Command) -> io::Result<Child> {
     let program = command.spawn()?;
     #[cfg(windows)]
@@ -322,7 +322,7 @@ pub fn end_running() {
 }
 
 /// Ends programs that `hidden` made, and everything they started, by their process ids, all at once.
-/// The systems' own commands do that, as in `killOwnedProcess` of `src/core/cli.ts`.
+/// The systems' own commands do that.
 fn end_all(ids: &[u32]) {
     let mut end = if cfg!(windows) {
         let mut end = hidden("taskkill.exe");

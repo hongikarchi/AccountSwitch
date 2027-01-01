@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLAUDE, CODEX, codexLogin, computer, get, put, until } from './helpers/accounts.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 
 const { test } = engineTests();
 
@@ -193,8 +193,8 @@ test('no switch with a keyring store or an unreadable file', async (t) => {
   claudeLogin(pc, p, 'p-1', 'p');
   // Broken, no object, and larger than any such file.
   const wrong = ['{ broken', '[]', `{"a":"${'x'.repeat(16 * 1024 * 1024)}"}`];
-  // The Rust engine reads 127 levels: what is deeper it must not write over either.
-  if (engine === 'rust') wrong.push(`{"a":${'['.repeat(200)}${']'.repeat(200)}}`);
+  // The engine reads 127 levels: what is deeper it must not write over either.
+  wrong.push(`{"a":${'['.repeat(200)}${']'.repeat(200)}}`);
   for (const text of wrong) {
     writeFileSync(config, text);
     await pc.refused('/select', { provider: CLAUDE, id: p }, 'DEFAULT_LOGIN_UNREADABLE');

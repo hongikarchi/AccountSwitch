@@ -1,5 +1,5 @@
 // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
-//! Removes connections that every session starts (SPEC 3.3, 3.7, ADR-033), as `install-shared-mcp.ts`:
+//! Removes connections that every session starts (SPEC 3.3, 3.7, ADR-033):
 //! only after the user said yes, only entries that are still what AccountSwitch wrote, and those of each
 //! file saved before the first one goes. One of Codex CLI that a project leans on stays.
 

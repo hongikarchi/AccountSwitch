@@ -1,6 +1,5 @@
 // Cleanup for versions before 0.3.42, shipped in v0.3.42 on 2026-12-16; remove after 2027-06-16 (PLAN 4).
-//! What earlier versions put into Rhino and Blender for their MCP servers, and is still there
-//! (`retired-mcp.ts`).
+//! What earlier versions put into Rhino and Blender for their MCP servers, and is still there.
 
 use regex_lite::Regex;
 use serde_json::{json, Value};

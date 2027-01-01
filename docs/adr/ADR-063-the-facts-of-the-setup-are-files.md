@@ -1,6 +1,6 @@
 # ADR-063 The facts of the setup are files of their own
 
-Status: accepted, 2026-12-31 (#443, part of #389). Replaces what ADR-059 and ADR-061 say of where the Rust engine takes these facts from.
+Status: accepted, 2026-12-31 (#443, part of #389). Replaces what ADR-059 and ADR-061 say of where the Rust engine takes these facts from. Its second reader, for the Node engine, is gone since ADR-064.
 
 ## Context
 

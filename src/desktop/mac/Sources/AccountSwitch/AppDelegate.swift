@@ -16,8 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let loginItem = NSMenuItem(title: "로그인 시 실행", action: #selector(toggleLoginItem), keyEquivalent: "")
     private let backgroundItem = NSMenuItem(
         title: "창을 닫아도 메뉴 막대에 남기", action: #selector(toggleBackground), keyEquivalent: "")
-    private let earlierEngineItem = NSMenuItem(
-        title: "이전 엔진으로 실행", action: #selector(toggleEarlierEngine), keyEquivalent: "")
 
     override init() {
         super.init()
@@ -54,7 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(loginItem)
         menu.addItem(backgroundItem)
-        menu.addItem(earlierEngineItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(
             title: "원래 로그인으로 되돌리기…", action: #selector(restoreDefaultLogin), keyEquivalent: ""))
@@ -87,24 +84,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Every quit comes through here: the menus, ⌘Q, an update that restarts the app, and macOS
     /// logging out. While an install run is active the user is asked first (SPEC 3.4, 3.12).
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        quitting = mayStopEngine(QuitGuard.question, QuitGuard.quit, systemQuit: QuitGuard.systemQuit())
+        quitting = mayStopEngine()
         return quitting ? .terminateNow : .terminateCancel
     }
 
     /// While an install run is active the user is asked before the server stops.
-    private func mayStopEngine(_ question: String, _ goOn: String, systemQuit: Bool = false) -> Bool {
+    private func mayStopEngine() -> Bool {
         let marker = FileManager.default.fileExists(atPath: QuitGuard.markerFile(Paths.data).path)
         guard QuitGuard.shouldAsk(
-            markerExists: marker, ownEngineRunning: engine.runningOwn, systemQuit: systemQuit)
+            markerExists: marker, ownEngineRunning: engine.runningOwn, systemQuit: QuitGuard.systemQuit())
         else { return true }
         NSApp.activate(ignoringOtherApps: true)
         let ask = NSAlert()
         ask.alertStyle = .warning
         ask.messageText = QuitGuard.title
-        ask.informativeText = question
+        ask.informativeText = QuitGuard.question
         // The first button is the default one: staying.
         ask.addButton(withTitle: QuitGuard.stay)
-        ask.addButton(withTitle: goOn)
+        ask.addButton(withTitle: QuitGuard.quit)
         return ask.runModal() == .alertSecondButtonReturn
     }
 
@@ -116,7 +113,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         backgroundItem.state = settings.background ? .on : .off
-        earlierEngineItem.state = engine.isEarlierChosen ? .on : .off
     }
 
     @objc private func showWindow() {
@@ -139,16 +135,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleBackground() {
         settings.background.toggle()
         settings.save()
-    }
-
-    /// The way back while the Rust engine is new: the Node engine in its place.
-    @objc private func toggleEarlierEngine() {
-        guard mayStopEngine(QuitGuard.engineQuestion, QuitGuard.changeEngine) else { return }
-        do {
-            try engine.chooseEarlier(!engine.isEarlierChosen)
-        } catch {
-            alert("엔진을 바꾸지 못했습니다.", error.localizedDescription)
-        }
     }
 
     /// No uninstaller on macOS: this gives the CLIs their original logins back before the app is

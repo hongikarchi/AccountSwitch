@@ -1,6 +1,6 @@
 # The facts of the setup
 
-What the 설치 tab shows, looks for and installs (SPEC 3.3, ADR-063). The engines read these files, and nothing else states what they say. The Rust engine takes them in when it is built (`src/engine/build.rs`), the Node engine when it starts (`src/core/setup-manifest.ts`).
+What the 설치 tab shows, looks for and installs (SPEC 3.3, ADR-063). The engine takes these files in when it is built (`src/engine/build.rs`), and nothing else states what they say.
 
 | File             | What it says                                                                                                                                              |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -10,7 +10,7 @@ What the 설치 tab shows, looks for and installs (SPEC 3.3, ADR-063). The engin
 | `install.jsonc`  | what installs and updates need beside their steps                                                                                                         |
 | `switches.jsonc` | the hooks that the app puts into Claude Code's settings                                                                                                   |
 | `values.jsonc`   | what more than one place of these files needs, under a name                                                                                               |
-| `scripts/`       | the scripts that the engines hand to PowerShell and Python                                                                                                |
+| `scripts/`       | the scripts that the engine hands to PowerShell and Python                                                                                                 |
 
 Which kinds of checks and steps there are, and what each field of them means, is in `src/ui/setup/setup-types.ts`.
 

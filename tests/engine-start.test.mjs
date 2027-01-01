@@ -4,15 +4,12 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { build } from 'esbuild';
-import { ENGINE_BUNDLE } from '../scripts/engine-bundle.mjs';
 import { listen } from './helpers/listen.mjs';
 import {
-  engine,
+  ENGINE,
   engineTests,
   openPage,
-  RUST_ENGINE,
-  RUST_PRODUCT,
+  PRODUCT,
   startEngine,
   written,
 } from './helpers/engine/start-engine.mjs';
@@ -176,11 +173,10 @@ test('the addresses that a test sets are nothing to an installed engine', async 
   });
   const addresses = { 'https://chatgpt.com': `http://127.0.0.1:${standIn.address().port}` };
   try {
-    // The same environment both times; only the engine under test looks at it.
-    for (const [product, met, state, left] of [
-      [false, 1, 'ok', []],
-      // Only the Node engine says there whom it tried to reach (start-engine.mjs, `environment`).
-      [true, 0, 'error', engine === 'rust' ? [] : ['chatgpt.com']],
+    // The same environment both times; only the tests' engine looks at it.
+    for (const [product, met, state] of [
+      [false, 1, 'ok'],
+      [true, 0, 'error'],
     ]) {
       asked = 0;
       const directory = join(root, `product-${product}`);
@@ -194,7 +190,7 @@ test('the addresses that a test sets are nothing to an installed engine', async 
         const chatgpt = accounts.find((row) => row.provider === 'codex-cli');
         assert.equal(chatgpt.state, state);
       } finally {
-        await app.close(left);
+        await app.close();
       }
       assert.equal(asked, met, `product: ${product}`);
     }
@@ -203,18 +199,8 @@ test('the addresses that a test sets are nothing to an installed engine', async 
   }
 });
 
-test('nothing that is built knows of the settings of the tests', async () => {
-  if (engine === 'rust') {
-    // Built as an installed one would be, without the cargo feature of the engine under test (ADR-052).
-    assert.equal(readFileSync(RUST_ENGINE).includes('ACCOUNTSWITCH_TEST'), true);
-    assert.equal(readFileSync(RUST_PRODUCT).includes('ACCOUNTSWITCH_TEST'), false);
-    return;
-  }
-  const { metafile, outputFiles } = await build({ ...ENGINE_BUNDLE, write: false, metafile: true });
-  assert.ok(Object.keys(metafile.inputs).some((path) => path.endsWith('src/server/server.ts')));
-  assert.deepEqual(
-    Object.keys(metafile.inputs).filter((path) => /(^|\/)tests\//.test(path)),
-    [],
-  );
-  assert.equal(outputFiles[0].text.includes('ACCOUNTSWITCH_TEST'), false);
+// Built as an installed one would be, without the cargo feature of the tests' engine (ADR-052).
+test('nothing that is built knows of the settings of the tests', () => {
+  assert.equal(readFileSync(ENGINE).includes('ACCOUNTSWITCH_TEST'), true);
+  assert.equal(readFileSync(PRODUCT).includes('ACCOUNTSWITCH_TEST'), false);
 });

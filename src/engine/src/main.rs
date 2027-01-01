@@ -1,5 +1,5 @@
 //! The engine of AccountSwitch, started by the PC program or by hand (SPEC 2.5). The tests in
-//! `tests/` ask it over HTTP like the one in `src/server` (docs/PLAN.md section 2).
+//! `tests/` ask it over HTTP (docs/PLAN.md section 2).
 //!
 //! It reads no setting that only a test may give: `stand_ins` is behind a cargo feature that only
 //! `npm run test:rust` builds with (ADR-052).
@@ -97,16 +97,6 @@ fn start() -> Result<(), Box<dyn Error>> {
     }
     if given("--restore-default-login") {
         return accounts::restore_default_login();
-    }
-    // What the page would get, by the files alone: no server, no thread, and no question to a service.
-    for (option, shown) in [
-        ("--show-accounts", accounts::shown as fn(&Path) -> _),
-        ("--show-keys", keys::shown),
-    ] {
-        if given(option) {
-            println!("{}", json::compact(&shown(&data_folder::copied_folder()?)?));
-            return Ok(());
-        }
     }
     let desktop = given("--desktop");
     let show = |url: &str| {

@@ -1,6 +1,6 @@
 // Cleanup for versions before 0.3.28, shipped in v0.3.28 on 2026-12-14; remove after 2027-06-14 (PLAN 4).
 //! The connections that earlier versions wrote for every project, in `~/.claude.json` and in
-//! `~/.codex/config.toml` (SPEC 3.3, ADR-033, `shared-mcp.ts`). They are known by their whole content:
+//! `~/.codex/config.toml` (SPEC 3.3, ADR-033). They are known by their whole content:
 //! an entry with anything more, less or different is the user's.
 
 use std::{

@@ -1,12 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { symlinkSync, readFileSync } from 'node:fs';
-import { chmod, lstat, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { pathExists, realCheckDeps } from '../src/core/setup/check-deps.ts';
-import { readWindowsSnapshot } from '../src/core/system/environment.ts';
-import { realInstallFiles } from '../src/core/setup/install-deps.ts';
+import { readFileSync } from 'node:fs';
 import {
   APPDATA,
   BIN,
@@ -109,42 +102,6 @@ test('a Rhino settings file in UTF-16 is left alone', () => {
     },
   );
 });
-
-test('the real read: undefined only for a missing file, and any other error reaches the caller', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'accountswitch-read-'));
-  try {
-    assert.equal(realInstallFiles.read(join(folder, 'none.md')), undefined);
-    assert.throws(() => realInstallFiles.read(folder), /EISDIR/);
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
-});
-
-test(
-  'the real write keeps the mode of a file that is there, also through a link',
-  { skip: process.platform === 'win32' && 'modes' },
-  async () => {
-    const folder = await mkdtemp(join(tmpdir(), 'accountswitch-install-mode-'));
-    try {
-      const modeOf = async (path) => (await stat(path)).mode & 0o7777;
-      const [file, link, usual] = ['a.json', 'link.json', 'usual'].map((it) => join(folder, it));
-      realInstallFiles.write(file, '{}');
-      await writeFile(usual, '');
-      assert.equal(await modeOf(file), await modeOf(usual), 'a new file');
-      await symlink('a.json', link);
-      // The last is more than a umask leaves of it.
-      for (const mode of [0o600, 0o640, 0o666])
-        for (const path of [file, link]) {
-          await chmod(file, mode);
-          realInstallFiles.write(path, '[]');
-          assert.equal(await modeOf(file), mode, path);
-        }
-      assert.ok((await lstat(link)).isSymbolicLink());
-    } finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-  },
-);
 
 // --- Finding 2: no restart on its own, and the user hears about a pending one
 
@@ -305,47 +262,6 @@ test('auto mode keeps a Blender found in the registry and winget never runs', ()
       assert.equal(pc.named('winget').length, 0);
     },
   ));
-
-test('the snapshot reads the three Uninstall keys, reads only, and asks for UTF-8', async () => {
-  let script = '';
-  const run = async (request) => {
-    script = request.args.at(-1);
-    return exit(1);
-  };
-  await readWindowsSnapshot(run, { SystemRoot: 'C:\\Windows' }, HOME);
-  const path = 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*';
-  assert.ok(script.includes(`'HKLM:\\${path}'`));
-  assert.ok(script.includes(`'HKCU:\\${path}'`));
-  assert.ok(
-    script.includes(
-      `'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'`,
-    ),
-  );
-  assert.ok(script.includes('UTF8Encoding'));
-  assert.ok(script.includes('-ErrorAction SilentlyContinue'));
-  assert.doesNotMatch(script, /Set-Item|New-Item|Remove-Item|SetValue|Start-Process|blender\.exe/i);
-});
-
-test('a list in an unexpected shape loses only that list, not the rest of the snapshot', async () => {
-  const answer = (blenderInstalls) => async () =>
-    ok(
-      JSON.stringify({
-        machinePath: 'C:\\A',
-        userPath: 'C:\\B',
-        pythonUtf8: null,
-        documents: null,
-        executionPolicy: {},
-        blenderInstalls,
-      }),
-    );
-  for (const odd of [{ name: 'Blender' }, 'Blender', [{ version: 1 }], undefined]) {
-    const snapshot = await readWindowsSnapshot(answer(odd), { SystemRoot: 'C:\\W' }, HOME);
-    assert.deepEqual(snapshot.blenderInstalls, []);
-    assert.equal(snapshot.machinePath, 'C:\\A');
-  }
-  const korean = await readWindowsSnapshot(answer([elsewhere()]), { SystemRoot: 'C:\\W' }, HOME);
-  assert.equal(korean.blenderInstalls[0].location, 'D:\\프로그램\\Blender\\');
-});
 
 // --- Finding 4: a check after a step that cannot answer
 
@@ -608,21 +524,6 @@ test('a cancel while the hash is being checked starts nothing', () =>
     },
   ));
 
-test('the real hash is SHA-256 of the file, and a missing file throws', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'accountswitch-hash-'));
-  try {
-    const path = join(folder, 'x.msi');
-    await writeFile(path, 'payload');
-    assert.equal(
-      await realInstallFiles.hash(path),
-      createHash('sha256').update('payload').digest('hex'),
-    );
-    await assert.rejects(realInstallFiles.hash(join(folder, 'none.msi')));
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
-});
-
 // --- Finding 10: cleanup never changes the outcome
 
 const stuckFile = (pc) => {
@@ -761,20 +662,6 @@ test('a cancel while a script waits for the account lock runs nothing and remove
 });
 
 // --- Finding 11: app-execution aliases
-
-test('the real exists finds a link whose target cannot be followed, like an execution alias', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'accountswitch-alias-'));
-  try {
-    const link = join(folder, 'py.exe');
-    symlinkSync(join(folder, 'nowhere'), link, 'junction');
-    assert.equal(pathExists(link), true);
-    assert.equal(pathExists(join(folder, 'none.exe')), false);
-    assert.equal(pathExists(folder), true);
-    assert.equal(realCheckDeps({ exclusive: (task) => task() }).exists, pathExists);
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
-});
 
 test('a py that exists only as an alias on PATH is found and asked, so no second Python', async () => {
   const windowsApps = `${LOCAL}\\Microsoft\\WindowsApps`;

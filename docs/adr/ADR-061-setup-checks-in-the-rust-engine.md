@@ -1,6 +1,6 @@
 # ADR-061 The checks of the setup are in the Rust engine
 
-Status: accepted, 2026-12-31 (#443, part of #389). Amended ADR-059, whose Node process kept only what installs or writes. Since ADR-062 there is no such process: who writes `setup-state.json` is said there, and what `https::ask_once` did is a part of the downloads. ADR-053 holds for the Node engine, which stays the way back. Where the facts come from is in ADR-063: there is no `setup-facts.mjs` any more.
+Status: accepted, 2026-12-31 (#443, part of #389). Amended ADR-059, whose Node process kept only what installs or writes. Since ADR-062 there is no such process: who writes `setup-state.json` is said there, and what `https::ask_once` did is a part of the downloads. The Node engine and the comparison with it are gone since ADR-064. Where the facts come from is in ADR-063: there is no `setup-facts.mjs` any more.
 
 ## Context
 

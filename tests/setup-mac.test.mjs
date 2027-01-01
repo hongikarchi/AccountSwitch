@@ -1,27 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import {
-  chmodSync,
-  lstatSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { macEnginePath } from '../src/core/system/environment.ts';
-import { realInstallFiles } from '../src/core/setup/install-deps.ts';
-import { isAllowedDownload } from '../src/core/setup/install-download.ts';
-import { findLatest } from '../src/core/setup/install-latest.ts';
-import {
-  onTerminalPath,
-  profileFile,
-  profileFolders,
-  profileLine,
-} from '../src/core/setup/shell-profile.ts';
+import { readFileSync } from 'node:fs';
 import {
   cardGroups,
   hasPrograms,
@@ -52,7 +31,7 @@ import {
 } from './helpers/setup-mac-helpers.mjs';
 import { runChecks } from './helpers/engine/checks.mjs';
 import { setupOn } from './helpers/engine/runs.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import { catalog, catalogFor, checkFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
@@ -140,58 +119,7 @@ test('the Windows catalog is unchanged by the macOS entries', () => {
   assert.deepEqual(catalogFor('linux').items, []);
 });
 
-// --- Finding the newest releases
-
-const reader = (answers) => async (url) => {
-  const answer = answers(url);
-  if (answer === undefined) throw new Error(`unexpected address ${url}`);
-  return Buffer.from(answer);
-};
-
-test('the newest macOS files come with their publisher hash, and no other platform is taken', async () => {
-  const node = await findLatest('node-lts-mac', reader(latestAnswer));
-  assert.equal(node.url, LATEST_URLS.node);
-  assert.equal(node.version, LATEST.node);
-  assert.match(node.sha256, /^[0-9a-f]{64}$/);
-  assert.notEqual(node.sha256, '0'.repeat(64));
-  const gh = await findLatest('gh-mac', reader(latestAnswer));
-  assert.equal(gh.url, LATEST_URLS.gh);
-  assert.notEqual(gh.sha256, '0'.repeat(64));
-  const paseo = await findLatest('paseo-mac', reader(latestAnswer));
-  assert.equal(paseo.url, LATEST_URLS.paseo);
-  assert.notEqual(paseo.sha256, '0'.repeat(64));
-});
-
-test('a macOS release without the expected file or hash is refused', async () => {
-  const noAsset = () => JSON.stringify({ assets: [{ name: 'gh_2.0.0_linux_arm64.tar.gz' }] });
-  await assert.rejects(findLatest('gh-mac', reader(noAsset)), { reason: 'LATEST_UNKNOWN' });
-  const noDigest = () =>
-    JSON.stringify({
-      assets: [{ name: 'Paseo-1.2.3-arm64.dmg', browser_download_url: LATEST_URLS.paseo }],
-    });
-  await assert.rejects(findLatest('paseo-mac', reader(noDigest)), { reason: 'LATEST_UNKNOWN' });
-});
-
-test('the macOS install scripts are on the host list, and nothing else of those hosts', () => {
-  assert.equal(isAllowedDownload('https://claude.ai/install.sh'), true);
-  assert.equal(isAllowedDownload('https://astral.sh/uv/install.sh'), true);
-  assert.equal(isAllowedDownload('https://claude.ai/other.sh'), false);
-  for (const url of Object.values(LATEST_URLS)) assert.equal(isAllowedDownload(url), true, url);
-});
-
 // --- The engine's PATH
-
-test('the engine PATH is the one it started with, then the install folders it lacks', () => {
-  assert.equal(
-    macEnginePath('/usr/bin:/bin', HOME),
-    `/usr/bin:/bin:${BIN}:${NODE}/bin:/opt/homebrew/bin:/usr/local/bin`,
-  );
-  assert.equal(
-    macEnginePath(`/opt/homebrew/bin:${BIN}/:/usr/bin`, HOME),
-    `/opt/homebrew/bin:${BIN}/:/usr/bin:${NODE}/bin:/usr/local/bin`,
-  );
-  assert.equal(macEnginePath(undefined, HOME).startsWith(BIN), true);
-});
 
 test('a check sets the engine PATH on macOS, so a program installed since the start is found', async () => {
   const pc = fakeMac({ present: [`${BIN}/uv`, `${BIN}/uvx`] });
@@ -998,40 +926,6 @@ for (const scenario of [
 
 // --- The terminal PATH
 
-test('the shell profile is .zshrc for zsh, and for bash the file bash already reads', () => {
-  const none = () => false;
-  assert.equal(profileFile({ SHELL: '/bin/zsh' }, HOME, none), ZSHRC);
-  assert.equal(profileFile({}, HOME, none), ZSHRC);
-  assert.equal(profileFile({ SHELL: '/bin/zsh', ZDOTDIR: '/z' }, HOME, none), '/z/.zshrc');
-  assert.equal(profileFile({ SHELL: '/bin/bash' }, HOME, none), `${HOME}/.bash_profile`);
-  assert.equal(
-    profileFile({ SHELL: '/bin/bash' }, HOME, (path) => path === `${HOME}/.profile`),
-    `${HOME}/.profile`,
-  );
-  assert.equal(profileFile({ SHELL: '/opt/homebrew/bin/fish' }, HOME, none), undefined);
-});
-
-test('the block names folders with $HOME, and is read back the same', () => {
-  const line = profileLine([BIN, `${NODE}/bin`, '/opt/tools/bin'], HOME);
-  assert.equal(line, 'export PATH="$PATH:$HOME/.local/bin:$HOME/.local/node/bin:/opt/tools/bin"');
-  const text = `# mine\n${PROFILE_START}\n${line}\n${PROFILE_END}\n`;
-  assert.deepEqual(profileFolders(text, HOME), [BIN, `${NODE}/bin`, '/opt/tools/bin']);
-  assert.deepEqual(profileFolders('export PATH="$PATH:/elsewhere"', HOME), []);
-  assert.deepEqual(profileFolders(undefined, HOME), []);
-});
-
-test('a folder that would mean something to the shell is refused, not quoted', () => {
-  for (const folder of ['/a/$(rm -rf x)', '/a/`x`', '/a/"b', '/a\\b', 'relative/bin', '/a:b'])
-    assert.throws(() => profileLine([folder], HOME), /PROFILE_FOLDER_UNSAFE/, folder);
-});
-
-test('a folder is on the terminal PATH through the login PATH or through the block', () => {
-  assert.equal(onTerminalPath(BIN, `/usr/bin:${BIN}/`, undefined, HOME), true);
-  assert.equal(onTerminalPath(BIN, '/usr/bin', BLOCK('$HOME/.local/bin'), HOME), true);
-  assert.equal(onTerminalPath(BIN, '/usr/bin', BLOCK('$HOME/.local/node/bin'), HOME), false);
-  assert.equal(onTerminalPath(BIN, '/usr/bin', `# ${BIN}\n`, HOME), false);
-});
-
 test('env: missing until the profile names ~/.local/bin; the run adds it after what is there', () =>
   withMacRunner({ files: { [ZSHRC]: 'alias ll="ls -l"\n' } }, async ({ runner, mac }) => {
     const before = await runChecks(mac.check, [macItem('env')]);
@@ -1046,41 +940,6 @@ test('env: missing until the profile names ~/.local/bin; the run adds it after w
     assert.equal(mac.text(`${ZSHRC}.accountswitch-bak`), 'alias ll="ls -l"\n');
     assert.equal(mac.calls.length, 0);
   }));
-
-test(
-  'env: a profile that is written again keeps its mode, also through a link',
-  {
-    skip:
-      (process.platform === 'win32' && 'modes') ||
-      (engine === 'rust' && 'its own writes are tested in files.rs'),
-  },
-  () =>
-    withMacRunner({ files: { [ZSHRC]: '' } }, async ({ runner, mac }) => {
-      const folder = mkdtempSync(join(tmpdir(), 'accountswitch-profile-'));
-      try {
-        const [kept, link] = [join(folder, 'kept'), join(folder, '.zshrc')];
-        writeFileSync(kept, 'a\n');
-        chmodSync(kept, 0o600);
-        symlinkSync('kept', link);
-        const real = (path) => path.replace(ZSHRC, link);
-        for (const name of ['read', 'write', 'copy']) {
-          const pretend = mac.files[name];
-          mac.files[name] = (path, ...rest) =>
-            path.startsWith(ZSHRC)
-              ? realInstallFiles[name](real(path), ...(name === 'copy' ? rest.map(real) : rest))
-              : pretend(path, ...rest);
-        }
-        const run = await runItems(runner, ['env']);
-        assert.equal(itemOf(run, 'env').status, 'done');
-        assert.equal(readFileSync(kept, 'utf8'), `a\n\n${BLOCK('$HOME/.local/bin')}`);
-        assert.equal(statSync(kept).mode & 0o7777, 0o600);
-        assert.equal(statSync(link + '.accountswitch-bak').mode & 0o7777, 0o600);
-        assert.ok(lstatSync(link).isSymbolicLink());
-      } finally {
-        rmSync(folder, { recursive: true, force: true });
-      }
-    }),
-);
 
 test('env: a second run writes nothing, and a later folder joins the same block', () =>
   withMacRunner(
@@ -1252,19 +1111,13 @@ test('the Mac window asks before quitting during a run, and not when macOS itsel
   const delegate = read('AppDelegate.swift');
   assert.match(delegate, /func applicationShouldTerminate/);
   assert.match(delegate, /QuitGuard\.shouldAsk\(/);
-  assert.match(
-    delegate,
-    /quitting = mayStopEngine\(QuitGuard\.question, QuitGuard\.quit, systemQuit/,
-  );
+  assert.match(delegate, /quitting = mayStopEngine\(\)/);
+  assert.match(delegate, /systemQuit: QuitGuard\.systemQuit\(\)/);
   assert.match(delegate, /return quitting \? \.terminateNow : \.terminateCancel/);
-  // So does changing the engine, which stops it too.
-  const asks =
-    'guard mayStopEngine(QuitGuard.engineQuestion, QuitGuard.changeEngine) else { return }';
-  assert.ok(delegate.includes(asks));
   // Staying is the default button: it is added first.
   assert.ok(
     delegate.indexOf('addButton(withTitle: QuitGuard.stay)') <
-      delegate.indexOf('addButton(withTitle: goOn)'),
+      delegate.indexOf('addButton(withTitle: QuitGuard.quit)'),
   );
   assert.match(read('Engine.swift'), /var runningOwn: Bool \{ !attached && /);
   // The developer folder is only read here, by the test's own fake.

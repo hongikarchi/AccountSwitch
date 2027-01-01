@@ -1,7 +1,7 @@
 // Build the macOS app into release/mac: AccountSwitch.app (the menu bar app from
-// src/desktop/mac with the two app servers next to it in Contents/MacOS, the Rust engine and the Node
-// engine as build-exe.mjs made them), signed ad hoc (no Apple developer ID), then
-// AccountSwitch-mac.zip (for updates) and AccountSwitch.dmg (to download).
+// src/desktop/mac with the app server next to it in Contents/MacOS, as build-exe.mjs made it), signed
+// ad hoc (no Apple developer ID), then AccountSwitch-mac.zip (for updates) and AccountSwitch.dmg (to
+// download).
 // Run `npm run build:exe` first on the Mac (`npm run build:mac` does).
 import { execFileSync } from 'node:child_process';
 import {
@@ -23,13 +23,12 @@ if (process.platform !== 'darwin') {
 }
 const root = fileURLToPath(new URL('..', import.meta.url));
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const engines = ['AccountSwitch-engine', 'AccountSwitch-setup'];
-const built = join(root, 'release', 'engine');
-for (const name of engines)
-  if (!existsSync(join(built, name))) {
-    console.error(`release/engine/${name} is missing; run \`npm run build:exe\` first.`);
-    process.exit(1);
-  }
+const engine = 'AccountSwitch-engine';
+const built = join(root, 'release', 'engine', engine);
+if (!existsSync(built)) {
+  console.error(`release/engine/${engine} is missing; run \`npm run build:exe\` first.`);
+  process.exit(1);
+}
 const run = (command, args, options = {}) =>
   execFileSync(command, args, { cwd: root, stdio: 'inherit', ...options });
 
@@ -50,10 +49,8 @@ mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true });
 mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true });
 cpSync(join(bin, 'AccountSwitch'), join(app, 'Contents', 'MacOS', 'AccountSwitch'));
 // Executables belong in Contents/MacOS; codesign refuses them under Resources.
-for (const name of engines) {
-  cpSync(join(built, name), join(app, 'Contents', 'MacOS', name));
-  chmodSync(join(app, 'Contents', 'MacOS', name), 0o755);
-}
+cpSync(built, join(app, 'Contents', 'MacOS', engine));
+chmodSync(join(app, 'Contents', 'MacOS', engine), 0o755);
 cpSync(join(root, 'LICENSE'), join(app, 'Contents', 'Resources', 'LICENSE.txt'));
 // Sparkle (self-update), with its links and helper apps kept as they are (ditto).
 mkdirSync(join(app, 'Contents', 'Frameworks'));
@@ -137,8 +134,7 @@ run('plutil', ['-lint', join(app, 'Contents', 'Info.plist')]);
 // is "from an unidentified developer" rather than "damaged".
 run('codesign', ['--force', '--deep', '--sign', '-', app]);
 run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app]);
-for (const name of engines)
-  run('codesign', ['--verify', '--strict', '--verbose=2', join(app, 'Contents', 'MacOS', name)]);
+run('codesign', ['--verify', '--strict', '--verbose=2', join(app, 'Contents', 'MacOS', engine)]);
 
 // The update archive keeps the bundle's links and permissions (ditto), and a disk image to download.
 run('ditto', ['-c', '-k', '--keepParent', app, join(out, 'AccountSwitch-mac.zip')]);

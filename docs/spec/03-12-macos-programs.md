@@ -15,8 +15,8 @@ Apple silicon, macOS 13 or newer. The 설치 tab on macOS has the base group, Cl
 | `python` | `python3.13 --version` succeeds | `uv python install 3.13` (`~/.local/bin/python3.13`; the Python itself under `~/.local/share/uv/python`) | `uv` |
 | `env` | `~/.local/bin` is on the PATH of new terminals (below) | add it to the shell profile (below) | – |
 | `py-packages` | `python3.13` finds every package (below) | `uv pip install --python <python3.13> --break-system-packages <missing>` | `python`, `uv` |
-| `claude` | `executable('claude-cli')` resolves | `https://claude.ai/install.sh`, saved through the host list and run with `/bin/bash`, inside `DefaultLogin.exclusive` (3.7) | – |
-| `codex` | `executable('codex-cli')` resolves | `npm install -g --prefix ~/.local @openai/codex` with the Node that is there (`~/.local/bin/codex`) | `node` |
+| `claude` | Claude Code is found (`src/engine/src/programs.rs`) | `https://claude.ai/install.sh`, saved through the host list and run with `/bin/bash`, inside the lock of an account switch (3.7) | – |
+| `codex` | Codex CLI is found (`src/engine/src/programs.rs`) | `npm install -g --prefix ~/.local @openai/codex` with the Node that is there (`~/.local/bin/codex`) | `node` |
 | `wrangler` | `wrangler --version` succeeds | `npm install -g --prefix ~/.local wrangler`, the same way (`~/.local/bin/wrangler`) | `node` |
 | `vercel` | `vercel --version` succeeds | `npm install -g --prefix ~/.local vercel`, the same way (`~/.local/bin/vercel`) | `node` |
 | `paseo` | `Paseo.app` exists in `/Applications` or `~/Applications` | the newest `Paseo-<version>-arm64.dmg` of getpaseo/paseo with its `digest`; `Paseo.app` of it is copied to `~/Applications` | – |

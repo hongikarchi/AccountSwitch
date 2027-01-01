@@ -1,14 +1,11 @@
 import AppKit
 
-/// The decisions around quitting, or changing the engine, during an install run (SPEC 3.4, 3.12),
-/// free of any window.
+/// The decisions around quitting during an install run (SPEC 3.4, 3.12), free of any window.
 enum QuitGuard {
     static let title = "설치가 아직 진행 중입니다."
     static let question = "지금 끝내면 설치가 중간에 멈출 수 있습니다. 그래도 끝낼까요?"
     static let stay = "아니요"
     static let quit = "끝내기"
-    static let engineQuestion = "지금 엔진을 바꾸면 설치가 중간에 멈출 수 있습니다. 그래도 바꿀까요?"
-    static let changeEngine = "바꾸기"
 
     /// The file the app server keeps while a run is active.
     static func markerFile(_ dataFolder: URL) -> URL {

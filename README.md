@@ -100,7 +100,7 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 | Rhino, Grasshopper, Blender, ZWCAD가 AI와 연결되지 않음 | 설치 탭에서 해당 프로그램의 **빠른 연결**을 설치하고 프로그램을 다시 엽니다 |
 | 남이 만든 저장소를 Paseo로 열 때 | 그 안에 `.mcp.json` 파일이 있으면 먼저 내용을 확인하세요. Paseo는 거기 적힌 프로그램을 묻지 않고 켭니다 |
 | Rhino 파일이 읽기 전용으로 열림 | Rhino를 껐다가 다시 켭니다. |
-| Mac에서 "서버를 시작하지 못했습니다"가 나옴 | 터미널에서 `xattr -cr /Applications/AccountSwitch.app`를 실행하고 다시 엽니다 |
+| Mac에서 "AccountSwitch를 시작하지 못했습니다"가 나옴 | 터미널에서 `xattr -cr /Applications/AccountSwitch.app`를 실행하고 다시 엽니다 |
 | 사용량이 안 보임 | 사용량은 공식으로 공개된 주소에서 오는 것이 아니라서, 서비스가 바뀌면 막힐 수 있습니다 |
 
 그래도 안 되면 [이슈](https://github.com/hongikarchi/AccountSwitch/issues)에 남겨 주세요. 누구나 볼 수 있는 곳이니 비밀번호나 개인 정보는 적지 마세요.
@@ -168,8 +168,8 @@ AI가 일할 때 쓰는 API 키와 자료 사이트 로그인을 넣어 두는 �
 
 ```powershell
 npm install
-npm start               # 화면을 만들고 기본 브라우저로 엽니다
-npm test                # 시험
+npm start               # 화면과 앱 서버를 만들고 기본 브라우저로 엽니다 (Rust 필요)
+npm test                # 시험 (Rust 필요)
 npm run build:desktop   # Windows 프로그램을 release\app에 만듭니다 (.NET SDK와 Rust 필요)
 npm run build:mac       # Mac 앱을 release/mac에 만듭니다 (Mac, Xcode 명령줄 도구, Rust 필요)
 ```
@@ -178,9 +178,7 @@ npm run build:mac       # Mac 앱을 release/mac에 만듭니다 (Mac, Xcode 명
 
 | 위치 | 내용 |
 |---|---|
-| `src/core/` | 계정 전환, 설치, 연결, 키 저장 |
-| `src/engine/` | 이 PC 안에서만 열리는 앱 서버 (Rust). 앱이 늘 켜 두는 것입니다 |
-| `src/server/` | 같은 일을 하는 이전 앱 서버 (Node). 설치를 맡고, Rust 서버가 켜지지 않으면 대신 켜집니다 |
+| `src/engine/` | 이 PC 안에서만 열리는 앱 서버 (Rust): 계정 전환, 설치, 연결, 키 저장 |
 | `src/ui/` | 화면 (탭마다 폴더 하나) |
 | `src/desktop/` | Windows와 macOS의 창 프로그램 |
 | `setup-content/` | AI 작업 설정으로 들어가는 규칙과 스킬 |

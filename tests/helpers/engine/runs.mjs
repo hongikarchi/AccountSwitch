@@ -1,5 +1,5 @@
-// The setup by the engine under test (ADR-062), on the pretend computer of a test: `fakePc` or its like
-// for a Mac. The Rust engine runs in a process of its own and asks for everything that a run
+// The setup by the engine (ADR-062), on the pretend computer of a test: `fakePc` or its like for a
+// Mac. The engine runs in a process of its own and asks for everything that a run
 // looks at, starts, downloads or writes (pc-answers.mjs, stand_ins.rs); only `setup-state.json` and the
 // marker file are real ones in `directory`.
 import { once } from 'node:events';
@@ -11,13 +11,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { checkFacts } from '../setup-facts.mjs';
 import { answerFor } from './pc-answers.mjs';
-import { engine, openPage, startEngine } from './start-engine.mjs';
-
-const node = engine === 'node' && (await import('./node-setup.mjs'));
-/** The runs of the setup. Every answer comes later, also of `stop`; only the look at the run is at once. */
-export const runnerOn = node ? node.nodeRunner : rustSetup;
-/** What the page can ask of the setup: its runs as `runnerOn` has them, `check` and `updates`. */
-export const setupOn = node ? node.nodeSetup : rustSetup;
+import { openPage, startEngine } from './start-engine.mjs';
 
 const isActive = (run) => ['running', 'waiting'].includes(run?.phase);
 const two = (number) => String(number).padStart(2, '0');
@@ -26,7 +20,11 @@ const localTime = (at) =>
   ' ' +
   [at.getHours(), at.getMinutes(), at.getSeconds()].map(two).join(':');
 
-async function rustSetup({ check, overrides }, directory) {
+/**
+ * What the page can ask of the setup: its runs, `check` and `updates`. Every answer comes later, also
+ * of `stop`; only the look at the run is at once.
+ */
+export async function setupOn({ check, overrides }, directory) {
   const { files, now, itemTimeoutMs, cancelGraceMs, stopGraceMs } = overrides;
   const publishers = await publishersOf(overrides);
   let progress = null;

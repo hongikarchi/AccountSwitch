@@ -14,7 +14,7 @@ A Claude Code that ends between steps 3 and 4 leaves no `claude.exe`. In the mea
   - That folder holds a file named `claude.exe.new.*` or `claude.exe.old.*`.
   - The `versions` folder holds a file named only by a version (`2.1.331`).
 
-  The newest such file, in numeric order, is the build to restore. The detection lives in `src/core/setup/claude-update.ts` and only reads.
+  The newest such file, in numeric order, is the build to restore. The detection lives in `src/engine/src/setup/check/claude_update.rs` and only reads.
 - **Check.** While stuck, the `claude` item stays `missing` with the message "업데이트가 중간에 멈춰서 Claude Code가 빠졌습니다. 받아 둔 새 버전(<version>)으로 고칠 수 있습니다. 계정은 그대로입니다."
 - **Install.** The first step, `claude-restore`, does nothing unless the PC is stuck. When it does nothing, the install script runs as before. When stuck, it:
   1. copies the build to a temporary name in `.local\bin` and renames that to `claude.exe`. If a `claude.exe` appeared in the meantime, that one is kept and the copy removed;
@@ -22,7 +22,7 @@ A Claude Code that ends between steps 3 and 4 leaves no `claude.exe`. In the mea
   3. on success, removes every `claude.exe.new.*` and `claude.exe.old.*` it can. A running Claude Code holds its own `.old` file, so that file cannot be removed; it stays and is only logged.
 
   It downloads nothing and writes neither `~/.claude.json` nor any login, so it takes no lock.
-- **계정 tab.** While stuck and `executable('claude-cli')` finds no other Claude Code, `GET /api/v1/providers` (also with `?installed=1`) adds `stuck: true` to `claude-cli`.
+- **계정 tab.** While stuck and with no other Claude Code found, `GET /api/v1/providers` (also with `?installed=1`) adds `stuck: true` to `claude-cli`.
   - The Claude section keeps showing its accounts, since switching works without the CLI. Above them, a notice says "Claude Code 업데이트 멈춤" with a **고치기** button.
   - 고치기 starts the same run the 설치 tab would, `POST /api/v1/setup/run { items: ['claude'], mode: 'auto' }`, and polls `GET /api/v1/setup/run` every second.
   - When the item ends `done`, the notice goes and the page asks `?installed=1` again at once.

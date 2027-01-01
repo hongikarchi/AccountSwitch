@@ -1,12 +1,11 @@
-// Starts what was built and looks which of the two engines answers. For the runners of
-// .github/workflows/release.yml alone: it starts real engines, and a second engine on a computer with
+// Starts what was built and looks whether its engine answers. For the runners of
+// .github/workflows/release.yml alone: it starts a real engine, and a second one on a computer with
 // accounts would renew their logins and sign them out.
-//   node scripts/check-app.mjs server            the Rust engine as the PC program starts it
-//   node scripts/check-app.mjs app               the installed program as a person opens it
-//   node scripts/check-app.mjs app-without-rust  the same after a virus scanner took the Rust engine
+//   node scripts/check-app.mjs server  the engine as the PC program starts it
+//   node scripts/check-app.mjs app     the installed program as a person opens it
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -20,29 +19,19 @@ if (!process.env.GITHUB_ACTIONS) {
   process.exit(1);
 }
 const [what] = process.argv.slice(2);
-assert.ok(['server', 'app', 'app-without-rust'].includes(what), 'server, app or app-without-rust');
+assert.ok(['server', 'app'].includes(what), 'server or app');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const mac = process.platform === 'darwin';
-const [RUST, NODE] = ['AccountSwitch-engine', 'AccountSwitch-setup'].map((name) =>
-  mac ? name : name + '.exe',
-);
+const ENGINE = mac ? 'AccountSwitch-engine' : 'AccountSwitch-engine.exe';
 const app = mac
   ? join(root, 'release', 'mac', 'AccountSwitch.app')
   : join(root, 'release', 'app', 'AccountSwitch.exe');
-const engines =
-  what === 'server'
-    ? join(root, 'release', 'engine')
-    : mac
-      ? join(app, 'Contents', 'MacOS')
-      : join(root, 'release', 'app', 'engine');
 const data =
   what === 'server'
     ? mkdtempSync(join(tmpdir(), 'check-app-'))
     : mac
       ? join(homedir(), 'Library', 'Application Support', 'AccountSwitch')
       : join(process.env.LOCALAPPDATA, 'AccountSwitch');
-const away = join(root, 'release', 'taken-away');
-const expected = what === 'app-without-rust' ? NODE : RUST;
 
 /** The programs of this app that run now, by process number. */
 function running() {
@@ -66,7 +55,7 @@ function start() {
   if (what === 'server') {
     const env = { ...process.env, ACCOUNTSWITCH_DATA: data };
     const stdio = ['pipe', 'ignore', 'inherit'];
-    const child = spawn(join(engines, RUST), ['--desktop'], { env, stdio });
+    const child = spawn(join(root, 'release', 'engine', ENGINE), ['--desktop'], { env, stdio });
     return () => child.stdin.end();
   }
   if (mac) {
@@ -112,7 +101,6 @@ function errorLog() {
 
 const launchFile = join(data, 'launch.json');
 rmSync(launchFile, { force: true });
-if (what === 'app-without-rust') renameSync(join(engines, RUST), away);
 try {
   const quit = start();
   const launch = await until(
@@ -120,9 +108,7 @@ try {
     60,
     'No engine said its address.',
   );
-  assert.equal(running().get(launch.pid), expected, 'the engine that answers');
-  const isNode = readFileSync(join(engines, expected)).includes('NODE_SEA_FUSE');
-  assert.equal(isNode, expected === NODE, `whether there is a Node in ${expected}`);
+  assert.equal(running().get(launch.pid), ENGINE, 'the engine that answers');
 
   const url = new URL(launch.url).origin;
   assert.equal((await fetch(url)).status, 200, 'the page');
@@ -132,13 +118,8 @@ try {
   assert.equal((await ask('GET', '/api/v1/setup/log'))[0], 200, 'the log of the setup');
   assert.equal((await ask('POST', '/api/v1/setup/cancel'))[0], 409, 'no install to cancel');
   const names = [...running().values()];
-  console.log(`${expected} answers. Running: ${names.join(', ')}`);
-  assert.equal(
-    names.includes(NODE),
-    expected === NODE,
-    'the Node engine runs only as the way back',
-  );
-  assert.equal(names.includes(RUST), expected === RUST);
+  console.log(`It answers. Running: ${names.join(', ')}`);
+  assert.equal(names.filter((name) => name === ENGINE).length, 1, 'one engine runs');
   if (what !== 'server') {
     const from = Date.now();
     await setTimeout(4000); // The window draws the page.
@@ -150,12 +131,8 @@ try {
   quit();
   await until(() => running().size === 0, 25, 'Something still runs after quitting.');
   console.log('Nothing of it runs after quitting.');
-  if (what === 'app-without-rust')
-    assert.match(errorLog(), /\[shell\] .*engine/, 'the log says why the Node engine runs');
 } catch (error) {
   console.error('Running:', running(), '\nThe error log:\n' + errorLog());
   if (what !== 'server') takePicture();
   throw error;
-} finally {
-  if (existsSync(away)) renameSync(away, join(engines, RUST));
 }

@@ -3,17 +3,16 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SetupService } from '../src/core/setup/service.ts';
 import { checkDeps } from './helpers/check-deps.mjs';
 import { answerFor } from './helpers/engine/pc-answers.mjs';
-import { engine, engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
+import { engineTests, openPage, startEngine } from './helpers/engine/start-engine.mjs';
 import { setupContent } from './helpers/setup-content.mjs';
 import { switchFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
 // The switches that add our hooks to Claude Code's settings.json and take them out again (SPEC
-// 3.11, ADR-045, ADR-048), by the engine under test on a pretend PC: every file is in a map.
+// 3.11, ADR-045, ADR-048), by the engine on a pretend PC: every file is in a map.
 
 const { questionNews: QUESTION_NEWS, lowUsageNotice: LOW_USAGE_NOTICE } = switchFacts;
 const HOME = 'C:\\Users\\tester';
@@ -80,7 +79,7 @@ async function pretendPc(
       return { code: 0, stdout: `${claude} (Claude Code)`, stderr: '', timedOut: false };
     },
   });
-  Object.assign(pc, await (engine === 'rust' ? rustSetup : nodeSetup)(pc, check, directory));
+  Object.assign(pc, await setupOf(pc, check, directory));
   t.after(async () => {
     await pc.close();
     await rm(directory, { recursive: true, force: true });
@@ -88,24 +87,7 @@ async function pretendPc(
   return pc;
 }
 
-function nodeSetup(pc, check, directory) {
-  const install = {
-    files: pc.files,
-    now: () => new Date(pc.now),
-    fetch: () => Promise.reject(new Error('no network')),
-  };
-  const service = new SetupService(directory, (task) => task(), check, install);
-  return {
-    isOn: (ours) => (ours === QUESTION_NEWS ? service.questionNews() : service.lowUsageNotice()).on,
-    turn: async (ours, on) =>
-      ours === QUESTION_NEWS ? service.setQuestionNews(on) : service.setLowUsageNotice(on),
-    start: async (items) => service.startRun({ items, mode: 'check' }),
-    cancel: async () => service.cancelRun(),
-    close: () => service.close(),
-  };
-}
-
-async function rustSetup(pc, check, directory) {
+async function setupOf(pc, check, directory) {
   const answers = await answerFor(check, undefined, { files: pc.files });
   const clock = `${directory}.clock`;
   const app = await startEngine({
@@ -120,7 +102,7 @@ async function rustSetup(pc, check, directory) {
     throw Object.assign(new Error(answer.code), answer);
   };
   return {
-    // This engine itself looks at a real file: setup-engine.test.mjs.
+    // The engine itself looks at a real file: setup-engine.test.mjs.
     isOn: (ours) => !!pc.text()?.includes(JSON.stringify(ours === QUESTION_NEWS ? SCRIPT : NOTICE)),
     turn: (ours, on) => ask('PUT', `/${ours.name}`, { on }),
     start: (items) => ask('POST', '/run', { items, mode: 'check' }),
@@ -157,7 +139,7 @@ test('the switch adds one handler to each of five events, in the form Claude Cod
   // The earlier file is kept beside the row's other backups.
   const [backup, ...more] = pc.backups();
   assert.deepEqual(more, []);
-  // The Rust engine's clock goes on while it works.
+  // The engine's clock goes on while it works.
   assert.equal(
     backup.replace(/(-0304)\d\d/, '$1'),
     `${HOME}\\.claude\\backups\\accountswitch-question-news-20260102-0304\\claude\\settings.json`,

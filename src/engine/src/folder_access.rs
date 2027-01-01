@@ -1,6 +1,5 @@
-//! The data folder is for this user, the system and administrators (SPEC 2.5, ADR-043), in the order
-//! of `src/server/folder-access.ts`: what one engine set, the other finds done. On Windows `icacls`
-//! sets it, by SID: the names are translated.
+//! The data folder is for this user, the system and administrators (SPEC 2.5, ADR-043). On Windows
+//! `icacls` sets it, by SID: the names are translated.
 
 use std::{
     error::Error,
