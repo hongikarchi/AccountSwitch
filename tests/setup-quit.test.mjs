@@ -3,17 +3,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  buildInstallDeps,
-  CANCEL_GRACE_MS,
-  STOP_GRACE_MS,
-} from '../src/core/setup/install-deps.ts';
-import { CLOSE_WAIT_MS, SetupService } from '../src/core/setup/service.ts';
-import { engine, engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
+import { engineTests, startEngine, written } from './helpers/engine/start-engine.mjs';
 import {
   commandName,
   exit,
-  fakePc,
   itemOf,
   PROGRAMS,
   stateFile,
@@ -45,11 +38,6 @@ const hangingWinget = (request, name, pc) => (name === 'winget' ? hanging(pc, re
 const stateItems = (directory) => stateIn(directory)?.items ?? {};
 const runMarkerFile = (directory) => join(directory, 'setup-running');
 const markerThere = (directory) => existsSync(runMarkerFile(directory));
-
-/** A service on a pretend PC, the way the engine makes one, in the given data folder. */
-function serviceOn(directory, pc) {
-  return new SetupService(directory, (task) => task(), pc.check, pc.overrides);
-}
 
 async function withFolder(body) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-quit-'));
@@ -197,7 +185,6 @@ test('a stop while waiting on a failed item ends the run at once', () =>
 
 test('stop with no active run does nothing', () =>
   withRunner({ present: [GIT] }, async ({ runner, directory }) => {
-    if (engine === 'node') await runner.stop(); // The Rust engine ends with it.
     await runner.start(auto('git'));
     await runner.settled();
     const before = readFileSync(stateFile(directory), 'utf8');
@@ -254,39 +241,6 @@ test('no item is ever stored as running', () =>
 
 // --- After a restart
 
-test('an engine that went down mid-item leaves nothing that looks active', () =>
-  withFolder(async (directory) => {
-    const pc = fakePc({ on: hangingWinget });
-    const gone = serviceOn(directory, pc);
-    gone.startRun(auto('git', 'uv'));
-    await until(() => pc.finishCommand, 'winget started');
-    assert.equal(markerThere(directory), true);
-
-    // Nothing of the old engine runs any more: no close, no stop. A new engine starts.
-    const next = serviceOn(directory, fakePc());
-    assert.equal(markerThere(directory), false);
-    assert.equal(next.runProgress(), null);
-    const overview = await next.overview();
-    assert.equal(overview.runActive, false);
-    for (const item of Object.values(overview.state?.items ?? {}))
-      assert.notEqual(item.status, 'running');
-
-    // Only to end the fake; a real engine would be gone.
-    await gone.close();
-  }));
-
-test('a state file that says running does not make a run active', () =>
-  withFolder(async (directory) => {
-    const at = '2026-11-06T00:00:00.000Z';
-    await writeFile(
-      stateFile(directory),
-      JSON.stringify({ version: 1, mode: 'auto', items: { git: { status: 'running', at } } }),
-    );
-    const service = serviceOn(directory, fakePc());
-    assert.equal(service.runProgress(), null);
-    assert.equal((await service.overview()).runActive, false);
-  }));
-
 test('the page takes its running items from the run, never from the state file', () => {
   const folder = new URL('../src/ui/', import.meta.url);
   const files = readdirSync(folder, { recursive: true })
@@ -302,58 +256,6 @@ test('the page takes its running items from the run, never from the state file',
 });
 
 // --- Closing the engine
-
-test('close waits for the current command and leaves no marker', () =>
-  withFolder(async (directory) => {
-    const pc = fakePc({ on: hangingWinget, stopGraceMs: FOREVER });
-    const service = serviceOn(directory, pc);
-    service.startRun(auto('git'));
-    await until(() => pc.finishCommand, 'winget started');
-    let closed = false;
-    const closing = service.close().then(() => (closed = true));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(closed, false);
-    assert.equal(pc.named('winget')[0].signal.aborted, false);
-    pc.add(GIT);
-    pc.finishCommand();
-    await closing;
-    assert.equal(service.runProgress().phase, 'cancelled');
-    assert.equal(statusOf(service.runProgress(), 'git'), 'done');
-    assert.equal(markerThere(directory), false);
-  }));
-
-test('a command that survives its kill does not hold the engine past the wait', () =>
-  withFolder(async (directory) => {
-    let started = false;
-    const pc = fakePc({
-      stopGraceMs: 5,
-      on: (request, name) => {
-        if (name !== 'winget') return undefined;
-        started = true;
-        return new Promise(() => {});
-      },
-    });
-    const service = serviceOn(directory, pc);
-    service.startRun(auto('git', 'uv'));
-    await until(() => started, 'winget started');
-    const before = Date.now();
-    await service.close();
-    assert.ok(Date.now() - before < 5000);
-    assert.equal(service.runProgress().phase, 'running');
-    assert.equal(markerThere(directory), false);
-    assert.equal(stateItems(directory).git.status, 'cancelled');
-    assert.equal(stateItems(directory).uv.status, 'cancelled');
-  }));
-
-test('no run starts once the engine is closing', () =>
-  withFolder(async (directory) => {
-    const pc = fakePc({ present: [GIT] });
-    const service = serviceOn(directory, pc);
-    await service.close();
-    assert.throws(() => service.startRun(auto('git')), { code: 'SETUP_RUN_ACTIVE' });
-    assert.equal(pc.calls.length, 0);
-    assert.equal(markerThere(directory), false);
-  }));
 
 test('a server closing during a run stops it gently, and the state reads right afterwards', () =>
   withFolder(async (directory) => {
@@ -412,24 +314,20 @@ test('a server closing during a run stops it gently, and the state reads right a
 // --- The numbers fit
 
 test('the waits fit inside what the PC program allows', () => {
-  assert.equal(STOP_GRACE_MS, 10 * 1000);
-  assert.equal(CLOSE_WAIT_MS, 12 * 1000);
-  assert.ok(STOP_GRACE_MS < CANCEL_GRACE_MS);
-  const shell = readFileSync(new URL('../src/desktop/shell/Engine.cs', import.meta.url), 'utf8');
-  const allowed = 1000 * Number(/Engine\(\) : this\(.+, .+Seconds\((\d+)\)\)/.exec(shell)[1]);
-  assert.equal(allowed, 15000);
-  assert.ok(CLOSE_WAIT_MS < allowed);
-  // The same for the Rust engine, inside what it gives its parts.
-  const number = (file, pattern) =>
-    Number(pattern.exec(readFileSync(new URL('../src/' + file, import.meta.url), 'utf8'))[1]);
-  const parts = number('engine/src/main.rs', /PARTS_END: .*from_secs\((\d+)\)/);
-  const seconds = (name) =>
-    number('engine/src/setup/install/mod.rs', new RegExp(name + ': .*from_secs\\((\\d+)\\)'));
-  assert.ok(seconds('STOP_GRACE') + seconds('STOP_MARGIN') < parts);
-  const pc = fakePc();
-  const { stopGraceMs, ...rest } = pc.overrides;
-  assert.equal(stopGraceMs, 5);
-  assert.equal(buildInstallDeps(pc.check, 'C:\\data', rest).stopGraceMs, STOP_GRACE_MS);
+  const read = (file) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8');
+  const allowed = Number(
+    /Engine\(\) : this\(.+, .+Seconds\((\d+)\)\)/.exec(read('desktop/shell/Engine.cs'))[1],
+  );
+  assert.equal(allowed, 15);
+  const seconds = (file, name) =>
+    Number(
+      new RegExp(`const ${name}: .*from_secs\\((\\d+)\\)`).exec(read('engine/src/' + file))[1],
+    );
+  const parts = seconds('main.rs', 'PARTS_END');
+  assert.ok(parts < allowed);
+  const grace = seconds('setup/install/mod.rs', 'STOP_GRACE');
+  assert.ok(grace + seconds('setup/install/mod.rs', 'STOP_MARGIN') < parts);
+  assert.ok(grace < seconds('setup/install/run.rs', 'CANCEL_GRACE'));
 });
 
 // --- How the shell is wired. A dialog needs a window, so this only reads the source.

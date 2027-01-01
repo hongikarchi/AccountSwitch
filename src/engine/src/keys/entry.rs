@@ -194,7 +194,7 @@ impl<'a> Sent<'a> {
         })
     }
 
-    /// The entry, or why it is none, in the order of the Node engine.
+    /// The entry, or the first reason why it is none.
     pub fn entry(&self) -> Result<Entry<'a>, Refused> {
         let (name, kind) = (self.name, self.kind);
         if !is_name(name) {

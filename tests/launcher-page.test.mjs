@@ -9,7 +9,7 @@ import {
   statusSchema,
   typedFolder,
 } from '../src/ui/launcher/launcher-logic.ts';
-import { resetCreditsLine, showsSession, windowLabel } from '../src/ui/accounts/usage-logic.ts';
+import { resetCoupons, showsSession, windowLabel } from '../src/ui/accounts/usage-logic.ts';
 
 test('a typed path loses the spaces and quotes that copying leaves around it', () => {
   assert.equal(typedFolder('  "C:\\작업\\모델링"  '), 'C:\\작업\\모델링');
@@ -98,14 +98,22 @@ test('an account with only a weekly window has no empty line above it', () => {
   }
 });
 
-test('saved resets are said with the day of the first one that ends, where that is known', () => {
-  const expiresAt = new Date(2027, 0, 10, 23, 59).toISOString();
-  assert.equal(resetCreditsLine({ count: 1, expiresAt }), '초기화 쿠폰 1장, 1월 10일까지');
-  assert.equal(
-    resetCreditsLine({ count: 2, expiresAt }),
-    '초기화 쿠폰 2장, 가장 이른 기한 1월 10일',
-  );
-  assert.equal(resetCreditsLine({ count: 1 }), '초기화 쿠폰 1장');
+test('saved resets show one day each, and say until when', () => {
+  const at = (...time) => new Date(2027, 0, ...time).toISOString();
+  const shown = (count, ...expiresAt) =>
+    resetCoupons({ count, expiresAt }).map(({ text, label }) => [text, label]);
+  assert.deepEqual(shown(1, at(10, 3)), [['1/10', '초기화 쿠폰, 1월 10일 오전 3시까지']]);
+  assert.deepEqual(shown(2, at(10, 0, 20), at(24, 12)), [
+    ['1/10', '초기화 쿠폰, 1월 10일 오전 12시까지'],
+    ['1/24', '초기화 쿠폰, 1월 24일 오후 12시까지'],
+  ]);
+  // Several on one day, and some without a known end.
+  assert.deepEqual(shown(5, at(10, 3), at(10, 23, 59), at(24, 15)), [
+    ['1/10 ×2', '초기화 쿠폰 2장, 1월 10일 오전 3시까지'],
+    ['1/24', '초기화 쿠폰, 1월 24일 오후 3시까지'],
+    [undefined, '초기화 쿠폰 2장'],
+  ]);
+  assert.deepEqual(shown(1), [[undefined, '초기화 쿠폰 1장']]);
 });
 
 test('Paseo 열기 shows only when Paseo is found (SPEC 4.1)', () => {

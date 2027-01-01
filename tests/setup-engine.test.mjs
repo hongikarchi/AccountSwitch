@@ -16,13 +16,7 @@ import { join } from 'node:path';
 import { after, describe } from 'node:test';
 import { compareRecorded } from './helpers/engine/recorded.mjs';
 import { setupOn } from './helpers/engine/runs.mjs';
-import {
-  engine,
-  engineTests,
-  openPage,
-  startEngine,
-  written,
-} from './helpers/engine/start-engine.mjs';
+import { engineTests, openPage, startEngine, written } from './helpers/engine/start-engine.mjs';
 import { catalogFor, switchFacts } from './helpers/setup-facts.mjs';
 import { CLAUDE_CONFIG, fakePc, ok } from './helpers/setup-install-helpers.mjs';
 
@@ -105,30 +99,23 @@ async function start(t, { folder, env = {}, product, ...standIns } = {}) {
   };
 }
 
-const rustOnly = (why) => ({ skip: engine === 'node' && why });
-const STAND_IN = rustOnly('only the Rust engine has this stand-in');
 const windowsOnly = !windows && 'PATH of a running program goes stale on Windows';
 describe('the setup of an engine in its own process', { concurrency: 4 }, () => {
-  const oneByOne = rustOnly('the pretend PC keeps the Node engine from hearing a second question');
-  test(
-    'a check is known to who asks next, and written down when that is asked for',
-    oneByOne,
-    async (t) => {
-      const { setup, state } = await start(t, { pc: { platform: 'win32' } });
-      const [status, report] = await setup('POST', '/check', {});
-      assert.deepEqual([status, report.results[0].status], [200, 'missing']);
-      const [, { lastCheck, stateFile }] = await setup('GET', '');
-      assert.deepEqual([lastCheck, stateFile], [report, 'missing']);
+  test('a check is known to who asks next, and written down when that is asked for', async (t) => {
+    const { setup, state } = await start(t, { pc: { platform: 'win32' } });
+    const [status, report] = await setup('POST', '/check', {});
+    assert.deepEqual([status, report.results[0].status], [200, 'missing']);
+    const [, { lastCheck, stateFile }] = await setup('GET', '');
+    assert.deepEqual([lastCheck, stateFile], [report, 'missing']);
 
-      // Who asks while one runs gets the same.
-      const both = [setup('POST', '/check', {}), setup('POST', '/check', { record: true })];
-      const [[, first], [, second]] = await Promise.all(both);
-      assert.deepEqual(first, second);
-      assert.notEqual(first.finishedAt, report.finishedAt);
-      assert.equal(state().finishedAt, first.finishedAt);
-      assert.deepEqual((await setup('GET', ''))[1].lastCheck, first);
-    },
-  );
+    // Who asks while one runs gets the same.
+    const both = [setup('POST', '/check', {}), setup('POST', '/check', { record: true })];
+    const [[, first], [, second]] = await Promise.all(both);
+    assert.deepEqual(first, second);
+    assert.notEqual(first.finishedAt, report.finishedAt);
+    assert.equal(state().finishedAt, first.finishedAt);
+    assert.deepEqual((await setup('GET', ''))[1].lastCheck, first);
+  });
 
   test('a check that cannot be written down failed, but is known', async (t) => {
     const held = join(root, 'held');
@@ -236,28 +223,24 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
   });
 
   for (const [what, [[path, data], command]] of Object.entries(WITH_LOGIN))
-    test(
-      `${what} that works with the login of Claude Code and a switch wait for each other`,
-      STAND_IN,
-      async (t) => {
-        const engine = await start(t, { pc: claudeHangs(command) });
-        const { setup, take, giveBack, isTaken, began, finish } = engine;
-        take();
-        await until(isTaken, 'the switch has the login');
-        const answer = setup('POST', path, data);
-        await later(1000);
-        assert.equal(began(command), false);
-        giveBack();
-        await until(() => began(command), 'Claude Code works with the login');
+    test(`${what} that works with the login of Claude Code and a switch wait for each other`, async (t) => {
+      const engine = await start(t, { pc: claudeHangs(command) });
+      const { setup, take, giveBack, isTaken, began, finish } = engine;
+      take();
+      await until(isTaken, 'the switch has the login');
+      const answer = setup('POST', path, data);
+      await later(1000);
+      assert.equal(began(command), false);
+      giveBack();
+      await until(() => began(command), 'Claude Code works with the login');
 
-        take();
-        await later(500);
-        assert.equal(isTaken(), false);
-        finish();
-        assert.equal((await answer)[0], 200);
-        await until(isTaken, 'the switch has the login again');
-      },
-    );
+      take();
+      await later(500);
+      assert.equal(isTaken(), false);
+      finish();
+      assert.equal((await answer)[0], 200);
+      await until(isTaken, 'the switch has the login again');
+    });
 
   test('an engine that is killed in the middle of a run leaves nothing of it to the next one', async (t) => {
     const killed = await start(t, { pc: GIT_HANGS });
@@ -279,7 +262,7 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
     assert.equal(next.state().items.git.status, 'done');
   });
 
-  test('PATH is read again before the page hears whether the wizard opens', STAND_IN, async (t) => {
+  test('PATH is read again before the page hears whether the wizard opens', async (t) => {
     if (windowsOnly) return t.skip(windowsOnly);
     const folder = join(root, '프로그램');
     mkdirSync(folder);
@@ -360,7 +343,7 @@ describe('the setup of an engine in its own process', { concurrency: 4 }, () => 
         mkdirSync(join(directory, 'logs'));
         writeFileSync(join(directory, 'logs', log), '가'.repeat(30_000) + '\n');
       },
-      // On a pretend PC the Rust engine does not read PATH itself, so the calls are not compared.
+      // On a pretend PC the engine does not read PATH itself, so the calls are not compared.
       options: ({ home }) => ({
         standIns: { pc: { platform, home, realFiles: true, calls: join(root, 'calls') } },
       }),

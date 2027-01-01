@@ -37,7 +37,7 @@ test(
     t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
     const exe = buildProbe(
       root,
-      ['DesktopSettings.cs', 'Paths.cs', 'EngineChoice.cs'],
+      ['DesktopSettings.cs', 'Paths.cs'],
       '<Reference Include="System.Web.Extensions" /><Reference Include="System.Windows.Forms" />',
       'class Probe { static void Main() => AccountSwitch.Desktop.DesktopSettings.Load().Save(); }',
     );

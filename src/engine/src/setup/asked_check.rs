@@ -40,7 +40,7 @@ pub fn last() -> Value {
 pub fn answer(record: bool) -> Answered {
     let running = RUNNING.lock().unwrap().get_or_insert_default().clone();
     let report = running.get_or_init(|| {
-        let report = check::run(&STOPPED, &[]);
+        let report = check::run(&STOPPED);
         if let Ok(report) = &report {
             LAST.lock().unwrap().clone_from(report);
         }

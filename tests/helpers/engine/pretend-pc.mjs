@@ -58,7 +58,7 @@ function forInstalls({ winget, platform, calls, finish, ...options }) {
   });
   // The account lock stays the server's own, so a registration really queues with switches.
   const { exclusive: _fakeLock, ...checks } = pc.check;
-  // The log is a real file, which the Rust engine reads itself for the page.
+  // The log is a real file, which the engine reads itself for the page.
   const append = (path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, text);

@@ -1,5 +1,4 @@
-//! Claude Code after an update that stopped midway (SPEC 3.10), and its plugins (SPEC 3.7), as
-//! `install-steps.ts`.
+//! Claude Code after an update that stopped midway (SPEC 3.10), and its plugins (SPEC 3.7).
 
 use serde_json::Value;
 

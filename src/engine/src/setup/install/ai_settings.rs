@@ -1,6 +1,6 @@
-//! The skills, the rules and the settings of the AI programs (SPEC 3.11), as `install-ai-settings.ts`
-//! and `ai-settings-apply.ts`: what a press writes. `check/ai_settings.rs` plans it. What is replaced is
-//! backed up first, and a target that goes wrong does not keep the others from theirs.
+//! The skills, the rules and the settings of the AI programs (SPEC 3.11): what a press writes.
+//! `check/ai_settings.rs` plans it. What is replaced is backed up first, and a target that goes wrong
+//! does not keep the others from theirs.
 
 use std::io;
 
@@ -59,7 +59,7 @@ use Action::{Add, Fill, Replace, Same, Skip, Update};
 
 /// One target of the plan.
 pub struct Row {
-    /// `rules:claude`, `skill:<name>`, … as in `ai-settings.ts`.
+    /// `rules:claude`, `skill:<name>`, … as `check/ai_settings.rs` names it.
     pub id: String,
     /// Its place as the log shows it; empty for one that is left alone.
     pub target: String,

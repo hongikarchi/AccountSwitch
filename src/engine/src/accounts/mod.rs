@@ -119,8 +119,8 @@ fn minutes(count: u32) -> Duration {
 static ACCOUNTS: OnceLock<Accounts> = OnceLock::new();
 
 /// The locks are taken in this order: `login_lock`, `low_usage`, `state`. The state is held for what
-/// the Node engine does in one go, so also while files are written, but never while a program or a service
-/// is waited for (only the macOS keychain is one) and never while another part is asked.
+/// belongs together, so also while files are written, but never while a program or a service is waited
+/// for (only the macOS keychain is one) and never while another part is asked.
 struct Accounts {
     /// The app's data folder.
     folder: PathBuf,
@@ -293,20 +293,6 @@ pub fn restore_default_login() -> Result<(), Box<dyn Error>> {
         true => Ok(()),
         false => Err(failed.join("\n").into()),
     }
-}
-
-/// `--show-accounts`: the list, and of each account what the files of its CLI say.
-pub fn shown(data_folder: &Path) -> Result<Value, Box<dyn Error>> {
-    let profiles = Profiles::open(&data_folder.join("profiles"))?;
-    let mut rows = Vec::new();
-    for provider in Provider::ALL {
-        for id in profiles.ids(provider) {
-            let row = Row::by_files(&profiles, provider, &id).map(|it| it.row());
-            let failed = |_| json!({ "provider": provider.id(), "id": id, "state": "failed" });
-            rows.push(row.unwrap_or_else(failed));
-        }
-    }
-    Ok(json!({ "list": profiles.list(), "accounts": rows }))
 }
 
 pub fn answer(asked: &mut Asked) -> Answered {

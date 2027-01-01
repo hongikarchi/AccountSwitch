@@ -1,4 +1,4 @@
-// SPEC 3.11: what a press of 설치 does to the folders of skills, by the engine under test, on pretend
+// SPEC 3.11: what a press of 설치 does to the folders of skills, by the engine, on pretend
 // computers with the content that ships.
 import assert from 'node:assert/strict';
 import { MANIFEST, onPc, sha256, SKILL, skillFiles } from './helpers/ai-settings-pc.mjs';

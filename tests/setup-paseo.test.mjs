@@ -1,15 +1,11 @@
 // SPEC 3.3 Paseo (#23) and SPEC 3.11 pluginsEnabled (#44): installing Paseo, its one desktop
 // setting, the restart note, and the plugin switch. Everything runs on a pretend PC.
 import assert from 'node:assert/strict';
-import { planAiSettings } from '../src/core/setup/ai-settings.ts';
-import { DEFAULT_PREFS } from '../src/core/setup/ai-settings-prefs.ts';
-import { keepRunningState, withKeepRunning } from '../src/core/setup/paseo-desktop.ts';
 import { cardGroups, initialPicks } from '../src/ui/setup/setup-logic.ts';
 import {
   APPDATA,
   BIN,
   exit,
-  HOME,
   itemOf,
   LATEST_URLS,
   LOCAL,
@@ -19,8 +15,6 @@ import {
 } from './helpers/setup-install-helpers.mjs';
 import { engineTests } from './helpers/engine/start-engine.mjs';
 import { catalog } from './helpers/setup-facts.mjs';
-import { setupContent } from './helpers/setup-content.mjs';
-
 const { test } = engineTests();
 
 const byId = new Map(catalog.items.map((item) => [item.id, item]));
@@ -72,29 +66,6 @@ test('Paseo comes after Claude Code and Codex CLI, for this user, with a winget 
 test('the Paseo and ego lite cards are the ones ticked when the program screen opens', () => {
   assert.ok(cardGroups(catalog).some((group) => group.id === 'paseo'));
   assert.deepEqual([...initialPicks(catalog)], ['paseo', 'ego']);
-});
-
-// --- desktop-settings.json
-
-test('the setting is read the way Paseo keeps it', () => {
-  assert.equal(keepRunningState(undefined), 'missing');
-  assert.equal(keepRunningState(desktop({ keep: true })), 'on');
-  assert.equal(keepRunningState(desktop()), 'off');
-  // Paseo would put its default back over a change to a file without the flag.
-  assert.equal(keepRunningState(desktop({ applied: false })), 'not-ready');
-  assert.equal(keepRunningState('{"version":1}'), 'not-ready');
-  for (const bad of ['{ broken', '[]', '{"settings":[]}', '{"settings":{"daemon":1}}'])
-    assert.equal(keepRunningState(bad), 'unreadable', bad);
-});
-
-test('turning it on changes that one value and keeps Paseo’s own format', () => {
-  assert.equal(withKeepRunning(desktop()), desktop({ keep: true }));
-  const bare = JSON.parse(withKeepRunning('{"version":1,"other":{"a":1}}'));
-  assert.deepEqual(bare, {
-    version: 1,
-    other: { a: 1 },
-    settings: { daemon: { keepRunningAfterQuit: true } },
-  });
 });
 
 // --- The runs
@@ -218,27 +189,4 @@ test('without Paseo running, or with Claude Code already there, nothing is said'
     await runner.settled();
     assert.equal(itemOf(runner.progress(), 'claude').message, '이미 설치됨');
   });
-});
-
-// --- #44: the plugin switch
-
-test('the AI work settings turn Paseo’s plugins on, unless the user turned them off', () => {
-  const content = setupContent();
-  assert.equal(JSON.parse(content.get('paseo/config.json')).pluginsEnabled, true);
-  const reader = (config) => ({
-    platform: 'win32',
-    home: HOME,
-    read: () => undefined,
-    exists: () => false,
-    codex: false,
-    paseo: { kind: 'ok', config },
-  });
-  const sets = (config) =>
-    planAiSettings(content, reader(config), DEFAULT_PREFS)
-      .find((row) => row.id === 'paseo')
-      .apply.sets.filter((set) => set.path === 'pluginsEnabled');
-  assert.deepEqual(sets({}), [{ path: 'pluginsEnabled', value: true }]);
-  // A `false` the user chose stays (SPEC 3.11), and `true` is already what the content says.
-  assert.deepEqual(sets({ pluginsEnabled: false }), []);
-  assert.deepEqual(sets({ pluginsEnabled: true }), []);
 });

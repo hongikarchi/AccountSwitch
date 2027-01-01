@@ -1,5 +1,5 @@
-//! An update never runs over a program in use (SPEC 3.13), as `install-in-use.ts`. This looks for one
-//! and says what to close; nothing here ever ends a program.
+//! An update never runs over a program in use (SPEC 3.13). This looks for one and says what to close;
+//! nothing here ever ends a program.
 
 use serde_json::Value;
 

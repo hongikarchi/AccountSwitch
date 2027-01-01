@@ -1,5 +1,5 @@
-//! The log of the setup (SPEC 3.4), as `install-log.ts`. Never a token and never an environment: that is
-//! not logged at all, and every line goes through `redact`.
+//! The log of the setup (SPEC 3.4). Never a token and never an environment: that is not logged at all,
+//! and every line goes through `redact`.
 
 use std::{
     fs::{self, File},

@@ -1,8 +1,6 @@
 // SPEC 3.2, 3.3 and 3.13: Design System and 알것 on a pretend Windows PC.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { findLatest } from '../src/core/setup/install-latest.ts';
-import { isAllowedDownload } from '../src/core/setup/install-download.ts';
 import { initialPicks, installAll } from '../src/ui/setup/setup-logic.ts';
 import { stepFromGroup } from '../src/ui/setup/setup-sentences.ts';
 import { setupOn } from './helpers/engine/runs.mjs';
@@ -92,38 +90,6 @@ test('new versions unfold the optional group to show the update button', () => {
     stepFromGroup(catalog, group, report, new Map(), 'check', new Set(), news).attention,
     true,
   );
-});
-
-test('only the intended release lookup and repository pass the host list', () => {
-  for (const { id, api, asset } of [design, reader]) {
-    for (const url of [api, asset]) {
-      assert.equal(isAllowedDownload(url), true);
-      assert.equal(isAllowedDownload(url.replace(id, id + '-other')), false);
-    }
-    assert.equal(isAllowedDownload(api.replace('/latest', '')), false);
-  }
-});
-
-test('a fixed asset needs a stable tag, a matching release URL and the published hash', async () => {
-  const source = catalog.items.find((item) => item.id === ID).update.newest.installer;
-  for (const change of [
-    (answer) => {
-      answer.tag_name = 'v1.10.0-beta';
-    },
-    (answer) => {
-      answer.assets[0].browser_download_url = URL.replace('v1.10.0', 'v1.9.0');
-    },
-    (answer) => {
-      delete answer.assets[0].digest;
-    },
-  ]) {
-    const answer = await (await release()(API)).json();
-    change(answer);
-    await assert.rejects(
-      findLatest(source, async () => Buffer.from(JSON.stringify(answer))),
-      { reason: 'LATEST_UNKNOWN' },
-    );
-  }
 });
 
 test('Windows: only a known older sq.version has news, and the app is never started', async () => {

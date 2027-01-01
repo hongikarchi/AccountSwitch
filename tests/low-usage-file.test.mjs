@@ -19,6 +19,7 @@ import {
   HOUR,
   MINUTE,
   claudeUsage,
+  codexUsage,
   computer,
   get,
   put,
@@ -29,7 +30,7 @@ import { hooksOf, switchFacts } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
 
-/** The switch of the notice: both engines look for the hook. */
+/** The switch of the notice: the engine looks for the hook. */
 function notice(pc, on) {
   const hook = join(pc.home, '.claude', 'skills', switchFacts.lowUsageNotice.script);
   put(
@@ -239,7 +240,7 @@ test('with auto switch on it speaks only when auto switch cannot help', async (t
   await look();
   assert.equal(await fails(CODEX), undefined);
   used.main = [95, 10];
-  // Codex has room again: a failure of it would take the place of the one for Claude.
+  // Codex has room again: the page would get its failure, the later one, in place of the one for Claude.
   pc.answers['codex usage'] = usual;
   assert.equal((await look()).low, undefined);
   const { config } = pc.files();
@@ -248,6 +249,51 @@ test('with auto switch on it speaks only when auto switch cannot help', async (t
     (await fails(CLAUDE)).others.map(({ name }) => name),
     ['other'],
   );
+});
+
+/**
+ * Auto switch on, with an account at 95 % and one with room for Claude and for Codex, and a switch
+ * that failed for both.
+ */
+async function bothFailed(t) {
+  const { pc, ids, low } = await accounts(t, { main: [95, 10], other: [20, 10] });
+  const two = await pc.add(CODEX, 'Two');
+  pc.signIn(CODEX, 'one');
+  pc.signIn(CODEX, 'two', two);
+  pc.answers['codex usage'] = ({ token }) => [200, codexUsage(token === 'one' ? 95 : 10)];
+  const codexConfig = join(pc.home, '.codex', 'config.toml');
+  writeFileSync(pc.files().config, '{ broken');
+  writeFileSync(codexConfig, 'cli_auth_credentials_store = "keyring"');
+  /** Has auto switch look at once. */
+  const look = () => pc.ok('/usage-settings', { autoSwitch: true, threshold: 90 });
+  const failure = async () => (await pc.usage()).autoSwitch.failure?.provider;
+  const active = async (provider) => (await pc.ok('')).active[provider];
+  await look();
+  // The page gets the later one. Claude is looked at first, so it has failed by then.
+  await until(async () => (await failure()) === CODEX, 'the failure of Codex');
+  await pc.usage();
+  return { pc, ids, two, codexConfig, look, failure, active, low };
+}
+
+test('a failed switch of Codex does not hide that the one of Claude failed too', async (t) => {
+  const { pc, ids, look, failure, active, low } = await bothFailed(t);
+  assert.deepEqual(names({ low: low() }), ['other']);
+  // Claude succeeds: only its own failure goes.
+  pc.signIn(CLAUDE, 'main');
+  await look();
+  await until(async () => (await active(CLAUDE)) === ids.other, 'the switch of Claude');
+  await until(async () => (await failure()) === CODEX, 'the failure of Codex');
+  assert.equal(low(), undefined);
+});
+
+test('a switch of Codex that succeeds leaves the failure of Claude', async (t) => {
+  const { two, codexConfig, look, failure, active, low } = await bothFailed(t);
+  rmSync(codexConfig);
+  await look();
+  await until(async () => (await active(CODEX)) === two, 'the switch of Codex');
+  await until(async () => (await failure()) !== CODEX, 'the end of the failure of Codex');
+  assert.equal(await failure(), CLAUDE);
+  assert.deepEqual(names({ low: low() }), ['other']);
 });
 
 test('a folder that cannot be written is no error', async (t) => {

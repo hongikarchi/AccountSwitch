@@ -10,6 +10,8 @@ const paths = {
   refresh: 'M13 8a5 5 0 1 1-1.5-3.6L13 5.8M13 2.8v3h-3',
   down: 'M4 6.2L8 10l4-3.8',
   up: 'M4 9.8L8 6l4 3.8',
+  coupon:
+    'M1.75 3.75h12.5v2.5a1.75 1.75 0 0 0 0 3.5v2.5H1.75v-2.5a1.75 1.75 0 0 0 0-3.5zM8 6v.4M8 9.6v.4',
 };
 type IconName = keyof typeof paths;
 

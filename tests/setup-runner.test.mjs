@@ -1,20 +1,8 @@
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { getHeapSpaceStatistics } from 'node:v8';
-import { realCheckDeps } from '../src/core/setup/check-deps.ts';
-import { runCommand } from '../src/core/system/commands.ts';
-import {
-  buildInstallDeps,
-  CANCEL_GRACE_MS,
-  ITEM_TIMEOUT_MS,
-  underNodeTest,
-} from '../src/core/setup/install-deps.ts';
-import { readLogTail } from '../src/core/setup/install-log.ts';
-import { SetupService } from '../src/core/setup/service.ts';
 import { checkDeps } from './helpers/check-deps.mjs';
 import {
   APPDATA,
@@ -45,7 +33,7 @@ import {
   RUNTIME,
   withRunner,
 } from './helpers/setup-install-helpers.mjs';
-import { engine, engineTests } from './helpers/engine/start-engine.mjs';
+import { engineTests } from './helpers/engine/start-engine.mjs';
 import { catalog, PINS } from './helpers/setup-facts.mjs';
 
 const { test } = engineTests();
@@ -68,73 +56,14 @@ const auto = (...items) => ({ items, mode: 'auto' });
 
 // --- Nothing real can run
 
-test('the guard is on in this suite', () => {
-  assert.equal(underNodeTest(), true);
-});
-
-test('a default real runner refuses to exist under node --test', () => {
-  const fake = fakePc();
-  const fakes = { run: fake.check.run, env: fake.check.env, home: fake.check.home };
-  const real = (over) => realCheckDeps({ exclusive: (task) => task(), ...fakes, ...over });
-  const fetch = async () => new Response('');
-  assert.throws(() => buildInstallDeps(real({ run: runCommand }), 'x', { fetch }), /REAL_INSTALL/);
-  assert.throws(() => buildInstallDeps(real({}), 'x', {}), /REAL_INSTALL.*fetch/);
-  assert.throws(() => buildInstallDeps(real({ env: process.env }), 'x', { fetch }), /REAL_INSTALL/);
-  assert.throws(() => buildInstallDeps(real({ home: homedir() }), 'x', { fetch }), /REAL_INSTALL/);
-  assert.equal(buildInstallDeps(real({}), 'x', { fetch }).check.run, fakes.run);
-});
-
-test('a service with no fakes refuses to start a run, and asking about runs builds nothing', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-guard-'));
-  try {
-    const service = new SetupService(directory, (task) => task());
-    assert.equal(service.runProgress(), null);
-    assert.equal(service.log(), '');
-    assert.throws(
-      () => service.cancelRun(),
-      (error) => error.code === 'SETUP_RUN_NOT_ACTIVE',
-    );
-    assert.throws(
-      () => service.skipItem('git'),
-      (error) => error.code === 'SETUP_RUN_NOT_WAITING',
-    );
-    assert.throws(
-      () => service.retryItem('nope'),
-      (error) => error.code === 'INVALID_INPUT',
-    );
-    assert.throws(() => service.startRun(auto('git')), /REAL_INSTALL/);
-    assert.equal(service.runProgress(), null);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test('after a run the engine gives back the memory that the run took (#435)', async () => {
-  const MB = 1024 * 1024;
-  const young = () =>
-    getHeapSpaceStatistics().find((space) => space.space_name === 'new_space').space_size / MB;
-  const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-memory-'));
-  try {
-    const pc = fakePc({ present: [GIT] });
-    const service = new SetupService(directory, (task) => task(), pc.check, pc.overrides);
-    // As a run with much to read leaves it: V8 grows this space and, once idle, never shrinks it.
-    for (let kept = []; young() < 8; ) kept.push(Array(1000).fill(kept.length));
-    service.startRun(auto('git'));
-    await until(() => service.runProgress().phase === 'finished', 'the run finished');
-    await until(() => young() <= 2, 'the memory given back');
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 test('the defaults are the ones in the SPEC', () => {
-  assert.equal(ITEM_TIMEOUT_MS, 15 * 60 * 1000);
-  assert.equal(CANCEL_GRACE_MS, 30 * 1000);
+  const source = readFileSync('src/engine/src/setup/install/run.rs', 'utf8');
+  assert.match(source, /const ITEM_LIMIT: Duration = Duration::from_secs\(15 \* 60\);/);
+  assert.match(source, /const CANCEL_GRACE: Duration = Duration::from_secs\(30\);/);
 });
 
 test('no setup source stops a program by name or writes PATH through setx', () => {
-  const folders = ['setup-manifest', 'src/core/setup', 'src/core/system', 'src/engine/src/setup'];
-  for (const folder of folders) {
+  for (const folder of ['setup-manifest', 'src/engine/src/setup']) {
     const files = readdirSync(folder, { recursive: true, withFileTypes: true });
     for (const file of files.filter((entry) => entry.isFile())) {
       const path = join(file.parentPath, file.name);
@@ -223,36 +152,6 @@ test('one run at a time; after it ends another may start', async () => {
       assert.equal(statusOf(runner.progress(), 'git'), 'done');
     },
   );
-});
-
-test('elsewhere than Windows and macOS no run starts, and macOS refuses a Windows-only item', async () => {
-  const pc = fakePc();
-  const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-mac-'));
-  try {
-    const service = new SetupService(
-      directory,
-      (task) => task(),
-      { ...pc.check, platform: 'linux' },
-      pc.overrides,
-    );
-    assert.throws(
-      () => service.startRun(auto('git')),
-      (error) => error.code === 'UNSUPPORTED_PLATFORM',
-    );
-    const mac = new SetupService(
-      directory,
-      (task) => task(),
-      { ...pc.check, platform: 'darwin' },
-      pc.overrides,
-    );
-    assert.throws(
-      () => mac.startRun(auto('rhino')),
-      (error) => error.code === 'INVALID_INPUT',
-    );
-    assert.equal(pc.calls.length, 0);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 // --- One item
@@ -1921,8 +1820,6 @@ test('the log goes to the file of the day, in the data folder, with no secret in
       assert.ok(log.includes('Found Git'));
       assert.ok(log.includes('winget.exe install --id Git.Git'));
       assert.ok(!log.includes(SECRET));
-      if (engine === 'node')
-        assert.equal(readLogTail(pc.files, directory, new Date(2026, 10, 6)), log);
       assert.equal(existsSync(path), false, 'in the fake files, not on this disk');
     },
   ));

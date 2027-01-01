@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { checkDeps } from './check-deps.mjs';
-import { runnerOn } from './engine/runs.mjs';
+import { setupOn } from './engine/runs.mjs';
 import { checkFacts } from './setup-facts.mjs';
 
 export const HOME = '/Users/tester';
@@ -249,7 +249,7 @@ function inTime(promise, ms = 20000) {
 export async function withMacRunner(options, body) {
   const directory = await mkdtemp(join(tmpdir(), 'accountswitch-setup-mac-'));
   const mac = fakeMac(options);
-  const runner = await runnerOn(mac, directory);
+  const runner = await setupOn(mac, directory);
   try {
     await inTime(body({ runner, mac, directory }));
   } finally {

@@ -10,7 +10,7 @@ use super::{
     login_files::{claims_of, claude_login, CODEX_CLAIMS},
     profiles::Profiles,
     renewal::Renewed,
-    usage_answers::{first_end, of_claude, of_codex, Model, Resets, Told, Window},
+    usage_answers::{ends, of_claude, of_codex, Model, Resets, Told, Window},
     Accounts, Failed, State, ACCOUNTS,
 };
 use crate::{
@@ -431,7 +431,7 @@ impl Accounts {
                 Ok(told) => {
                     let last = last.map(|it| (it.resets, it.resets_wait_until));
                     let (before, resets_wait_until) = last.unwrap_or_default();
-                    // The date so far stands until the next answer about it.
+                    // The dates so far stand until the next answer about them.
                     let count = told.resets.as_ref().map(|it| it.count);
                     let before = before.filter(|it| Some(it.count) == count);
                     Row {
@@ -468,7 +468,7 @@ impl Accounts {
                     // Nobody waits for it, and what goes wrong there changes nothing here.
                     thread::spawn(move || {
                         if let Some(accounts) = ACCOUNTS.get() {
-                            accounts.read_reset_date(provider, &id, &login);
+                            accounts.read_reset_dates(provider, &id, &login);
                         }
                     });
                 }
@@ -477,13 +477,13 @@ impl Accounts {
         }
     }
 
-    /// When the first of the saved resets ends, for the numbers kept of that login.
-    fn read_reset_date(&self, provider: Provider, id: &str, login: &Login) {
+    /// When the saved resets end, for the numbers kept of that login.
+    fn read_reset_dates(&self, provider: Provider, id: &str, login: &Login) {
         let told = ask_at(CODEX_RESETS, provider, login);
         let (expires_at, wait_until) = match told {
-            Ok(answer) => (first_end(&answer, now()).unwrap_or_default(), 0.0),
-            Err((_, wait)) if wait > 0.0 => (None, now() as f64 + wait),
-            Err(_) => (None, 0.0),
+            Ok(answer) => (ends(&answer, now()).unwrap_or_default(), 0.0),
+            Err((_, wait)) if wait > 0.0 => (Vec::new(), now() as f64 + wait),
+            Err(_) => (Vec::new(), 0.0),
         };
         let mut state = self.state();
         let login_now = Login::of(&state.profiles, provider, id);
@@ -604,7 +604,7 @@ fn ask_at(address: &str, provider: Provider, login: &Login) -> Result<Vec<u8>, N
         }
     };
     let answer = answer.map_err(|error| {
-        // In the words of the Node engine; the error itself could name what was sent.
+        // In words of our own; the error itself could name what was sent.
         let is_late = error.to_string().starts_with("timeout");
         let text = match is_late {
             true => "The operation was aborted due to timeout",

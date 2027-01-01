@@ -1,6 +1,6 @@
 # ADR-062 The installs of the setup are in the Rust engine
 
-Status: accepted, 2026-12-31 (#443, part of #389). Builds on ADR-061 and supersedes ADR-059: the Rust engine starts the Node engine for nothing any more. That one is only the way back (ADR-060).
+Status: accepted, 2026-12-31 (#443, part of #389). Builds on ADR-061 and supersedes ADR-059: the Rust engine starts the Node engine for nothing any more. That one was then only the way back (ADR-060), and is gone since ADR-064.
 
 ## Context
 

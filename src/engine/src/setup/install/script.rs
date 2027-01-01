@@ -1,5 +1,5 @@
-//! The steps that run a publisher's own install script (SPEC 3.3, 3.12), as `install-script.ts`: it is
-//! saved through the host list, what was saved runs, and it is removed however that ended.
+//! The steps that run a publisher's own install script (SPEC 3.3, 3.12): it is saved through
+//! the host list, what was saved runs, and it is removed however that ended.
 
 use serde_json::Value;
 

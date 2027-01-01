@@ -51,7 +51,7 @@ Rules:
 
 - **Downloads** of the installers pass the host list and the publisher's SHA-256 of 3.3. What `npm` and `uv self update` fetch is theirs to fetch, as there.
 - **Looked at twice.** For an installer the look of step 3 is repeated after the download, right before it starts. Windows Installer closes programs that hold its files and still answers 0 (measured, ADR-034). `MSIRMSHUTDOWN=2` keeps it from that, for a program that starts while the permission window is open.
-- **AccountSwitch is not in the way and not in danger.** Its engines are programs of their own, `AccountSwitch-engine.exe` and `AccountSwitch-setup.exe` (2.7), outside every folder above. An engine run from source is a `node.exe`, so Node then counts as in use.
+- **AccountSwitch is not in the way and not in danger.** Its engine is a program of its own, `AccountSwitch-engine.exe` (2.7), outside every folder above.
 - **Sign-ins stay.** An update replaces program files only. It reads and writes nothing in `~/.claude`, `~/.claude.json`, `~/.codex` or gh's credentials, so it takes no account lock (3.7).
 - The permission window and its 아니요 are as in 3.6: `git`, `gh` and `node` show it.
 

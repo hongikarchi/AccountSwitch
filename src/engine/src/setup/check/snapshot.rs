@@ -67,8 +67,8 @@ impl Pass {
     }
 }
 
-/// What the script prints, when it has the form of the schema in `environment.ts`. A list of programs
-/// with another form costs only itself.
+/// What the script prints, when it has the form that `setup-manifest/scripts/snapshot.ps1` gives it. A
+/// list of programs with another form costs only itself.
 fn known(mut snapshot: Value) -> Option<Value> {
     let is_maybe_text =
         |value: Option<&Value>| value.is_some_and(|it| it.is_string() || it.is_null());

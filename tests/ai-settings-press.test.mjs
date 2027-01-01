@@ -1,4 +1,4 @@
-// SPEC 3.11: what a press of 설치 does to the rules, the settings and Paseo, by the engine under test, on
+// SPEC 3.11: what a press of 설치 does to the rules, the settings and Paseo, by the engine, on
 // pretend computers with the content that ships. Its skills are in ai-settings-press-skills.test.mjs, and
 // what the row says before a press is in ai-settings-check.test.mjs.
 import assert from 'node:assert/strict';

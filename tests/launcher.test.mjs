@@ -14,7 +14,6 @@ import { basename, delimiter, dirname, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import {
   changedFrom,
-  engine,
   engineTests,
   openPage,
   startEngine,
@@ -256,12 +255,6 @@ test('the folder and the program never appear on the command line', windowsOnly,
   assert.equal(options.env.ACCOUNTSWITCH_LAUNCH_TITLE, `Claude Code - ${basename(target)}`);
   assert.equal(options.env.ComSpec, command);
   assert.equal(options.env.CLAUDE_CONFIG_DIR, undefined);
-  // Rust knows no shell and does not tell the other two. The real cmd below understands the line only
-  // as it is; no test sees there that the console stays hidden.
-  if (engine === 'rust') return;
-  assert.equal(options.shell, false);
-  assert.equal(options.windowsHide, true);
-  assert.equal(options.windowsVerbatimArguments, true);
 });
 
 test('each button opens its own program', windowsOnly, async (t) => {

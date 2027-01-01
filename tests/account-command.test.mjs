@@ -132,8 +132,8 @@ writeFileSync(
   }`,
 );
 
-// Stands in for the providers' usage addresses. Any other host is noted by the engine under test,
-// which fails the last test.
+// Stands in for the providers' usage addresses. Any other host is noted by the engine, which
+// fails the last test.
 const usage = new Map(); // token → percent of the 5-hour (null: it has none) and the 7-day limit
 const answerUsage = (request, response) => {
   const [short, long] = usage.get(request.headers.authorization?.slice(7)) ?? [10, 20];
@@ -593,6 +593,23 @@ test('an app that is too old, or answers something else, is said to need an upda
     assert.doesNotMatch(out, /undefined/);
     assert.match(err, /^AccountSwitch의 답을 읽지 못했습니다\. .+업데이트한 뒤 다시 하세요\.\n$/);
   }
+});
+
+test('an app that is being quit is said to have switched nothing', async (t) => {
+  const other = await otherApp(t, {
+    '/session': session,
+    '/accounts': [
+      200,
+      { profiles: [{ provider: 'claude-cli', id: 'b', label: '둘째' }], active: {} },
+    ],
+    '/accounts/usage': [200, { settings: {}, accounts: [] }],
+    '/accounts/select': [409, { code: 'ENGINE_ENDS' }],
+  });
+  const { code, out, err } = await command(['use', '둘째'], {
+    env: launch(join(root, 'ends'), other),
+  });
+  assert.deepEqual([code, out], [1, '']);
+  assert.match(err, /^AccountSwitch가 꺼지는 중이라 바꾸지 않았습니다\. .+\n$/);
 });
 
 /** Environment that runs this in the command before it starts. */

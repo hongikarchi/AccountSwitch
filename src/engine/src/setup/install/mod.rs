@@ -1,5 +1,5 @@
-//! Installing and updating (SPEC 3.3 to 3.13), as `runner.ts` and the `install-*.ts` do it: `run` is
-//! the run with its items, `step` what the steps share, and each kind of step has a file.
+//! Installing and updating (SPEC 3.3 to 3.13): `run` is the run with its items, `step` what the steps
+//! share, and each kind of step has a file.
 
 pub mod ai_settings;
 mod backups;
